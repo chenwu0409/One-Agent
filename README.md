@@ -33,12 +33,17 @@ src/apcore/
   observability.py   可观测与熔断：按节点记账、缓存读写计价、三种熔断的判定
   trace.py           JSONL 追踪
   eval/              压缩保真度评测集（spec / redact / cases / judge / runner / report / selftest）
-  webui.py + static/console.html  Web 控制台（对话 / 模型接入 / 回放 / 人工批准）
-  api.py             FastAPI 最小可用面
+  contract.py        对外接口契约：请求/响应/错误/事件的唯一事实源（v1）
+  tenancy.py         多租户与权限隔离：身份判定、数据目录归属、跨租户可见性
+  service.py         业务门面：HTTP 与对外 SDK 共用的那一层
+  sdk/               对外统一 SDK（client / errors / events）：跨进程 HTTP 客户端 + 进程内客户端
+  webui.py + static/console.html + static/ap-client.js  Web 控制台（对话 / 模型接入 / 回放 / 人工批准）
+  api.py             HTTP 层：鉴权 + 门面 + 契约三层，/v1/* 按契约暴露
   cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval / approvals / approve
 ```
 
-另有 `config/sandbox.yaml` 存放沙箱规则（唯一事实源）、`config/mcp.yaml` 存放 MCP 服务器接入方式，
+另有 `config/sandbox.yaml` 存放沙箱规则（唯一事实源）、`config/mcp.yaml` 存放 MCP 服务器接入方式、
+`config/tenants.yaml` 存放租户定义（唯一事实源），
 `examples/mcp_demo_server.py` 是自带的演示 MCP 服务器。
 
 另有 `eval/samples/real/` 存放脱敏后的真实轨迹样本（进版本管理，当回归基线用）、
@@ -92,7 +97,8 @@ API：
 - 「允许 Agent 调工具」——关掉是纯聊天（模型不挂工具），打开是 Agent 模式（能读写文件、跑命令）；
 - 「离线假模型」——用假模型跑，不联网不花钱，用于演示与自检。
 
-实现要点：单文件 HTML + 原生 JS，不引任何 CDN，内网/离线可用；页面读的是 checkpoint 里的
+实现要点：原生 JS + 本服务的薄客户端（`static/ap-client.js`），不引任何 CDN，内网/离线可用；
+页面只做渲染，请求统一按接口契约走 `/v1/*`；页面读的是 checkpoint 里的
 真实状态（磁盘是真相），不另存一份对话；实时性靠 SSE 推送。
 
 ![控制台](docs/console.jpg)
@@ -378,6 +384,125 @@ snapshot_mode: summary           # summary=自动只留摘要；full=自动落�
 实测效果（真实接口，同一次调用）：修正前估算 839 / 真实 1758（低估 52%），
 修正后估算 1765 / 真实 1758（误差 0.4%）。
 
+## 多租户与权限隔离（一个服务，多个租户）
+
+对外是**一个服务多租户**，隔离靠"每个租户一份数据目录"，不靠进程——
+这样模型网关与观测仍能共享，接入方也只需要面对一个服务。
+
+三个维度分开做：
+
+| 维度 | 做法 |
+|---|---|
+| **身份** | 令牌 → (租户, 主体, 权限范围)。令牌值只从环境变量读，**不落配置文件**（配置文件是纳管文件，令牌写进去等于把钥匙挂在门上）。 |
+| **边界** | 状态库、记忆四层、待批清单、trace、归档各归各租户；接入信息按 (租户, 服务来源) 存；用量按租户分账。 |
+| **可见性** | 列表类接口只返回本租户的数据；**跨租户访问一律 404**（不区分"不存在"和"不归你"，避免泄露存在性）。 |
+
+默认租户免鉴权，但**只允许本机访问**（`127.0.0.1` / `localhost`）；
+配了令牌的租户走 `Authorization: Bearer <token>` + `X-Ap-Tenant`，
+令牌不能跨租户使用。
+
+```yaml
+# config/tenants.yaml —— 租户定义（唯一事实源）
+defaults:
+  scopes: [run, read, approve, manage_credentials]
+
+tenants:
+  default:
+    name: 本机自用
+    home: ""            # 留空 → 用 .agent/ 本身（旧数据原地不动，不迁移、不丢）
+
+  team-a:
+    name: A 组
+    home: .agent/tenants/team-a
+    scopes: [run, read, approve]
+    auth:
+      required: true
+      tokens:
+        - env: TEAM_A_TOKEN     # 令牌值放环境变量，不写进这个文件
+          principal: svc-a
+    sandbox:
+      deny_tools: [run_shell]   # 按租户收紧工具口径
+```
+
+按租户收放工具口径的口径写在 `tenants.<id>.sandbox`：
+`deny_tools` / `approve_tools` / `allow_tools` / `tools.<工具名>` 逐工具改写，
+优先级 **deny > approve > allow**。
+
+命令行也能按租户执行：
+
+```powershell
+.\.venv\Scripts\python.exe -m apcore.cli --tenant team-a threads
+.\.venv\Scripts\python.exe -m apcore.cli --tenant team-a approvals
+```
+
+`doctor` 第 18 项会**真实起两个租户**实测：线程互不可见（跨租户按 404 处理）、
+凭证不串、审批不串、用量分开，并校验 SDK 与 HTTP 共用同一份契约。
+
+## 对外统一 SDK（一份契约，三处消费）
+
+以前对外有三套入口（HTTP / 命令行 / Web 控制台），语义各说各话：怎么等结果？
+挂起等人审批怎么办？错误怎么表达？每个接入方都得自己读文档拼请求、自己写轮询状态机。
+
+现在收敛成**一份契约**（`src/apcore/contract.py`，唯一事实源），
+三处按它来：HTTP 层、对外 SDK、Web 控制台。版本号写在 `CONTRACT_VERSION`（当前 `v1`）。
+
+```
+                ┌──────────────────────────┐
+                │  接口契约（唯一事实源）      │
+                │  请求 / 响应 / 错误 / 事件   │
+                └───────────┬──────────────┘
+      ┌─────────────────────┼─────────────────────┐
+ 对外 Python SDK       命令行              Web 控制台
+（httpx / 进程内）    （走同一门面）        （薄 JS 客户端）
+```
+
+```python
+from apcore.sdk import ApcoreClient
+
+client = ApcoreClient(base_url="http://127.0.0.1:8000", token="...")
+
+# 跑一个任务，等到有结果（中途挂起等人审批再继续，整个状态机封在客户端里）
+result = client.run_and_wait("把依赖关系梳理清楚")
+print(result.status, result.answer)
+
+# 或者自己控制审批
+run = client.run("改一下配置")
+if client.wait_for_approval(run.run_id):
+    client.decide_approval(run.approval_id, "approve")
+    client.resume(run.run_id)
+
+print(client.usage().cost_cny)
+```
+
+- **两个客户端说同一套话**：`ApcoreClient`（httpx，跨进程/跨机器）与
+  `LocalClient`（进程内直调门面，免网络），底下是同一份契约、同一套业务语义；
+- **错误是类型化的**：`NotFoundError` / `NeedsApprovalError` / `PermissionDeniedError` …，
+  直接 `except` 就行，不用猜是不是要重试；
+- **默认审批口径沿用「只读免审、改动必审」**：客户端的自动审批只放行只读工具，
+  改动类一律拒绝——宁可任务失败，也不替人做改动的决定；
+- **事件流统一**：`run.started` / `run.state` / `run.approval` / `run.done` /
+  `run.failed` / `run.idle` / `trace`，SSE 与回调两种消费方式。
+
+对外接口清单（契约 v1）：
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| POST | `/v1/runs` | 提交任务，返回 run_id / thread_id |
+| GET | `/v1/runs/{run_id}` | 查状态：running / waiting_approval / done / failed |
+| GET | `/v1/runs/{run_id}/events` | 事件流（SSE） |
+| POST | `/v1/runs/{run_id}/resume` | 审批结论给出后，从断点继续 |
+| GET | `/v1/approvals` | 待批清单（本租户） |
+| POST | `/v1/approvals/{id}` | 给结论：批准 / 拒绝（可只针对某几笔） |
+| GET | `/v1/threads` | 线程列表（本租户） |
+| GET | `/v1/threads/{id}` | 线程状态快照 |
+| GET | `/v1/threads/{id}/messages` | 对话内容 |
+| GET | `/v1/threads/{id}/replay` | 任务回放时间线 |
+| GET | `/v1/usage` | 用量与成本（按租户分账） |
+| GET | `/v1/models` | 模型目录 |
+| POST | `/v1/credentials` | 登记接入信息（需 manage_credentials 权限） |
+
+旧的 `/runs`、`/api/*` 路径保留兼容，转调同一门面，不破坏现有调用方。
+
 ## 版本管理
 
 仓库用 Git，分支 `main`。骨架基线提交 `ec4e12b`（持久化 checkpointer + 子 Agent 委派 + Web 控制台），
@@ -392,7 +517,7 @@ git commit -m "说明这次交付了什么"
 
 约定：
 
-- 提交前跑一遍 `python -m apcore.cli doctor`（17 项 PASS）与 `python -m pytest -q`（全绿）。
+- 提交前跑一遍 `python -m apcore.cli doctor`（18 项 PASS）与 `python -m pytest -q`（全绿）。
 - 一次提交一件事，提交信息写清交付内容和自检结果。
 - 运行产物不入库：`.agent/state/`、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env`。
 - 但 L0 宪法与 L1 账本（`.agent/constitution.md`、`goal/decisions/progress/refuted.md`）**要入库**——它们是项目资产，改动必须留痕。
@@ -407,4 +532,3 @@ git commit -m "说明这次交付了什么"
 
 - 用户约束的自动提升 → 用户当面说过的约束还不会自动写进 L1 账本，
   压缩后只能从归档里翻（评测报告里有"该被提升"清单）
-- 租户隔离与鉴权 → API 层中间件

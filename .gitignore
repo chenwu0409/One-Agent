@@ -7,6 +7,8 @@ __pycache__/
 .agent/trace/
 .agent/digest/
 .agent/state/
+# 多租户的数据目录（每个租户一份，属于运行产物）
+.agent/tenants/
 .scratch/
 
 # 本地运行产物
