@@ -1,0 +1,267 @@
+"""接口契约：对外契约的唯一事实源。
+
+为什么先做这一层：现在对外有三套入口（HTTP / 命令行 / Web 控制台），
+语义各说各话——怎么等结果、挂起等人审批时怎么办、错误怎么表达，
+每个接入方都得自己读文档拼请求、自己写状态机。
+
+这份文件把「请求长什么样、响应长什么样、出错长什么样、事件长什么样」
+写成一份**类型化的**定义，然后：
+
+- HTTP 层按它暴露接口；
+- 对外 SDK 按它实现客户端；
+- Web 控制台按它调用（薄 JS 客户端，不再自己拼 URL 与字段）。
+
+一条契约、三处消费，语义就不会漂移。版本号写在 CONTRACT_VERSION：
+接口演进时改这里，接入方能一眼看出自己在用哪一版。
+
+状态机的三种终态（这是最容易做错的一段，SDK 直接封进去）：
+
+    running ──► done
+        │
+        ├────► failed
+        │
+        └────► waiting_approval ──(人给了结论)──► running ──► done
+"""
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+# 契约版本。接口不兼容变更时递增。
+CONTRACT_VERSION = "v1"
+
+# --------------------------------------------------------------------------
+# 运行状态
+# --------------------------------------------------------------------------
+
+STATUS_RUNNING = "running"
+STATUS_WAITING_APPROVAL = "waiting_approval"
+STATUS_DONE = "done"
+STATUS_FAILED = "failed"
+
+STATUSES = (STATUS_RUNNING, STATUS_WAITING_APPROVAL, STATUS_DONE, STATUS_FAILED)
+
+# --------------------------------------------------------------------------
+# 权限范围（scopes）
+# --------------------------------------------------------------------------
+
+SCOPE_RUN = "run"  # 提交任务、恢复任务
+SCOPE_READ = "read"  # 看线程、对话、用量、事件
+SCOPE_APPROVE = "approve"  # 给审批结论
+SCOPE_MANAGE_CREDENTIALS = "manage_credentials"  # 登记/清除接入信息
+
+SCOPES = (SCOPE_RUN, SCOPE_READ, SCOPE_APPROVE, SCOPE_MANAGE_CREDENTIALS)
+
+# --------------------------------------------------------------------------
+# 错误码
+# --------------------------------------------------------------------------
+
+ERROR_UNAUTHENTICATED = "unauthenticated"  # 没带令牌 / 令牌不对
+ERROR_FORBIDDEN = "forbidden"  # 令牌有效但没这个权限
+ERROR_NOT_FOUND = "not_found"  # 不存在，或不属于你（不区分，避免泄露存在性）
+ERROR_CONFLICT = "conflict"  # 状态冲突（比如任务已在运行）
+ERROR_NEEDS_APPROVAL = "needs_approval"  # 还有事项等着人批
+ERROR_INVALID = "invalid_request"  # 参数不对
+ERROR_UPSTREAM = "upstream_error"  # 模型或外部服务出错
+
+# 错误码 → HTTP 状态码
+ERROR_STATUS = {
+    ERROR_UNAUTHENTICATED: 401,
+    ERROR_FORBIDDEN: 403,
+    ERROR_NOT_FOUND: 404,
+    ERROR_CONFLICT: 409,
+    ERROR_NEEDS_APPROVAL: 409,
+    ERROR_INVALID: 400,
+    ERROR_UPSTREAM: 502,
+}
+
+# --------------------------------------------------------------------------
+# 事件类型
+# --------------------------------------------------------------------------
+
+EVENT_RUN_STARTED = "run.started"
+EVENT_RUN_STATE = "run.state"  # 状态快照更新
+EVENT_RUN_APPROVAL = "run.approval"  # 挂在等人审批上
+EVENT_RUN_DONE = "run.done"
+EVENT_RUN_FAILED = "run.failed"
+EVENT_RUN_IDLE = "run.idle"  # 长时间没变化，连接保持
+EVENT_TRACE = "trace"  # trace 事件流
+
+EVENT_TYPES = (
+    EVENT_RUN_STARTED,
+    EVENT_RUN_STATE,
+    EVENT_RUN_APPROVAL,
+    EVENT_RUN_DONE,
+    EVENT_RUN_FAILED,
+    EVENT_RUN_IDLE,
+    EVENT_TRACE,
+)
+
+
+# --------------------------------------------------------------------------
+# 请求 / 响应模型
+# --------------------------------------------------------------------------
+
+
+class RunRequest(BaseModel):
+    """提交一个任务。"""
+
+    task: str = Field(min_length=1)
+    thread_id: str | None = None
+    profile: str | None = None
+    dry: bool = False  # 用离线假模型跑，不联网不花钱，用于演示与自检
+    model: str | None = None  # 钉死模型键（网页上选的），不给就按载荷自动路由
+    tools: bool = True  # 是否允许 Agent 调工具；纯聊天关掉
+
+
+class RunResponse(BaseModel):
+    """一次运行的当前状态。
+
+    v1 里 run_id 与 thread_id 是同一个值：一个对话就是一条线，
+    后续所有接口都用它当句柄。
+    """
+
+    run_id: str
+    thread_id: str
+    status: str
+    answer: str | None = None
+    error: str | None = None
+    contract_version: str = CONTRACT_VERSION
+
+
+class ApprovalItemView(BaseModel):
+    """待批清单里的一项（对应一次工具调用）。"""
+
+    call_id: str
+    tool: str
+    summary: str
+    reason: str
+    grant: str = ""
+    decision: str = ""  # approve / reject，空 = 还没批
+
+
+class ApprovalView(BaseModel):
+    """一条待批请求（一轮里所有需要审批的调用合成一条）。"""
+
+    id: str
+    thread_id: str
+    created_at: str = ""
+    decided_at: str = ""
+    consumed: bool = False
+    items: list[ApprovalItemView] = Field(default_factory=list)
+
+
+class ApprovalDecisionRequest(BaseModel):
+    """给一条申请下结论。"""
+
+    decision: Literal["approve", "reject"]
+    call_ids: list[str] | None = None  # 只针对某几笔；不给则整条一个结论
+
+
+class ThreadSummary(BaseModel):
+    """线程列表里的一项。"""
+
+    thread_id: str
+    checkpoints: int = 0
+    last_ts: str = ""
+    last_checkpoint_id: str = ""
+
+
+class MessageView(BaseModel):
+    """一条消息（对话视图）。"""
+
+    type: str = "unknown"
+    content: str = ""
+    truncated: bool = False
+    tool_calls: list[dict[str, Any]] = Field(default_factory=list)
+    name: str | None = None
+
+
+class ThreadState(BaseModel):
+    """一个线程的当前状态快照。"""
+
+    thread_id: str
+    exists: bool = False
+    task: str = ""
+    step: int = 0
+    tool_rounds: int = 0
+    done: bool = False
+    checkpoint_id: str = ""
+    updated_at: str = ""
+    payload_report: dict[str, Any] = Field(default_factory=dict)
+    node_usage: dict[str, Any] = Field(default_factory=dict)
+    messages: list[MessageView] = Field(default_factory=list)
+
+
+class UsageView(BaseModel):
+    """用量与成本（按租户分账）。"""
+
+    tenant: str = ""
+    calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cached_tokens: int = 0
+    cache_write_tokens: int = 0
+    cache_hit_rate: float = 0.0
+    cost_cny: float = 0.0
+    by_node: dict[str, Any] = Field(default_factory=dict)
+    # 全局累计（只有带管理权限的调用方才看得到）
+    global_totals: dict[str, Any] | None = None
+
+
+class CredentialRequest(BaseModel):
+    """登记接入信息（API Key / base_url）。"""
+
+    provider: str = Field(min_length=1)
+    api_key: str | None = None
+    base_url: str | None = None
+    persist: bool = False  # 勾了才写进 .env，默认只存内存
+
+
+class CredentialState(BaseModel):
+    """接入信息的状态：只有"有没有配"和掩码，没有明文。"""
+
+    provider: str
+    has_key: bool = False
+    masked_key: str = ""
+    base_url: str = ""
+    source: str = "none"
+    api_key_env: str = ""
+    runtime_override: bool = False
+    persisted_to: str = ""
+
+
+class ModelTestRequest(BaseModel):
+    """连通性测试：验证"地址 + 密钥 + 模型名"三件事是否真的通。"""
+
+    provider: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    api_key: str | None = None
+    base_url: str | None = None
+
+
+class Event(BaseModel):
+    """统一事件流里的一条事件。"""
+
+    type: str
+    ts: str = ""
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+class ErrorResponse(BaseModel):
+    """统一的错误体。"""
+
+    error: str  # 错误码
+    message: str = ""
+    contract_version: str = CONTRACT_VERSION
+
+
+def error_body(code: str, message: str = "") -> dict[str, Any]:
+    """统一的错误体（给 HTTP 层与 SDK 用）。"""
+    return {"error": code, "message": message, "contract_version": CONTRACT_VERSION}
+
+
+def error_status(code: str) -> int:
+    """错误码 → HTTP 状态码。"""
+    return ERROR_STATUS.get(code, 400)
