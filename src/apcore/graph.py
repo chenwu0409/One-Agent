@@ -20,6 +20,7 @@ from langgraph.types import Command, interrupt
 from . import approvals as approvals_mod
 from . import grants as grants_mod
 from . import mcp
+from . import observability as obs
 from . import sandbox
 from .checkpoint.audit import snapshot_checkpoint, snapshot_state
 from .checkpoint.store import get_store
@@ -29,6 +30,7 @@ from .memory import layers
 from .memory.assemble import (
     build_payload,
     estimate_messages,
+    estimate_tokens,
     raw_estimate_messages,
 )
 from .models import METER, build_chat_model, guard_price_tier, route
@@ -48,6 +50,12 @@ class AgentState(TypedDict, total=False):
     tool_rounds: int
     payload_report: dict[str, Any]
     done: bool
+    # 可观测：按节点记账（随 checkpoint 落盘，换进程也还在）
+    node_usage: dict[str, Any]
+    # 熔断计数：工具连续失败、模型连续报错、压缩连续没收益
+    tool_failures: dict[str, int]
+    model_errors: int
+    compress_misses: int
 
 
 def _last_ai(messages: Sequence[BaseMessage]) -> AIMessage | None:
@@ -63,6 +71,16 @@ def _record_usage(key: str, ai: AIMessage, trace: TraceWriter) -> None:
         return
     METER.record(key, dict(usage))
     trace.write("usage", model=key, **dict(usage), total=METER.snapshot())
+
+
+def _tool_failed(message: ToolMessage) -> bool:
+    """这条工具结果是不是一次失败。
+
+    判定看结果文本本身：工具执行器把异常写成"工具执行失败：…"
+    交给模型看，熔断也认同一份口径——不然模型看到的和熔断记的不是一回事。
+    """
+    content = message.content if isinstance(message.content, str) else str(message.content)
+    return content.startswith("工具执行失败：") or content.startswith("工具不存在：")
 
 
 def _tools_cost(tools) -> tuple[int, int]:
@@ -144,6 +162,15 @@ def make_nodes(
     def compress_node(state: AgentState) -> dict[str, Any]:
         messages = state.get("messages", [])
         tokens = estimate_messages(messages)
+
+        # 熔断：连续压了多次都没有收益，就别再压了——问题不在历史长度上，
+        # 再压下去只是白花 token。这时改成直接放行，把判断留给模型。
+        misses = int(state.get("compress_misses", 0) or 0)
+        breaker = int(limits().get("compress_circuit_breaker", 3) or 0)
+        if breaker > 0 and misses >= breaker:
+            trace.write("compress_breaker", misses=misses, tokens=tokens)
+            return {"compress_misses": misses}
+
         result = comp.compress(messages, profile=profile, stage=state.get("task", "")[:40])
 
         budget = budget_for(profile)
@@ -152,7 +179,20 @@ def make_nodes(
 
         if result.level == "none" or not meaningful:
             trace.write("compress_skip", tokens=tokens, level=result.level, gain=result.gain)
-            return {}
+            patch = obs.node_patch(
+                "",
+                None,
+                estimated=tokens,
+                extra={"skipped": 1, "gain": int(result.gain)},
+            )
+            METER.record_node(obs.NODE_COMPRESS, patch)
+            # "没什么可压的"（历史还短）不是失败，不计入熔断计数；
+            # 只有"压了但没省下什么"才算一次没收益。
+            next_misses = misses if result.level == "none" else misses + 1
+            return {
+                "compress_misses": next_misses,
+                "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_COMPRESS, patch),
+            }
 
         # 验收时带上原文与宪法：证据指针必须逐字一致、宪法条款不许被改写。
         # 这两条是"压缩不改写证据"的最后一道闸——摘要卡自己宣称"禁止改写"，
@@ -183,7 +223,20 @@ def make_nodes(
             merged = merged.split("## 阶段摘要卡", 2)[1]
             merged = "## 阶段摘要卡" + merged
 
-        return {"digest": merged, "mask_before": result.mask_before}
+        # 记账：压缩这一段省下了多少 token（省下来的是真金白银）
+        patch = obs.node_patch(
+            "",
+            None,
+            estimated=int(result.before_tokens),
+            extra={"after_tokens": int(result.after_tokens), "gain": int(result.gain)},
+        )
+        METER.record_node(obs.NODE_COMPRESS, patch)
+        return {
+            "digest": merged,
+            "mask_before": result.mask_before,
+            "compress_misses": 0,
+            "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_COMPRESS, patch),
+        }
 
     def agent_node(state: AgentState) -> dict[str, Any]:
         messages = state.get("messages", [])
@@ -207,7 +260,30 @@ def make_nodes(
                 "payload_report": report.as_dict(),
             }
 
-        ai = model_for(key, with_tools=tools_enabled).invoke(payload)
+        try:
+            ai = model_for(key, with_tools=tools_enabled).invoke(payload)
+        except Exception as exc:  # noqa: BLE001  模型接口报错要能停下来，而不是整轮崩掉
+            errors = int(state.get("model_errors", 0) or 0) + 1
+            threshold = int(limits().get("model_error_threshold", 3) or 3)
+            trace.write("model_error", model=key, errors=errors, error=str(exc))
+            if errors >= threshold:
+                text = (
+                    f"[系统] 模型接口连续 {errors} 次调用失败，已熔断，本轮停止。"
+                    f"最后一次错误：{type(exc).__name__}: {exc}。"
+                    "请检查模型接入信息或稍后从断点续跑。"
+                )
+            else:
+                text = (
+                    f"[系统] 模型接口调用失败（{errors}/{threshold}）："
+                    f"{type(exc).__name__}: {exc}。本轮停止，可从断点续跑。"
+                )
+            return {
+                "messages": [AIMessage(content=text)],
+                "done": True,
+                "model_errors": errors,
+                "payload_report": report.as_dict(),
+            }
+
         _record_usage(key, ai, trace)
         _calibrate_tokens(key, ai, payload, trace, extra_raw=raw_tools_tokens)
         trace.write(
@@ -217,10 +293,21 @@ def make_nodes(
             report=report.as_dict(),
             tool_calls=[tc.get("name") for tc in (ai.tool_calls or [])],
         )
+        # 记账：这一次模型调用花了多少 token、多少钱
+        usage = getattr(ai, "usage_metadata", None)
+        patch = obs.node_patch(
+            key,
+            dict(usage) if usage else None,
+            estimated=int(report.total_tokens),
+        )
+        METER.record_node(obs.NODE_AGENT, patch)
         return {
             "messages": [ai],
             "step": int(state.get("step", 0)) + 1,
             "payload_report": report.as_dict(),
+            # 调用成功一次，失败计数清零
+            "model_errors": 0,
+            "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_AGENT, patch),
             # 没有工具调用 = 本轮给出最终答复，任务结束（控制台据此显示"已完成"）
             "done": not getattr(ai, "tool_calls", None),
         }
@@ -322,6 +409,12 @@ def make_nodes(
         by_call.update({item.call_id: item for item in plan.needs_approval})
         by_call.update({item.call_id: item for item in plan.denied})
 
+        # 熔断：同一个工具已经连续失败太多次，就不再重复调它了——
+        # 反复调同一个坏工具只是在烧钱和时间。先把原因告诉模型，
+        # 让它换条路。
+        failures = dict(state.get("tool_failures", {}) or {})
+        threshold = int(limits().get("tool_failure_threshold", 2) or 0)
+
         messages: list[ToolMessage] = []
         for call in calls:
             call_id = str(call.get("id", ""))
@@ -335,6 +428,25 @@ def make_nodes(
                     )
                 )
                 continue
+            if threshold > 0 and obs.tool_is_tripped(failures, item.name, threshold):
+                count = int(failures.get(item.name, 0) or 0)
+                trace.write(
+                    "tool_breaker",
+                    tool=item.name,
+                    failures=count,
+                    threshold=threshold,
+                )
+                messages.append(
+                    ToolMessage(
+                        content=(
+                            f"[未执行] {item.name}：该工具已连续失败 {count} 次，"
+                            "已停止重复调用。请换一种做法，或先检查它依赖的环境。"
+                        ),
+                        tool_call_id=call_id,
+                        name=item.name,
+                    )
+                )
+                continue
             if item.decision.action == sandbox.DENY:
                 messages.append(rejection_message(item))
                 continue
@@ -345,11 +457,30 @@ def make_nodes(
                         rejection_message(item, note="人工未批准")
                     )
                     continue
-            messages.append(_run_tool(item))
+            message = _run_tool(item)
+            messages.append(message)
+            failed = _tool_failed(message)
+            failures = obs.bump_tool_failure(failures, item.name, failed)
+            if failed:
+                trace.write("tool_failure", tool=item.name, content=message.content[:200])
+
+        # 记账：这一轮工具产出多少内容（下一轮模型要把它们全吃进去）
+        patch = obs.node_patch(
+            "",
+            None,
+            estimated=sum(estimate_tokens(m.content) for m in messages),
+            extra={
+                "tool_calls": len(messages),
+                "failed": sum(1 for m in messages if _tool_failed(m)),
+            },
+        )
+        METER.record_node(obs.NODE_TOOLS, patch)
 
         return {
             "messages": messages,
             "tool_rounds": int(state.get("tool_rounds", 0)) + 1,
+            "tool_failures": failures,
+            "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_TOOLS, patch),
         }
 
     def _run_tool(item) -> ToolMessage:
@@ -405,7 +536,19 @@ def make_nodes(
         _record_usage(key, ai, trace)
         _calibrate_tokens(key, ai, final_payload, trace)
         trace.write("finalize", model=key, tokens=report.total_tokens)
-        return {"messages": [ai], "done": True}
+        # 记账：收尾这一轮同样算钱
+        usage = getattr(ai, "usage_metadata", None)
+        patch = obs.node_patch(
+            key,
+            dict(usage) if usage else None,
+            estimated=int(report.total_tokens),
+        )
+        METER.record_node(obs.NODE_FINALIZE, patch)
+        return {
+            "messages": [ai],
+            "done": True,
+            "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_FINALIZE, patch),
+        }
 
     return {
         "compress": compress_node,

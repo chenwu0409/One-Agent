@@ -50,6 +50,7 @@ models:
     price_in: 2.1
     price_out: 8.4
     price_cache_in: 0.42
+    price_cache_write: 2.1     # 缓存写入按原价计（保守口径，别低估成本）
     local: false
     disable_thinking: true
 
@@ -62,6 +63,7 @@ models:
     price_in: 4.2
     price_out: 16.8
     price_cache_in: 0.84
+    price_cache_write: 4.2
     local: false
     disable_thinking: true
     # 这个档位之上单价翻倍，路由层必须拦住
@@ -76,6 +78,7 @@ models:
     price_in: 0
     price_out: 0
     price_cache_in: 0
+    price_cache_write: 0
     local: true
     disable_thinking: false
 
@@ -88,5 +91,6 @@ models:
     price_in: 1.0
     price_out: 4.0
     price_cache_in: 0.1
+    price_cache_write: 1.0
     local: false
     disable_thinking: true

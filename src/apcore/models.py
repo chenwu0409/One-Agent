@@ -38,6 +38,7 @@ class ModelSpec:
     price_in: float
     price_out: float
     price_cache_in: float
+    price_cache_write: float
     local: bool
     disable_thinking: bool
     hard_price_tier: int | None = None
@@ -77,6 +78,7 @@ def register_runtime_model(
         price_in=0.0,
         price_out=0.0,
         price_cache_in=0.0,
+        price_cache_write=0.0,
         local=provider_key == "ollama",
         disable_thinking=False,
         display_name=display_name or model,
@@ -154,6 +156,8 @@ def get_spec(key: str) -> ModelSpec:
         price_in=float(cfg.get("price_in", 0)),
         price_out=float(cfg.get("price_out", 0)),
         price_cache_in=float(cfg.get("price_cache_in", 0)),
+        # 缓存写入的单价：没配就按普通输入价算（保守口径，宁可高估成本）
+        price_cache_write=float(cfg.get("price_cache_write", cfg.get("price_in", 0))),
         local=bool(cfg.get("local", False)),
         disable_thinking=bool(cfg.get("disable_thinking", False)),
         hard_price_tier=int(tier) if tier else None,
@@ -291,30 +295,32 @@ class UsageMeter:
     input_tokens: int = 0
     output_tokens: int = 0
     cached_tokens: int = 0
+    cache_write_tokens: int = 0
     calls: int = 0
     cost_cny: float = 0.0
+    # 按节点分的账：compress / agent / tools / finalize
+    node_stats: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def record(self, key: str, usage: dict[str, Any] | None) -> None:
         if not usage:
             return
-        try:
-            spec = get_spec(key)
-        except KeyError:
-            return
-        inp = int(usage.get("input_tokens") or 0)
-        out = int(usage.get("output_tokens") or 0)
-        cached = int((usage.get("input_token_details") or {}).get("cache_read") or 0)
-        cost = (
-            (inp - cached) * spec.price_in / 1_000_000
-            + cached * spec.price_cache_in / 1_000_000
-            + out * spec.price_out / 1_000_000
-        )
+        from .observability import cost_of
+
+        detail = cost_of(key, usage)
         with self._lock:
-            self.input_tokens += inp
-            self.output_tokens += out
-            self.cached_tokens += cached
+            self.input_tokens += int(detail["input_tokens"])
+            self.output_tokens += int(detail["output_tokens"])
+            self.cached_tokens += int(detail["cache_read_tokens"])
+            self.cache_write_tokens += int(detail["cache_write_tokens"])
             self.calls += 1
-            self.cost_cny += cost
+            self.cost_cny += float(detail["cost_cny"])
+
+    def record_node(self, node: str, patch: dict[str, Any]) -> None:
+        """记一笔某个节点的用量（只进节点账，不重复计总额）。"""
+        from .observability import merge_nodes
+
+        with self._lock:
+            self.node_stats = merge_nodes(self.node_stats, node, patch)
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -324,8 +330,10 @@ class UsageMeter:
                 "input_tokens": self.input_tokens,
                 "output_tokens": self.output_tokens,
                 "cached_tokens": self.cached_tokens,
+                "cache_write_tokens": self.cache_write_tokens,
                 "cache_hit_rate": round(self.cached_tokens / denom, 4),
                 "cost_cny": round(self.cost_cny, 6),
+                "by_node": {k: dict(v) for k, v in self.node_stats.items()},
             }
 
 

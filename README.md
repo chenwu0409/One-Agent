@@ -29,6 +29,7 @@ src/apcore/
   grants.py          授权能力名（可改项目 / 可委派子任务）
   tool_gate.py       闸门：一轮工具调用怎么分流怎么执行
   mcp.py             外部 MCP 服务器接入：连上、取工具、包成同步工具
+  observability.py   可观测与熔断：按节点记账、缓存读写计价、三种熔断的判定
   trace.py           JSONL 追踪
   eval/              压缩保真度评测集（spec / redact / cases / judge / runner / report / selftest）
   webui.py + static/console.html  Web 控制台（对话 / 模型接入 / 回放 / 人工批准）
@@ -214,6 +215,43 @@ mcp:
 仓库自带一个演示服务器 `examples/mcp_demo_server.py`（一个只读回显工具 + 一个写文件工具），
 默认不启用；要用就在 `config/mcp.yaml` 里把它打开，并在 `sandbox.yaml` 里登记它的口径。
 
+## 看得见的成本与该停就停（可观测 + 熔断）
+
+钱花在哪、什么时候该停下来，都写死在代码里，不靠人盯。
+
+**按节点记账**——一次任务里的开销按段拆开：压缩、模型调用、工具、收尾各记各的。
+记账口径来自模型报回来的真实用量，不是猜的：
+
+| 记的东西 | 含义 |
+|---|---|
+| 输入 / 输出 token | 这一轮送进去的、这一轮产出的 |
+| 缓存读 | 命中缓存、按缓存价计费的部分 |
+| 缓存写 | 写进缓存的部分，**按写入价单独计价**（没配写入价时按原价算，宁可高估） |
+| 成本（元） | 按 `config/models.yaml` 的单价折算 |
+
+账有两份：一份随 checkpoint 落盘（那一轮任务自己的账，换进程也还在），
+一份进进程级累计（`/usage` 接口、控制台面板）。
+
+```powershell
+.\.venv\Scripts\python.exe -m apcore.cli usage                # 当前进程总量 + 按节点
+.\.venv\Scripts\python.exe -m apcore.cli usage --thread t1    # 某一轮任务随 checkpoint 记的账
+```
+
+Web 控制台左侧有"成本"面板，随对话实时显示这一轮各段的开销。
+
+**三种熔断**——重复浪费时间之前先停下来，并且说清楚为什么停：
+
+| 情形 | 阈值（`config/budgets.yaml` 的 `limits`） | 停下来之后 |
+|---|---|---|
+| 同一个工具连续失败 | `tool_failure_threshold`（默认 2） | 不再调它，告诉模型换做法 |
+| 模型接口连续报错 | `model_error_threshold`（默认 3） | 停止本轮，提示检查接入信息 |
+| 压缩连续没收益 | `compress_circuit_breaker`（默认 3） | 跳过压缩，不再白花 token |
+
+阈值都写在配置里，改口径不用改代码。
+
+`doctor` 第 16 项会把这三件事都真跑一遍：按节点记账的数字对得上、缓存写入按写入价计费、
+三种熔断都真的会触发（工具连着失败后不再重复调、模型连着报错后熔断、压缩连着没收益后跳过）。
+
 ## 状态持久化（SQLite checkpointer）
 
 运行状态落在 `.agent/state/checkpoints.db`，进程重启后同一 `thread_id` 可以接着跑。
@@ -334,7 +372,7 @@ git commit -m "说明这次交付了什么"
 
 约定：
 
-- 提交前跑一遍 `python -m apcore.cli doctor`（15 项 PASS）与 `python -m pytest -q`（全绿）。
+- 提交前跑一遍 `python -m apcore.cli doctor`（16 项 PASS）与 `python -m pytest -q`（全绿）。
 - 一次提交一件事，提交信息写清交付内容和自检结果。
 - 运行产物不入库：`.agent/state/`、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env`。
 - 但 L0 宪法与 L1 账本（`.agent/constitution.md`、`goal/decisions/progress/refuted.md`）**要入库**——它们是项目资产，改动必须留痕。

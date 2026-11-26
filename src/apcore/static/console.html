@@ -169,6 +169,10 @@
       <h2>等待批准</h2>
       <div id="approvals"></div>
     </div>
+    <div class="section">
+      <h2>成本（当前对话）</h2>
+      <div id="cost" class="hint">还没有用量记录。</div>
+    </div>
     <div class="section" style="padding-bottom:6px"><h2>对话</h2></div>
     <div id="threads"></div>
   </aside>
@@ -518,6 +522,7 @@ function openThread(tid) {
   document.getElementById('stream').innerHTML = '';
   document.getElementById('step').textContent = '';
   document.getElementById('tokens').textContent = '';
+  renderCost(null);
   loadThreads();
   loadReplay(tid);
   if (es) { es.close(); es = null; }
@@ -543,6 +548,31 @@ function openThread(tid) {
   es.onerror = () => { if (es) setStatus('连接中断', 'err'); };
 }
 
+// ------------------------------------------------------------ 成本面板
+function renderCost(nodeUsage) {
+  // 按节点看钱花在哪：这一轮任务每一段各花了多少 token、多少钱
+  const box = document.getElementById('cost');
+  const nodes = nodeUsage || {};
+  const names = ['compress', 'agent', 'tools', 'finalize'].filter(n => nodes[n]);
+  if (!names.length) {
+    box.innerHTML = '还没有用量记录。';
+    return;
+  }
+  let calls = 0, inp = 0, out = 0, cost = 0;
+  let html = '<table><tr><th>节点</th><th>调用</th><th>输入</th><th>输出</th><th>成本(元)</th></tr>';
+  names.forEach(n => {
+    const s = nodes[n] || {};
+    const c = Number(s.calls || 0), i = Number(s.input_tokens || 0),
+          o = Number(s.output_tokens || 0), m = Number(s.cost_cny || 0);
+    calls += c; inp += i; out += o; cost += m;
+    html += '<tr><td>' + n + '</td><td>' + c + '</td><td>' + i + '</td><td>'
+      + o + '</td><td>' + m.toFixed(4) + '</td></tr>';
+  });
+  html += '<tr><td>合计</td><td>' + calls + '</td><td>' + inp + '</td><td>' + out
+    + '</td><td>' + cost.toFixed(4) + '</td></tr></table>';
+  box.innerHTML = html;
+}
+
 function renderState(v) {
   // 迟到的旧对话事件不许污染当前视图
   if (v.thread_id && current && v.thread_id !== current) return;
@@ -566,6 +596,7 @@ function renderState(v) {
   const rep = v.payload_report || {};
   document.getElementById('tokens').textContent = rep.total_tokens ? ('载荷 ' + rep.total_tokens + ' token') : '';
   document.getElementById('last').textContent = fmt(v.updated_at);
+  renderCost(v.node_usage);
   if (!v.done) setStatus('运行中…');
 }
 

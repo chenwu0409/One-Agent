@@ -303,6 +303,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("MCP 接入", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 16. 可观测与熔断 ==")
+    try:
+        ok_all = _doctor_observability(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("可观测与熔断", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -435,6 +441,185 @@ def _demo_mcp_spec():
         command=sys.executable,
         args=[str(server_script)],
     )
+
+
+def _doctor_observability(ok_all: bool) -> bool:
+    """可观测与熔断自检：按节点记账、缓存写入计价、三种熔断都真的会触发。
+
+    全离线：假模型、假工具，不联网不花钱。
+    """
+    from langchain_core.messages import AIMessage, HumanMessage
+    from langchain_core.tools import tool
+
+    from . import observability as obs
+    from .checkpoint.store import CheckpointStore
+    from .fake import ScriptedChatModel
+    from .graph import make_nodes, run_task
+    from .trace import TraceWriter
+
+    # 1) 按节点记账：模型报回来的用量记到节点上，数字对得上
+    usage = {
+        "input_tokens": 1200,
+        "output_tokens": 300,
+        "total_tokens": 1500,
+        "input_token_details": {"cache_read": 400, "cache_creation": 200},
+    }
+    script = [
+        AIMessage(
+            content="读一下说明。",
+            tool_calls=[{"name": "read_file", "args": {"path": "README.md"}, "id": "o1"}],
+            usage_metadata=usage,
+        ),
+        AIMessage(content="读完了。", usage_metadata=usage),
+    ]
+    model = ScriptedChatModel(model_key="fake", script=script)
+
+    def factory(key: str, with_tools: bool):
+        return model
+
+    def _reset_db(name: str) -> None:
+        """清掉上一次的临时状态库。
+
+        自检可能因为别的原因中途失败，留下的 checkpoint 会让下一次自检
+        在旧状态上继续跑，数字翻倍——那不是框架的问题，是自检没清场。
+        """
+        for suffix in ("", "-wal", "-shm"):
+            p = Path(str(ensure_home() / "state" / name) + suffix)
+            if p.exists():
+                p.unlink()
+
+    _reset_db("_doctor_obs.db")
+    _reset_db("_doctor_obs2.db")
+
+    scratch = CheckpointStore(ensure_home() / "state" / "_doctor_obs.db", "sqlite")
+    try:
+        state = run_task(
+            "读一下说明",
+            thread_id="doctor-obs",
+            model_factory=factory,
+            checkpointer=scratch.saver,
+            snapshot=False,
+        )
+    finally:
+        scratch.close()
+
+    nodes = state.get("node_usage") or {}
+    assert "agent" in nodes, f"没有按节点记账：{nodes}"
+    agent_stat = nodes["agent"]
+    assert int(agent_stat.get("input_tokens", 0)) == 2400, f"输入 token 记错了：{agent_stat}"
+    assert int(agent_stat.get("output_tokens", 0)) == 600, f"输出 token 记错了：{agent_stat}"
+    assert int(agent_stat.get("cache_read_tokens", 0)) == 800, f"缓存读记错了：{agent_stat}"
+    assert int(agent_stat.get("cache_write_tokens", 0)) == 400, f"缓存写记错了：{agent_stat}"
+    assert "tools" in nodes, f"工具节点没有记账：{nodes}"
+
+    # 2) 缓存写入单独计价：写缓存按写入价算（没配就按原价，宁可高估）
+    detail = obs.cost_of(
+        "m27",
+        {
+            "input_tokens": 1000,
+            "output_tokens": 100,
+            "input_token_details": {"cache_read": 200, "cache_creation": 300},
+        },
+    )
+    expected = (
+        500 * 2.1 / 1_000_000
+        + 200 * 0.42 / 1_000_000
+        + 300 * 2.1 / 1_000_000
+        + 100 * 8.4 / 1_000_000
+    )
+    assert abs(float(detail["cost_cny"]) - expected) < 1e-9, (
+        f"缓存读写计价不对：{detail['cost_cny']} != {expected}"
+    )
+
+    # 3) 工具熔断：同一个工具连续失败后不再重复调它
+    @tool
+    def read_file(path: str = "", max_chars: int = 0) -> str:
+        """自检用：总是失败的 read_file（同名覆盖内置只读工具）。"""
+        raise RuntimeError("自检用：故意失败")
+
+    failing = read_file
+    fail_script = [
+        AIMessage(
+            content="再读一次。",
+            tool_calls=[{"name": "read_file", "args": {"path": "README.md"}, "id": "f1"}],
+        ),
+        AIMessage(
+            content="再读一次。",
+            tool_calls=[{"name": "read_file", "args": {"path": "README.md"}, "id": "f2"}],
+        ),
+        AIMessage(
+            content="再读一次。",
+            tool_calls=[{"name": "read_file", "args": {"path": "README.md"}, "id": "f3"}],
+        ),
+        AIMessage(content="读不到就先这样。"),
+    ]
+    fail_model = ScriptedChatModel(model_key="fake", script=fail_script)
+
+    def fail_factory(key: str, with_tools: bool):
+        return fail_model
+
+    scratch2 = CheckpointStore(ensure_home() / "state" / "_doctor_obs2.db", "sqlite")
+    try:
+        fail_state = run_task(
+            "读一下说明",
+            thread_id="doctor-obs-fail",
+            model_factory=fail_factory,
+            checkpointer=scratch2.saver,
+            snapshot=False,
+            extra_tools=[failing],
+        )
+    finally:
+        scratch2.close()
+
+    failures = fail_state.get("tool_failures") or {}
+    assert int(failures.get("read_file", 0)) >= 2, f"工具失败没有计数：{failures}"
+    tool_texts = [
+        m.content for m in fail_state.get("messages", []) if getattr(m, "type", "") == "tool"
+    ]
+    assert any("已连续失败" in t for t in tool_texts), f"工具熔断没有生效：{tool_texts}"
+
+    # 4) 模型接口报错：优雅停下并说明原因，不崩；连续报错到阈值就熔断
+    class BrokenModel(ScriptedChatModel):
+        def _generate(self, *args: Any, **kwargs: Any):
+            raise RuntimeError("自检用：模型接口报错")
+
+    broken = BrokenModel(model_key="fake", script=[AIMessage(content="")])
+
+    def broken_factory(key: str, with_tools: bool):
+        return broken
+
+    nodes_map = make_nodes(TraceWriter("doctor-obs"), None, broken_factory, None, True, "doctor-obs")
+    st: dict[str, Any] = {"messages": [HumanMessage(content="跑一下")]}
+    seen = []
+    for _ in range(3):
+        out = nodes_map["agent"](st)
+        seen.append(out)
+        st = {
+            "messages": st["messages"] + out["messages"],
+            "model_errors": out.get("model_errors", 0),
+        }
+    assert seen[0].get("model_errors") == 1, seen[0]
+    assert seen[2].get("model_errors") == 3, seen[2]
+    assert "已熔断" in seen[2]["messages"][0].content, seen[2]["messages"][0].content
+
+    # 5) 压缩熔断：连续没收益就跳过压缩，不白花 token
+    breaker_state = nodes_map["compress"](
+        {"messages": [HumanMessage(content="很短的一段")], "compress_misses": 99}
+    )
+    assert "digest" not in breaker_state, f"压缩熔断没生效：{breaker_state}"
+
+    for suffix in ("", "-wal", "-shm"):
+        for name in ("_doctor_obs.db", "_doctor_obs2.db"):
+            p = Path(str(ensure_home() / "state" / name) + suffix)
+            if p.exists():
+                p.unlink()
+    _ok(
+        "可观测与熔断",
+        f"按节点记账（agent 输入 {agent_stat.get('input_tokens')} / 缓存读 "
+        f"{agent_stat.get('cache_read_tokens')} / 缓存写 {agent_stat.get('cache_write_tokens')}）；"
+        f"缓存写入按写入价计费；工具连续失败熔断、模型连续报错熔断、压缩无收益熔断 都已触发",
+    )
+    return ok_all
 
 
 def cmd_mcp(args: argparse.Namespace) -> int:
@@ -850,6 +1035,77 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_usage(args: argparse.Namespace) -> int:
+    """用量与成本：按节点看钱花在哪。
+
+    不带 --thread 看当前进程的总量；带 --thread 看那一轮任务自己记的账
+    （账随 checkpoint 落盘，换进程也还在）。
+    """
+    from .observability import summarize
+
+    if args.thread:
+        from .checkpoint.store import get_store
+
+        latest = get_store().latest(args.thread)
+        if latest is None:
+            print(f"thread 不存在：{args.thread}")
+            return 1
+        values = latest.checkpoint.get("channel_values", {}) or {}
+        nodes = values.get("node_usage", {}) or {}
+        if not nodes:
+            print(f"thread {args.thread} 还没有按节点的用量记录。")
+            return 0
+        _print_usage_nodes(summarize(nodes), title=f"thread {args.thread}")
+        return 0
+
+    snapshot = METER.snapshot()
+    nodes = snapshot.get("by_node", {}) or {}
+    if not nodes:
+        print("当前进程还没有模型调用记录。")
+        return 0
+    _print_usage_nodes(summarize(nodes), title="当前进程")
+    print(
+        f"\n合计：{snapshot.get('calls', 0)} 次调用，"
+        f"输入 {snapshot.get('input_tokens', 0)} token，"
+        f"输出 {snapshot.get('output_tokens', 0)} token，"
+        f"缓存读 {snapshot.get('cached_tokens', 0)} token，"
+        f"缓存写 {snapshot.get('cache_write_tokens', 0)} token，"
+        f"合计 {snapshot.get('cost_cny', 0.0)} 元"
+    )
+    return 0
+
+
+def _print_usage_nodes(summary: dict[str, Any], title: str) -> None:
+    """打印按节点的用量表。"""
+    nodes = summary.get("nodes", {}) or {}
+    total = summary.get("total", {}) or {}
+    print(f"按节点用量（{title}）：")
+    print(
+        f"  {'节点':<10}{'模型调用':>8}{'输入':>12}{'输出':>10}"
+        f"{'缓存读':>10}{'缓存写':>10}{'成本(元)':>12}"
+    )
+    for name in ("compress", "agent", "tools", "finalize"):
+        stat = nodes.get(name)
+        if not stat:
+            continue
+        print(
+            f"  {name:<10}{int(stat.get('calls', 0)):>8}"
+            f"{int(stat.get('input_tokens', 0)):>12}"
+            f"{int(stat.get('output_tokens', 0)):>10}"
+            f"{int(stat.get('cache_read_tokens', 0)):>10}"
+            f"{int(stat.get('cache_write_tokens', 0)):>10}"
+            f"{float(stat.get('cost_cny', 0.0)):>12.4f}"
+        )
+    print(
+        f"  {'合计':<10}{int(total.get('calls', 0)):>8}"
+        f"{int(total.get('input_tokens', 0)):>12}"
+        f"{int(total.get('output_tokens', 0)):>10}"
+        f"{int(total.get('cache_read_tokens', 0)):>10}"
+        f"{int(total.get('cache_write_tokens', 0)):>10}"
+        f"{float(total.get('cost_cny', 0.0)):>12.4f}"
+    )
+
+
 def cmd_eval(args: argparse.Namespace) -> int:
     """压缩保真度评测：出一份"哪些关键信息被摘丢了"的报告。
 
@@ -969,6 +1225,10 @@ def main(argv: list[str] | None = None) -> int:
 
     p_mcp = sub.add_parser("mcp", help="列出 MCP 服务器、工具与管控口径")
     p_mcp.set_defaults(func=cmd_mcp)
+
+    p_usage = sub.add_parser("usage", help="按节点查看 token 用量与成本")
+    p_usage.add_argument("--thread", default="", help="只看某一轮任务的账（随 checkpoint 落盘）")
+    p_usage.set_defaults(func=cmd_usage)
 
     p_con = sub.add_parser("console", help="启动 Web 控制台")
     p_con.add_argument("--host", default="127.0.0.1")

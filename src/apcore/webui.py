@@ -66,6 +66,8 @@ def thread_view(thread_id: str, store=None) -> dict[str, Any]:
         "checkpoint_id": str(latest.checkpoint.get("id", "")),
         "updated_at": str(latest.checkpoint.get("ts", "")),
         "payload_report": values.get("payload_report", {}),
+        # 按节点的用量与成本（可观测：钱花在哪一段）
+        "node_usage": values.get("node_usage", {}),
         "messages": [_message_view(m) for m in messages],
     }
 
