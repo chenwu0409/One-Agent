@@ -19,6 +19,7 @@ from .checkpoint.store import get_store
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 CONSOLE_FILE = STATIC_DIR / "console.html"
+CLIENT_JS = STATIC_DIR / "ap-client.js"
 
 MAX_CONTENT_CHARS = 4000
 
@@ -28,6 +29,13 @@ def console_page() -> str:
     if not CONSOLE_FILE.exists():
         return "<html><body><h1>控制台页面缺失</h1></body></html>"
     return CONSOLE_FILE.read_text(encoding="utf-8")
+
+
+def client_js() -> str:
+    """返回控制台用的薄客户端 JS（请求封装与错误归一）。"""
+    if not CLIENT_JS.exists():
+        return ""
+    return CLIENT_JS.read_text(encoding="utf-8")
 
 
 def _message_view(message: Any) -> dict[str, Any]:

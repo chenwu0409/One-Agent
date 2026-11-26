@@ -8,11 +8,17 @@ from apcore.webui import console_page, thread_view
 
 
 def test_console_page_is_self_contained():
-    """页面必须是单文件、无外部 CDN 依赖（内网/离线可用）。"""
+    """页面不引外部 CDN（内网/离线可用），请求统一走薄客户端。"""
+    from apcore.webui import client_js
+
     html = console_page()
     assert "apcore 控制台" in html
     assert "http://" not in html.replace("http://127.0.0.1", "")
-    assert "<script" in html and "fetch(" in html
+    # 页面里不再自己拼 URL：请求都交给 ap-client.js
+    assert "/static/ap-client.js" in html
+    assert "fetch(" not in html
+    js = client_js()
+    assert "fetch(" in js and "/v1/" in js
 
 
 def test_thread_view_exposes_messages(tmp_path):

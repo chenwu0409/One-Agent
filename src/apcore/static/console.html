@@ -203,6 +203,7 @@
   </section>
 </main>
 
+<script src="/static/ap-client.js"></script>
 <script>
 let current = null;
 let es = null;
@@ -228,8 +229,7 @@ function setModelStatus(text, cls) {
 
 // ------------------------------------------------------------ 模型目录
 async function loadCatalog() {
-  const r = await fetch('/api/models');
-  catalog = await r.json();
+  catalog = await ApClient.models();
   const sel = document.getElementById('provider');
   const cur = sel.value || catalog.default_provider;
   sel.innerHTML = '';
@@ -315,12 +315,9 @@ async function saveCredential() {
     if (isCustom) {
       if (!modelName) { setModelStatus('自定义模型要填模型名', 'err'); return; }
       if (!baseUrl) { setModelStatus('自定义模型要填服务地址', 'err'); return; }
-      const r = await fetch('/api/models/custom', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: keepProvider, model: modelName, api_key: apiKey || null, base_url: baseUrl })
+      const d = await ApClient.registerCustomModel({
+        provider: keepProvider, model: modelName, api_key: apiKey || null, base_url: baseUrl
       });
-      const d = await r.json();
-      if (!r.ok) { setModelStatus(d.detail || '注册失败', 'err'); return; }
       await loadCatalog();
       restoreSelection(keepProvider, d.key);
       setModelStatus('已注册：' + d.key + '（只存在本次进程内存）', 'ok');
@@ -328,11 +325,7 @@ async function saveCredential() {
     }
 
     const body = { provider: keepProvider, api_key: apiKey || null, base_url: baseUrl || null, persist: persist };
-    const r = await fetch('/api/credentials', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-    });
-    const d = await r.json();
-    if (!r.ok) { setModelStatus(d.detail || '保存失败', 'err'); return; }
+    const d = await ApClient.setCredential(body);
     setModelStatus(
       '已保存到内存' + (d.persisted_to ? '，并写入 ' + d.persisted_to : '') + '（' + d.masked_key + '）', 'ok');
     document.getElementById('api-key').value = '';
@@ -372,10 +365,7 @@ async function testModel() {
   };
   setModelStatus('测试中…', 'warn');
   try {
-    const r = await fetch('/api/models/test', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-    });
-    const d = await r.json();
+    const d = await ApClient.testModel(body);
     if (d.ok) setModelStatus('连通 OK（' + d.latency_ms + ' ms）：' + (d.reply || '').slice(0, 80), 'ok');
     else setModelStatus('不通：' + (d.error || '未知错误'), 'err');
   } catch (e) {
@@ -393,8 +383,7 @@ function findModelName(key) {
 // ------------------------------------------------------------ 人工批准
 async function loadApprovals() {
   try {
-    const r = await fetch('/api/approvals');
-    const d = await r.json();
+    const d = await ApClient.approvals();
     const list = d.items || [];
     const sec = document.getElementById('approval-section');
     const box = document.getElementById('approvals');
@@ -421,38 +410,31 @@ async function loadApprovals() {
 
 async function decideApproval(id, decision) {
   try {
-    const r = await fetch('/api/approvals/' + encodeURIComponent(id), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ decision: decision })
-    });
-    const d = await r.json();
-    if (!r.ok) { setStatus('批决失败: ' + (d.detail || r.status), 'err'); return; }
+    const d = await ApClient.decideApproval(id, decision);
     setStatus(decision === 'approve' ? '已批准，正在继续执行' : '已拒绝', decision === 'approve' ? 'ok' : 'warn');
     loadApprovals();
     // 批完把任务接着跑起来
     const tid = d.thread_id;
     if (tid) {
       try {
-        const rr = await fetch('/runs/' + encodeURIComponent(tid) + '/resume', { method: 'POST' });
-        const dd = await rr.json();
-        if (!rr.ok) setStatus('继续执行失败: ' + (dd.detail || rr.status), 'err');
-        else if (current === tid) openThread(tid);
-      } catch (e) { setStatus('继续执行失败: ' + e, 'err'); }
+        await ApClient.resume(tid);
+        if (current === tid) openThread(tid);
+      } catch (e) { setStatus('继续执行失败: ' + e.message, 'err'); }
     }
-  } catch (e) { setStatus('批决失败: ' + e, 'err'); }
+  } catch (e) { setStatus('批决失败: ' + (e.message || e), 'err'); }
 }
 
 // ------------------------------------------------------------ 对话
 async function loadThreads() {
   try {
-    const r = await fetch('/api/console/threads');
-    const d = await r.json();
+    const d = await ApClient.threads();
     document.getElementById('backend').textContent = d.backend;
     document.getElementById('dbpath').textContent = (d.db || '').split(/[\\\/]/).pop();
-    document.getElementById('threadcount').textContent = d.threads.length;
+    const items = d.items || [];
+    document.getElementById('threadcount').textContent = items.length;
     const box = document.getElementById('threads');
     box.innerHTML = '';
-    d.threads.forEach(t => {
+    items.forEach(t => {
       const el = document.createElement('div');
       el.className = 'thread' + (t.thread_id === current ? ' active' : '');
       el.innerHTML = '<span>' + esc(t.thread_id) + '</span><span>' + t.checkpoints + ' ckpt</span>';
@@ -460,11 +442,11 @@ async function loadThreads() {
       box.appendChild(el);
     });
     // 打开页面时自动接上最近一次对话，不用手动点
-    if (!current && !autoOpened && d.threads.length) {
+    if (!current && !autoOpened && items.length) {
       autoOpened = true;
-      openThread(d.threads[0].thread_id);
+      openThread(items[0].thread_id);
     }
-  } catch (e) { setStatus('读取线程失败: ' + e, 'err'); }
+  } catch (e) { setStatus('读取线程失败: ' + (e.message || e), 'err'); }
   loadApprovals();
 }
 
@@ -493,23 +475,18 @@ async function send() {
   document.getElementById('btn-send').disabled = true;
   setStatus('提交中…');
   try {
-    const r = await fetch('/runs', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        task: task,
-        thread_id: current,
-        model: modelKey,
-        tools: document.getElementById('tools').checked,
-        dry: document.getElementById('dry').checked
-      })
+    const d = await ApClient.run({
+      task: task,
+      thread_id: current,
+      model: modelKey,
+      tools: document.getElementById('tools').checked,
+      dry: document.getElementById('dry').checked
     });
-    const d = await r.json();
-    if (!r.ok) { setStatus('提交失败: ' + (d.detail || r.status), 'err'); return; }
     document.getElementById('task').value = '';
     openThread(d.thread_id);
     loadThreads();
   } catch (e) {
-    setStatus('提交失败: ' + e, 'err');
+    setStatus('提交失败: ' + (e.message || e), 'err');
   } finally {
     document.getElementById('btn-send').disabled = false;
   }
@@ -526,25 +503,31 @@ function openThread(tid) {
   loadThreads();
   loadReplay(tid);
   if (es) { es.close(); es = null; }
-  es = new EventSource('/api/console/stream/' + encodeURIComponent(tid));
-  es.addEventListener('state', ev => renderState(JSON.parse(ev.data)));
+  // 事件流按契约的事件名走（run.state / run.done / run.approval / trace …）
+  es = new EventSource(ApClient.eventsUrl(tid));
+  es.addEventListener('run.started', () => setStatus('任务已提交…'));
+  es.addEventListener('run.state', ev => renderState(JSON.parse(ev.data)));
   es.addEventListener('trace', ev => {
     const t = JSON.parse(ev.data);
     setStatus('事件 ' + t.event, 'warn');
     document.getElementById('last').textContent = fmt(t.ts);
   });
-  es.addEventListener('done', () => {
+  es.addEventListener('run.done', () => {
     setStatus('已回复', 'ok');
     if (es) { es.close(); es = null; }
     if (current) loadReplay(current);
     loadThreads();
   });
-  es.addEventListener('approval', () => {
+  es.addEventListener('run.failed', ev => {
+    setStatus('任务失败: ' + (JSON.parse(ev.data).error || ''), 'err');
+    if (es) { es.close(); es = null; }
+  });
+  es.addEventListener('run.approval', () => {
     setStatus('等待人工批准（见左侧清单）', 'warn');
     if (es) { es.close(); es = null; }
     loadApprovals();
   });
-  es.addEventListener('idle', () => setStatus('等待中…'));
+  es.addEventListener('run.idle', () => setStatus('等待中…'));
   es.onerror = () => { if (es) setStatus('连接中断', 'err'); };
 }
 
@@ -602,8 +585,7 @@ function renderState(v) {
 
 async function loadReplay(tid) {
   try {
-    const r = await fetch('/threads/' + encodeURIComponent(tid) + '/replay');
-    const d = await r.json();
+    const d = await ApClient.replay(tid);
     let html = '<table><tr><th>时间</th><th>步</th><th>消息</th><th>token</th><th>来源</th><th>ID</th></tr>';
     (d.timeline || []).forEach(t => {
       html += '<tr><td>' + fmt(t.ts) + '</td><td>' + t.step + '</td><td>' + t.messages + '</td><td>'

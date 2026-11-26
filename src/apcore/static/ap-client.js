@@ -1,0 +1,170 @@
+/* ap-client.js —— 控制台用的薄客户端。
+ *
+ * 只做三件事：拼请求、发请求、把错误归一。
+ * 字段与路径一律按接口契约（/v1/*）来，不再在页面里各处手拼 URL。
+ *
+ * 契约版本随请求头带出去，页面可以据此判断服务端是不是同一版。
+ */
+'use strict';
+
+const ApClient = (() => {
+  let token = '';
+  let tenant = '';
+
+  function setAuth(opts) {
+    opts = opts || {};
+    if (typeof opts.token === 'string') token = opts.token;
+    if (typeof opts.tenant === 'string') tenant = opts.tenant;
+  }
+
+  function headers() {
+    const h = { 'Accept': 'application/json' };
+    if (token) h['Authorization'] = 'Bearer ' + token;
+    if (tenant) h['X-Ap-Tenant'] = tenant;
+    return h;
+  }
+
+  function query(params) {
+    if (!params) return '';
+    const parts = [];
+    Object.keys(params).forEach(k => {
+      if (params[k] === undefined || params[k] === null || params[k] === '') return;
+      parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+    });
+    return parts.length ? '?' + parts.join('&') : '';
+  }
+
+  class ApiError extends Error {
+    constructor(code, message, status, body) {
+      super(message || code);
+      this.code = code;
+      this.status = status;
+      this.body = body;
+    }
+  }
+
+  async function request(method, path, opts) {
+    opts = opts || {};
+    const h = headers();
+    let body;
+    if (opts.body !== undefined) {
+      h['Content-Type'] = 'application/json';
+      body = JSON.stringify(opts.body);
+    }
+    const res = await fetch(path + query(opts.params), {
+      method: method,
+      headers: h,
+      body: body,
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+    if (!res.ok) {
+      const code = (data && (data.error || data.code)) || ('http_' + res.status);
+      const msg = (data && (data.message || data.detail)) || ('请求失败（HTTP ' + res.status + '）');
+      throw new ApiError(code, msg, res.status, data);
+    }
+    return data;
+  }
+
+  const api = {
+    ApiError: ApiError,
+    setAuth: setAuth,
+
+    // --- 契约 v1 --------------------------------------------------------
+    meta: () => request('GET', '/v1/meta'),
+    run: payload => request('POST', '/v1/runs', { body: payload }),
+    getRun: id => request('GET', '/v1/runs/' + encodeURIComponent(id)),
+    resume: id => request('POST', '/v1/runs/' + encodeURIComponent(id) + '/resume'),
+    approvals: threadId => request('GET', '/v1/approvals', { params: { thread_id: threadId } }),
+    decideApproval: (id, decision, callIds) => request(
+      'POST', '/v1/approvals/' + encodeURIComponent(id),
+      { body: { decision: decision, call_ids: callIds || null } }
+    ),
+    threads: () => request('GET', '/v1/threads'),
+    threadState: id => request('GET', '/v1/threads/' + encodeURIComponent(id)),
+    threadMessages: id => request('GET', '/v1/threads/' + encodeURIComponent(id) + '/messages'),
+    replay: id => request('GET', '/v1/threads/' + encodeURIComponent(id) + '/replay'),
+    usage: () => request('GET', '/v1/usage'),
+    models: () => request('GET', '/v1/models'),
+    setCredential: payload => request('POST', '/v1/credentials', { body: payload }),
+    clearCredential: provider => request('DELETE', '/v1/credentials/' + encodeURIComponent(provider)),
+    testModel: payload => request('POST', '/v1/models/test', { body: payload }),
+    registerCustomModel: payload => request('POST', '/v1/models/custom', { body: payload }),
+  };
+
+  /* 事件流（SSE）。
+   * 有令牌时用 fetch 读流（EventSource 带不了 Authorization 头）；
+   * 没令牌时用 EventSource 更省事。
+   */
+  api.eventsUrl = id => '/v1/runs/' + encodeURIComponent(id) + '/events';
+
+  api.events = async function* (id) {
+    if (!token) {
+      // 无令牌：走 EventSource，按契约事件名回调
+      const es = new EventSource(api.eventsUrl(id));
+      const types = ['run.started', 'run.state', 'run.approval', 'run.done', 'run.failed', 'run.idle', 'trace'];
+      try {
+        const queue = [];
+        let notify = null;
+        const push = ev => { queue.push(ev); if (notify) notify(); };
+        types.forEach(t => es.addEventListener(t, e => push({ type: t, data: safeJson(e.data) })));
+        es.addEventListener('error', () => push({ type: 'error', data: {} }));
+        while (true) {
+          if (!queue.length) {
+            await new Promise(resolve => { notify = resolve; });
+            notify = null;
+            continue;
+          }
+          yield queue.shift();
+        }
+      } finally {
+        es.close();
+      }
+      return;
+    }
+    const res = await fetch(api.eventsUrl(id), { headers: headers() });
+    if (!res.ok) throw new ApiError('http_' + res.status, '事件流连接失败', res.status, null);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n\n')) >= 0) {
+        const frame = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const ev = parseFrame(frame);
+        if (ev) yield ev;
+      }
+    }
+  };
+
+  function safeJson(text) {
+    try { return JSON.parse(text); } catch (e) { return { raw: text }; }
+  }
+
+  function parseFrame(frame) {
+    let name = '';
+    const chunks = [];
+    frame.split('\n').forEach(line => {
+      if (!line || line.startsWith(':')) return;
+      const pos = line.indexOf(':');
+      if (pos < 0) return;
+      const key = line.slice(0, pos);
+      let value = line.slice(pos + 1);
+      if (value.startsWith(' ')) value = value.slice(1);
+      if (key === 'event') name = value;
+      else if (key === 'data') chunks.push(value);
+    });
+    if (!name && !chunks.length) return null;
+    const data = safeJson(chunks.join('\n'));
+    return { type: name || (data && data.type) || '', data: data };
+  }
+
+  return api;
+})();
+
+if (typeof window !== 'undefined') window.ApClient = ApClient;

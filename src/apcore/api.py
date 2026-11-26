@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
@@ -60,14 +60,16 @@ def current_identity(request: Request) -> Identity:
             remote_host=host,
         )
     except TenantError as exc:
-        raise HTTPException(status_code=contract.error_status(exc.code), detail=str(exc)) from exc
+        # 鉴权失败也按契约的错误体返回：接入方只需要认一种错误格式
+        raise service.ServiceError(exc.code, str(exc)) from exc
     # 请求作用域内把当前租户切过去：状态、记忆、审批、凭证都落到该租户目录
     request.state.identity = identity
     return identity
 
 
-def _service_error(exc: service.ServiceError) -> HTTPException:
-    return HTTPException(status_code=contract.error_status(exc.code), detail=str(exc))
+def _service_error(exc: service.ServiceError) -> service.ServiceError:
+    """（保留旧调用形态）业务错误直接抛出去，由统一异常处理器转成契约错误体。"""
+    return exc
 
 
 @app.exception_handler(service.ServiceError)
@@ -101,7 +103,7 @@ def v1_create_run(req: RunRequest, request: Request) -> RunResponse:
     try:
         return service.submit_run(req, identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.get("/v1/runs/{run_id}", response_model=RunResponse)
@@ -110,7 +112,7 @@ def v1_get_run(run_id: str, request: Request) -> RunResponse:
     try:
         return service.get_run(run_id, identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.post("/v1/runs/{run_id}/resume", response_model=RunResponse)
@@ -119,7 +121,7 @@ def v1_resume_run(run_id: str, request: Request) -> RunResponse:
     try:
         return service.resume_run(run_id, identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.get("/v1/runs/{run_id}/events")
@@ -151,7 +153,7 @@ def v1_list_approvals(request: Request, thread_id: str | None = None) -> dict[st
     try:
         items = service.list_approvals(thread_id, identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
     return {"items": [i.model_dump() for i in items]}
 
 
@@ -163,7 +165,7 @@ def v1_decide_approval(
     try:
         return service.decide_approval(approval_id, req, identity).model_dump()
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.get("/v1/threads")
@@ -172,8 +174,25 @@ def v1_list_threads(request: Request) -> dict[str, Any]:
     try:
         items = service.list_threads(identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
-    return {"items": [i.model_dump() for i in items]}
+        raise exc
+    from .checkpoint.store import get_store
+
+    store = get_store()
+    return {
+        "items": [i.model_dump() for i in items],
+        # 附加信息（运维视角，不影响契约语义）：状态库落在哪、用哪种后端
+        "backend": store.backend,
+        "db": str(store.db_path),
+    }
+
+
+@app.get("/v1/threads/{thread_id}/replay")
+def v1_replay_thread(thread_id: str, request: Request) -> dict[str, Any]:
+    identity = current_identity(request)
+    try:
+        return service.replay_thread(thread_id, identity)
+    except service.ServiceError as exc:
+        raise exc
 
 
 @app.get("/v1/threads/{thread_id}")
@@ -182,7 +201,7 @@ def v1_thread_state(thread_id: str, request: Request) -> dict[str, Any]:
     try:
         return service.thread_state(thread_id, identity).model_dump()
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.get("/v1/threads/{thread_id}/messages")
@@ -191,7 +210,7 @@ def v1_thread_messages(thread_id: str, request: Request) -> dict[str, Any]:
     try:
         return {"items": service.thread_messages(thread_id, identity)}
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.get("/v1/usage")
@@ -200,7 +219,7 @@ def v1_usage(request: Request) -> dict[str, Any]:
     try:
         return service.usage(identity, include_global=True).model_dump()
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.get("/v1/models")
@@ -209,7 +228,7 @@ def v1_models(request: Request) -> dict[str, Any]:
     try:
         return service.model_catalog(identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.post("/v1/credentials")
@@ -218,7 +237,7 @@ def v1_set_credential(req: CredentialRequest, request: Request) -> dict[str, Any
     try:
         return service.set_credential(req, identity).model_dump()
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.delete("/v1/credentials/{provider}")
@@ -227,7 +246,7 @@ def v1_clear_credential(provider: str, request: Request) -> dict[str, Any]:
     try:
         return service.clear_credential(provider, identity).model_dump()
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.post("/v1/models/custom")
@@ -236,7 +255,7 @@ def v1_register_custom_model(req: ModelTestRequest, request: Request) -> dict[st
     try:
         return service.register_custom_model(req, identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.post("/v1/models/test")
@@ -245,7 +264,7 @@ def v1_test_model(req: ModelTestRequest, request: Request) -> dict[str, Any]:
     try:
         return service.test_model(req, identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 # --------------------------------------------------------------------------
@@ -278,7 +297,7 @@ def create_run(req: RunRequest, request: Request) -> RunResponse:
     try:
         return service.submit_run(req, identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.get("/runs/{thread_id}", response_model=RunResponse)
@@ -287,7 +306,7 @@ def get_run(thread_id: str, request: Request) -> RunResponse:
     try:
         return service.get_run(thread_id, identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.get("/usage")
@@ -296,7 +315,7 @@ def usage(request: Request) -> dict[str, Any]:
     try:
         return service.usage(identity, include_global=True).model_dump()
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.get("/api/approvals")
@@ -305,7 +324,7 @@ def list_approvals(request: Request, thread_id: str | None = None) -> dict[str, 
     try:
         items = service.list_approvals(thread_id, identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
     return {"items": [i.model_dump() for i in items]}
 
 
@@ -317,7 +336,7 @@ def decide_approval(
     try:
         return service.decide_approval(approval_id, req, identity).model_dump()
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.post("/runs/{thread_id}/resume")
@@ -326,7 +345,7 @@ def resume_run(thread_id: str, request: Request) -> dict[str, Any]:
     try:
         return service.resume_run(thread_id, identity).model_dump()
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.get("/threads")
@@ -348,7 +367,7 @@ def replay_thread(thread_id: str, request: Request) -> dict[str, Any]:
     try:
         return service.replay_thread(thread_id, identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 # --------------------------------------------------------------------------
@@ -362,6 +381,18 @@ def console() -> HTMLResponse:
     from .webui import console_page
 
     return HTMLResponse(console_page())
+
+
+@app.get("/static/ap-client.js")
+def console_client_js() -> HTMLResponse:
+    """控制台用的薄客户端（请求封装与错误归一，路径按契约 /v1/*）。"""
+    from .webui import client_js
+
+    return HTMLResponse(
+        client_js(),
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @app.get("/api/console/threads")
@@ -383,7 +414,7 @@ def console_state(thread_id: str, request: Request) -> dict[str, Any]:
     try:
         return service.thread_state(thread_id, identity).model_dump()
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.get("/api/console/stream/{thread_id}")
@@ -418,7 +449,7 @@ def api_models(request: Request) -> dict[str, Any]:
     try:
         return service.model_catalog(identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.post("/api/credentials")
@@ -427,7 +458,7 @@ def api_set_credential(req: CredentialRequest, request: Request) -> dict[str, An
     try:
         return service.set_credential(req, identity).model_dump()
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.delete("/api/credentials/{provider}")
@@ -436,7 +467,7 @@ def api_clear_credential(provider: str, request: Request) -> dict[str, Any]:
     try:
         return service.clear_credential(provider, identity).model_dump()
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.post("/api/models/custom")
@@ -445,7 +476,7 @@ def api_register_custom_model(req: ModelTestRequest, request: Request) -> dict[s
     try:
         return service.register_custom_model(req, identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
 
 
 @app.post("/api/models/test")
@@ -454,4 +485,4 @@ def api_test_model(req: ModelTestRequest, request: Request) -> dict[str, Any]:
     try:
         return service.test_model(req, identity)
     except service.ServiceError as exc:
-        raise _service_error(exc) from exc
+        raise exc
