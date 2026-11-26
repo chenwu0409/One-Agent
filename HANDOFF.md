@@ -45,11 +45,12 @@
 - **依赖基线**：`requirements.lock.txt` 锁死 59 个包的精确版本，doctor 第 10 项核对环境漂移
 - **子 Agent 委派子图**（`src/apcore/subagents/`）：编码 / 评审 / 测试三种角色，各自独立预算、独立状态、独立模型路由，结构化交接与回执
 - **Web 控制台**（`src/apcore/webui.py` + `static/console.html`）：`ap console` 起服务，浏览器看对话、线程与回放
+- **Git 版本管理**：`main` 分支，基线提交 `ec4e12b`，工作区与运行产物已分离
 
 已知缺口（属于后续迭代，不是 bug）：
 
-- 子 Agent 委派子图未实现（`config/budgets.yaml` 里 `max_subagent_depth`、`subagent_return_tokens` 只是参数预留）
 - 压缩保真度回归评测集未搭建
+- 未接远程仓库（只有本地仓库，无 origin）
 
 ---
 
@@ -116,7 +117,26 @@ python -m apcore.cli run "你的任务"
 
 ---
 
-## 七、迁移基线（用于比对回归）
+## 七、Git 约定
+
+仓库已 `git init`（分支 `main`），基线提交 `ec4e12b`。改动按下面几条走：
+
+- **提交前必须跑自检**：`python -m apcore.cli doctor` 10 项 PASS + `python -m pytest -q` 全绿，再提交。
+- **一次提交一件事**：一个能力一个提交，提交信息首行写清楚交付了什么，body 写实现要点和自检结果。
+- **运行产物不入库**：`.agent/state/`（checkpoint、快照）、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env` 已在 `.gitignore`。
+- **但 L0/L1 记忆文件必须入库**：`.agent/constitution.md`、`.agent/goal.md`、`.agent/decisions.md`、`.agent/progress.md`、`.agent/refuted.md` 是项目资产，改动要留痕（宪法是最高层约束，更不能悄悄改）。
+- **换行统一**：`.gitattributes` 规定文本文件 LF 存储，避免 Windows 上整文件刷成差异。
+- **回滚**：`git log --oneline` 看历史，`git revert <sha>` 安全回滚单个提交。不要用 `reset --hard` 丢未提交的工作。
+
+```powershell
+git status                 # 看改了什么
+git diff                   # 看具体差异
+git add -A && git commit -m "..."
+```
+
+---
+
+## 八、迁移基线（用于比对回归）
 
 新目录验收结果，改动后若指标漂移需解释：
 
@@ -139,10 +159,11 @@ python -m apcore.cli run "你的任务"
 | 子 Agent | 三角色（coder/reviewer/tester），独立预算档案 + 独立 thread + 独立模型，深度封顶 1 |
 | 控制台 | `ap console --port 8000`，单文件页面，SSE 实时推送，离线假模型可演示 |
 | pytest | 31 passed（checkpoint 7 / deps 4 / subagents 11 / webui 4 / memory 5） |
+| 版本管理 | Git 仓库，分支 `main`，基线提交 `ec4e12b`，51 个文件入版本管理，运行产物已忽略 |
 
 ---
 
-## 八、命名坑（已经踩过，勿重犯）
+## 九、命名坑（已经踩过，勿重犯）
 
 - 包名不能叫 `platform`，与 Python 标准库同名，`python -m platform.cli` 会报 `__path__ attribute not found`。已改为 `apcore`。
 - 改包名后必须删旧 `*.egg-info` 再 `pip install -e .`，否则入口点残留旧模块名。
@@ -150,7 +171,7 @@ python -m apcore.cli run "你的任务"
 
 ---
 
-## 九、开工动作
+## 十、开工动作
 
 先确认三件事，再动下一项：
 
@@ -160,5 +181,7 @@ python -m apcore.cli run "你的任务"
 
 下一步是 P1 第 1 项：压缩保真回归评测集。开工前先出方案说明（样本来源、
 保真判定口径、召回率指标怎么算），确认后再写代码。
+
+每完成一项能力：跑一遍自检，然后按第七节的 Git 约定提交。
 
 有不清楚的先提问澄清，不要自行假设修改底层架构规则。

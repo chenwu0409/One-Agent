@@ -109,6 +109,25 @@ snapshot_mode: summary           # summary=自动只留摘要；full=自动落�
 
 可用 `AP_STATE_BACKEND=memory` 退回内存态（仅调试用）。
 
+## 版本管理
+
+仓库用 Git，分支 `main`，基线提交 `ec4e12b`（骨架基线：持久化 checkpointer + 子 Agent 委派 + Web 控制台）。
+
+```powershell
+git status                # 看改了什么
+git diff                  # 看具体差异
+git add -A
+git commit -m "说明这次交付了什么"
+```
+
+约定：
+
+- 提交前跑一遍 `python -m apcore.cli doctor`（10 项 PASS）与 `python -m pytest -q`（全绿）。
+- 一次提交一件事，提交信息写清交付内容和自检结果。
+- 运行产物不入库：`.agent/state/`、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env`。
+- 但 L0 宪法与 L1 账本（`.agent/constitution.md`、`goal/decisions/progress/refuted.md`）**要入库**——它们是项目资产，改动必须留痕。
+- `.gitattributes` 统一换行为 LF，避免 Windows 上整文件刷成差异。
+
 ## 命名注意
 
 包名用 `apcore` 而不是 `platform`。`platform` 与 Python 标准库同名，会直接导致
@@ -116,6 +135,5 @@ snapshot_mode: summary           # summary=自动只留摘要；full=自动落�
 
 ## 现在还不具备的能力（按顺序补）
 
-- 子 Agent 委派（当前只有单 Agent）→ 加 subgraph + 结构化交接 schema
-- 压缩保真度回归评测集 → 把历史轨迹做成可回放样本
+- 压缩保真度回归评测集 → 把历史轨迹做成可回放样本，量化"关键约束被摘丢"的概率
 - 租户隔离与鉴权 → API 层中间件
