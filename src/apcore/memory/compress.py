@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Sequence
 
 from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
@@ -27,6 +28,9 @@ class CompressionResult:
     digest: str
     archive_path: str = ""
     notes: list[str] | None = None
+    # 压缩后保留下来的原始消息（已被摘掉的部分在 L3 归档里）。
+    # 评测集靠它判断"这一轮模型到底看得见什么"，不用自己重算裁剪规则。
+    kept: list[BaseMessage] = field(default_factory=list)
 
     @property
     def gain(self) -> int:
@@ -118,12 +122,20 @@ def compress(
     profile: str | None = None,
     stage: str = "",
     force_level: str | None = None,
+    archive_home: Path | None = None,
 ) -> CompressionResult:
+    """压缩一段历史。
+
+    archive_home：指定 L3 归档写到哪个目录。默认写进项目的 `.agent/archive/`。
+    评测集传临时目录，避免评测污染真实归档。
+    """
     b = budget_for(profile)
     before = estimate_messages(messages)
     level = force_level or decide_level(before, profile)
     if level == "none":
-        return CompressionResult("none", before, before, 0, "", notes=["未达水位"])
+        return CompressionResult(
+            "none", before, before, 0, "", notes=["未达水位"], kept=list(messages)
+        )
 
     tail_keep = int(b["tail_keep_messages"])
     keep_from = max(0, len(messages) - tail_keep)
@@ -133,7 +145,8 @@ def compress(
     archive_ref = ""
     if dropped:
         shard = _shard(dropped)
-        path = layers.ArchiveWriter().write(
+        writer = layers.ArchiveWriter(root=archive_home) if archive_home else layers.ArchiveWriter()
+        path = writer.write(
             shard,
             [
                 {
@@ -151,7 +164,7 @@ def compress(
         digest = make_digest(dropped, stage=stage, archive_ref=archive_ref)
         after = estimate_messages(kept) + estimate_tokens(digest)
         return CompressionResult(
-            "L3", before, after, keep_from, digest, archive_ref
+            "L3", before, after, keep_from, digest, archive_ref, kept=list(kept)
         )
 
     # L4 全量重写：保留宪法与账本不动，只留最近若干轮
@@ -162,6 +175,7 @@ def compress(
     return CompressionResult(
         "L4", before, after, len(messages) - hard_keep, digest, archive_ref,
         notes=["触发硬水位，已降级到全量重写"],
+        kept=list(kept),
     )
 
 

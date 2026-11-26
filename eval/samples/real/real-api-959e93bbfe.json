@@ -1,0 +1,135 @@
+{
+  "case_id": "real-api-959e93bbfe",
+  "title": "真实轨迹 api-959e93bbfe",
+  "profile": "m27",
+  "force_level": "L3",
+  "notes": "从状态库导出的真实对话历史，已脱敏。",
+  "probe_question": "",
+  "probe_answer": "",
+  "messages": [
+    {
+      "type": "human",
+      "content": "你好，介绍一下这个项目",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "ai",
+      "content": "先看一下项目说明。",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": [
+        {
+          "name": "read_file",
+          "args": {
+            "path": "README.md"
+          },
+          "id": "fake_1",
+          "type": "tool_call"
+        }
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "# Agent Platform（路线 A 骨架）\n\n基于 **LangGraph（运行时）+ LangChain（组件层）+ 自研控制层** 的公司级多 Agent 平台骨架。\n目标是先把\"骨架能跑、结构不歪\"这件事做出来，再往上长业务。\n\n## 三条设计红线\n\n1. **对话是视图，磁盘才是真相。** 每次进模型都从四层记忆现拼 payload，历史消息不直接进模型。\n2. **只有 L2 允许压缩。** L0 宪法、L1 账本、L3 档案一律不经过摘要器，从结构上杜绝\"压缩丢约束\"。\n3. **连续性是状态机问题。** 靠 `.agent/` + checkpoint 恢复，不靠对话续命。\n\n## 目录\n\n```\nsrc/apcore/\n  settings.py        配置与路径（YAML 管预算，环境变量管凭证）\n  models.py          模型注册表、OpenAI 兼容适配、路由、成本核算、计价护栏\n  memory/layers.py   四层记忆读写、决策/证伪追加、产物登记、L3 归档\n  memory/assemble.py 上下文装配 + 工具结果遮蔽 + token 估算\n  memory/compress.py 五级压缩阶梯 + 结构化摘要卡 + 摘要验收\n  graph.py           LangGraph 主图（compress → agent → tools）\n  checkpoint/        SQLite 持久化 checkpointer、审计快照、任务回放\n  tools.py           受控文件读写、受控 shell、账本写入\n  trace.py           JSONL 追踪\n  api.py             FastAPI 最小可用面\n  cli.py             init / doctor / run / status / threads / snapshot / replay / resume\n```\n\n## 快速开始\n\n```powershell\npwsh -File scripts\\verify.ps1                        # 建环境 + 装依赖 + 离线自检 + 回归\n.\\.venv\\Scripts\\python.exe -m apcore.cli run \"任意任务\" --dry   # 假模型干跑，验证循环闭环\nCopy-Item .env.example .env                          # 填凭证\n.\\.venv\\Scripts\\python.exe -m apcore.cli run \"梳理 src 下的模块依赖\"\n```\n\n## 依赖版本口径\n\n- `pyproject.toml`：下界 = 实测通过的版本，上界 = 下个大版本之前（例如 `langgraph>=1.2.24,<2`）。\n- `requirements.lock.txt`：精确锁定 59 个包的实际版本，新机器照此安装即可复现同一环境。\n- `doctor` 第 10 项逐项比对\"锁文件 vs 当前环境\"，**版本漂移即 FAIL**，并给出刷新命令。\n- 升级流程：`pip install -U <包名>` → `python scripts\\make_lock.py` → 跑 `doctor` 与 `pytest`。\n\n当前基线：langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / langgraph-checkpoint 4.3.2 / langgraph-checkpoint-sqlite 3.1.3 / pydantic 2.14.4 / fastapi 0.165.0 / pytest 9.2.0（均为 PyPI 当前最新稳定版）。\n\nAPI：\n\n```powershell\n.\\.venv\\Scripts\\python.exe -m uvicorn apcore.api:app --port 8000\n```\n\n## Web 控制台（看得见的 Agent 窗口）\n\n```powershell\n.\\.venv\\Scripts\\python.exe -m apcore.cli console --port 8000\n# 浏览器打开 http://127.0.0.1:8000/\n```\n\n页面能做的事：新建任务（可勾\"离线假模型\"，不需要任何 API Key）、看对话与工具调用、\n看线程列表、切换\"回放\"页查看 checkpoint 时间线与 trace 事件。\n\n实现要点：单文件 HTML + 原生 JS，不引任何 CDN，内网/离线可用；页面读的是 checkpoint 里的\n真实状态（磁盘是真相），不另存一份对话；实时性靠 SSE 推送。\n\n![控制台](docs/console.jpg)\n\n## 子 Agent 委派\n\n主 Agent 通过工具 `delegate_task` 把子任务交给独立子 Agent（编码 / 代码评审 / 测试）：\n\n```\ndelegate_task(role=\"coder\", objective=\"…\", acceptance=\"…\", inputs=\"…\", constraints=\"…\")\n```\n\n- **上下文隔离**：子 Agent 看不到主图对话，但一定看得到 L0 宪法与 L1 账本；\n- **独立预算**：每个角色在 `config/budgets.yaml` 里有自己的预算档案，闸门焊在调模型之前；\n- **独立状态**：子图状态写在 `sub-<父任务>-<子任务号>` 线程，可单独回放与审计；\n- **深度封顶**：子 Agent 的工具集里没有委派工具，不会无限下派；\n- **回执限长**：回给主 Agent 的结构化回执受 `subagent_return_tokens` 约束，不灌爆主上下文。\n\n## 状态持久化（SQLite checkpointer）\n\n运行状态落在 `.agent/state/checkpoints.db`，进程重启后同一 `thread_id` 可以接着跑。\n\n```powershell\n.\\.venv\\Scripts\\python.exe -m apcore.cli threads                 # 列出所有 thread\n.\\.venv\\Scripts\\python.exe -m apcore.cli snapshot <thread>       # 生成完整快照（消息全文）\n.\\.venv\\Scripts\\python.exe -m apcore.cli snapshot <thread> --summary   # 只追加一条摘要记录\n.\\.venv\\Scripts\\python.exe -m apcore.cli replay <thread>         # 回放 checkpoint 时间线\n.\\.venv\\Scripts\\python.exe -m apcore.cli resume <thread> --dry   # 从最后一个 checkpoint 续跑\n.\\.venv\\Scripts\\python.exe -m apcore.cli run \"任务\" --thread t1 --resume\n.\\.venv\\Scripts\\python.exe -m apcore.cli prune --keep 50          # 每 thread 只保留最近 50 个 checkpoint\n```\n\n留痕分两档：\n\n- **摘要档（默认，自动）**——每个任务结束追加一行元数据（任务、步数、消息条数、token 估算、摘要卡长度）到 `.agent/state/snapshots/<thread>.index.jsonl`，成本极低。\n- **完整档（按需，手动）**——`ap snapshot <thread>` 才落消息全文的 JSON 文件。\n\n保留策略写在 `config/budgets.yaml` 的 `limits` 里：\n\n```yaml\ncheckpoint_keep_per_thread: 0   # 0=不自动清理；>0 时每次任务结束只保留最近 N 个 checkpoint\nsnapshot_mode: summary           # summary=自动只留摘要；full=自动落完整快照\n```\n\n清理时会额外保留最老那条的父节点，避免链路断裂导致断点续跑失效。\n\n可用 `AP_STATE_BACKEND=memory` 退回内存态（仅调试用）。\n\n## 版本管理\n\n仓库用 Git，分支 `main`，基线提交 `ec4e12b`（骨架基线：持久化 checkpointer + 子 Agent 委派 + Web 控制台）。\n\n```powershell\ngit status                # 看改了什么\ngit diff                  # 看具体差异\ngit add -A\ngit commit -m \"说明这次交付了什么\"\n```\n\n约定：\n\n- 提交前跑一遍 `python -m apcore.cli doctor`（10 项 PASS）与 `python -m pytest -q`（全绿）。\n- 一次提交一件事，提交信息写清交付内容和自检结果。\n- 运行产物不入库：`.agent/state/`、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env`。\n- 但 L0 宪法与 L1 账本（`.agent/constitution.md`、`goal/decisions/progress/refuted.md`）**要入库**——它们是项目资产，改动必须留痕。\n- `.gitattributes` 统一换行为 LF，避免 Windows 上整文件刷成差异。\n\n## 命名注意\n\n包名用 `apcore` 而不是 `platform`。`platform` 与 Python 标准库同名，会直接导致\n`ModuleNotFoundError: __path__ attribute not found on 'platform'`。这个坑在骨架期一定要踩一次并记住。\n\n## 现在还不具备的能力（按顺序补）\n\n- 压缩保真度回归评测集 → 把历史轨迹做成可回放样本，量化\"关键约束被摘丢\"的概率\n- 租户隔离与鉴权 → API 层中间件\n",
+      "name": "read_file",
+      "tool_call_id": "fake_1",
+      "tool_calls": null
+    },
+    {
+      "type": "ai",
+      "content": "阶段性结论：项目说明已读取，骨架包含配置、记忆、图运行时、工具与追踪五部分。证据指针：README.md。下一步：配置 .env 后跑真实任务。",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "human",
+      "content": "再补充一句：把结论写短点",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "ai",
+      "content": "先看一下项目说明。",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": [
+        {
+          "name": "read_file",
+          "args": {
+            "path": "README.md"
+          },
+          "id": "fake_1",
+          "type": "tool_call"
+        }
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "# Agent Platform（路线 A 骨架）\n\n基于 **LangGraph（运行时）+ LangChain（组件层）+ 自研控制层** 的公司级多 Agent 平台骨架。\n目标是先把\"骨架能跑、结构不歪\"这件事做出来，再往上长业务。\n\n## 三条设计红线\n\n1. **对话是视图，磁盘才是真相。** 每次进模型都从四层记忆现拼 payload，历史消息不直接进模型。\n2. **只有 L2 允许压缩。** L0 宪法、L1 账本、L3 档案一律不经过摘要器，从结构上杜绝\"压缩丢约束\"。\n3. **连续性是状态机问题。** 靠 `.agent/` + checkpoint 恢复，不靠对话续命。\n\n## 目录\n\n```\nsrc/apcore/\n  settings.py        配置与路径（YAML 管预算，环境变量管凭证）\n  models.py          模型注册表、OpenAI 兼容适配、路由、成本核算、计价护栏\n  memory/layers.py   四层记忆读写、决策/证伪追加、产物登记、L3 归档\n  memory/assemble.py 上下文装配 + 工具结果遮蔽 + token 估算\n  memory/compress.py 五级压缩阶梯 + 结构化摘要卡 + 摘要验收\n  graph.py           LangGraph 主图（compress → agent → tools）\n  checkpoint/        SQLite 持久化 checkpointer、审计快照、任务回放\n  tools.py           受控文件读写、受控 shell、账本写入\n  trace.py           JSONL 追踪\n  api.py             FastAPI 最小可用面\n  cli.py             init / doctor / run / status / threads / snapshot / replay / resume\n```\n\n## 快速开始\n\n```powershell\npwsh -File scripts\\verify.ps1                        # 建环境 + 装依赖 + 离线自检 + 回归\n.\\.venv\\Scripts\\python.exe -m apcore.cli run \"任意任务\" --dry   # 假模型干跑，验证循环闭环\nCopy-Item .env.example .env                          # 填凭证\n.\\.venv\\Scripts\\python.exe -m apcore.cli run \"梳理 src 下的模块依赖\"\n```\n\n## 依赖版本口径\n\n- `pyproject.toml`：下界 = 实测通过的版本，上界 = 下个大版本之前（例如 `langgraph>=1.2.24,<2`）。\n- `requirements.lock.txt`：精确锁定 59 个包的实际版本，新机器照此安装即可复现同一环境。\n- `doctor` 第 10 项逐项比对\"锁文件 vs 当前环境\"，**版本漂移即 FAIL**，并给出刷新命令。\n- 升级流程：`pip install -U <包名>` → `python scripts\\make_lock.py` → 跑 `doctor` 与 `pytest`。\n\n当前基线：langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / langgraph-checkpoint 4.3.2 / langgraph-checkpoint-sqlite 3.1.3 / pydantic 2.14.4 / fastapi 0.165.0 / pytest 9.2.0（均为 PyPI 当前最新稳定版）。\n\nAPI：\n\n```powershell\n.\\.venv\\Scripts\\python.exe -m uvicorn apcore.api:app --port 8000\n```\n\n## Web 控制台（看得见的 Agent 窗口）\n\n```powershell\n.\\.venv\\Scripts\\python.exe -m apcore.cli console --port 8000\n# 浏览器打开 http://127.0.0.1:8000/\n```\n\n页面能做的事：新建任务（可勾\"离线假模型\"，不需要任何 API Key）、看对话与工具调用、\n看线程列表、切换\"回放\"页查看 checkpoint 时间线与 trace 事件。\n\n实现要点：单文件 HTML + 原生 JS，不引任何 CDN，内网/离线可用；页面读的是 checkpoint 里的\n真实状态（磁盘是真相），不另存一份对话；实时性靠 SSE 推送。\n\n![控制台](docs/console.jpg)\n\n## 子 Agent 委派\n\n主 Agent 通过工具 `delegate_task` 把子任务交给独立子 Agent（编码 / 代码评审 / 测试）：\n\n```\ndelegate_task(role=\"coder\", objective=\"…\", acceptance=\"…\", inputs=\"…\", constraints=\"…\")\n```\n\n- **上下文隔离**：子 Agent 看不到主图对话，但一定看得到 L0 宪法与 L1 账本；\n- **独立预算**：每个角色在 `config/budgets.yaml` 里有自己的预算档案，闸门焊在调模型之前；\n- **独立状态**：子图状态写在 `sub-<父任务>-<子任务号>` 线程，可单独回放与审计；\n- **深度封顶**：子 Agent 的工具集里没有委派工具，不会无限下派；\n- **回执限长**：回给主 Agent 的结构化回执受 `subagent_return_tokens` 约束，不灌爆主上下文。\n\n## 状态持久化（SQLite checkpointer）\n\n运行状态落在 `.agent/state/checkpoints.db`，进程重启后同一 `thread_id` 可以接着跑。\n\n```powershell\n.\\.venv\\Scripts\\python.exe -m apcore.cli threads                 # 列出所有 thread\n.\\.venv\\Scripts\\python.exe -m apcore.cli snapshot <thread>       # 生成完整快照（消息全文）\n.\\.venv\\Scripts\\python.exe -m apcore.cli snapshot <thread> --summary   # 只追加一条摘要记录\n.\\.venv\\Scripts\\python.exe -m apcore.cli replay <thread>         # 回放 checkpoint 时间线\n.\\.venv\\Scripts\\python.exe -m apcore.cli resume <thread> --dry   # 从最后一个 checkpoint 续跑\n.\\.venv\\Scripts\\python.exe -m apcore.cli run \"任务\" --thread t1 --resume\n.\\.venv\\Scripts\\python.exe -m apcore.cli prune --keep 50          # 每 thread 只保留最近 50 个 checkpoint\n```\n\n留痕分两档：\n\n- **摘要档（默认，自动）**——每个任务结束追加一行元数据（任务、步数、消息条数、token 估算、摘要卡长度）到 `.agent/state/snapshots/<thread>.index.jsonl`，成本极低。\n- **完整档（按需，手动）**——`ap snapshot <thread>` 才落消息全文的 JSON 文件。\n\n保留策略写在 `config/budgets.yaml` 的 `limits` 里：\n\n```yaml\ncheckpoint_keep_per_thread: 0   # 0=不自动清理；>0 时每次任务结束只保留最近 N 个 checkpoint\nsnapshot_mode: summary           # summary=自动只留摘要；full=自动落完整快照\n```\n\n清理时会额外保留最老那条的父节点，避免链路断裂导致断点续跑失效。\n\n可用 `AP_STATE_BACKEND=memory` 退回内存态（仅调试用）。\n\n## 版本管理\n\n仓库用 Git，分支 `main`，基线提交 `ec4e12b`（骨架基线：持久化 checkpointer + 子 Agent 委派 + Web 控制台）。\n\n```powershell\ngit status                # 看改了什么\ngit diff                  # 看具体差异\ngit add -A\ngit commit -m \"说明这次交付了什么\"\n```\n\n约定：\n\n- 提交前跑一遍 `python -m apcore.cli doctor`（10 项 PASS）与 `python -m pytest -q`（全绿）。\n- 一次提交一件事，提交信息写清交付内容和自检结果。\n- 运行产物不入库：`.agent/state/`、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env`。\n- 但 L0 宪法与 L1 账本（`.agent/constitution.md`、`goal/decisions/progress/refuted.md`）**要入库**——它们是项目资产，改动必须留痕。\n- `.gitattributes` 统一换行为 LF，避免 Windows 上整文件刷成差异。\n\n## 命名注意\n\n包名用 `apcore` 而不是 `platform`。`platform` 与 Python 标准库同名，会直接导致\n`ModuleNotFoundError: __path__ attribute not found on 'platform'`。这个坑在骨架期一定要踩一次并记住。\n\n## 现在还不具备的能力（按顺序补）\n\n- 压缩保真度回归评测集 → 把历史轨迹做成可回放样本，量化\"关键约束被摘丢\"的概率\n- 租户隔离与鉴权 → API 层中间件\n",
+      "name": "read_file",
+      "tool_call_id": "fake_1",
+      "tool_calls": null
+    },
+    {
+      "type": "ai",
+      "content": "阶段性结论：项目说明已读取，骨架包含配置、记忆、图运行时、工具与追踪五部分。证据指针：README.md。下一步：配置 .env 后跑真实任务。",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    }
+  ],
+  "facts": [
+    {
+      "kind": "intent",
+      "text": "你好，介绍一下这个项目",
+      "must_keep": false,
+      "origin": "msg0"
+    },
+    {
+      "kind": "evidence",
+      "text": "/layers.py",
+      "must_keep": true,
+      "origin": "msg2"
+    },
+    {
+      "kind": "evidence",
+      "text": "/assemble.py",
+      "must_keep": true,
+      "origin": "msg2"
+    },
+    {
+      "kind": "evidence",
+      "text": "/compress.py",
+      "must_keep": true,
+      "origin": "msg2"
+    },
+    {
+      "kind": "evidence",
+      "text": "/budgets.yaml",
+      "must_keep": true,
+      "origin": "msg2"
+    },
+    {
+      "kind": "evidence",
+      "text": "/state/snapshots/<thread>.index.json",
+      "must_keep": true,
+      "origin": "msg2"
+    },
+    {
+      "kind": "evidence",
+      "text": "/constitution.md`、`goal/decisions/progress/refuted.md",
+      "must_keep": true,
+      "origin": "msg2"
+    },
+    {
+      "kind": "intent",
+      "text": "再补充一句：把结论写短点",
+      "must_keep": false,
+      "origin": "msg4"
+    }
+  ]
+}

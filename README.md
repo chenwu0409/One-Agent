@@ -25,10 +25,14 @@ src/apcore/
   subagents/         子 Agent 委派子图（编码 / 评审 / 测试）
   tools.py           受控文件读写、受控 shell、账本写入、子 Agent 委派工具
   trace.py           JSONL 追踪
+  eval/              压缩保真度评测集（spec / redact / cases / judge / runner / report / selftest）
   webui.py + static/console.html  Web 控制台（对话 / 模型接入 / 回放）
   api.py             FastAPI 最小可用面
-  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console
+  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval
 ```
+
+另有 `eval/samples/real/` 存放脱敏后的真实轨迹样本（进版本管理，当回归基线用）、
+`docs/eval/compression.md` 与 `docs/eval/compression.json` 存放评测基线报告。
 
 ## 快速开始
 
@@ -137,6 +141,34 @@ snapshot_mode: summary           # summary=自动只留摘要；full=自动落�
 
 可用 `AP_STATE_BACKEND=memory` 退回内存态（仅调试用）。
 
+## 压缩保真度评测集（只测量，不改策略）
+
+回答一个问题：**历史被压缩之后，关键约束还在不在？**
+
+```powershell
+.\.venv\Scripts\python.exe -m apcore.cli eval compress                # 出报告
+.\.venv\Scripts\python.exe -m apcore.cli eval compress --out docs/eval  # 顺便落盘
+.\.venv\Scripts\python.exe -m apcore.cli eval export-real              # 把真实轨迹脱敏后入库
+```
+
+评测口径分三层，不混：
+
+| 层 | 含义 | 判定 |
+|---|---|---|
+| **红线** | 宪法条款、账本内容、证据指针（路径:行号 / sha / 错误码） | **100% 硬门槛**，掉一条即失败 |
+| **可见性** | 关键诉求在"模型这一轮当下看得见的内容"里的比例 | 只报告，不判失败 |
+| **预警** | 用户说过、但没写进 L0/L1 的约束 | 单列清单，是流程信号不是压缩 bug |
+
+另外两项结构性指标不看模型也不看关键词，只看事实：L0/L1 是否逐字进载荷、
+被摘掉的每条消息是否都能在归档里按原样找回（"看不见"可以，"找不回"不行）。
+
+**尺子要自己验。** `doctor` 第 12 项会故意造四种坏压缩（不归档 / 改写宪法 /
+改写证据 / 切出孤儿工具调用），确认评测集全部抓得住，且正常压缩不误报。
+尺子不准就等于拿坏尺子改策略，所以这项是硬门槛。
+
+真实轨迹样本入库前必须过一遍脱敏（密钥、令牌、邮箱、用户主目录），
+但 commit sha、行号、错误码原样保留——评测集要盯的就是它们。
+
 ## 版本管理
 
 仓库用 Git，分支 `main`，基线提交 `ec4e12b`（骨架基线：持久化 checkpointer + 子 Agent 委派 + Web 控制台）。
@@ -150,7 +182,7 @@ git commit -m "说明这次交付了什么"
 
 约定：
 
-- 提交前跑一遍 `python -m apcore.cli doctor`（11 项 PASS）与 `python -m pytest -q`（全绿）。
+- 提交前跑一遍 `python -m apcore.cli doctor`（12 项 PASS）与 `python -m pytest -q`（全绿）。
 - 一次提交一件事，提交信息写清交付内容和自检结果。
 - 运行产物不入库：`.agent/state/`、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env`。
 - 但 L0 宪法与 L1 账本（`.agent/constitution.md`、`goal/decisions/progress/refuted.md`）**要入库**——它们是项目资产，改动必须留痕。
@@ -163,5 +195,6 @@ git commit -m "说明这次交付了什么"
 
 ## 现在还不具备的能力（按顺序补）
 
-- 压缩保真度回归评测集 → 把历史轨迹做成可回放样本，量化"关键约束被摘丢"的概率
+- 压缩策略修复 → 评测已实测出三处缺陷（归档漏写、尾部裁剪切出孤儿工具调用、摘要卡证据指针被截断），
+  等方案确认后再动压缩逻辑
 - 租户隔离与鉴权 → API 层中间件

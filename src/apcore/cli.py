@@ -214,6 +214,23 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("模型目录与凭证", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 12. 压缩保真评测集 ==")
+    try:
+        from .eval.selftest import self_check
+
+        checks = self_check()
+        bad = [c for c in checks if not c.passed]
+        if bad:
+            for c in bad:
+                ok_all = _fail(f"评测判定·{c.name}", c.detail) and ok_all
+        else:
+            ok_all = (
+                _ok("评测判定自检", f"{len(checks)} 项（故意造坏压缩，确认都抓得住）")
+                and ok_all
+            )
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("评测判定自检", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -424,6 +441,57 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval(args: argparse.Namespace) -> int:
+    """压缩保真度评测：出一份"哪些关键信息被摘丢了"的报告。
+
+    这一步只测量，不改压缩策略。报告里的红线指标是硬门槛。
+    """
+    from .eval import report as rep
+    from .eval import runner
+
+    probe = None
+    if args.deep:
+        from .eval.runner import make_probe_model
+
+        model_key = args.model or ""
+        try:
+            probe = make_probe_model(model_key)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[深度评测] 模型不可用，跳过：{exc}")
+            return 2
+
+    report = runner.run_eval(profile=args.profile, deep=args.deep, probe_model=probe)
+
+    if args.json:
+        print(rep.render_json(report), end="")
+    else:
+        print(rep.render_markdown(report), end="")
+
+    if args.out:
+        out_dir = Path(args.out)
+        paths = rep.write_report(report, out_dir)
+        if not args.json:
+            print(f"\n报告已写入: {paths['markdown']} / {paths['json']}")
+
+    return 0 if report.passed else 1
+
+
+def cmd_eval_export(args: argparse.Namespace) -> int:
+    """把状态库里的真实对话历史脱敏后导出成回归样本。"""
+    from .checkpoint.store import get_store
+    from .eval import cases as case_mod
+
+    store = get_store()
+    threads = args.thread or [row["thread_id"] for row in store.list_threads()]
+    written = case_mod.export_real_cases(threads, store=store)
+    if not written:
+        print("没有可导出的轨迹（线程太短或状态库为空）")
+        return 1
+    for path in written:
+        print(f"已导出: {path}")
+    return 0
+
+
 def cmd_console(args: argparse.Namespace) -> int:
     """启动 Web 控制台（浏览器打开 http://127.0.0.1:<port>/）。"""
     import uvicorn
@@ -486,6 +554,21 @@ def main(argv: list[str] | None = None) -> int:
     p_st = sub.add_parser("status", help="查看预算、用量与产物")
     p_st.add_argument("--profile", default="")
     p_st.set_defaults(func=cmd_status)
+
+    p_eval = sub.add_parser("eval", help="压缩保真度评测（只测量，不改策略）")
+    p_eval_sub = p_eval.add_subparsers(dest="sub", required=True)
+
+    p_ec = p_eval_sub.add_parser("compress", help="跑压缩保真度评测并出报告")
+    p_ec.add_argument("--profile", default="", help="覆盖样本的预算档案")
+    p_ec.add_argument("--json", action="store_true", help="输出 JSON 而不是 Markdown")
+    p_ec.add_argument("--out", default="", help="把报告写到指定目录")
+    p_ec.add_argument("--deep", action="store_true", help="额外做可回答性探测（需要真实模型，会花钱）")
+    p_ec.add_argument("--model", default="", help="深度评测用哪个模型")
+    p_ec.set_defaults(func=cmd_eval)
+
+    p_ee = p_eval_sub.add_parser("export-real", help="把状态库里的真实对话脱敏后导出成回归样本")
+    p_ee.add_argument("--thread", action="append", default=[], help="只导出指定线程，可重复")
+    p_ee.set_defaults(func=cmd_eval_export)
 
     args = parser.parse_args(argv)
     return int(args.func(args))

@@ -1,0 +1,68 @@
+{
+  "case_id": "real-api-f26c1dc88b",
+  "title": "真实轨迹 api-f26c1dc88b",
+  "profile": "m27",
+  "force_level": "L3",
+  "notes": "从状态库导出的真实对话历史，已脱敏。",
+  "probe_question": "",
+  "probe_answer": "",
+  "messages": [
+    {
+      "type": "human",
+      "content": "这个项目是做什么的？",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "ai",
+      "content": "先看一下项目说明。",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": [
+        {
+          "name": "read_file",
+          "args": {
+            "path": "README.md"
+          },
+          "id": "fake_1",
+          "type": "tool_call"
+        }
+      ]
+    },
+    {
+      "type": "human",
+      "content": "这个项目是做什么的？一句话说明。",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "human",
+      "content": "这个项目是做什么的？一句话说明。",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    }
+  ],
+  "facts": [
+    {
+      "kind": "intent",
+      "text": "这个项目是做什么的？",
+      "must_keep": false,
+      "origin": "msg0"
+    },
+    {
+      "kind": "intent",
+      "text": "这个项目是做什么的？一句话说明。",
+      "must_keep": false,
+      "origin": "msg2"
+    },
+    {
+      "kind": "intent",
+      "text": "这个项目是做什么的？一句话说明。",
+      "must_keep": false,
+      "origin": "msg3"
+    }
+  ]
+}

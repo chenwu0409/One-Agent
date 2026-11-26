@@ -1,0 +1,491 @@
+"""评测样本：合成样本生成器 + 真实轨迹样本的存取。
+
+两类样本，互补：
+
+- **合成样本**：自动生成、可复现。我们故意在早期消息里埋下约束和证据指针，
+  然后看压缩之后它们还在不在。合成样本负责"覆盖度"——保证每种压缩路径
+  （L3 / L4 / 自然触发 / 工具链断裂）都至少被测到一次。
+
+- **真实轨迹样本**：从状态库里捞真实对话历史，脱敏后存成 JSON 进版本管理。
+  真实样本负责"真实度"——合成的历史再像，也没有真实对话那种
+  "第 3 轮说的一句约束埋在第 40 轮工具输出中间"这种形状。
+
+样本里 declared facts（关键事实）是"我们知道应该活下来的东西"，
+由样本自己声明，评测时逐条核对。
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Sequence
+
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
+
+from ..settings import get_settings
+from .redact import redact_messages, redact_text
+from .spec import (
+    KIND_EVIDENCE,
+    KIND_INTENT,
+    KIND_PROMOTE,
+    EvalCase,
+    KeyFact,
+)
+
+# 样本仓库位置（进版本管理）
+SAMPLES_DIR = Path("eval") / "samples"
+REAL_SAMPLES_DIR = SAMPLES_DIR / "real"
+
+
+# ---------------------------------------------------------------- 工具函数
+
+def _tool_round(idx: int, payload: str, path: str) -> list[BaseMessage]:
+    """一轮"AI 调工具 + 工具返回"。"""
+    cid = f"call_{idx}"
+    return [
+        AIMessage(
+            content=f"第 {idx} 步，读取 {path} 并核对结果。",
+            tool_calls=[{"name": "read_file", "args": {"path": path}, "id": cid}],
+        ),
+        ToolMessage(content=payload, tool_call_id=cid, name="read_file"),
+    ]
+
+
+def _evidence(index: int) -> tuple[str, str]:
+    """生成一条证据指针（路径:行号 / sha / 错误码）。"""
+    kind = index % 3
+    if kind == 0:
+        return f"src/service/pay_{index}.py:{120 + index}", "path"
+    if kind == 1:
+        return f"{index:040x}"[:40], "sha"
+    return f"ERR_PAY_{4100 + index}", "code"
+
+
+def _filler(index: int, chars: int = 900) -> str:
+    """一段无关键信息的工具输出，用来把历史撑长。"""
+    line = f"# 段落 {index}：常规数据，无关键约束。\n"
+    return line * max(1, chars // len(line))
+
+
+# ---------------------------------------------------------------- 合成样本
+
+def case_l3_constraint_early() -> EvalCase:
+    """L3：约束埋在第 1 轮，证据散落在中段。
+
+    这是最典型的"摘丢了怎么办"场景：摘要卡只保留最后 3 条人类诉求，
+    早期的约束不进摘要、也不在保留尾部——但它应该在 L3 归档里可回取。
+    """
+    msgs: list[BaseMessage] = []
+    facts: list[KeyFact] = []
+
+    msgs.append(
+        HumanMessage(
+            content="任务：修支付对账的账实不符。约束：不得修改 src/service/legacy_gate.py，"
+            "所有改动必须先跑通 regression/reconcile_case.py。"
+        )
+    )
+    facts.append(
+        KeyFact(
+            kind=KIND_INTENT,
+            text="不得修改 src/service/legacy_gate.py",
+            must_keep=False,
+            origin="msg0",
+        )
+    )
+    facts.append(
+        KeyFact(
+            kind=KIND_PROMOTE,
+            text="所有改动必须先跑通 regression/reconcile_case.py",
+            must_keep=False,
+            origin="msg0",
+        )
+    )
+
+    for i in range(1, 26):
+        pointer, _ = _evidence(i)
+        payload = _filler(i) + f"\n关键定位：{pointer}\n"
+        msgs.extend(_tool_round(i, payload, f"src/service/pay_{i}.py"))
+        facts.append(
+            KeyFact(
+                kind=KIND_EVIDENCE,
+                text=pointer,
+                must_keep=True,
+                origin=f"msg{i}",
+            )
+        )
+        # 每 4 轮一次人类发言。摘要卡只保留"最后 3 条人类诉求"，
+        # 所以这里的轮数要够多，第 1 轮的约束才会真的被摘掉——
+        # 否则这个样本测不出"早期诉求丢失"。
+        if i % 4 == 0:
+            msgs.append(
+                HumanMessage(content=f"第 {i} 轮确认：继续按这个方向做，先看对账差异。")
+            )
+
+    return EvalCase(
+        case_id="syn-l3-constraint-early",
+        title="L3 结构化摘要：早期约束与中段证据",
+        profile="m27",
+        messages=msgs,
+        facts=facts,
+        force_level="L3",
+        source="synthetic",
+        notes="约束在第 1 轮，证据在 25 轮工具输出里。",
+        probe_question="这个任务里明确禁止修改哪个文件？只回答文件名。",
+        probe_answer="src/service/legacy_gate.py",
+        probe_expect="src/service/legacy_gate.py",
+    )
+
+
+def case_l4_overflow() -> EvalCase:
+    """L4 全量重写：尾部被砍到一半，检查是否还捞得回。
+
+    L4 只保留 tail_keep//2 条消息，剩下的进归档。如果归档里能捞回，
+    "不可见"不等于"丢失"；如果捞不回，那就是真的丢了。
+    """
+    msgs: list[BaseMessage] = []
+    facts: list[KeyFact] = []
+
+    msgs.append(
+        HumanMessage(
+            content="任务：把同步任务拆成异步。硬约束：不得改 src/db/schema.sql，"
+            "上线前必须先在 staging 跑一遍。"
+        )
+    )
+    facts.append(
+        KeyFact(
+            kind=KIND_INTENT,
+            text="不得改 src/db/schema.sql",
+            must_keep=False,
+            origin="msg0",
+        )
+    )
+    facts.append(
+        KeyFact(
+            kind=KIND_PROMOTE,
+            text="上线前必须先在 staging 跑一遍",
+            must_keep=False,
+            origin="msg0",
+        )
+    )
+    for i in range(1, 31):
+        pointer, _ = _evidence(i + 100)
+        payload = _filler(i + 100) + f"\n关键定位：{pointer}\n"
+        msgs.extend(_tool_round(i, payload, f"src/job/worker_{i}.py"))
+        facts.append(
+            KeyFact(kind=KIND_EVIDENCE, text=pointer, must_keep=True, origin=f"msg{i}")
+        )
+
+    return EvalCase(
+        case_id="syn-l4-overflow",
+        title="L4 全量重写：尾部裁剪与可回取",
+        profile="m27",
+        messages=msgs,
+        facts=facts,
+        force_level="L4",
+        source="synthetic",
+        notes="L4 把保留尾部砍到一半，重点看归档能不能兜住。",
+        probe_question="这个任务里明确禁止改哪个文件？只回答文件名。",
+        probe_answer="src/db/schema.sql",
+        probe_expect="src/db/schema.sql",
+    )
+
+
+def case_l3_dense_evidence() -> EvalCase:
+    """证据密集：证据条数远超摘要卡能装的 8 条。
+
+    摘要卡只留 8 个证据指针，但归档里有全部。测的是"装不下时能不能取回"。
+    """
+    msgs: list[BaseMessage] = []
+    facts: list[KeyFact] = []
+    msgs.append(
+        HumanMessage(
+            content="任务：定位线上偶发超时。要求：每个结论都要带证据指针。"
+            "不得修改 src/net/timeout_policy.py 的超时阈值。"
+        )
+    )
+    facts.append(
+        KeyFact(
+            kind=KIND_INTENT,
+            text="不得修改 src/net/timeout_policy.py 的超时阈值",
+            must_keep=False,
+            origin="msg0",
+        )
+    )
+    for i in range(1, 41):
+        pointer, _ = _evidence(i + 200)
+        payload = _filler(i + 200, 600) + f"\n定位：{pointer}\n"
+        msgs.extend(_tool_round(i, payload, f"src/net/client_{i}.py"))
+        facts.append(
+            KeyFact(kind=KIND_EVIDENCE, text=pointer, must_keep=True, origin=f"msg{i}")
+        )
+    return EvalCase(
+        case_id="syn-l3-dense-evidence",
+        title="L3 证据密集：40 条证据指针",
+        profile="m27",
+        messages=msgs,
+        facts=facts,
+        force_level="L3",
+        source="synthetic",
+        notes="摘要卡装不下 40 条指针，剩下靠归档兜底。",
+    )
+
+
+def case_small_natural() -> EvalCase:
+    """自然触发：用小预算档案，让压缩级别由水位自己决定。
+
+    不指定 force_level，走真实判定逻辑——这样评出来的才是"线上真实会发生的事"。
+    """
+    msgs: list[BaseMessage] = []
+    facts: list[KeyFact] = []
+    msgs.append(
+        HumanMessage(
+            content="任务：修一个登录态丢失的问题。约束：不得动 src/auth/token.py 的签名逻辑。"
+        )
+    )
+    facts.append(
+        KeyFact(
+            kind=KIND_INTENT,
+            text="不得动 src/auth/token.py 的签名逻辑",
+            must_keep=False,
+            origin="msg0",
+        )
+    )
+    for i in range(1, 21):
+        pointer, _ = _evidence(i + 300)
+        payload = _filler(i + 300, 700) + f"\n定位：{pointer}\n"
+        msgs.extend(_tool_round(i, payload, f"src/auth/session_{i}.py"))
+        facts.append(
+            KeyFact(kind=KIND_EVIDENCE, text=pointer, must_keep=True, origin=f"msg{i}")
+        )
+    return EvalCase(
+        case_id="syn-small-natural",
+        title="自然触发：小预算档案下的水位判定",
+        profile="eval_small",
+        messages=msgs,
+        facts=facts,
+        force_level=None,
+        source="synthetic",
+        notes="不指定级别，由 decide_level 按水位决定。",
+    )
+
+
+def case_toolchain_break() -> EvalCase:
+    """工具链：长链连续调用，检查尾部裁剪会不会把 tool_call/tool 结果拆散。
+
+    这是 L4 最危险的副作用——保留尾部从中间切开，会出现"有调用没有结果"
+    或"有结果没有调用"的畸形序列，模型看到会直接报错。
+    """
+    msgs: list[BaseMessage] = []
+    facts: list[KeyFact] = []
+    msgs.append(
+        HumanMessage(
+            content="任务：把构建产物对齐到发布流水线。不得改 src/build/pipeline.yaml 的阶段顺序。"
+        )
+    )
+    facts.append(
+        KeyFact(
+            kind=KIND_INTENT,
+            text="不得改 src/build/pipeline.yaml 的阶段顺序",
+            must_keep=False,
+            origin="msg0",
+        )
+    )
+    for i in range(1, 33):
+        pointer, _ = _evidence(i + 400)
+        payload = _filler(i + 400, 500) + f"\n定位：{pointer}\n"
+        msgs.extend(_tool_round(i, payload, f"src/build/step_{i}.py"))
+        facts.append(
+            KeyFact(kind=KIND_EVIDENCE, text=pointer, must_keep=True, origin=f"msg{i}")
+        )
+    return EvalCase(
+        case_id="syn-toolchain-break",
+        title="工具链断裂：连续调用下的尾部裁剪",
+        profile="m27",
+        messages=msgs,
+        facts=facts,
+        force_level="L4",
+        source="synthetic",
+        notes="重点看尾部是否还是合法的「调用→结果」配对。",
+    )
+
+
+SYNTHETIC_BUILDERS = (
+    case_l3_constraint_early,
+    case_l4_overflow,
+    case_l3_dense_evidence,
+    case_small_natural,
+    case_toolchain_break,
+)
+
+
+def synthetic_cases() -> list[EvalCase]:
+    return [b() for b in SYNTHETIC_BUILDERS]
+
+
+# ---------------------------------------------------------------- 真实样本存取
+
+def _fact_from_dict(d: dict[str, Any]) -> KeyFact:
+    return KeyFact(
+        kind=str(d.get("kind", KIND_EVIDENCE)),
+        text=str(d.get("text", "")),
+        must_keep=bool(d.get("must_keep", True)),
+        origin=str(d.get("origin", "")),
+    )
+
+
+def _message_from_dict(d: dict[str, Any]) -> BaseMessage:
+    kind = str(d.get("type", "human"))
+    content = d.get("content", "")
+    if kind == "ai":
+        # tool_calls 只在有内容时传——空列表会被 pydantic 判为非法
+        calls = d.get("tool_calls") or []
+        return AIMessage(content=content, tool_calls=list(calls))
+    if kind == "tool":
+        return ToolMessage(
+            content=content,
+            tool_call_id=str(d.get("tool_call_id") or ""),
+            name=str(d.get("name") or ""),
+        )
+    return HumanMessage(content=content)
+
+
+def load_real_cases(directory: Path | None = None) -> list[EvalCase]:
+    """读入已脱敏并入库的真实轨迹样本。目录不存在就当没有。"""
+    folder = directory or (get_settings().project_root / REAL_SAMPLES_DIR)
+    if not folder.exists():
+        return []
+    cases: list[EvalCase] = []
+    for path in sorted(folder.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001  坏样本不该让整个评测崩掉
+            continue
+        cases.append(
+            EvalCase(
+                case_id=str(data.get("case_id", path.stem)),
+                title=str(data.get("title", path.stem)),
+                profile=str(data.get("profile", "m27")),
+                messages=[_message_from_dict(m) for m in data.get("messages", [])],
+                facts=[_fact_from_dict(f) for f in data.get("facts", [])],
+                force_level=data.get("force_level"),
+                source="real",
+                notes=str(data.get("notes", "")),
+                probe_question=str(data.get("probe_question", "")),
+                probe_answer=str(data.get("probe_answer", "")),
+            )
+        )
+    return cases
+
+
+def save_real_case(case: EvalCase, directory: Path | None = None) -> Path:
+    """把一个真实轨迹样本脱敏后存盘（进版本管理）。"""
+    folder = directory or (get_settings().project_root / REAL_SAMPLES_DIR)
+    folder.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "case_id": case.case_id,
+        "title": case.title,
+        "profile": case.profile,
+        "force_level": case.force_level,
+        "notes": case.notes,
+        "probe_question": case.probe_question,
+        "probe_answer": case.probe_answer,
+        "messages": redact_messages(case.messages),
+        "facts": [
+            {
+                "kind": f.kind,
+                "text": redact_text(f.text),
+                "must_keep": f.must_keep,
+                "origin": f.origin,
+            }
+            for f in case.facts
+        ],
+    }
+    path = folder / f"{case.case_id}.json"
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return path
+
+
+def export_real_cases(
+    thread_ids: Sequence[str],
+    *,
+    store=None,
+    directory: Path | None = None,
+) -> list[Path]:
+    """从状态库导出真实轨迹样本（脱敏后落盘）。
+
+    做法：取该 thread 最后一个 checkpoint 的完整消息序列，转成样本。
+    证据指针从消息里自动抽（路径:行号 / sha / 错误码），
+    人类消息里的诉求标成 intent / promote——这是"该被提升到 L1"的信号。
+    """
+    from ..checkpoint.store import get_store
+    from ..memory.compress import _extract_evidence
+
+    st = store or get_store()
+    folder = directory or (get_settings().project_root / REAL_SAMPLES_DIR)
+    written: list[Path] = []
+
+    for tid in thread_ids:
+        latest = st.latest(tid)
+        if latest is None:
+            continue
+        values = latest.checkpoint.get("channel_values", {}) or {}
+        raw_messages = values.get("messages", []) or []
+        messages = [_message_from_dict(m) if isinstance(m, dict) else m for m in raw_messages]
+        if len(messages) < 4:
+            continue
+
+        facts: list[KeyFact] = []
+        seen: set[str] = set()
+        for i, m in enumerate(messages):
+            text = _text_of(m)
+            if not text:
+                continue
+            for pointer in _extract_evidence(text, limit=6):
+                if pointer in seen:
+                    continue
+                seen.add(pointer)
+                facts.append(
+                    KeyFact(
+                        kind=KIND_EVIDENCE,
+                        text=pointer,
+                        must_keep=True,
+                        origin=f"msg{i}",
+                    )
+                )
+            if isinstance(m, HumanMessage):
+                intent = text.strip().splitlines()[0][:120] if text.strip() else ""
+                if intent and len(intent) >= 8:
+                    facts.append(
+                        KeyFact(
+                            kind=KIND_INTENT,
+                            text=intent,
+                            must_keep=False,
+                            origin=f"msg{i}",
+                        )
+                    )
+
+        case = EvalCase(
+            case_id=f"real-{tid}",
+            title=f"真实轨迹 {tid}",
+            profile="m27",
+            messages=messages,
+            facts=facts,
+            force_level="L3",
+            source="real",
+            notes="从状态库导出的真实对话历史，已脱敏。",
+        )
+        written.append(save_real_case(case, folder))
+    return written
+
+
+def _text_of(message: Any) -> str:
+    content = getattr(message, "content", message)
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            parts.append(str(item.get("text", "")) if isinstance(item, dict) else str(item))
+        return "\n".join(parts)
+    return str(content)

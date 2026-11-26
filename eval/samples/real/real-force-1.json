@@ -1,0 +1,82 @@
+{
+  "case_id": "real-force-1",
+  "title": "真实轨迹 force-1",
+  "profile": "m27",
+  "force_level": "L3",
+  "notes": "从状态库导出的真实对话历史，已脱敏。",
+  "probe_question": "",
+  "probe_answer": "",
+  "messages": [
+    {
+      "type": "human",
+      "content": "说句话",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "ai",
+      "content": "我是被指定的模型",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "human",
+      "content": "说句话",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "ai",
+      "content": "我是被指定的模型",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "human",
+      "content": "说句话",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "ai",
+      "content": "我是被指定的模型",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "human",
+      "content": "说句话",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "ai",
+      "content": "我是被指定的模型",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "human",
+      "content": "说句话",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "ai",
+      "content": "我是被指定的模型",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    }
+  ],
+  "facts": []
+}

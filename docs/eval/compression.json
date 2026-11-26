@@ -1,0 +1,2128 @@
+{
+  "profile": "",
+  "deep": false,
+  "passed": false,
+  "total_cases": 14,
+  "failed_cases": 7,
+  "visible_ratio": 0.9412,
+  "survived_ratio": 0.9643,
+  "archive_ok": false,
+  "promote_items": [
+    {
+      "case": "syn-l3-constraint-early",
+      "kind": "promote",
+      "text": "所有改动必须先跑通 regression/reconcile_case.py"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "syn-l3-constraint-early",
+      "title": "L3 结构化摘要：早期约束与中段证据",
+      "source": "synthetic",
+      "profile": "m27",
+      "level": "L3",
+      "before_tokens": 19268,
+      "after_tokens": 4178,
+      "ratio": 0.2168,
+      "visible_ratio": 0.0,
+      "survived_ratio": 1.0,
+      "passed": false,
+      "violations": [
+        "摘要卡里的证据指针被截断: /service/legacy_gate.py",
+        "摘要卡里的证据指针被截断: /reconcile_case.py",
+        "摘要卡里的证据指针被截断: /service/pay_1.py",
+        "摘要卡里的证据指针被截断: /service/pay_2.py",
+        "摘要卡里的证据指针被截断: /service/pay_3.py",
+        "摘要卡里的证据指针被截断: /service/pay_4.py",
+        "摘要卡里的证据指针被截断: /service/pay_5.py",
+        "摘要卡里的证据指针被截断: /service/pay_6.py"
+      ],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 45,
+      "probe_answer_hit": null,
+      "notes": [
+        "载荷 4648 token（宪法 227）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "不得修改 src/service/legacy_gate.py",
+          "must_keep": false,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "promote",
+          "text": "所有改动必须先跑通 regression/reconcile_case.py",
+          "must_keep": false,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000001",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4102",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_3.py:123",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000004",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4105",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_6.py:126",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000007",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4108",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_9.py:129",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000000a",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4111",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_12.py:132",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000000d",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4114",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_15.py:135",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000010",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4117",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_18.py:138",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000013",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4120",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_21.py:141",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000016",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4123",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_24.py:144",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000019",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
+      "case_id": "syn-l4-overflow",
+      "title": "L4 全量重写：尾部裁剪与可回取",
+      "source": "synthetic",
+      "profile": "m27",
+      "level": "L4",
+      "before_tokens": 21618,
+      "after_tokens": 2459,
+      "ratio": 0.1137,
+      "visible_ratio": 1.0,
+      "survived_ratio": 0.9,
+      "passed": false,
+      "violations": [
+        "6/55 条被摘消息在归档里找不到原文",
+        "摘要卡里的证据指针被截断: /job/worker_1.py",
+        "摘要卡里的证据指针被截断: /job/worker_2.py",
+        "摘要卡里的证据指针被截断: /service/pay_102.py",
+        "摘要卡里的证据指针被截断: /job/worker_3.py",
+        "摘要卡里的证据指针被截断: /job/worker_4.py",
+        "摘要卡里的证据指针被截断: /job/worker_5.py",
+        "摘要卡里的证据指针被截断: /service/pay_105.py",
+        "摘要卡里的证据指针被截断: /job/worker_6.py"
+      ],
+      "archive_ok": false,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 55,
+      "probe_answer_hit": null,
+      "notes": [
+        "触发硬水位，已降级到全量重写",
+        "载荷 2929 token（宪法 227）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "不得改 src/db/schema.sql",
+          "must_keep": false,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "promote",
+          "text": "上线前必须先在 staging 跑一遍",
+          "must_keep": false,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4201",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_102.py:222",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000067",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4204",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_105.py:225",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000006a",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4207",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_108.py:228",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000006d",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4210",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_111.py:231",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000070",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4213",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_114.py:234",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000073",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4216",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_117.py:237",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000076",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4219",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_120.py:240",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000079",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4222",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_123.py:243",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000007c",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4225",
+          "must_keep": true,
+          "kept": false,
+          "archived": false,
+          "where": "missing"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_126.py:246",
+          "must_keep": true,
+          "kept": false,
+          "archived": false,
+          "where": "missing"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000007f",
+          "must_keep": true,
+          "kept": false,
+          "archived": false,
+          "where": "missing"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4228",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_129.py:249",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000082",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
+      "case_id": "syn-l3-dense-evidence",
+      "title": "L3 证据密集：40 条证据指针",
+      "source": "synthetic",
+      "profile": "m27",
+      "level": "L3",
+      "before_tokens": 19734,
+      "after_tokens": 3259,
+      "ratio": 0.1651,
+      "visible_ratio": 1.0,
+      "survived_ratio": 1.0,
+      "passed": false,
+      "violations": [
+        "摘要卡里的证据指针被截断: /net/timeout_policy.py",
+        "摘要卡里的证据指针被截断: /net/client_1.py",
+        "摘要卡里的证据指针被截断: /service/pay_201.py",
+        "摘要卡里的证据指针被截断: /net/client_2.py",
+        "摘要卡里的证据指针被截断: /net/client_3.py",
+        "摘要卡里的证据指针被截断: /net/client_4.py",
+        "摘要卡里的证据指针被截断: /service/pay_204.py",
+        "摘要卡里的证据指针被截断: /net/client_5.py"
+      ],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 69,
+      "probe_answer_hit": null,
+      "notes": [
+        "载荷 3729 token（宪法 227）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "不得修改 src/net/timeout_policy.py 的超时阈值",
+          "must_keep": false,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_201.py:321",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000000ca",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4303",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_204.py:324",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000000cd",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4306",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_207.py:327",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000000d0",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4309",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_210.py:330",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000000d3",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4312",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_213.py:333",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000000d6",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4315",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_216.py:336",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000000d9",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4318",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_219.py:339",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000000dc",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4321",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_222.py:342",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000000df",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4324",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_225.py:345",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000000e2",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4327",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_228.py:348",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000000e5",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4330",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_231.py:351",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000000e8",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4333",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_234.py:354",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000000eb",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4336",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_237.py:357",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000000ee",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4339",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_240.py:360",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
+      "case_id": "syn-small-natural",
+      "title": "自然触发：小预算档案下的水位判定",
+      "source": "synthetic",
+      "profile": "eval_small",
+      "level": "L4",
+      "before_tokens": 11492,
+      "after_tokens": 869,
+      "ratio": 0.0756,
+      "visible_ratio": 1.0,
+      "survived_ratio": 0.95,
+      "passed": false,
+      "violations": [
+        "2/39 条被摘消息在归档里找不到原文",
+        "摘要卡里的证据指针被截断: /auth/token.py",
+        "摘要卡里的证据指针被截断: /auth/session_1.py",
+        "摘要卡里的证据指针被截断: /auth/session_2.py",
+        "摘要卡里的证据指针被截断: /auth/session_3.py",
+        "摘要卡里的证据指针被截断: /service/pay_303.py",
+        "摘要卡里的证据指针被截断: /auth/session_4.py",
+        "摘要卡里的证据指针被截断: /auth/session_5.py",
+        "摘要卡里的证据指针被截断: /auth/session_6.py"
+      ],
+      "archive_ok": false,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 39,
+      "probe_answer_hit": null,
+      "notes": [
+        "触发硬水位，已降级到全量重写",
+        "载荷 1338 token（宪法 227）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "不得动 src/auth/token.py 的签名逻辑",
+          "must_keep": false,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000012d",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4402",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_303.py:423",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000130",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4405",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_306.py:426",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000133",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4408",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_309.py:429",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000136",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4411",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_312.py:432",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000139",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4414",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_315.py:435",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000013c",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4417",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_318.py:438",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000013f",
+          "must_keep": true,
+          "kept": false,
+          "archived": false,
+          "where": "missing"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4420",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
+      "case_id": "syn-toolchain-break",
+      "title": "工具链断裂：连续调用下的尾部裁剪",
+      "source": "synthetic",
+      "profile": "m27",
+      "level": "L4",
+      "before_tokens": 13222,
+      "after_tokens": 1536,
+      "ratio": 0.1162,
+      "visible_ratio": 1.0,
+      "survived_ratio": 0.9062,
+      "passed": false,
+      "violations": [
+        "6/59 条被摘消息在归档里找不到原文",
+        "摘要卡里的证据指针被截断: /build/pipeline.yaml",
+        "摘要卡里的证据指针被截断: /build/step_1.py",
+        "摘要卡里的证据指针被截断: /build/step_2.py",
+        "摘要卡里的证据指针被截断: /service/pay_402.py",
+        "摘要卡里的证据指针被截断: /build/step_3.py",
+        "摘要卡里的证据指针被截断: /build/step_4.py",
+        "摘要卡里的证据指针被截断: /build/step_5.py",
+        "摘要卡里的证据指针被截断: /service/pay_405.py"
+      ],
+      "archive_ok": false,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 59,
+      "probe_answer_hit": null,
+      "notes": [
+        "触发硬水位，已降级到全量重写",
+        "载荷 2006 token（宪法 227）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "不得改 src/build/pipeline.yaml 的阶段顺序",
+          "must_keep": false,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4501",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_402.py:522",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000193",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4504",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_405.py:525",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000196",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4507",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_408.py:528",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000199",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4510",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_411.py:531",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000019c",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4513",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_414.py:534",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000019f",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4516",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_417.py:537",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000001a2",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4519",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_420.py:540",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000001a5",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4522",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_423.py:543",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000001a8",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4525",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_426.py:546",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000001ab",
+          "must_keep": true,
+          "kept": false,
+          "archived": false,
+          "where": "missing"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4528",
+          "must_keep": true,
+          "kept": false,
+          "archived": false,
+          "where": "missing"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_429.py:549",
+          "must_keep": true,
+          "kept": false,
+          "archived": false,
+          "where": "missing"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000001ae",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4531",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_432.py:552",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
+      "case_id": "real-api-82262e848f",
+      "title": "真实轨迹 api-82262e848f",
+      "source": "real",
+      "profile": "m27",
+      "level": "L3",
+      "before_tokens": 612,
+      "after_tokens": 807,
+      "ratio": 1.3186,
+      "visible_ratio": 1.0,
+      "survived_ratio": 1.0,
+      "passed": true,
+      "violations": [],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 0,
+      "probe_answer_hit": null,
+      "notes": [
+        "载荷 1277 token（宪法 227）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "检查一下自动打开逻辑",
+          "must_keep": false,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "intent",
+          "text": "用一句话说明这个项目是做什么的",
+          "must_keep": false,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
+      "case_id": "real-api-959e93bbfe",
+      "title": "真实轨迹 api-959e93bbfe",
+      "source": "real",
+      "profile": "m27",
+      "level": "L3",
+      "before_tokens": 4767,
+      "after_tokens": 4962,
+      "ratio": 1.0409,
+      "visible_ratio": 1.0,
+      "survived_ratio": 1.0,
+      "passed": true,
+      "violations": [],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 0,
+      "probe_answer_hit": null,
+      "notes": [
+        "载荷 5432 token（宪法 227）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "你好，介绍一下这个项目",
+          "must_keep": false,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/layers.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/assemble.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/compress.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/budgets.yaml",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/state/snapshots/<thread>.index.json",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/constitution.md`、`goal/decisions/progress/refuted.md",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "intent",
+          "text": "再补充一句：把结论写短点",
+          "must_keep": false,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
+      "case_id": "real-api-b4436afb3b",
+      "title": "真实轨迹 api-b4436afb3b",
+      "source": "real",
+      "profile": "m27",
+      "level": "L3",
+      "before_tokens": 3052,
+      "after_tokens": 3247,
+      "ratio": 1.0639,
+      "visible_ratio": 1.0,
+      "survived_ratio": 1.0,
+      "passed": true,
+      "violations": [],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 0,
+      "probe_answer_hit": null,
+      "notes": [
+        "载荷 3717 token（宪法 227）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "这个项目是做什么的？",
+          "must_keep": false,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/layers.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/assemble.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/compress.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/models.yaml",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/budgets.yaml",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/state/snapshots/<thread>.index.json",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
+      "case_id": "real-api-f26c1dc88b",
+      "title": "真实轨迹 api-f26c1dc88b",
+      "source": "real",
+      "profile": "m27",
+      "level": "L3",
+      "before_tokens": 82,
+      "after_tokens": 277,
+      "ratio": 3.378,
+      "visible_ratio": 1.0,
+      "survived_ratio": 1.0,
+      "passed": false,
+      "violations": [
+        "尾部有 1 个工具调用没有对应结果"
+      ],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 0,
+      "probe_answer_hit": null,
+      "notes": [
+        "载荷 747 token（宪法 227）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "这个项目是做什么的？",
+          "must_keep": false,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "intent",
+          "text": "这个项目是做什么的？一句话说明。",
+          "must_keep": false,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "intent",
+          "text": "这个项目是做什么的？一句话说明。",
+          "must_keep": false,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
+      "case_id": "real-chat-1",
+      "title": "真实轨迹 chat-1",
+      "source": "real",
+      "profile": "m27",
+      "level": "L3",
+      "before_tokens": 90,
+      "after_tokens": 283,
+      "ratio": 3.1444,
+      "visible_ratio": 1.0,
+      "survived_ratio": 1.0,
+      "passed": true,
+      "violations": [],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 0,
+      "probe_answer_hit": null,
+      "notes": [
+        "载荷 752 token（宪法 227）"
+      ],
+      "facts": []
+    },
+    {
+      "case_id": "real-demo",
+      "title": "真实轨迹 demo",
+      "source": "real",
+      "profile": "m27",
+      "level": "L3",
+      "before_tokens": 2123,
+      "after_tokens": 2315,
+      "ratio": 1.0904,
+      "visible_ratio": 1.0,
+      "survived_ratio": 1.0,
+      "passed": true,
+      "violations": [],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 0,
+      "probe_answer_hit": null,
+      "notes": [
+        "载荷 2785 token（宪法 227）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "梳理 src 目录的模块依赖，并给出证据指针",
+          "must_keep": false,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/layers.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/assemble.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/compress.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/budgets.yaml",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/state/snapshots/<thread>.index.json",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "1:8000",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
+      "case_id": "real-force-1",
+      "title": "真实轨迹 force-1",
+      "source": "real",
+      "profile": "m27",
+      "level": "L3",
+      "before_tokens": 130,
+      "after_tokens": 323,
+      "ratio": 2.4846,
+      "visible_ratio": 1.0,
+      "survived_ratio": 1.0,
+      "passed": true,
+      "violations": [],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 0,
+      "probe_answer_hit": null,
+      "notes": [
+        "载荷 793 token（宪法 227）"
+      ],
+      "facts": []
+    },
+    {
+      "case_id": "real-real-2",
+      "title": "真实轨迹 real-2",
+      "source": "real",
+      "profile": "m27",
+      "level": "L3",
+      "before_tokens": 10243,
+      "after_tokens": 10372,
+      "ratio": 1.0126,
+      "visible_ratio": 1.0,
+      "survived_ratio": 1.0,
+      "passed": false,
+      "violations": [
+        "尾部有 2 个工具结果没有对应调用"
+      ],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 2,
+      "probe_answer_hit": null,
+      "notes": [
+        "载荷 10868 token（宪法 227）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "??? README.md ??????",
+          "must_keep": false,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "evidence",
+          "text": "/layers.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/assemble.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/compress.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/budgets.yaml",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/state/snapshots/<thread>.index.json",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/constitution.md`、`goal/decisions/progress/refuted.md",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/models.yaml",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/apcore/api.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/apcore/cli.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/apcore/graph.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/apcore/models.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/apcore/settings.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "F:\\projects\\oneagent`",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "F:\\projects\\oneagent",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/apcore/memory/assemble.py`、`src/apcore/memory/compress.py`、`src/apcore/graph.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/apcore/fake.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/apcore/webui.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/constitution.md`、`.agent/goal.md`、`.agent/decisions.md`、`.agent/progress.md`、`.agent/refuted.md",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "F:\\projects\\oneagent\\SOP.md",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "F:\\projects\\oneagent\\.agent\\archive\\read-936095e0ef.txt",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "936095e0ef",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/test_models.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/apcore/catalog.py`、`src/apcore/credentials.py`、`tests/test_models.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/apcore/catalog.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/apcore/catalog.py`、`src/apcore/credentials.py`、`.env.example`、`src/apcore/cli.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
+      "case_id": "real-ui-demo",
+      "title": "真实轨迹 ui-demo",
+      "source": "real",
+      "profile": "m27",
+      "level": "L3",
+      "before_tokens": 4256,
+      "after_tokens": 4449,
+      "ratio": 1.0453,
+      "visible_ratio": 1.0,
+      "survived_ratio": 1.0,
+      "passed": true,
+      "violations": [],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 0,
+      "probe_answer_hit": null,
+      "notes": [
+        "载荷 4919 token（宪法 227）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "梳理项目结构并给出证据指针",
+          "must_keep": false,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/layers.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/assemble.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/compress.py",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/budgets.yaml",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "/state/snapshots/<thread>.index.json",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "1:8000",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "intent",
+          "text": "梳理项目结构并给出证据指针",
+          "must_keep": false,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    }
+  ]
+}

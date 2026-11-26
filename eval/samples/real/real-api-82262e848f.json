@@ -1,0 +1,67 @@
+{
+  "case_id": "real-api-82262e848f",
+  "title": "真实轨迹 api-82262e848f",
+  "profile": "m27",
+  "force_level": "L3",
+  "notes": "从状态库导出的真实对话历史，已脱敏。",
+  "probe_question": "",
+  "probe_answer": "",
+  "messages": [
+    {
+      "type": "human",
+      "content": "测试一下",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "ai",
+      "content": "<think>We need respond Chinese. User says test. Need perhaps confirm working. Mention no actual task. concise.</think>\n\n测试成功，我在。请发送具体任务。",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "human",
+      "content": "检查一下自动打开逻辑",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "ai",
+      "content": "<think>We need inspect repo. Need tools? No explicit tools listed! Usually can use terminal? Not in prompt, but maybe tools absent. We need infer perhaps ask path? Yet should inspect. No tool interface shown. We can say need repo/files. But likely environment expected us to use tools not available? We only have channels. Need not fabricate. Ask user specify project path or paste relevant code. Chinese. Also auto-open ambiguous. Could inspect git if terminal but unavailable. State unable due no repo context.</think>\n\n可以检查，但当前对话未提供项目目录或“自动打开”相关代码，暂时无法定位逻辑。请提供以下任一项：\n\n1. 项目路径，并说明“自动打开”指浏览器、IDE、文件还是其他程序；\n2. 上传/粘贴相关源码；\n3. 给出仓库分支或 commit（若当前环境已有代码仓库，请告知挂载位置）。\n\n拿到代码后，我会重点检查触发条件、调用链、异常处理、重复触发与安全边界，并给出具体文件路径和行号。",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "human",
+      "content": "用一句话说明这个项目是做什么的",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    },
+    {
+      "type": "ai",
+      "content": "<think>Need know project. We don't have files. Could perhaps current task implies project is in environment but no tools. User expects one sentence. Need not hallucinate. Maybe say currently no repo info. One sentence as requested. \"目前尚未提供...\" That's one sentence but doesn't describe project. Could ask. However perhaps there is implicit project? Need access maybe hidden tool omitted. No. State待确认. One sentence.</think>\n\n目前未提供项目源码或说明文件，项目用途待确认。",
+      "name": null,
+      "tool_call_id": null,
+      "tool_calls": null
+    }
+  ],
+  "facts": [
+    {
+      "kind": "intent",
+      "text": "检查一下自动打开逻辑",
+      "must_keep": false,
+      "origin": "msg2"
+    },
+    {
+      "kind": "intent",
+      "text": "用一句话说明这个项目是做什么的",
+      "must_keep": false,
+      "origin": "msg4"
+    }
+  ]
+}

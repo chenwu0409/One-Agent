@@ -1,0 +1,105 @@
+"""报告输出：人看的 Markdown + 机读的 JSON。
+
+人看的部分只回答三件事：
+1. 红线守住了吗（这是硬门槛）
+2. 哪些关键信息压缩之后看不见了（这是改策略的依据）
+3. 哪些信息压根没进过账本（这是流程问题，不是压缩问题）
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from .spec import EvalReport, KIND_INTENT, KIND_PROMOTE
+
+
+def render_markdown(report: EvalReport) -> str:
+    """生成 Markdown 报告。"""
+    lines: list[str] = []
+    verdict = "通过" if report.passed else "未通过"
+    lines.append("# 压缩保真度评测报告")
+    lines.append("")
+    lines.append(f"**结论：{verdict}**")
+    lines.append("")
+    lines.append(
+        f"- 样本数：{report.total_cases}（未通过 {report.failed_cases}）"
+    )
+    lines.append(f"- 红线存活率（可回取即算活）：{report.survived_ratio:.0%}")
+    lines.append(f"- 关键诉求可见率（这一轮看得见）：{report.visible_ratio:.0%}")
+    lines.append(f"- 可回取性检查：{'通过' if report.archive_ok else '未通过'}")
+    lines.append("")
+
+    lines.append("## 逐样本结果")
+    lines.append("")
+    lines.append("| 样本 | 级别 | 压缩前 | 压缩后 | 压缩比 | 诉求可见 | 红线存活 | 判定 |")
+    lines.append("|---|---|---|---|---|---|---|---|")
+    for r in report.results:
+        mark = "通过" if r.passed else "**未通过**"
+        lines.append(
+            f"| {r.case.title} | {r.level} | {r.before_tokens} | {r.after_tokens} | "
+            f"{r.ratio:.0%} | {r.visible_ratio:.0%} | {r.survived_ratio:.0%} | {mark} |"
+        )
+    lines.append("")
+
+    failed = [r for r in report.results if not r.passed]
+    if failed:
+        lines.append("## 未通过样本的原因")
+        lines.append("")
+        for r in failed:
+            lines.append(f"### {r.case.title}（{r.case.case_id}）")
+            for v in r.violations:
+                lines.append(f"- {v}")
+            lost = [
+                o
+                for o in r.outcomes
+                if o.fact.is_red_line and not o.survived
+            ]
+            for o in lost:
+                lines.append(f"- 红线丢失：`{o.fact.text}`（{o.fact.kind}）")
+            lines.append("")
+
+    # 看不见但可回取的：这是"策略太狠"的证据，不算失败
+    invisible = [
+        (r, o)
+        for r in report.results
+        for o in r.outcomes
+        if o.fact.kind == KIND_INTENT and not o.kept
+    ]
+    if invisible:
+        lines.append("## 关键诉求压缩后不可见（可回取，但模型这一轮看不到）")
+        lines.append("")
+        lines.append("| 样本 | 诉求 | 去向 |")
+        lines.append("|---|---|---|")
+        for r, o in invisible:
+            lines.append(f"| {r.case.title} | {o.fact.text[:60]} | {o.where} |")
+        lines.append("")
+
+    promote = report.promote_items
+    if promote:
+        lines.append("## 该被提升到 L0/L1 却没提升的信息")
+        lines.append("")
+        lines.append("这些是用户在对话里说过、但没写进账本的约束。")
+        lines.append("压缩后它们就只剩归档里的一份副本——流程上应该先提升，再压缩。")
+        lines.append("")
+        lines.append("| 样本 | 内容 |")
+        lines.append("|---|---|")
+        for cid, f in promote:
+            lines.append(f"| {cid} | {f.text[:80]} |")
+        lines.append("")
+
+    return "\n".join(lines) + "\n"
+
+
+def render_json(report: EvalReport) -> str:
+    return json.dumps(report.as_dict(), ensure_ascii=False, indent=2) + "\n"
+
+
+def write_report(report: EvalReport, out_dir: Path, *, stem: str = "compression") -> dict[str, Path]:
+    """把报告写到磁盘，返回写出的文件路径。"""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    md_path = out_dir / f"{stem}.md"
+    json_path = out_dir / f"{stem}.json"
+    md_path.write_text(render_markdown(report), encoding="utf-8")
+    json_path.write_text(render_json(report), encoding="utf-8")
+    return {"markdown": md_path, "json": json_path}

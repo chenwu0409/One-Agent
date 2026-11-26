@@ -35,6 +35,19 @@ budgets:
     tail_keep_messages: 8
     tool_mask_keep: 4
 
+  # 评测用的小预算档案：让压缩在普通长度的历史上就能自然触发，
+  # 不用造几十万 token 的样本。tail_keep 故意设小，好暴露"尾部裁剪切坏工具链"的问题。
+  eval_small:
+    context_window: 32000
+    effective: 24000
+    soft: 2000
+    hard: 4000
+    output_reserve: 4000
+    protect_tail: 4000
+    prune_min_gain: 500
+    tail_keep_messages: 4
+    tool_mask_keep: 2
+
   # 子 Agent 独立预算：与主任务分开记账，子任务有自己的闸门
   subagent_coder:
     context_window: 131072
