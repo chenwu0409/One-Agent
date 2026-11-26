@@ -27,6 +27,7 @@ from .. import contract
 from ..contract import (
     ApprovalDecisionRequest,
     ApprovalView,
+    ConstraintView,
     CredentialRequest,
     CredentialState,
     Event,
@@ -310,6 +311,18 @@ class ApcoreClient(BaseClient):
     def revoke_token(self, token_id: str) -> TokenView:
         return TokenView(**self._request("POST", f"/v1/tokens/{token_id}/revoke"))
 
+    # --- 用户约束台账 --------------------------------------------------------
+
+    def list_constraints(self, include_all: bool = False) -> list[ConstraintView]:
+        """看当前租户的用户约束台账（默认只列生效的）。"""
+        params = {"include_all": "true"} if include_all else None
+        body = self._request("GET", "/v1/constraints", params=params)
+        return [ConstraintView(**x) for x in body.get("items", [])]
+
+    def revoke_constraint(self, entry_id: str) -> ConstraintView:
+        """撤销一条约束（追加一条撤销记录，不删历史）。"""
+        return ConstraintView(**self._request("POST", f"/v1/constraints/{entry_id}/revoke"))
+
     def events(self, run_id: str) -> Iterator[Event]:
         """订阅事件流（SSE）。"""
         with self._client.stream(
@@ -545,6 +558,26 @@ class LocalClient(BaseClient):
         with self._scope():
             try:
                 return service.revoke_token(token_id, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    # --- 用户约束台账 --------------------------------------------------------
+
+    def list_constraints(self, include_all: bool = False) -> list[ConstraintView]:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.list_constraints(self._identity, include_all=include_all)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def revoke_constraint(self, entry_id: str) -> ConstraintView:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.revoke_constraint(entry_id, self._identity)
             except service.ServiceError as exc:
                 raise self._to_error(exc) from exc
 

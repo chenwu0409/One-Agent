@@ -30,6 +30,7 @@ from .contract import (
     ApprovalDecisionRequest,
     ApprovalItemView,
     ApprovalView,
+    ConstraintView,
     CredentialRequest,
     CredentialState,
     ErrorResponse,
@@ -392,6 +393,57 @@ def usage(identity: Identity, *, include_global: bool = False) -> UsageView:
     if include_global and identity.can(contract.SCOPE_MANAGE_CREDENTIALS):
         view.global_totals = METER.snapshot()
     return view
+
+
+# --------------------------------------------------------------------------
+# 用户约束台账
+# --------------------------------------------------------------------------
+
+
+def list_constraints(identity: Identity, *, include_all: bool = False) -> list[ConstraintView]:
+    """看当前租户的约束台账。
+
+    只读跟读对话同一档权限；台账不是敏感数据，外部系统需要能查。
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from .memory import layers
+
+    items = layers.all_constraints() if include_all else layers.active_constraints()
+    return [_constraint_view(item) for item in items]
+
+
+def revoke_constraint(entry_id: str, identity: Identity) -> ConstraintView:
+    """撤销一条约束（追加一条"已撤销"记录，不删历史）。
+
+    撤销是"改动"，跟给审批结论同一档权限。
+    """
+    require_scope(identity, contract.SCOPE_APPROVE)
+    from .memory import layers
+
+    try:
+        new_id = layers.revoke_constraint(entry_id)
+    except ValueError as exc:
+        # 不存在（含别的租户的）按"不存在"处理，不泄露存在性
+        raise ServiceError(contract.ERROR_NOT_FOUND, str(exc)) from exc
+
+    items = {item.id: item for item in layers.all_constraints()}
+    target = items.get(new_id)
+    if target is None:  # 写失败了（只记 trace 不阻断）：把原条目退回去
+        raise ServiceError(contract.ERROR_UPSTREAM, "撤销记录没写成功")
+    return _constraint_view(target)
+
+
+def _constraint_view(item: Any) -> ConstraintView:
+    return ConstraintView(
+        id=item.id,
+        text=item.text,
+        source=item.source,
+        fingerprint=item.fingerprint,
+        status=item.status,
+        active=item.active,
+        created=item.created,
+        replaces=item.replaces,
+    )
 
 
 # --------------------------------------------------------------------------

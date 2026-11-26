@@ -284,6 +284,19 @@ class TokenIssued(BaseModel):
     secret: str = ""
 
 
+class ConstraintView(BaseModel):
+    """用户约束台账里的一条。"""
+
+    id: str
+    text: str
+    source: str = ""
+    fingerprint: str = ""
+    status: str = ""
+    active: bool = True
+    created: str = ""
+    replaces: str = ""  # 这条是撤销哪一条的记录
+
+
 class Event(BaseModel):
     """统一事件流里的一条事件。"""
 

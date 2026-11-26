@@ -165,6 +165,13 @@
    标用途（如「调度器」）；令牌不跨租户；签发与吊销写租户自己的审计流水；
    新增权限档位 `manage_tokens`；租户配置里的静态环境变量令牌继续有效（两把并存）。
    doctor 第 20 项自检，`scripts/verify_tokens_live.py` 真服务端到端实测。
+3. ~~约束台账对外可查可撤。~~ **已交付**
+   （`contract.py` + `service.py` + `api.py` + `sdk/`）：`GET /v1/constraints`
+   （`?include_all=true` 连已撤销的一起列）、`POST /v1/constraints/{id}/revoke`；
+   SDK `list_constraints()` / `revoke_constraint()`；查台账要"读"这一档权限，
+   撤台账要"给结论"那一档权限；撤销是追加记录不删历史；撤销不存在的按 404 处理
+   （不泄露别的租户有没有这条）；跨租户看不见。
+   doctor 第 21 项自检，`scripts/verify_constraints_api_live.py` 真服务端到端实测。
 
 ---
 
@@ -184,7 +191,7 @@
 Set-Location F:\projects\oneagent
 .\.venv\Scripts\Activate.ps1
 
-# 离线全链路自检（20 项，无需 API Key）
+# 离线全链路自检（21 项，无需 API Key）
 python -m apcore.cli doctor
 
 # 压缩保真度评测（只测量，不改策略）
@@ -242,7 +249,7 @@ python -m apcore.cli run "你的任务"
 
 仓库已 `git init`（分支 `main`），基线提交 `ec4e12b`。改动按下面几条走：
 
-- **提交前必须跑自检**：`python -m apcore.cli doctor` 20 项 PASS + `python -m pytest -q` 全绿，再提交。
+- **提交前必须跑自检**：`python -m apcore.cli doctor` 21 项 PASS + `python -m pytest -q` 全绿，再提交。
 - **一次提交一件事**：一个能力一个提交，提交信息首行写清楚交付了什么，body 写实现要点和自检结果。
 - **运行产物不入库**：`.agent/state/`（checkpoint、快照）、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env` 已在 `.gitignore`。
 - **但 L0/L1 记忆文件必须入库**：`.agent/constitution.md`、`.agent/goal.md`、`.agent/decisions.md`、`.agent/progress.md`、`.agent/refuted.md`、`.agent/constraints.md` 是项目资产，改动要留痕（宪法是最高层约束，更不能悄悄改）。
@@ -275,7 +282,7 @@ git add -A && git commit -m "..."
 | 持久化 | SQLite checkpointer 落 `.agent/state/checkpoints.db`，doctor 第 9 项自检通过 |
 | 留痕策略 | 自动只留摘要（`.agent/state/snapshots/<thread>.index.jsonl`），完整快照按需 `ap snapshot` 生成 |
 | 清理策略 | `limits.checkpoint_keep_per_thread` 默认 0（不自动清理），`ap prune --keep N` 手动清理，保留最近 N 个 + 1 个父节点 |
-| 离线自检 | 20 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准；第 14 项工具沙箱与人工审批；第 15 项 MCP 工具接入；第 16 项可观测与熔断；第 17 项压缩质量与收益；第 18 项多租户隔离与统一 SDK；第 19 项用户约束提升到 L1 台账；第 20 项访问令牌签发与吊销） |
+| 离线自检 | 21 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准；第 14 项工具沙箱与人工审批；第 15 项 MCP 工具接入；第 16 项可观测与熔断；第 17 项压缩质量与收益；第 18 项多租户隔离与统一 SDK；第 19 项用户约束提升到 L1 台账；第 20 项访问令牌签发与吊销；第 21 项约束台账对外可查可撤） |
 | 沙箱口径 | 只读免审 / 改动必审 / 高危直拒 / 未登记工具按最严；规则唯一事实源 `config/sandbox.yaml` |
 | 人工审批 | 动手之前用 `interrupt()` 挂起；待批清单 `.agent/state/approvals.json`；授权一次就作废；人没批不默认拒绝 |
 | MCP 接入 | 外部工具带命名空间 `mcp__<服务器>__<工具>`，从同一道沙箱口进；接入方式在 `config/mcp.yaml`，口径在 `sandbox.yaml` 的 `mcp:` 段；`ap mcp` 可查 |
@@ -309,8 +316,8 @@ git add -A && git commit -m "..."
 
 先确认三件事，再动下一项：
 
-1. `python -m apcore.cli doctor` 20 项全 PASS
-2. `python -m pytest -q` 225 passed
+1. `python -m apcore.cli doctor` 21 项全 PASS
+2. `python -m pytest -q` 231 passed
 3. 阅读 `SOP.md` 的 P3–P6 与「七个最常见的返工点」
 
 P2 全部完成：多租户与权限隔离基础层、对外统一 SDK 均已交付。

@@ -583,14 +583,39 @@ git commit -m "说明这次交付了什么"
 
 撤销是**追加一条**"已撤销，取代 K-01"的记录，不删历史——和 L1 其它文件一个规矩。
 
+对外接口（外部系统也能查、也能撤）：
+
+```http
+GET  /v1/constraints                    列当前生效的约束
+GET  /v1/constraints?include_all=true   连已撤销的一起列
+POST /v1/constraints/{id}/revoke        撤销某条（追加记录，不删历史）
+```
+
+```python
+from apcore.sdk import ApcoreClient
+
+client = ApcoreClient(base_url="http://127.0.0.1:8000", token="...")
+for c in client.list_constraints():
+    print(c.id, c.text)
+client.revoke_constraint("K-01")
+```
+
+口径：查台账要"读"这一档权限；撤台账要"给结论"那一档权限（撤销是改动）。
+撤销一条不存在的约束按"不存在"处理（404），不泄露别的租户有没有这条。
+
 `doctor` 第 19 项会端到端自检这条链路：检测 → 写入 → 去重 → 逐字进载荷 →
 模型自己的话不算约束 → 偏好类只报告 → 跨租户不串。
+`doctor` 第 21 项自检对外接口这一侧：接口查得到、撤得掉、撤销是追加不删历史、跨租户看不见。
 
 真服务端到端实测（另开终端起服务，然后跑）：
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn apcore.api:app --host 127.0.0.1 --port 8016
 .\.venv\Scripts\python.exe scripts\verify_promote_live.py
+
+$env:AP_HOME = "<临时目录>"
+.\.venv\Scripts\python.exe -m uvicorn apcore.api:app --host 127.0.0.1 --port 8020
+.\.venv\Scripts\python.exe scripts\verify_constraints_api_live.py --home "<同一个临时目录>"
 ```
 
 ## 访问令牌：签发得出来，也收得回去（能管得住的钥匙）
@@ -658,7 +683,6 @@ $env:AP_HOME = "<临时目录>"    # 别污染真实 .agent/
 
 ## 现在还不具备的能力（按顺序补）
 
-- 约束台账对外可查可撤（HTTP / SDK / 控制台，目前只有命令行能用）
 - 宪法的人工提升通道（系统永远不自动改宪法，但人想固化条款时缺正式入口）
 - 租户治理（增删改租户、停用后令牌立即失效、租户与预算档案绑定）
 - 审计与脱敏体检（跨租户汇总视图、日志里有没有漏密钥的自查）

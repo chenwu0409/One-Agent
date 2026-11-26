@@ -312,6 +312,27 @@ def v1_test_model(req: ModelTestRequest, request: Request) -> dict[str, Any]:
         raise exc
 
 
+@app.get("/v1/constraints")
+def v1_list_constraints(request: Request, include_all: bool = False) -> dict[str, Any]:
+    """看当前租户的用户约束台账。"""
+    identity = current_identity(request)
+    try:
+        items = service.list_constraints(identity, include_all=include_all)
+        return {"items": [i.model_dump() for i in items]}
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/constraints/{entry_id}/revoke")
+def v1_revoke_constraint(entry_id: str, request: Request) -> dict[str, Any]:
+    """撤销一条约束（追加一条撤销记录，不删历史）。"""
+    identity = current_identity(request)
+    try:
+        return service.revoke_constraint(entry_id, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
 @app.post("/v1/tokens")
 def v1_issue_token(req: TokenIssueRequest, request: Request) -> dict[str, Any]:
     """签发一把令牌（明文只在这条响应里出现一次）。"""

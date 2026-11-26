@@ -350,6 +350,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("令牌管理", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 21. 约束台账对外可查可撤 ==")
+    try:
+        ok_all = _doctor_constraints_api(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("约束台账接口", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -522,6 +528,76 @@ def _doctor_tokens(ok_all: bool) -> bool:
     _ok(
         "令牌管理",
         "实测：签发即可用、明文不落盘、跨租户被拒、吊销即失效、过期自动失效、签发吊销都留痕",
+    )
+    return ok_all
+
+
+def _doctor_constraints_api(ok_all: bool) -> bool:
+    """约束台账对外接口自检：外部系统查得到、撤得掉，且撤是"追加"不是"删"。
+
+    台账是用户资产：能不能从接口这一侧查到和撤销，决定了外部系统
+    能不能真的参与管理。顺带守住两条：撤销不删历史、跨租户看不见。
+
+    全程在临时目录里跑，不碰真实的 .agent/。
+    """
+    import os
+    import tempfile
+
+    from starlette.testclient import TestClient
+
+    from .api import app
+    from .memory import layers
+    from .service import list_constraints
+    from .settings import get_settings
+    from .tenancy import Identity, tenant_scope
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-constraints-api-") as tmp:
+        os.environ["AP_HOME"] = tmp
+        get_settings.cache_clear()
+        try:
+            with tenant_scope("default"):
+                entry_id = layers.append_constraint(
+                    "以后改动前必须先跑回归测试。", source="doctor", fp="doctorfp"
+                )
+                assert entry_id, "没写进台账"
+
+                # HTTP 这一侧能查到
+                with TestClient(app) as tc:
+                    resp = tc.get("/v1/constraints")
+                    assert resp.status_code == 200, f"查不到台账：{resp.status_code}"
+                    items = resp.json()["items"]
+                    assert any(i["id"] == entry_id for i in items), "台账里没有这条约束"
+
+                    # 撤销走接口：追加一条撤销记录，原记录还在
+                    resp = tc.post(f"/v1/constraints/{entry_id}/revoke")
+                    assert resp.status_code == 200, f"撤销失败：{resp.status_code} {resp.text}"
+                    revoked = resp.json()
+                    assert revoked["replaces"] == entry_id, "撤销记录没指回原条目"
+
+                    active = tc.get("/v1/constraints").json()["items"]
+                    assert all(i["id"] != entry_id for i in active), "撤销后还在生效清单里"
+
+                    everything = tc.get("/v1/constraints?include_all=true").json()["items"]
+                    assert any(i["id"] == entry_id for i in everything), "撤销把历史删了"
+
+                # 另一个租户看不见这条约束
+                ident = Identity(
+                    tenant_id="doctor-b", principal="doc", scopes=frozenset({"read", "approve"})
+                )
+                with tenant_scope("doctor-b"):
+                    other = list_constraints(ident)
+                assert not other, "约束串到了别的租户"
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "约束台账接口",
+        "实测：HTTP 能查到台账、接口能撤销、撤销是追加记录不删历史、跨租户看不见",
     )
     return ok_all
 
