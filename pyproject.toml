@@ -18,6 +18,8 @@ dependencies = [
   "pydantic>=2.14.4,<3",
   "pydantic-settings>=2.16.3,<3",
   "PyYAML>=6.0.4,<7",
+  # 对外 SDK 的 HTTP 客户端（跨进程调用）
+  "httpx>=0.28,<1",
 ]
 
 [project.optional-dependencies]
@@ -31,7 +33,7 @@ ap = "apcore.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-apcore = ["static/*.html"]
+apcore = ["static/*.html", "static/*.js"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

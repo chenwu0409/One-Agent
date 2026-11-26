@@ -1,0 +1,479 @@
+"""对外 SDK：给外部系统用的客户端。
+
+两个实现，同一套语义：
+
+- `ApcoreClient`：走 HTTP（httpx），跨进程、跨机器；
+- `LocalClient`：进程内直调业务门面（免网络，测试与嵌入用）。
+
+**它们说同一套话**——因为底下是同一份契约（`apcore.contract`）和同一套
+业务语义（`apcore.service`）。接入方从本地换到远端，只要改一行构造。
+
+最值钱的一块是 `run_and_wait`：把"提交任务 → 等结果 → 中途挂起等人审批
+→ 给结论 → 从断点继续"整个状态机封在客户端里。接入方不用再自己实现一遍
+最容易做错的那段。
+
+    from apcore.sdk import ApcoreClient
+
+    client = ApcoreClient(base_url="http://127.0.0.1:8000", token="...")
+    result = client.run_and_wait("把依赖关系梳理清楚")
+    print(result.status, result.answer)
+"""
+from __future__ import annotations
+
+import time
+from typing import Any, Callable, Iterator
+
+from .. import contract
+from ..contract import (
+    ApprovalDecisionRequest,
+    ApprovalView,
+    CredentialRequest,
+    CredentialState,
+    Event,
+    ModelTestRequest,
+    RunRequest,
+    RunResponse,
+    ThreadState,
+    ThreadSummary,
+    UsageView,
+)
+from .errors import ApcoreError, error_from_response
+from .events import EventCollector, iter_sse_events
+
+# 只读工具白名单：这些工具即便要审批也可以放心放行（只读，不改任何状态）。
+# 改动类（写文件、改 git、委派子任务）一律要人点头——与沙箱口径一致。
+READONLY_TOOLS = frozenset({"read_file", "record_decision", "record_refuted"})
+
+DEFAULT_BASE_URL = "http://127.0.0.1:8000"
+
+
+def auto_approve_readonly(approval: ApprovalView) -> str:
+    """默认审批口径：只读工具放行，改动类一律拒绝。
+
+    这是"只读免审、改动必审"这条口径在客户端侧的落法——
+    宁可任务失败，也不替人做改动的决定。
+    """
+    items = approval.items or []
+    if items and all(item.tool in READONLY_TOOLS for item in items):
+        return "approve"
+    return "reject"
+
+
+def approve_all(approval: ApprovalView) -> str:  # noqa: ARG001
+    """全都放行（调用方明确选择时用）。"""
+    return "approve"
+
+
+# --------------------------------------------------------------------------
+
+
+class BaseClient:
+    """两种客户端共用的流程逻辑（等待、审批接力）。"""
+
+    # --- 下面这些由子类实现 ---------------------------------------------
+    def run(self, task: str, **kwargs: Any) -> RunResponse:
+        raise NotImplementedError
+
+    def get_run(self, run_id: str) -> RunResponse:
+        raise NotImplementedError
+
+    def resume(self, run_id: str) -> RunResponse:
+        raise NotImplementedError
+
+    def approvals(self, thread_id: str | None = None) -> list[ApprovalView]:
+        raise NotImplementedError
+
+    def decide_approval(
+        self, approval_id: str, decision: str, call_ids: list[str] | None = None
+    ) -> ApprovalView:
+        raise NotImplementedError
+
+    def events(self, run_id: str) -> Iterator[Event]:
+        raise NotImplementedError
+
+    # --- 共用流程 ---------------------------------------------------------
+
+    def wait_for_approval(self, run_id: str, timeout: float = 300.0, poll: float = 1.0) -> bool:
+        """等这个任务挂到"等人审批"上。返回是否等到。"""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            state = self.get_run(run_id)
+            if state.status == contract.STATUS_WAITING_APPROVAL:
+                return True
+            if state.status in (contract.STATUS_DONE, contract.STATUS_FAILED):
+                return False
+            time.sleep(poll)
+        return False
+
+    def run_and_wait(
+        self,
+        task: str,
+        *,
+        on_approval: Callable[[ApprovalView], str | None] | None = auto_approve_readonly,
+        poll: float = 1.0,
+        timeout: float = 1800.0,
+        **kwargs: Any,
+    ) -> RunResponse:
+        """跑一个任务并等到有结果。
+
+        中途挂起等人审批时：调用 on_approval 给结论，然后从断点继续。
+        on_approval 返回 "approve" / "reject"（返回 None = 这笔先不处理）。
+        on_approval=None 时不自动处理，直接把 waiting_approval 状态交回去。
+        """
+        started = self.run(task, **kwargs)
+        run_id = started.run_id
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            state = self.get_run(run_id)
+            if state.status in (contract.STATUS_DONE, contract.STATUS_FAILED):
+                return state
+            if state.status == contract.STATUS_WAITING_APPROVAL:
+                pending = [a for a in self.approvals(run_id) if not a.consumed]
+                if on_approval is None or not pending:
+                    return state
+                for approval in pending:
+                    decision = on_approval(approval)
+                    if not decision:
+                        continue
+                    self.decide_approval(approval.id, decision)
+                self.resume(run_id)
+                continue
+            time.sleep(poll)
+        return self.get_run(run_id)
+
+    def consume(self, run_id: str, on_event: Callable[[Event], None] | None = None) -> EventCollector:
+        """消费事件流（回调式）。"""
+        collector = EventCollector(on_event)
+        for ev in self.events(run_id):
+            collector(ev)
+        return collector
+
+
+# --------------------------------------------------------------------------
+
+
+class ApcoreClient(BaseClient):
+    """HTTP 客户端（跨进程 / 跨机器）。"""
+
+    def __init__(
+        self,
+        base_url: str = DEFAULT_BASE_URL,
+        *,
+        token: str = "",
+        tenant: str = "",
+        timeout: float = 60.0,
+        transport: Any = None,
+        client: Any = None,
+    ):
+        import httpx  # 延迟导入：不调 HTTP 的场景不必装
+
+        self.token = token
+        self.tenant = tenant
+        self._httpx = httpx
+        if client is not None:
+            # 复用外部已有的 httpx 客户端（测试里用 starlette 的 TestClient）
+            self._client = client
+            self.base_url = str(getattr(client, "base_url", base_url)).rstrip("/")
+        else:
+            self.base_url = base_url.rstrip("/")
+            self._client = httpx.Client(timeout=timeout, transport=transport)
+
+    # --- 底层 -------------------------------------------------------------
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Accept": "application/json"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        if self.tenant:
+            headers["X-Ap-Tenant"] = self.tenant
+        return headers
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        json_body: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> Any:
+        resp = self._client.request(
+            method, f"{self.base_url}{path}", json=json_body, params=params, headers=self._headers()
+        )
+        if resp.status_code >= 400:
+            try:
+                body = resp.json()
+            except Exception:  # noqa: BLE001
+                body = {}
+            raise error_from_response(resp.status_code, body)
+        if resp.status_code == 204 or not resp.content:
+            return {}
+        return resp.json()
+
+    # --- 接口 -------------------------------------------------------------
+
+    def meta(self) -> dict[str, Any]:
+        """契约元信息（版本、状态集合、事件类型、错误码）。"""
+        return self._request("GET", "/v1/meta")
+
+    def run(self, task: str, **kwargs: Any) -> RunResponse:
+        req = RunRequest(task=task, **kwargs)
+        return RunResponse(**self._request("POST", "/v1/runs", json_body=req.model_dump()))
+
+    def get_run(self, run_id: str) -> RunResponse:
+        return RunResponse(**self._request("GET", f"/v1/runs/{run_id}"))
+
+    def resume(self, run_id: str) -> RunResponse:
+        return RunResponse(**self._request("POST", f"/v1/runs/{run_id}/resume"))
+
+    def approvals(self, thread_id: str | None = None) -> list[ApprovalView]:
+        params = {"thread_id": thread_id} if thread_id else None
+        body = self._request("GET", "/v1/approvals", params=params)
+        return [ApprovalView(**x) for x in body.get("items", [])]
+
+    def decide_approval(
+        self, approval_id: str, decision: str, call_ids: list[str] | None = None
+    ) -> ApprovalView:
+        req = ApprovalDecisionRequest(decision=decision, call_ids=call_ids)
+        return ApprovalView(
+            **self._request("POST", f"/v1/approvals/{approval_id}", json_body=req.model_dump())
+        )
+
+    def threads(self) -> list[ThreadSummary]:
+        body = self._request("GET", "/v1/threads")
+        return [ThreadSummary(**x) for x in body.get("items", [])]
+
+    def thread_state(self, thread_id: str) -> ThreadState:
+        return ThreadState(**self._request("GET", f"/v1/threads/{thread_id}"))
+
+    def thread_messages(self, thread_id: str) -> list[dict[str, Any]]:
+        body = self._request("GET", f"/v1/threads/{thread_id}/messages")
+        return list(body.get("items", []))
+
+    def usage(self) -> UsageView:
+        return UsageView(**self._request("GET", "/v1/usage"))
+
+    def models(self) -> dict[str, Any]:
+        return self._request("GET", "/v1/models")
+
+    def set_credential(
+        self, provider: str, api_key: str | None = None, base_url: str | None = None,
+        persist: bool = False,
+    ) -> CredentialState:
+        req = CredentialRequest(provider=provider, api_key=api_key, base_url=base_url, persist=persist)
+        return CredentialState(
+            **self._request("POST", "/v1/credentials", json_body=req.model_dump())
+        )
+
+    def clear_credential(self, provider: str) -> CredentialState:
+        return CredentialState(**self._request("DELETE", f"/v1/credentials/{provider}"))
+
+    def test_model(
+        self, provider: str, model: str, api_key: str | None = None, base_url: str | None = None
+    ) -> dict[str, Any]:
+        req = ModelTestRequest(provider=provider, model=model, api_key=api_key, base_url=base_url)
+        return self._request("POST", "/v1/models/test", json_body=req.model_dump())
+
+    def register_custom_model(
+        self, provider: str, model: str, api_key: str | None = None, base_url: str | None = None
+    ) -> dict[str, Any]:
+        req = ModelTestRequest(provider=provider, model=model, api_key=api_key, base_url=base_url)
+        return self._request("POST", "/v1/models/custom", json_body=req.model_dump())
+
+    def events(self, run_id: str) -> Iterator[Event]:
+        """订阅事件流（SSE）。"""
+        with self._client.stream(
+            "GET", f"{self.base_url}/v1/runs/{run_id}/events", headers=self._headers()
+        ) as resp:
+            if resp.status_code >= 400:
+                try:
+                    body = resp.json()
+                except Exception:  # noqa: BLE001
+                    body = {}
+                raise error_from_response(resp.status_code, body)
+            yield from iter_sse_events(resp.iter_lines())
+
+    def close(self) -> None:
+        try:
+            self._client.close()
+        except Exception:  # noqa: BLE001 某些自定义 transport 没有 close
+            pass
+
+    def __enter__(self) -> "ApcoreClient":
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self.close()
+
+
+# --------------------------------------------------------------------------
+
+
+class LocalClient(BaseClient):
+    """进程内客户端：直接调业务门面，不走网络。
+
+    用途：测试、脚本、以及"跑在同一进程里"的嵌入场景。
+    语义与 HTTP 客户端完全一致（同一份契约、同一套门面）。
+    """
+
+    def __init__(self, tenant: str = "default"):
+        from ..tenancy import Identity
+
+        self.tenant = tenant
+        self._identity = Identity(
+            tenant_id=tenant,
+            principal="local",
+            scopes=frozenset(contract.SCOPES),
+            local=True,
+        )
+
+    def _scope(self):
+        from ..tenancy import tenant_scope
+
+        return tenant_scope(self.tenant)
+
+    # --- 接口 -------------------------------------------------------------
+
+    def meta(self) -> dict[str, Any]:
+        return {
+            "contract_version": contract.CONTRACT_VERSION,
+            "statuses": list(contract.STATUSES),
+            "event_types": list(contract.EVENT_TYPES),
+            "scopes": list(contract.SCOPES),
+            "error_codes": sorted(contract.ERROR_STATUS),
+        }
+
+    def run(self, task: str, **kwargs: Any) -> RunResponse:
+        from .. import service
+
+        req = RunRequest(task=task, **kwargs)
+        with self._scope():
+            return service.submit_run(req, self._identity)
+
+    def get_run(self, run_id: str) -> RunResponse:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.get_run(run_id, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def resume(self, run_id: str) -> RunResponse:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.resume_run(run_id, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def approvals(self, thread_id: str | None = None) -> list[ApprovalView]:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.list_approvals(thread_id, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def decide_approval(
+        self, approval_id: str, decision: str, call_ids: list[str] | None = None
+    ) -> ApprovalView:
+        from .. import service
+
+        req = ApprovalDecisionRequest(decision=decision, call_ids=call_ids)
+        with self._scope():
+            try:
+                return service.decide_approval(approval_id, req, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def threads(self) -> list[ThreadSummary]:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.list_threads(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def thread_state(self, thread_id: str) -> ThreadState:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.thread_state(thread_id, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def thread_messages(self, thread_id: str) -> list[dict[str, Any]]:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.thread_messages(thread_id, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def usage(self) -> UsageView:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.usage(self._identity, include_global=True)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def models(self) -> dict[str, Any]:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.model_catalog(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def set_credential(
+        self, provider: str, api_key: str | None = None, base_url: str | None = None,
+        persist: bool = False,
+    ) -> CredentialState:
+        from .. import service
+
+        req = CredentialRequest(provider=provider, api_key=api_key, base_url=base_url, persist=persist)
+        with self._scope():
+            try:
+                return service.set_credential(req, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def clear_credential(self, provider: str) -> CredentialState:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.clear_credential(provider, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def test_model(
+        self, provider: str, model: str, api_key: str | None = None, base_url: str | None = None
+    ) -> dict[str, Any]:
+        from .. import service
+
+        req = ModelTestRequest(provider=provider, model=model, api_key=api_key, base_url=base_url)
+        with self._scope():
+            try:
+                return service.test_model(req, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def events(self, run_id: str) -> Iterator[Event]:
+        from .. import service
+
+        with self._scope():
+            yield from service.stream_events(run_id, self._identity)
+
+    @staticmethod
+    def _to_error(exc: Any) -> ApcoreError:
+        code = getattr(exc, "code", contract.ERROR_UPSTREAM)
+        return error_from_response(contract.error_status(code), {"error": code, "message": str(exc)})
