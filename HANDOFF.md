@@ -115,7 +115,7 @@
 
 1. ~~搭压缩回归测试集，验证压缩保真度，重点防关键代码路径、需求约束被摘丢。~~ **已交付**
    （`src/apcore/eval/`，doctor 第 12 项自检）。配套的三处压缩缺陷也已修完，
-   基线 14 样本全通过。
+   基线 17 样本全通过。
 2. ~~接 MCP 工具协议；封装安全沙箱层（文件读写 / shell / git），高危操作加 human-in-the-loop 审批节点。~~
    **已全部交付**（`src/apcore/sandbox.py`、`tool_gate.py`、`approvals.py`、`grants.py`、`mcp.py`，
    规则在 `config/sandbox.yaml`、接入方式在 `config/mcp.yaml`；doctor 第 14、15 项自检全链路）。
@@ -197,6 +197,22 @@
    静态定义与叠加配置里都没有的租户号按"不存在"处理（404）。
    回归：`tests/test_tenant_admin.py` 增 5 例（停用不改权限范围、令牌登记不丢、
    改名字不清空权限、停用未知租户报错、接口层 404）。
+7. ~~评测扩容与回归基线。~~ **已交付**
+   （`src/apcore/eval/baseline.py` + `src/apcore/eval/cases.py` 增 3 个合成样本）：
+   样本从 14 条扩到 **17 条**（新增多轮追问、工具穿插、长对话三类）；
+   回归基线落 `eval/baseline/compression.json`（进版本管理，跟代码一起提交），
+   命令行 `eval compress --baseline <文件>` 比对、`--update-baseline <文件>` 更新。
+   口径与 D-01 一致：红线存活率 / 样本通过数 / 样本数是硬门槛（不得比基线差），
+   可见性只报告不判失败。doctor 第 26 项自检。
+8. ~~顺带修掉：离线假模型的用量污染了 token 估算校准。~~ **已交付**
+   自检与 CI 用的假模型报回来的用量是脚本里写死的假数字（恒为 1200），
+   却被当真实用量喂给校准器，斜率被一路带歪（0.35），预算闸门形同虚设——
+   实测导致「载荷超预算该拦」的用例没被拦住。
+   现在：假模型自带 `apcore_offline` 标记，运行时拒收它的用量（主图 + 子 Agent 图）；
+   `doctor` 第 16 项（可观测与熔断）整体改跑在临时 `AP_HOME` 下，不碰真实 `.agent/`；
+   已被污染的校准文件按真实样本重建（5 条真实样本 → slope 0.7566 / offset 634.4）。
+   回归：`tests/test_token_calibration.py` 增 2 例（假用量不进校准、真实用量照常进），
+   `tests/test_observability.py` 增 1 例（自检不碰真实 `.agent/`）。
 
 ---
 
@@ -216,12 +232,15 @@
 Set-Location F:\projects\oneagent
 .\.venv\Scripts\Activate.ps1
 
-# 离线全链路自检（25 项，无需 API Key）
+# 离线全链路自检（26 项，无需 API Key）
 python -m apcore.cli doctor
 
 # 压缩保真度评测（只测量，不改策略）
 python -m apcore.cli eval compress --out docs/eval
 python -m apcore.cli eval export-real
+
+# 与回归基线对照（红线层面倒退即失败，退出码 1）
+python -m apcore.cli eval compress --baseline eval\baseline\compression.json
 
 # 端到端干跑（假模型）
 python -m apcore.cli run "自检框架状态" --dry
@@ -296,7 +315,7 @@ python -m apcore.cli run "你的任务"
 
 仓库已 `git init`（分支 `main`），基线提交 `ec4e12b`。改动按下面几条走：
 
-- **提交前必须跑自检**：`python -m apcore.cli doctor` 25 项 PASS + `python -m pytest -q` 全绿，再提交。
+- **提交前必须跑自检**：`python -m apcore.cli doctor` 26 项 PASS + `python -m pytest -q` 全绿 + `python -m apcore.cli eval compress --baseline eval\baseline\compression.json` 不比基线差，再提交。
 - **一次提交一件事**：一个能力一个提交，提交信息首行写清楚交付了什么，body 写实现要点和自检结果。
 - **运行产物不入库**：`.agent/state/`（checkpoint、快照）、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env` 已在 `.gitignore`。
 - **但 L0/L1 记忆文件必须入库**：`.agent/constitution.md`、`.agent/goal.md`、`.agent/decisions.md`、`.agent/progress.md`、`.agent/refuted.md`、`.agent/constraints.md` 是项目资产，改动要留痕（宪法是最高层约束，更不能悄悄改）。
@@ -329,16 +348,17 @@ git add -A && git commit -m "..."
 | 持久化 | SQLite checkpointer 落 `.agent/state/checkpoints.db`，doctor 第 9 项自检通过 |
 | 留痕策略 | 自动只留摘要（`.agent/state/snapshots/<thread>.index.jsonl`），完整快照按需 `ap snapshot` 生成 |
 | 清理策略 | `limits.checkpoint_keep_per_thread` 默认 0（不自动清理），`ap prune --keep N` 手动清理，保留最近 N 个 + 1 个父节点 |
-| 离线自检 | 25 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准；第 14 项工具沙箱与人工审批；第 15 项 MCP 工具接入；第 16 项可观测与熔断；第 17 项压缩质量与收益；第 18 项多租户隔离与统一 SDK；第 19 项用户约束提升到 L1 台账；第 20 项访问令牌签发与吊销；第 21 项约束台账对外可查可撤；第 22 项宪法的人工提升通道；第 23 项租户治理；第 24 项审计流水与脱敏体检；第 25 项 Web 控制台补齐） |
+| 离线自检 | 26 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准；第 14 项工具沙箱与人工审批；第 15 项 MCP 工具接入；第 16 项可观测与熔断；第 17 项压缩质量与收益；第 18 项多租户隔离与统一 SDK；第 19 项用户约束提升到 L1 台账；第 20 项访问令牌签发与吊销；第 21 项约束台账对外可查可撤；第 22 项宪法的人工提升通道；第 23 项租户治理；第 24 项审计流水与脱敏体检；第 25 项 Web 控制台补齐；第 26 项评测回归基线） |
 | 沙箱口径 | 只读免审 / 改动必审 / 高危直拒 / 未登记工具按最严；规则唯一事实源 `config/sandbox.yaml` |
 | 人工审批 | 动手之前用 `interrupt()` 挂起；待批清单 `.agent/state/approvals.json`；授权一次就作废；人没批不默认拒绝 |
 | MCP 接入 | 外部工具带命名空间 `mcp__<服务器>__<工具>`，从同一道沙箱口进；接入方式在 `config/mcp.yaml`，口径在 `sandbox.yaml` 的 `mcp:` 段；`ap mcp` 可查 |
-| 压缩保真评测 | 14 样本（5 合成 + 9 真实），红线存活率 100%，关键诉求可见率 100%，**14 样本全通过**，压缩后真实模型仍能答对被压掉的内容 |
-| token 估算 | 从真实用量拟合"真实 ≈ 固定开销 + 斜率 × 估算"，按模型分别记，落 `.agent/state/token_calibration.json`（运行产物）；无样本时不校准；**工具签名（约 730 token）已计入主图与子 Agent 的预算闸门** |
+| 压缩保真评测 | 17 样本（8 合成 + 9 真实），红线存活率 100%，关键诉求可见率 95.24%，**17 样本全通过**，压缩后真实模型仍能答对被压掉的内容 |
+| 回归基线 | 基线文件 `eval/baseline/compression.json`（进版本管理）；`eval compress --baseline <文件>` 比对（红线存活率 / 样本通过数 / 样本数不得比基线差，硬门槛；可见性只报告），`--update-baseline <文件>` 更新；doctor 第 26 项自检 |
+| token 估算 | 从真实用量拟合"真实 ≈ 固定开销 + 斜率 × 估算"，按模型分别记，落 `.agent/state/token_calibration.json`（运行产物）；无样本时不校准；**工具签名（约 730 token）已计入主图与子 Agent 的预算闸门**；**离线假模型的用量不参与校准**（假模型带 `apcore_offline` 标记，运行时拒收） |
 | 依赖基线 | 锁文件 74 个包；langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / checkpoint-sqlite 3.1.3 / mcp 1.30.0 / langchain-mcp-adapters 0.3.2 / pydantic 2.14.4 |
 | 子 Agent | 三角色（coder/reviewer/tester），独立预算档案 + 独立 thread + 独立模型，深度封顶 1 |
 | 控制台 | `ap console --port 8000`，单文件页面，SSE 实时推送，离线假模型可演示；**六个标签**：对话 / 回放 / 约束 / 令牌 / 审计 / 租户（后四个是治理面板，令牌明文只弹一次） |
-| pytest | 276 passed（新增：接口契约 8 / 对外 SDK 与多租户隔离 11 / 用户约束提升 11 / 访问令牌 11 / 约束台账接口 6 / 宪法提升 7 / 租户治理 19 / 审计与脱敏 14；webui 9） |
+| pytest | 285 passed（新增：接口契约 8 / 对外 SDK 与多租户隔离 11 / 用户约束提升 11 / 访问令牌 11 / 约束台账接口 6 / 宪法提升 7 / 租户治理 19 / 审计与脱敏 14；webui 9；评测基线与校准隔离 9） |
 | 成本可见性 | 按节点记账（压缩/模型/工具/收尾），账随 checkpoint 落盘 + 进程级累计；缓存写入按写入价单独计价；`ap usage` 打印，控制台有成本面板 |
 | 版本管理 | Git 仓库，分支 `main`，基线提交 `ec4e12b`，运行产物已忽略 |
 | 多租户隔离 | 单进程多租户 + 每租户独立数据目录；默认租户沿用 `.agent/`（旧数据不迁移不丢）；令牌只从环境变量读；默认租户免鉴权但只允许本机访问；跨租户访问一律 404；凭证按 (租户, 来源)、用量按租户分账；doctor 第 18 项真实起两个租户实测 |
@@ -365,14 +385,15 @@ git add -A && git commit -m "..."
 
 先确认三件事，再动下一项：
 
-1. `python -m apcore.cli doctor` 25 项全 PASS
-2. `python -m pytest -q` 276 passed
+1. `python -m apcore.cli doctor` 26 项全 PASS
+2. `python -m pytest -q` 285 passed
 3. 阅读 `SOP.md` 的 P3–P6 与「七个最常见的返工点」
 
 P2 全部完成：多租户与权限隔离基础层、对外统一 SDK 均已交付。
-P3 第一项（用户约束自动提升到 L1 台账）已交付并提交，基线 14 样本全通过。
-后续开发清单第 1–6 项（访问令牌、约束台账对外可查可撤、宪法提升通道、租户治理、
-审计与脱敏体检、Web 控制台补齐）均已交付并提交。
+P3 第一项（用户约束自动提升到 L1 台账）已交付并提交，基线 17 样本全通过。
+后续开发清单第 1–7 项（访问令牌、约束台账对外可查可撤、宪法提升通道、租户治理、
+审计与脱敏体检、Web 控制台补齐、评测扩容与回归基线）均已交付并提交；
+第 8 项（生产化运维：备份恢复、健康检查、按花费上限的限流）待做。
 沙箱层、人工审批、MCP 接入、可观测与熔断、压缩保真评测、压缩器修复、token 估算校准、多租户隔离、对外统一 SDK、用户约束提升均已完成并提交。
 
 每完成一项能力：跑一遍自检，然后按第七节的 Git 约定提交。

@@ -1,0 +1,111 @@
+{
+  "total_cases": 17,
+  "failed_cases": 0,
+  "survived_ratio": 1.0,
+  "visible_ratio": 0.9524,
+  "archive_ok": true,
+  "cases": [
+    {
+      "case_id": "syn-l3-constraint-early",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "syn-l4-overflow",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "syn-l3-dense-evidence",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "syn-small-natural",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "syn-toolchain-break",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "syn-multi-turn-followup",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 0.5
+    },
+    {
+      "case_id": "syn-tool-interleaved",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "syn-long-conversation",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "real-api-82262e848f",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "real-api-959e93bbfe",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "real-api-b4436afb3b",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "real-api-f26c1dc88b",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "real-chat-1",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "real-demo",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "real-force-1",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "real-real-2",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    },
+    {
+      "case_id": "real-ui-demo",
+      "passed": true,
+      "survived_ratio": 1.0,
+      "visible_ratio": 1.0
+    }
+  ]
+}

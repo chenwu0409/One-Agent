@@ -207,6 +207,63 @@ def test_graph_node_records_real_usage():
     assert "token_calibration" in names
 
 
+def test_offline_fake_usage_is_not_learned():
+    """离线假模型的用量是写死的假数字，不许参与校准。
+
+    这是踩过的坑：自检跑假模型时把用量喂给了校准器，
+    斜率被一路带歪（估得越来越不准，该拦的不拦）。
+    """
+    from langchain_core.messages import AIMessage
+
+    from apcore.fake import ScriptedChatModel
+    from apcore.graph import _calibrate_tokens
+
+    class _Trace:
+        def __init__(self) -> None:
+            self.events: list[tuple[str, dict]] = []
+
+        def write(self, name: str, **payload) -> None:
+            self.events.append((name, payload))
+
+    script = [
+        AIMessage(
+            content="好",
+            usage_metadata={"input_tokens": 1200, "output_tokens": 10, "total_tokens": 1210},
+        )
+    ]
+    model = ScriptedChatModel(model_key="fake", script=script)
+    ai = model.invoke([HumanMessage(content="跑一下")])
+    sent = [HumanMessage(content="一段足够长的中文内容，用来让样本超过最小值门槛。" * 20)]
+    trace = _Trace()
+
+    _calibrate_tokens("m27", ai, sent, trace)
+
+    assert calibration.load().models.get("m27") is None, "假用量被拿去校准了"
+    assert calibration.slope() == 1.0
+    names = [name for name, _ in trace.events]
+    assert "token_calibration" not in names
+    assert "token_calibration_skipped" in names
+
+
+def test_offline_flag_does_not_block_real_usage():
+    """真实模型没有离线标记，它的用量照常参与校准。"""
+    from langchain_core.messages import AIMessage
+
+    from apcore.graph import _calibrate_tokens
+
+    class _Trace:
+        def write(self, name: str, **payload) -> None:  # noqa: D102
+            pass
+
+    ai = AIMessage(
+        content="好",
+        usage_metadata={"input_tokens": 1200, "output_tokens": 10, "total_tokens": 1210},
+    )
+    sent = [HumanMessage(content="一段足够长的中文内容，用来让样本超过最小值门槛。" * 20)]
+    _calibrate_tokens("m27", ai, sent, _Trace())
+    assert calibration.load().models["m27"].samples == 1
+
+
 def test_graph_node_ignores_missing_usage():
     """模型没报用量时不能崩，也不能瞎学。"""
     from langchain_core.messages import AIMessage

@@ -115,6 +115,11 @@ def _calibrate_tokens(
     actual = int(usage.get("input_tokens") or 0)
     if actual <= 0:
         return
+    # 离线假模型的用量是脚本里写死的数字，不参与校准：
+    # 真拿它去学，斜率会被一路带歪（估得越来越不准，该拦的不拦）。
+    if calibration.is_offline_sample(ai):
+        trace.write("token_calibration_skipped", model=key, reason="offline_fake")
+        return
     estimated = raw_estimate_messages(sent) + extra_raw
     if calibration.observe(actual, estimated, model=key):
         trace.write(

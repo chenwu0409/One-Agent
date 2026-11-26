@@ -2,6 +2,11 @@
 
 它不模拟智能，只模拟"一次工具调用 + 一次收尾"这个最小闭环。
 用途是 CI 冒烟，不要拿它做效果评估。
+
+**它报回来的用量是脚本里写死的假数字**，跟真实分词没有任何关系。
+所以它带 `apcore_offline=True` 标记：运行时看到这个标记就知道
+"这份用量不能拿去学"——token 估算是拿真实用量校准的，
+拿假数字去学会把预算闸门的系数带歪（估小了该拦的不拦）。
 """
 from __future__ import annotations
 
@@ -18,6 +23,8 @@ class ScriptedChatModel(BaseChatModel):
     script: list[AIMessage] = []
     cursor: int = 0
     model_key: str = "fake"
+    # 离线标记：用量是假的，不能参与任何"从真实用量学参数"的环节。
+    apcore_offline: bool = True
 
     @property
     def _llm_type(self) -> str:
@@ -37,7 +44,12 @@ class ScriptedChatModel(BaseChatModel):
         idx = min(self.cursor, len(self.script) - 1)
         msg = self.script[idx]
         object.__setattr__(self, "cursor", self.cursor + 1)
-        return ChatResult(generations=[ChatGeneration(message=msg)])
+        # 每条回话都打上"离线"标记：用量是脚本里写死的假数字，
+        # 运行时据此拒绝拿它去校准 token 估算。
+        marked = msg.model_copy(
+            update={"response_metadata": {**(msg.response_metadata or {}), "apcore_offline": True}}
+        )
+        return ChatResult(generations=[ChatGeneration(message=marked)])
 
 
 def _default_script() -> list[AIMessage]:

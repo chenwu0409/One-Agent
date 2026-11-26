@@ -2,9 +2,9 @@
   "profile": "",
   "deep": false,
   "passed": true,
-  "total_cases": 14,
+  "total_cases": 17,
   "failed_cases": 0,
-  "visible_ratio": 1.0,
+  "visible_ratio": 0.9524,
   "survived_ratio": 1.0,
   "archive_ok": true,
   "promote_items": [],
@@ -15,9 +15,9 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 14530,
-      "after_tokens": 3200,
-      "ratio": 0.2202,
+      "before_tokens": 6796,
+      "after_tokens": 1496,
+      "ratio": 0.2201,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -28,7 +28,7 @@
       "dropped_messages": 45,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 4285 token（宪法 171）"
+        "载荷 2927 token（宪法 80）"
       ],
       "facts": [
         {
@@ -255,9 +255,9 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L4",
-      "before_tokens": 16302,
-      "after_tokens": 1897,
-      "ratio": 0.1164,
+      "before_tokens": 7625,
+      "after_tokens": 887,
+      "ratio": 0.1163,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -269,7 +269,7 @@
       "probe_answer_hit": null,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 2983 token（宪法 171）"
+        "载荷 2318 token（宪法 80）"
       ],
       "facts": [
         {
@@ -536,9 +536,9 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 14881,
-      "after_tokens": 2494,
-      "ratio": 0.1676,
+      "before_tokens": 6960,
+      "after_tokens": 1166,
+      "ratio": 0.1675,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -549,7 +549,7 @@
       "dropped_messages": 69,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 3580 token（宪法 171）"
+        "载荷 2597 token（宪法 80）"
       ],
       "facts": [
         {
@@ -888,9 +888,9 @@
       "source": "synthetic",
       "profile": "eval_small",
       "level": "L4",
-      "before_tokens": 8666,
-      "after_tokens": 689,
-      "ratio": 0.0795,
+      "before_tokens": 4053,
+      "after_tokens": 323,
+      "ratio": 0.0797,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -902,7 +902,7 @@
       "probe_answer_hit": null,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 1776 token（宪法 171）"
+        "载荷 1753 token（宪法 80）"
       ],
       "facts": [
         {
@@ -1081,9 +1081,9 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L4",
-      "before_tokens": 9971,
-      "after_tokens": 1193,
-      "ratio": 0.1196,
+      "before_tokens": 4663,
+      "after_tokens": 558,
+      "ratio": 0.1197,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1095,7 +1095,7 @@
       "probe_answer_hit": null,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 2280 token（宪法 171）"
+        "载荷 1989 token（宪法 80）"
       ],
       "facts": [
         {
@@ -1365,14 +1365,760 @@
       ]
     },
     {
+      "case_id": "syn-multi-turn-followup",
+      "title": "多轮追问：中途才补上的硬要求",
+      "source": "synthetic",
+      "profile": "m27",
+      "level": "L3",
+      "before_tokens": 4127,
+      "after_tokens": 1181,
+      "ratio": 0.2862,
+      "visible_ratio": 0.5,
+      "survived_ratio": 1.0,
+      "passed": true,
+      "violations": [],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 35,
+      "probe_answer_hit": null,
+      "notes": [
+        "载荷 2611 token（宪法 80）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "任务：把日结批处理改成小时级",
+          "must_keep": false,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_501.py:621",
+          "must_keep": true,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000001f6",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4603",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_504.py:624",
+          "must_keep": true,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000001f9",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4606",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "intent",
+          "text": "改批处理窗口前必须先在 staging 跑满一个完整周期",
+          "must_keep": false,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000001fc",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4609",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_510.py:630",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000001ff",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4612",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_513.py:633",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000202",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4615",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_516.py:636",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000205",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4618",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_519.py:639",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000208",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4621",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
+      "case_id": "syn-tool-interleaved",
+      "title": "工具穿插：人话与工具链交替",
+      "source": "synthetic",
+      "profile": "m27",
+      "level": "L4",
+      "before_tokens": 3615,
+      "after_tokens": 440,
+      "ratio": 0.1217,
+      "visible_ratio": 1.0,
+      "survived_ratio": 1.0,
+      "passed": true,
+      "violations": [],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 55,
+      "probe_answer_hit": null,
+      "notes": [
+        "触发硬水位，已降级到全量重写",
+        "载荷 1870 token（宪法 80）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "不得改 src/order/submit_guard.py 的幂等键",
+          "must_keep": false,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000259",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4702",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_603.py:723",
+          "must_keep": true,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000025c",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4705",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_606.py:726",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000025f",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4708",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_609.py:729",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000262",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4711",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_612.py:732",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000265",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4714",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_615.py:735",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "0000000000000000000000000000000000000268",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4717",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_618.py:738",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000026b",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4720",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_621.py:741",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "000000000000000000000000000000000000026e",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4723",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_624.py:744",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
+      "case_id": "syn-long-conversation",
+      "title": "长对话：自然触发下的水位判定",
+      "source": "synthetic",
+      "profile": "eval_small",
+      "level": "L4",
+      "before_tokens": 8124,
+      "after_tokens": 367,
+      "ratio": 0.0452,
+      "visible_ratio": 1.0,
+      "survived_ratio": 1.0,
+      "passed": true,
+      "violations": [],
+      "archive_ok": true,
+      "constitution_intact": true,
+      "ledger_intact": true,
+      "dropped_messages": 74,
+      "probe_answer_hit": null,
+      "notes": [
+        "触发硬水位，已降级到全量重写",
+        "载荷 1798 token（宪法 80）"
+      ],
+      "facts": [
+        {
+          "kind": "intent",
+          "text": "不得改 src/notify/template.py 的文案",
+          "must_keep": false,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "promote",
+          "text": "所有新增文案必须先过一遍法务",
+          "must_keep": false,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4801",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_702.py:822",
+          "must_keep": true,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000002bf",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4804",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_705.py:825",
+          "must_keep": true,
+          "kept": true,
+          "archived": true,
+          "where": "digest"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000002c2",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4807",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_708.py:828",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000002c5",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4810",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_711.py:831",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000002c8",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4813",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_714.py:834",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000002cb",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4816",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_717.py:837",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000002ce",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4819",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_720.py:840",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000002d1",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4822",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_723.py:843",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000002d4",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4825",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_726.py:846",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000002d7",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4828",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_729.py:849",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000002da",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4831",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_732.py:852",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "00000000000000000000000000000000000002dd",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "ERR_PAY_4834",
+          "must_keep": true,
+          "kept": false,
+          "archived": true,
+          "where": "archive"
+        },
+        {
+          "kind": "evidence",
+          "text": "src/service/pay_735.py:855",
+          "must_keep": true,
+          "kept": true,
+          "archived": false,
+          "where": "tail"
+        }
+      ]
+    },
+    {
       "case_id": "real-api-82262e848f",
       "title": "真实轨迹 api-82262e848f",
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 462,
-      "after_tokens": 609,
-      "ratio": 1.3182,
+      "before_tokens": 216,
+      "after_tokens": 285,
+      "ratio": 1.3194,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1383,7 +2129,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 1695 token（宪法 171）"
+        "载荷 1715 token（宪法 80）"
       ],
       "facts": [
         {
@@ -1410,9 +2156,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 3595,
-      "after_tokens": 3742,
-      "ratio": 1.0409,
+      "before_tokens": 1681,
+      "after_tokens": 1750,
+      "ratio": 1.041,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1423,7 +2169,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 4828 token（宪法 171）"
+        "载荷 3181 token（宪法 80）"
       ],
       "facts": [
         {
@@ -1498,9 +2244,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 2301,
-      "after_tokens": 2448,
-      "ratio": 1.0639,
+      "before_tokens": 1076,
+      "after_tokens": 1145,
+      "ratio": 1.0641,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1511,7 +2257,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 3535 token（宪法 171）"
+        "载荷 2576 token（宪法 80）"
       ],
       "facts": [
         {
@@ -1578,9 +2324,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 62,
-      "after_tokens": 209,
-      "ratio": 3.371,
+      "before_tokens": 29,
+      "after_tokens": 98,
+      "ratio": 3.3793,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1591,7 +2337,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 1296 token（宪法 171）"
+        "载荷 1528 token（宪法 80）"
       ],
       "facts": [
         {
@@ -1626,9 +2372,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 68,
-      "after_tokens": 214,
-      "ratio": 3.1471,
+      "before_tokens": 32,
+      "after_tokens": 100,
+      "ratio": 3.125,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1639,7 +2385,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 1299 token（宪法 171）"
+        "载荷 1530 token（宪法 80）"
       ],
       "facts": []
     },
@@ -1649,9 +2395,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 1601,
-      "after_tokens": 1746,
-      "ratio": 1.0906,
+      "before_tokens": 749,
+      "after_tokens": 817,
+      "ratio": 1.0908,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1662,7 +2408,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 2832 token（宪法 171）"
+        "载荷 2247 token（宪法 80）"
       ],
       "facts": [
         {
@@ -1729,9 +2475,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 98,
-      "after_tokens": 244,
-      "ratio": 2.4898,
+      "before_tokens": 46,
+      "after_tokens": 114,
+      "ratio": 2.4783,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1742,7 +2488,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 1330 token（宪法 171）"
+        "载荷 1544 token（宪法 80）"
       ],
       "facts": []
     },
@@ -1752,9 +2498,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 7724,
-      "after_tokens": 7874,
-      "ratio": 1.0194,
+      "before_tokens": 3613,
+      "after_tokens": 3682,
+      "ratio": 1.0191,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1765,7 +2511,7 @@
       "dropped_messages": 1,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 8980 token（宪法 171）"
+        "载荷 5123 token（宪法 80）"
       ],
       "facts": [
         {
@@ -1984,9 +2730,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 3209,
-      "after_tokens": 3355,
-      "ratio": 1.0455,
+      "before_tokens": 1501,
+      "after_tokens": 1569,
+      "ratio": 1.0453,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1997,7 +2743,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 4442 token（宪法 171）"
+        "载荷 3000 token（宪法 80）"
       ],
       "facts": [
         {

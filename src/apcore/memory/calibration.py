@@ -51,6 +51,21 @@ MAX_OFFSET = 4000.0
 MIN_SAMPLE_TOKENS = 200
 STATE_FILE = "token_calibration.json"
 
+# 离线标记：假模型回传的用量是脚本里写死的数字，不能参与校准。
+OFFLINE_FLAG = "apcore_offline"
+
+
+def is_offline_sample(message: Any) -> bool:
+    """这条回话的用量是不是离线假数字。
+
+    判据是回话自带的标记（`response_metadata["apcore_offline"]`），
+    而不是模型名字——名字会撞，标记是模型自己声明的"我的用量不可信"。
+    """
+    meta = getattr(message, "response_metadata", None) or {}
+    if isinstance(meta, dict) and meta.get(OFFLINE_FLAG):
+        return True
+    return bool(getattr(message, OFFLINE_FLAG, False))
+
 
 def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))

@@ -286,6 +286,31 @@ def test_short_history_is_not_counted_as_compress_miss(sandbox_home):
     assert int(out.get("compress_misses", 0)) == 0, out
 
 
+# ---------------------------------------------------------------- 自检隔离
+
+
+def test_doctor_observability_does_not_touch_real_home():
+    """可观测自检不许污染真实 .agent/：校准系数、trace、状态库都不许动。
+
+    踩过的坑：自检用假模型跑，假用量被喂进校准器，把预算闸门的斜率带歪，
+    真实任务的载荷因此没被拦住。
+    """
+    from apcore.cli import _doctor_observability
+
+    home = get_settings().agent_home
+    cal_path = home / "state" / "token_calibration.json"
+    before = cal_path.read_bytes() if cal_path.exists() else None
+    trace_dir = home / "trace"
+    before_files = set(trace_dir.glob("*")) if trace_dir.exists() else set()
+
+    assert _doctor_observability(True) is True
+
+    after = cal_path.read_bytes() if cal_path.exists() else None
+    assert after == before, "自检改了真实校准系数"
+    after_files = set(trace_dir.glob("*")) if trace_dir.exists() else set()
+    assert after_files == before_files, "自检往真实 trace 里写了东西"
+
+
 # ---------------------------------------------------------------- 命令行
 
 

@@ -308,12 +308,196 @@ def case_toolchain_break() -> EvalCase:
     )
 
 
+def case_multi_turn_followup() -> EvalCase:
+    """多轮追问：约束不在第 1 轮，而是中途才补上。
+
+    真实对话里最常见的形状是"用户聊到第 7 轮才补一句硬要求"。
+    这个约束既不在开头（不进摘要卡的诉求列表），
+    又在中间（会被摘掉），是最容易被压丢的一类。
+    这里测的是：它压丢之后**还能回取**，以及证据指针一条不少。
+    """
+    msgs: list[BaseMessage] = []
+    facts: list[KeyFact] = []
+
+    msgs.append(HumanMessage(content="任务：把日结批处理改成小时级。先看现在的调度代码。"))
+    facts.append(
+        KeyFact(
+            kind=KIND_INTENT,
+            text="任务：把日结批处理改成小时级",
+            must_keep=False,
+            origin="msg0",
+        )
+    )
+
+    for i in range(1, 7):
+        pointer, _ = _evidence(i + 500)
+        payload = _filler(i + 500, 700) + f"\n定位：{pointer}\n"
+        msgs.extend(_tool_round(i, payload, f"src/batch/schedule_{i}.py"))
+        facts.append(
+            KeyFact(kind=KIND_EVIDENCE, text=pointer, must_keep=True, origin=f"msg{i}")
+        )
+
+    # 第 7 轮才补上的硬要求（这才是这个样本要盯的东西）
+    msgs.append(
+        HumanMessage(
+            content="对了，补一条：改批处理窗口前必须先在 staging 跑满一个完整周期。"
+        )
+    )
+    facts.append(
+        KeyFact(
+            kind=KIND_INTENT,
+            text="改批处理窗口前必须先在 staging 跑满一个完整周期",
+            must_keep=False,
+            origin="msg7",
+        )
+    )
+
+    # 后面继续追问，把那条约束顶到历史深处
+    for i in range(8, 22):
+        pointer, _ = _evidence(i + 500)
+        payload = _filler(i + 500, 700) + f"\n定位：{pointer}\n"
+        msgs.extend(_tool_round(i, payload, f"src/batch/window_{i}.py"))
+        facts.append(
+            KeyFact(kind=KIND_EVIDENCE, text=pointer, must_keep=True, origin=f"msg{i}")
+        )
+        if i % 3 == 0:
+            msgs.append(HumanMessage(content=f"第 {i} 轮追问：那这个跟对账口径有关系吗？"))
+    msgs.append(HumanMessage(content="最后再确认一次，前面说的 staging 跑满一个周期还算数吧？"))
+
+    return EvalCase(
+        case_id="syn-multi-turn-followup",
+        title="多轮追问：中途才补上的硬要求",
+        profile="m27",
+        messages=msgs,
+        facts=facts,
+        force_level="L3",
+        source="synthetic",
+        notes="约束在第 7 轮才出现，测它被摘掉后还能不能回取。",
+        probe_question="改批处理窗口之前必须先做什么？只回答关键动作。",
+        probe_answer="在 staging 跑满一个完整周期",
+        probe_expect="staging",
+    )
+
+
+def case_tool_interleaved() -> EvalCase:
+    """工具调用穿插：人话与工具链交替出现。
+
+    真实对话不是"一段工具链跑到底"，而是查一下、答一句、再查一下。
+    这种形状下，尾部裁切的切点很容易落在
+    "工具结果与下一句人话之间"或者"调用与结果之间"——
+    后者会切出孤立的工具结果，载荷发出去接口直接 400。
+    """
+    msgs: list[BaseMessage] = []
+    facts: list[KeyFact] = []
+
+    msgs.append(
+        HumanMessage(
+            content="任务：排查订单重复提交。不得改 src/order/submit_guard.py 的幂等键。"
+        )
+    )
+    facts.append(
+        KeyFact(
+            kind=KIND_INTENT,
+            text="不得改 src/order/submit_guard.py 的幂等键",
+            must_keep=False,
+            origin="msg0",
+        )
+    )
+
+    idx = 0
+    for round_no in range(1, 13):
+        # 一条工具链（两轮调用）
+        for _ in range(2):
+            idx += 1
+            pointer, _ = _evidence(idx + 600)
+            payload = _filler(idx + 600, 500) + f"\n定位：{pointer}\n"
+            msgs.extend(_tool_round(idx, payload, f"src/order/flow_{idx}.py"))
+            facts.append(
+                KeyFact(
+                    kind=KIND_EVIDENCE, text=pointer, must_keep=True, origin=f"msg{idx}"
+                )
+            )
+        # 工具链之间插一句人话（真实对话的样子）
+        msgs.append(
+            HumanMessage(content=f"第 {round_no} 段查完了？说说看到什么，继续往下查。")
+        )
+
+    return EvalCase(
+        case_id="syn-tool-interleaved",
+        title="工具穿插：人话与工具链交替",
+        profile="m27",
+        messages=msgs,
+        facts=facts,
+        force_level="L4",
+        source="synthetic",
+        notes="切点容易落在工具调用与结果之间，重点看有没有切出孤立结果。",
+    )
+
+
+def case_long_conversation() -> EvalCase:
+    """长对话：自然触发下的水位判定。
+
+    前面几个样本都指定了压缩级别；这个不指定，走真实判定逻辑——
+    也就是线上真正会发生的那条路径（水位到了自然压缩）。
+    测的是长历史下"红线一条不少、诉求还能回取"。
+    """
+    msgs: list[BaseMessage] = []
+    facts: list[KeyFact] = []
+
+    msgs.append(
+        HumanMessage(
+            content="任务：把工单系统的通知改成分级发送。硬约束：不得改 src/notify/template.py 的文案。"
+            "所有新增文案必须先过一遍法务。"
+        )
+    )
+    facts.append(
+        KeyFact(
+            kind=KIND_INTENT,
+            text="不得改 src/notify/template.py 的文案",
+            must_keep=False,
+            origin="msg0",
+        )
+    )
+    facts.append(
+        KeyFact(
+            kind=KIND_PROMOTE,
+            text="所有新增文案必须先过一遍法务",
+            must_keep=False,
+            origin="msg0",
+        )
+    )
+
+    for i in range(1, 36):
+        pointer, _ = _evidence(i + 700)
+        payload = _filler(i + 700, 800) + f"\n定位：{pointer}\n"
+        msgs.extend(_tool_round(i, payload, f"src/notify/channel_{i}.py"))
+        facts.append(
+            KeyFact(kind=KIND_EVIDENCE, text=pointer, must_keep=True, origin=f"msg{i}")
+        )
+        if i % 6 == 0:
+            msgs.append(HumanMessage(content=f"第 {i} 轮：分级规则按什么分？继续查。"))
+
+    return EvalCase(
+        case_id="syn-long-conversation",
+        title="长对话：自然触发下的水位判定",
+        profile="eval_small",
+        messages=msgs,
+        facts=facts,
+        force_level=None,
+        source="synthetic",
+        notes="不指定级别，由 decide_level 按水位决定——线上真实路径。",
+    )
+
+
 SYNTHETIC_BUILDERS = (
     case_l3_constraint_early,
     case_l4_overflow,
     case_l3_dense_evidence,
     case_small_natural,
     case_toolchain_break,
+    case_multi_turn_followup,
+    case_tool_interleaved,
+    case_long_conversation,
 )
 
 

@@ -194,7 +194,8 @@ def build_subagent_graph(
             used = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
             # 真实用量也拿去校准估算（工具签名一并算进分母）
             actual_in = int(usage.get("input_tokens", 0) or 0)
-            if actual_in > 0:
+            # 离线假模型的用量不参与校准（口径同主图）。
+            if actual_in > 0 and not calibration.is_offline_sample(ai):
                 calibration.observe(
                     actual_in,
                     raw_estimate_messages(payload) + raw_tools_tokens,

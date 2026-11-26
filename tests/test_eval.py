@@ -290,3 +290,105 @@ def test_probe_answer_accepts_filename_only():
     assert not _answer_matches("src/service/other_file.py", want)
     assert not _answer_matches("没有提到任何文件", want)
     assert not _answer_matches("", want)
+
+
+# ---------------------------------------------------------------- 回归基线
+
+def test_baseline_roundtrip(tmp_path):
+    """基线要能存进去、读出来，内容不丢。"""
+    from apcore.eval import baseline as base_mod
+
+    report = {
+        "total_cases": 3,
+        "failed_cases": 0,
+        "survived_ratio": 1.0,
+        "visible_ratio": 0.8,
+        "archive_ok": True,
+        "cases": [
+            {"case_id": "a", "passed": True, "survived_ratio": 1.0, "visible_ratio": 1.0},
+            {"case_id": "b", "passed": True, "survived_ratio": 1.0, "visible_ratio": 0.5},
+        ],
+    }
+    path = base_mod.save_baseline(report, tmp_path / "baseline.json")
+    loaded = base_mod.load_baseline(path)
+    assert loaded["total_cases"] == 3
+    assert loaded["visible_ratio"] == 0.8
+    assert [c["case_id"] for c in loaded["cases"]] == ["a", "b"]
+
+
+def test_baseline_flags_red_line_regression():
+    """红线存活率掉了 = 退化，必须被抓出来。"""
+    from apcore.eval import baseline as base_mod
+
+    baseline = {
+        "total_cases": 2,
+        "failed_cases": 0,
+        "survived_ratio": 1.0,
+        "visible_ratio": 1.0,
+        "cases": [{"case_id": "a", "passed": True}],
+    }
+    current = {
+        "total_cases": 2,
+        "failed_cases": 1,
+        "survived_ratio": 0.9,
+        "visible_ratio": 1.0,
+        "cases": [{"case_id": "a", "passed": False}],
+    }
+    regressions, notes = base_mod.compare(current, baseline)
+    assert regressions, "红线退化必须被报出来"
+    assert any("红线存活率" in r for r in regressions)
+    assert any("从通过变成未通过" in r for r in regressions)
+    assert not any("可见率" in r for r in regressions), "可见性不该判失败"
+
+
+def test_baseline_visibility_drop_is_only_a_note():
+    """可见性下降只报告，不判失败（与 D-01 一致）。"""
+    from apcore.eval import baseline as base_mod
+
+    baseline = {
+        "total_cases": 1,
+        "failed_cases": 0,
+        "survived_ratio": 1.0,
+        "visible_ratio": 1.0,
+        "cases": [{"case_id": "a", "passed": True}],
+    }
+    current = {
+        "total_cases": 1,
+        "failed_cases": 0,
+        "survived_ratio": 1.0,
+        "visible_ratio": 0.5,
+        "cases": [{"case_id": "a", "passed": True}],
+    }
+    regressions, notes = base_mod.compare(current, baseline)
+    assert not regressions, "可见性下降不该判失败"
+    assert any("可见率" in n for n in notes)
+
+
+def test_baseline_flags_missing_samples():
+    """样本数少了 = 有样本丢了，不该悄悄发生。"""
+    from apcore.eval import baseline as base_mod
+
+    baseline = {"total_cases": 5, "failed_cases": 0, "survived_ratio": 1.0, "cases": []}
+    current = {"total_cases": 4, "failed_cases": 0, "survived_ratio": 1.0, "cases": []}
+    regressions, _notes = base_mod.compare(current, baseline)
+    assert any("样本数" in r for r in regressions)
+
+
+def test_checked_in_baseline_matches_current_run():
+    """入库的基线要与现在的评测结果对得上（红线一条不能掉）。"""
+    from apcore.eval import baseline as base_mod
+    from apcore.eval import runner
+
+    loaded = base_mod.load_baseline()
+    assert loaded, "基线文件必须入库（eval/baseline/compression.json）"
+    report = runner.run_eval()
+    regressions, _notes = base_mod.compare(report.as_dict(), loaded)
+    assert not regressions, "当前评测比入库基线差：" + "；".join(regressions)
+
+
+def test_new_synthetic_cases_cover_the_named_shapes():
+    """新增的合成样本要覆盖清单点名的三种形状。"""
+    ids = {c.case_id for c in case_mod.synthetic_cases()}
+    assert "syn-multi-turn-followup" in ids, "缺多轮追问样本"
+    assert "syn-tool-interleaved" in ids, "缺工具穿插样本"
+    assert "syn-long-conversation" in ids, "缺长对话样本"

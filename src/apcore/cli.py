@@ -380,6 +380,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("Web 控制台", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 26. 评测回归基线 ==")
+    try:
+        ok_all = _doctor_eval_baseline(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("评测回归基线", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -800,6 +806,41 @@ def _doctor_audit(ok_all: bool) -> bool:
         "审计与脱敏",
         "实测：关键动作都留痕、审计不记明文、体检抓得住漏进日志的密钥、跨租户看不见",
     )
+    return ok_all
+
+
+def _doctor_eval_baseline(ok_all: bool) -> bool:
+    """评测回归基线自检：这一轮评测不能比基线差。
+
+    要守住两件事：
+    - **红线不能掉**：红线存活率、样本通过情况不得比基线差；
+    - **样本不能少**：样本数少了说明有样本丢了，不该悄悄发生。
+
+    可见性只报告不判失败（与 D-01 一致：红线是硬门槛，可见性是改策略的依据）。
+    """
+    from .eval import baseline as base_mod
+    from .eval import runner
+
+    baseline = base_mod.load_baseline()
+    if not baseline:
+        _fail("评测回归基线", "找不到基线文件，先跑一次 ap eval compress --update-baseline")
+        return False
+
+    report = runner.run_eval()
+    regressions, notes = base_mod.compare(report.as_dict(), baseline)
+
+    if regressions:
+        for item in regressions:
+            _fail("评测回归基线", item)
+        return False
+
+    detail = (
+        f"{report.total_cases} 个样本全通过；红线存活 {report.survived_ratio:.0%}"
+        f"（基线 {float(baseline.get('survived_ratio', 1.0)):.0%}）"
+    )
+    if notes:
+        detail += "；" + "；".join(notes)
+    _ok("评测回归基线", detail)
     return ok_all
 
 
@@ -1238,6 +1279,31 @@ def _demo_mcp_spec():
 
 
 def _doctor_observability(ok_all: bool) -> bool:
+    """可观测与熔断自检（隔离版）。
+
+    自检的假模型、假用量会写 trace、写状态库——一律落在临时数据目录里，
+    不许碰真实的 `.agent/`（自检污染项目资产比自检失败更糟）。
+    """
+    import os
+    import tempfile
+
+    from .settings import get_settings
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-obs-") as tmp:
+        os.environ["AP_HOME"] = tmp
+        get_settings.cache_clear()
+        try:
+            return _doctor_observability_inner(ok_all)
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+
+def _doctor_observability_inner(ok_all: bool) -> bool:
     """可观测与熔断自检：按节点记账、缓存写入计价、三种熔断都真的会触发。
 
     全离线：假模型、假工具，不联网不花钱。
@@ -2333,6 +2399,9 @@ def cmd_eval(args: argparse.Namespace) -> int:
     """压缩保真度评测：出一份"哪些关键信息被摘丢了"的报告。
 
     这一步只测量，不改压缩策略。报告里的红线指标是硬门槛。
+
+    还可以跟基线比：`--baseline <文件>` 拿这一轮跟基线对照，
+    红线层面的倒退判失败；`--update-baseline <文件>` 把这一轮写成新基线。
     """
     from .eval import report as rep
     from .eval import runner
@@ -2361,7 +2430,33 @@ def cmd_eval(args: argparse.Namespace) -> int:
         if not args.json:
             print(f"\n报告已写入: {paths['markdown']} / {paths['json']}")
 
-    return 0 if report.passed else 1
+    exit_code = 0 if report.passed else 1
+
+    # 写基线：把这一轮钉住
+    if getattr(args, "update_baseline", ""):
+        from .eval import baseline as base_mod
+
+        path = base_mod.save_baseline(report.as_dict(), Path(args.update_baseline))
+        print(f"\n基线已更新: {path}")
+
+    # 比基线：红线层面的倒退要判失败
+    if getattr(args, "baseline", ""):
+        from .eval import baseline as base_mod
+
+        base = base_mod.load_baseline(Path(args.baseline))
+        regressions, notes = base_mod.compare(report.as_dict(), base)
+        print("\n== 与基线对照 ==")
+        for note in notes:
+            print(f"  [提示] {note}")
+        if regressions:
+            for item in regressions:
+                print(f"  [退化] {item}")
+            print("  结论：比基线差——先查清楚再提交。")
+            exit_code = 1
+        else:
+            print("  结论：没有比基线差。")
+
+    return exit_code
 
 
 def cmd_eval_export(args: argparse.Namespace) -> int:
@@ -2515,6 +2610,16 @@ def main(argv: list[str] | None = None) -> int:
     p_ec.add_argument("--out", default="", help="把报告写到指定目录")
     p_ec.add_argument("--deep", action="store_true", help="额外做可回答性探测（需要真实模型，会花钱）")
     p_ec.add_argument("--model", default="", help="深度评测用哪个模型")
+    p_ec.add_argument(
+        "--baseline",
+        default="",
+        help="与指定的基线文件对照；红线层面的倒退判失败",
+    )
+    p_ec.add_argument(
+        "--update-baseline",
+        default="",
+        help="把这一轮结果写成基线文件（改动评测口径时才用）",
+    )
     p_ec.set_defaults(func=cmd_eval)
 
     p_ee = p_eval_sub.add_parser("export-real", help="把状态库里的真实对话脱敏后导出成回归样本")
