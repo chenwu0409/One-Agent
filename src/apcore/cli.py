@@ -25,6 +25,23 @@ def _ok(label: str, detail: str = "") -> bool:
     return True
 
 
+def _cli_identity():
+    """命令行调用的身份：本机操作，权限范围取全。
+
+    命令行走的是同一套业务门面（和 HTTP、SDK 一致），只是身份来源不同——
+    命令行是本机操作，天然可信。
+    """
+    from . import contract
+    from .tenancy import Identity, current_tenant_id
+
+    return Identity(
+        tenant_id=current_tenant_id(),
+        principal="cli",
+        scopes=frozenset(contract.SCOPES),
+        local=True,
+    )
+
+
 def _fail(label: str, detail: str = "") -> bool:
     print(f"  [FAIL] {label}" + (f"  {detail}" if detail else ""))
     return False
@@ -315,9 +332,124 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("压缩质量与收益", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 18. 多租户隔离与统一 SDK ==")
+    try:
+        ok_all = _doctor_tenancy(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("多租户隔离", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
+
+
+def _doctor_tenancy(ok_all: bool) -> bool:
+    """多租户隔离自检：真实起两个租户，验证互不可见。
+
+    隔离不是"配置里写了就算数"，必须实测：
+    - 线程：A 的对话 B 看不见，跨租户去读按"不存在"处理；
+    - 凭证：A 填的 Key B 用不上；
+    - 审批：A 的待批清单 B 看不到；
+    - 用量：两个租户各记各的账。
+
+    全程在临时目录里跑，不碰真实的 .agent/。
+    """
+    import os
+    import tempfile
+    import time
+
+    from .approvals import ApprovalItem, create as create_approval
+    from .credentials import effective_credential
+    from .models import METER
+    from .sdk import LocalClient, NotFoundError
+    from .settings import get_settings
+    from .tenancy import tenant_scope
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-") as tmp:
+        os.environ["AP_HOME"] = tmp
+        get_settings.cache_clear()
+        try:
+            a = LocalClient(tenant="default")
+            b = LocalClient(tenant="doctor-b")
+
+            # 1) 线程互不可见
+            run = a.run("A 租户的任务", dry=True)
+            for _ in range(200):
+                state = a.get_run(run.run_id)
+                if state.status in ("done", "failed"):
+                    break
+                time.sleep(0.05)
+            assert state.status == "done", f"A 的任务没跑完：{state}"
+            assert any(t.thread_id == run.run_id for t in a.threads()), "A 看不到自己的对话"
+            assert all(t.thread_id != run.run_id for t in b.threads()), "B 看到了 A 的对话"
+            try:
+                b.thread_state(run.run_id)
+                raise AssertionError("B 竟然能读 A 的对话")
+            except NotFoundError:
+                pass
+
+            # 2) 凭证不串
+            a.set_credential("doctor-provider", api_key="sk-doctor-aaaa-bbbb")
+            with tenant_scope("default"):
+                assert effective_credential("doctor-provider").api_key == "sk-doctor-aaaa-bbbb"
+            with tenant_scope("doctor-b"):
+                assert effective_credential("doctor-provider").api_key == "", "B 用上了 A 的 Key"
+
+            # 3) 审批不串
+            with tenant_scope("default"):
+                create_approval(
+                    "doctor-thread",
+                    [
+                        ApprovalItem(
+                            call_id="c1",
+                            tool="write_file",
+                            args={},
+                            summary="写文件",
+                            reason="改动类操作",
+                        )
+                    ],
+                )
+            assert len(a.approvals("doctor-thread")) == 1, "A 看不到自己的待批事项"
+            assert b.approvals("doctor-thread") == [], "B 看到了 A 的待批事项"
+
+            # 4) 用量分开记
+            before_b = METER.snapshot("doctor-b")["calls"]
+            with tenant_scope("default"):
+                METER.record("m27", {"input_tokens": 100, "output_tokens": 10})
+            assert METER.snapshot("default")["calls"] >= 1, "A 的用量没记上"
+            assert METER.snapshot("doctor-b")["calls"] == before_b, "用量串到 B 头上了"
+
+            # 5) SDK 与 HTTP 说的是同一份契约
+            from . import contract
+
+            meta_local = LocalClient().meta()
+            assert meta_local["contract_version"] == contract.CONTRACT_VERSION
+            assert set(meta_local["statuses"]) == set(contract.STATUSES)
+            assert set(meta_local["event_types"]) == set(contract.EVENT_TYPES)
+        finally:
+            # 先把这次自检用到的状态库关掉（Windows 上文件被占用会删不掉）
+            from .checkpoint import store as store_mod
+
+            for key, st in list(store_mod._STORES.items()):
+                if str(st.db_path).startswith(tmp):
+                    try:
+                        st.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    store_mod._STORES.pop(key, None)
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "多租户隔离",
+        "两个租户实测：线程互不可见（跨租户按 404 处理）、凭证不串、审批不串、用量分开；"
+        "HTTP 与 SDK 共用同一份契约",
+    )
+    return ok_all
 
 
 def _doctor_sandbox(ok_all: bool) -> bool:
@@ -962,10 +1094,10 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def cmd_approvals(args: argparse.Namespace) -> int:
-    """列出等待人工批准的清单。"""
-    from .approvals import pending
+    """列出等待人工批准的清单（走业务门面，与 HTTP/SDK 同一套语义）。"""
+    from . import service
 
-    items = pending(args.thread or None)
+    items = service.list_approvals(args.thread or None, _cli_identity())
     if not items:
         print("（没有待批准的事项）")
         return 0
@@ -980,20 +1112,23 @@ def cmd_approvals(args: argparse.Namespace) -> int:
 
 
 def cmd_approve(args: argparse.Namespace) -> int:
-    """给等待批准的申请下结论。"""
-    from .approvals import decide, find
+    """给等待批准的申请下结论（走业务门面）。"""
+    from . import contract, service
+    from .contract import ApprovalDecisionRequest
 
-    req = find(args.id)
-    if req is None:
-        print(f"[approve] 找不到申请 {args.id}")
-        return 1
     decision = "approve" if args.approve else "reject"
     only = args.call or None
-    updated = decide(args.id, decision, only=only)
-    if updated is None:
-        print(f"[approve] 记录失败：{args.id}")
+    try:
+        updated = service.decide_approval(
+            args.id, ApprovalDecisionRequest(decision=decision, call_ids=only), _cli_identity()
+        )
+    except service.ServiceError as exc:
+        if exc.code == contract.ERROR_NOT_FOUND:
+            print(f"[approve] 找不到申请 {args.id}")
+        else:
+            print(f"[approve] 失败：{exc}")
         return 1
-    print(f"[approve] {args.id} → {'批准' if decision == 'approve' else '拒绝'}")
+    print(f"[approve] {updated.id} → {'批准' if decision == 'approve' else '拒绝'}")
     for item in updated.items:
         if only and item.call_id not in only:
             continue
@@ -1003,19 +1138,20 @@ def cmd_approve(args: argparse.Namespace) -> int:
 
 
 def cmd_threads(args: argparse.Namespace) -> int:
-    """列出所有持久化 thread。"""
+    """列出所有持久化 thread（走业务门面，只看本租户的）。"""
+    from . import service
     from .checkpoint.store import get_store
 
     store = get_store()
-    rows = store.list_threads()
+    rows = service.list_threads(_cli_identity())
     if not rows:
         print("（暂无持久化 thread）")
         return 0
     print(f"checkpoint 库: {store.db_path}  后端: {store.backend}")
     for row in rows:
         print(
-            f"  {row['thread_id']}  checkpoints={row['checkpoints']}  "
-            f"last={row['last_ts']}  id={row['last_checkpoint_id'][:12]}"
+            f"  {row.thread_id}  checkpoints={row.checkpoints}  "
+            f"last={row.last_ts}  id={row.last_checkpoint_id[:12]}"
         )
     return 0
 
@@ -1277,6 +1413,9 @@ def cmd_console(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ap", description="多 Agent 平台骨架 CLI")
+    parser.add_argument(
+        "--tenant", default="default", help="以哪个租户的身份执行（数据互不可见）"
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_init = sub.add_parser("init", help="初始化 .agent 四层记忆文件")
@@ -1363,7 +1502,11 @@ def main(argv: list[str] | None = None) -> int:
     p_ee.set_defaults(func=cmd_eval_export)
 
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    # 命令行也在租户作用域里跑：默认租户 = 本机自用，其它租户数据互不可见
+    from .tenancy import tenant_scope
+
+    with tenant_scope(args.tenant):
+        return int(args.func(args))
 
 
 if __name__ == "__main__":
