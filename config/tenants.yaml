@@ -1,0 +1,45 @@
+# 租户定义：多租户与权限隔离的唯一事实源。
+#
+# 每个租户有自己的数据目录（状态库 / 记忆四层 / 审批清单 / trace / 归档），
+# 互不串；令牌只从环境变量读，不落在这个文件里。
+#
+# home 留空时的规则：
+#   default 租户 → 用 .agent/ 本身（旧数据原地不动，不迁移、不丢）
+#   其它租户    → .agent/tenants/<租户名>/
+#
+# scopes 是这个租户的权限范围：
+#   run                  提交任务、恢复任务
+#   read                 看线程、对话、用量、事件
+#   approve              给审批结论
+#   manage_credentials   登记/清除接入信息（API Key）
+
+defaults:
+  scopes: [run, read, approve, manage_credentials]
+
+tenants:
+  default:
+    name: 本机自用
+    home: ""
+    # 不配令牌 → 只有本机访问能进（服务若绑到公网地址会拒绝启动）
+    auth:
+      required: false
+      tokens: []
+
+  # 示例：一个带令牌的团队租户。
+  # 令牌值放环境变量（TEAM_A_TOKEN），不写进本文件。
+  # team-a:
+  #   name: A 组
+  #   home: .agent/tenants/team-a
+  #   scopes: [run, read, approve]
+  #   budget_profile: m27
+  #   auth:
+  #     required: true
+  #     tokens:
+  #       - env: TEAM_A_TOKEN
+  #         principal: svc-a
+  #         scopes: [run, read, approve]
+  #   sandbox:
+  #     # 按租户收紧工具口径：这些工具一律直接拒绝
+  #     deny_tools: [run_shell]
+  #     # 按租户收紧审批：这些工具一律要审批
+  #     approve_tools: [write_file]

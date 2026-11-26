@@ -61,12 +61,54 @@ class Decision:
         return self.action == APPROVE
 
 
+def tenant_overrides() -> dict[str, Any]:
+    """当前租户对工具口径的覆盖（收紧或放开）。
+
+    覆盖写在 config/tenants.yaml 的 tenants.<id>.sandbox 段：
+    - deny_tools：一律直接拒绝（租户不许碰的）
+    - approve_tools：一律要审批
+    - allow_tools：一律放行
+    - tools.<工具名>：直接改写该工具的口径（action / reason / grant）
+    """
+    from .tenancy import current_tenant_id, load_tenants
+
+    tenant = load_tenants().get(current_tenant_id())
+    if tenant is None:
+        return {}
+    return dict(tenant.sandbox or {})
+
+
+def _apply_tenant_overrides(rule: dict[str, Any], tool_name: str) -> dict[str, Any]:
+    """把租户覆盖套到某条工具口径上。"""
+    overrides = tenant_overrides()
+    if not overrides:
+        return rule
+    out = dict(rule)
+    # 逐工具改写口径
+    per_tool = overrides.get("tools", {}) or {}
+    specific = per_tool.get(tool_name)
+    if isinstance(specific, dict):
+        out.update({k: v for k, v in specific.items() if v is not None})
+    # 名单式覆盖（优先级最高：deny > approve > allow）
+    if tool_name in (overrides.get("deny_tools", []) or []):
+        out["action"] = DENY
+        out["reason"] = f"当前租户禁止使用该工具（{tool_name}）"
+        out.pop("grant", None)
+    elif tool_name in (overrides.get("approve_tools", []) or []):
+        out["action"] = APPROVE
+        out["reason"] = f"当前租户要求该工具必须人工确认（{tool_name}）"
+    elif tool_name in (overrides.get("allow_tools", []) or []):
+        out["action"] = ALLOW
+        out["reason"] = f"当前租户已放行该工具（{tool_name}）"
+    return out
+
+
 def _rule(tool_name: str) -> dict[str, Any]:
     rules = load_sandbox_config()
     tools = rules.get("tools", {}) or {}
     rule = tools.get(tool_name)
     if isinstance(rule, dict):
-        return rule
+        return _apply_tenant_overrides(rule, tool_name)
 
     parsed = parse_mcp_tool_name(tool_name)
     if parsed:
@@ -76,20 +118,26 @@ def _rule(tool_name: str) -> dict[str, Any]:
         server_rules = (rules.get("mcp", {}) or {}).get(server) or {}
         mcp_rule = server_rules.get(tool)
         if isinstance(mcp_rule, dict):
-            return mcp_rule
+            return _apply_tenant_overrides(mcp_rule, tool_name)
         defaults = rules.get("defaults", {}) or {}
-        return {
-            "action": defaults.get("action", APPROVE),
-            "reason": f"外部工具 {server}/{tool} 未登记口径，按最严格口径处理",
-            "grant": "",
-        }
+        return _apply_tenant_overrides(
+            {
+                "action": defaults.get("action", APPROVE),
+                "reason": f"外部工具 {server}/{tool} 未登记口径，按最严格口径处理",
+                "grant": "",
+            },
+            tool_name,
+        )
 
     defaults = rules.get("defaults", {}) or {}
-    return {
-        "action": defaults.get("action", APPROVE),
-        "reason": defaults.get("reason", "未登记的工具，按最严格口径处理"),
-        "grant": "",
-    }
+    return _apply_tenant_overrides(
+        {
+            "action": defaults.get("action", APPROVE),
+            "reason": defaults.get("reason", "未登记的工具，按最严格口径处理"),
+            "grant": "",
+        },
+        tool_name,
+    )
 
 
 def _shell_segments(command: str) -> list[str]:

@@ -53,19 +53,38 @@ class Settings(BaseSettings):
 
     @property
     def state_dir(self) -> Path:
-        """持久化状态目录：checkpoint 库 + 审计快照。"""
-        return self.agent_home / "state"
+        """持久化状态目录：checkpoint 库 + 审计快照。
+
+        按当前租户分目录——不同租户的状态互不可见（多租户隔离的物理保证）。
+        """
+        return self.tenant_home / "state"
+
+    @property
+    def tenant_home(self) -> Path:
+        """当前租户的数据目录。
+
+        默认租户就是 .agent/（旧数据原地不动）；其它租户在 .agent/tenants/<id>/。
+        """
+        from .tenancy import current_tenant_home
+
+        return current_tenant_home()
 
     @property
     def state_db_path(self) -> Path:
-        """checkpoint 数据库路径。相对路径按项目根解析，绝对路径原样使用。"""
-        if self.ap_state_db:
+        """checkpoint 数据库路径。相对路径按项目根解析，绝对路径原样使用。
+
+        分租户：每个租户一个状态库，thread_id 在租户内唯一即可，跨租户天然不串。
+        显式配置了 ap_state_db 时只对默认租户生效——那是运维为本机自用指定的路径，
+        别的租户仍走自己的目录（否则隔离就漏了）。
+        """
+        from .tenancy import DEFAULT_TENANT, current_tenant_id
+
+        if self.ap_state_db and current_tenant_id() == DEFAULT_TENANT:
             path = Path(self.ap_state_db).expanduser()
-        else:
-            path = self.state_dir / "checkpoints.db"
-        if path.is_absolute():
-            return path
-        return (self.project_root / path).resolve()
+            if path.is_absolute():
+                return path
+            return (self.project_root / path).resolve()
+        return self.state_dir / "checkpoints.db"
 
     @property
     def trace_enabled(self) -> bool:
@@ -99,6 +118,12 @@ def load_budgets_config() -> dict[str, Any]:
 def load_sandbox_config() -> dict[str, Any]:
     """沙箱规则：工具调用的放行 / 审批 / 拒绝口径。"""
     return _load_yaml("sandbox.yaml")
+
+
+@lru_cache
+def load_tenants_config() -> dict[str, Any]:
+    """租户定义：多租户与权限隔离的唯一事实源。"""
+    return _load_yaml("tenants.yaml")
 
 
 @lru_cache
@@ -155,7 +180,12 @@ def routing() -> dict[str, Any]:
 
 
 def ensure_home() -> Path:
-    home = get_settings().agent_home
+    """当前租户的数据目录（不存在就建好）。
+
+    多租户隔离的物理落点：记忆四层、状态库、审批清单、trace、归档
+    全都落在这个目录下面，不同租户之间不共享任何一个文件。
+    """
+    home = get_settings().tenant_home
     home.mkdir(parents=True, exist_ok=True)
     (home / "digest").mkdir(exist_ok=True)
     (home / "archive").mkdir(exist_ok=True)

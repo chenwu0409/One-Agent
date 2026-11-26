@@ -289,7 +289,13 @@ def guard_price_tier(key: str, estimated_tokens: int) -> None:
 
 @dataclass
 class UsageMeter:
-    """进程内累计用量，线程安全。生产环境应换成外部计量服务。"""
+    """进程内累计用量，线程安全。生产环境应换成外部计量服务。
+
+    账分两层：
+    - 进程总量（谁都没隐��，运维视角）；
+    - 按租户分账（多租户隔离的可见性要求：能回答"哪个团队花了多少"）。
+    记账落到哪个租户，由当前请求作用域决定（tenancy.current_tenant_id）。
+    """
 
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     input_tokens: int = 0
@@ -300,13 +306,32 @@ class UsageMeter:
     cost_cny: float = 0.0
     # 按节点分的账：compress / agent / tools / finalize
     node_stats: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # 按租户分的账：租户 → 累计用量
+    tenant_stats: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    def _tenant_bucket(self, tenant_id: str) -> dict[str, Any]:
+        bucket = self.tenant_stats.get(tenant_id)
+        if bucket is None:
+            bucket = {
+                "calls": 0,
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "cost_cny": 0.0,
+                "node_stats": {},
+            }
+            self.tenant_stats[tenant_id] = bucket
+        return bucket
 
     def record(self, key: str, usage: dict[str, Any] | None) -> None:
         if not usage:
             return
         from .observability import cost_of
+        from .tenancy import current_tenant_id
 
         detail = cost_of(key, usage)
+        tenant_id = current_tenant_id()
         with self._lock:
             self.input_tokens += int(detail["input_tokens"])
             self.output_tokens += int(detail["output_tokens"])
@@ -314,16 +339,57 @@ class UsageMeter:
             self.cache_write_tokens += int(detail["cache_write_tokens"])
             self.calls += 1
             self.cost_cny += float(detail["cost_cny"])
+            bucket = self._tenant_bucket(tenant_id)
+            bucket["input_tokens"] += int(detail["input_tokens"])
+            bucket["output_tokens"] += int(detail["output_tokens"])
+            bucket["cached_tokens"] += int(detail["cache_read_tokens"])
+            bucket["cache_write_tokens"] += int(detail["cache_write_tokens"])
+            bucket["calls"] += 1
+            bucket["cost_cny"] += float(detail["cost_cny"])
 
     def record_node(self, node: str, patch: dict[str, Any]) -> None:
         """记一笔某个节点的用量（只进节点账，不重复计总额）。"""
         from .observability import merge_nodes
+        from .tenancy import current_tenant_id
 
+        tenant_id = current_tenant_id()
         with self._lock:
             self.node_stats = merge_nodes(self.node_stats, node, patch)
+            bucket = self._tenant_bucket(tenant_id)
+            bucket["node_stats"] = merge_nodes(bucket["node_stats"], node, patch)
 
-    def snapshot(self) -> dict[str, Any]:
+    def snapshot(self, tenant_id: str | None = None) -> dict[str, Any]:
+        """取账。
+
+        tenant_id 给了就只返回该租户的账；不给返回进程总量。
+        """
         with self._lock:
+            if tenant_id is not None:
+                bucket = self.tenant_stats.get(tenant_id)
+                if bucket is None:
+                    return {
+                        "tenant": tenant_id,
+                        "calls": 0,
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                        "cached_tokens": 0,
+                        "cache_write_tokens": 0,
+                        "cache_hit_rate": 0.0,
+                        "cost_cny": 0.0,
+                        "by_node": {},
+                    }
+                denom = bucket["input_tokens"] or 1
+                return {
+                    "tenant": tenant_id,
+                    "calls": bucket["calls"],
+                    "input_tokens": bucket["input_tokens"],
+                    "output_tokens": bucket["output_tokens"],
+                    "cached_tokens": bucket["cached_tokens"],
+                    "cache_write_tokens": bucket["cache_write_tokens"],
+                    "cache_hit_rate": round(bucket["cached_tokens"] / denom, 4),
+                    "cost_cny": round(bucket["cost_cny"], 6),
+                    "by_node": {k: dict(v) for k, v in bucket["node_stats"].items()},
+                }
             denom = self.input_tokens or 1
             return {
                 "calls": self.calls,

@@ -99,7 +99,17 @@ _FILES = {
 
 
 def bootstrap(force: bool = False) -> Path:
-    home = ensure_home()
+    return bootstrap_in(ensure_home(), force=force)
+
+
+def bootstrap_in(home: Path, force: bool = False) -> Path:
+    """在指定目录里备好记忆四层的文件。
+
+    多租户隔离要求每个租户的数据目录各自完整——L0 宪法、L1 账本各一份，
+    一个租户改了账本不会影响另一个。默认租户的目录就是原来的 .agent/，
+    文件原地不动（不迁移、不丢）。
+    """
+    home.mkdir(parents=True, exist_ok=True)
     for name, content in _FILES.items():
         path = home / name
         if force or not path.exists():

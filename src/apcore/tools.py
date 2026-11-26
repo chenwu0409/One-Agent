@@ -48,7 +48,10 @@ def _safe_path(raw: str) -> Path:
 
 
 def _spill(name: str, text: str) -> Path:
-    folder = get_settings().agent_home / "archive"
+    # 落盘位置跟着当前租户走：不同租户的大文件输出不混在一起
+    from .settings import ensure_home
+
+    folder = ensure_home() / "archive"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / name
     path.write_text(text, encoding="utf-8")

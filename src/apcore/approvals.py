@@ -87,6 +87,9 @@ class PendingApproval:
     created_at: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
     decided_at: str = ""
     consumed: bool = False  # 结论已被用掉（工具已执行过）
+    # 归属租户：待批清单按租户各存一份（多租户隔离），
+    # 这里再记一份归属，便于审计时看得出这条批准是谁的。
+    tenant: str = ""
 
     @property
     def decided(self) -> bool:
@@ -100,6 +103,7 @@ class PendingApproval:
             "created_at": self.created_at,
             "decided_at": self.decided_at,
             "consumed": self.consumed,
+            "tenant": self.tenant,
         }
 
     @classmethod
@@ -111,6 +115,7 @@ class PendingApproval:
             created_at=str(data.get("created_at", "")),
             decided_at=str(data.get("decided_at", "")),
             consumed=bool(data.get("consumed", False)),
+            tenant=str(data.get("tenant", "")),
         )
 
 
@@ -180,6 +185,10 @@ def create(
         rid = f"{base}-{suffix}"
         suffix += 1
     req = PendingApproval(id=rid, thread_id=thread_id, items=list(items))
+    # 记下归属租户：清单按租户各存一份，这里再留一份归属便于审计
+    from .tenancy import current_tenant_id
+
+    req.tenant = current_tenant_id()
     existing.append(req.as_dict())
     _save(existing)
     return req

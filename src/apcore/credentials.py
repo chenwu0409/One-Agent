@@ -39,10 +39,19 @@ class Credential:
 @dataclass
 class _Store:
     lock: threading.Lock = field(default_factory=threading.Lock)
-    items: dict[str, Credential] = field(default_factory=dict)
+    # 按 (租户, 服务来源) 存：多租户隔离的硬要求——
+    # A 团队填的 Key 不能被 B 团队的任务用上，账单也才落得到人头。
+    items: dict[tuple[str, str], Credential] = field(default_factory=dict)
 
 
 _STORE = _Store()
+
+
+def _tenant_id() -> str:
+    """当前租户（凭证归属到租户）。"""
+    from .tenancy import current_tenant_id
+
+    return current_tenant_id()
 
 
 def mask_secret(secret: str) -> str:
@@ -82,7 +91,7 @@ def set_credential(
     if not provider_key:
         raise ValueError("provider 不能为空")
     with _STORE.lock:
-        old = _STORE.items.get(provider_key)
+        old = _STORE.items.get((_tenant_id(), provider_key))
         new_key = (api_key if api_key is not None else (old.api_key if old else ""))
         new_url = (base_url if base_url is not None else (old.base_url if old else ""))
         cred = Credential(
@@ -91,19 +100,19 @@ def set_credential(
             base_url=new_url,
             source="runtime" if (new_key or new_url) else "none",
         )
-        _STORE.items[provider_key] = cred
+        _STORE.items[(_tenant_id(), provider_key)] = cred
         return cred
 
 
 def clear_credential(provider_key: str) -> None:
     """忘掉网页上填的接入信息（只清内存态，环境变量里的不动）。"""
     with _STORE.lock:
-        _STORE.items.pop(provider_key, None)
+        _STORE.items.pop((_tenant_id(), provider_key), None)
 
 
 def runtime_credential(provider_key: str) -> Credential | None:
     with _STORE.lock:
-        return _STORE.items.get(provider_key)
+        return _STORE.items.get((_tenant_id(), provider_key))
 
 
 def effective_credential(provider_key: str) -> Credential:
