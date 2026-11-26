@@ -63,6 +63,7 @@ def test_scopes_are_declared():
         "read",
         "approve",
         "manage_credentials",
+        "manage_tokens",
     }
 
 

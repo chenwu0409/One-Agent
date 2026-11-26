@@ -35,6 +35,9 @@ from ..contract import (
     RunResponse,
     ThreadState,
     ThreadSummary,
+    TokenIssueRequest,
+    TokenIssued,
+    TokenView,
     UsageView,
 )
 from .errors import ApcoreError, error_from_response
@@ -279,6 +282,34 @@ class ApcoreClient(BaseClient):
         req = ModelTestRequest(provider=provider, model=model, api_key=api_key, base_url=base_url)
         return self._request("POST", "/v1/models/custom", json_body=req.model_dump())
 
+    # --- 访问令牌 -----------------------------------------------------------
+
+    def issue_token(
+        self,
+        *,
+        principal: str = "",
+        scopes: list[str] | None = None,
+        label: str = "",
+        ttl_days: int | None = 30,
+        expires_at: str = "",
+    ) -> TokenIssued:
+        """签发一把令牌（`secret` 明文只在这里拿得到一次）。"""
+        req = TokenIssueRequest(
+            principal=principal,
+            scopes=list(scopes or []),
+            label=label,
+            ttl_days=ttl_days,
+            expires_at=expires_at,
+        )
+        return TokenIssued(**self._request("POST", "/v1/tokens", json_body=req.model_dump()))
+
+    def list_tokens(self) -> list[TokenView]:
+        body = self._request("GET", "/v1/tokens")
+        return [TokenView(**x) for x in body.get("items", [])]
+
+    def revoke_token(self, token_id: str) -> TokenView:
+        return TokenView(**self._request("POST", f"/v1/tokens/{token_id}/revoke"))
+
     def events(self, run_id: str) -> Iterator[Event]:
         """订阅事件流（SSE）。"""
         with self._client.stream(
@@ -472,6 +503,50 @@ class LocalClient(BaseClient):
 
         with self._scope():
             yield from service.stream_events(run_id, self._identity)
+
+    # --- 访问令牌 -----------------------------------------------------------
+
+    def issue_token(
+        self,
+        *,
+        principal: str = "",
+        scopes: list[str] | None = None,
+        label: str = "",
+        ttl_days: int | None = 30,
+        expires_at: str = "",
+    ) -> TokenIssued:
+        from .. import service
+
+        req = TokenIssueRequest(
+            principal=principal,
+            scopes=list(scopes or []),
+            label=label,
+            ttl_days=ttl_days,
+            expires_at=expires_at,
+        )
+        with self._scope():
+            try:
+                return service.issue_token(req, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def list_tokens(self) -> list[TokenView]:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.list_tokens(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def revoke_token(self, token_id: str) -> TokenView:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.revoke_token(token_id, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
 
     @staticmethod
     def _to_error(exc: Any) -> ApcoreError:

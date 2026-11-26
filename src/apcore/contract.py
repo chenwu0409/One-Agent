@@ -49,9 +49,16 @@ STATUSES = (STATUS_RUNNING, STATUS_WAITING_APPROVAL, STATUS_DONE, STATUS_FAILED)
 SCOPE_RUN = "run"  # 提交任务、恢复任务
 SCOPE_READ = "read"  # 看线程、对话、用量、事件
 SCOPE_APPROVE = "approve"  # 给审批结论
-SCOPE_MANAGE_CREDENTIALS = "manage_credentials"  # 登记/清除接入信息
+SCOPE_MANAGE_CREDENTIALS = "manage_credentials"  # 登记/清除接入信息（API Key）
+SCOPE_MANAGE_TOKENS = "manage_tokens"  # 签发/吊销访问令牌、看令牌台账
 
-SCOPES = (SCOPE_RUN, SCOPE_READ, SCOPE_APPROVE, SCOPE_MANAGE_CREDENTIALS)
+SCOPES = (
+    SCOPE_RUN,
+    SCOPE_READ,
+    SCOPE_APPROVE,
+    SCOPE_MANAGE_CREDENTIALS,
+    SCOPE_MANAGE_TOKENS,
+)
 
 # --------------------------------------------------------------------------
 # 错误码
@@ -239,6 +246,42 @@ class ModelTestRequest(BaseModel):
     model: str = Field(min_length=1)
     api_key: str | None = None
     base_url: str | None = None
+
+
+class TokenIssueRequest(BaseModel):
+    """签发一把访问令牌。
+
+    令牌只对签发它的那个租户有效；明文只在签发这一次返回，之后查不出来。
+    """
+
+    principal: str = ""  # 这把令牌代表谁（默认 svc）
+    scopes: list[str] = Field(default_factory=list)  # 留空 = 继承租户的权限范围
+    label: str = ""  # 用途标注（如「调度器」「控制台」）
+    ttl_days: int | None = 30  # 有效期（天）；0 = 永不过期
+    expires_at: str = ""  # 绝对过期时间（给了就以它为准）
+
+
+class TokenView(BaseModel):
+    """一把令牌的对外视图：只有元信息与掩码，没有明文。"""
+
+    id: str
+    tenant: str = ""
+    principal: str = ""
+    scopes: list[str] = Field(default_factory=list)
+    label: str = ""
+    created_at: str = ""
+    expires_at: str = ""
+    revoked_at: str = ""
+    last_used_at: str = ""
+    status: str = "active"  # active / expired / revoked
+    masked: str = ""
+
+
+class TokenIssued(BaseModel):
+    """签发结果：`secret` 是明文，只在这一条响应里出现一次。"""
+
+    token: TokenView
+    secret: str = ""
 
 
 class Event(BaseModel):

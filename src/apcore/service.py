@@ -39,6 +39,9 @@ from .contract import (
     RunResponse,
     ThreadState,
     ThreadSummary,
+    TokenIssueRequest,
+    TokenIssued,
+    TokenView,
     UsageView,
 )
 from .tenancy import Identity, TenantError, require_scope, tenant_scope
@@ -389,6 +392,65 @@ def usage(identity: Identity, *, include_global: bool = False) -> UsageView:
     if include_global and identity.can(contract.SCOPE_MANAGE_CREDENTIALS):
         view.global_totals = METER.snapshot()
     return view
+
+
+# --------------------------------------------------------------------------
+# 访问令牌
+# --------------------------------------------------------------------------
+
+
+def issue_token(req: TokenIssueRequest, identity: Identity) -> TokenIssued:
+    """签发一把访问令牌（明文只在这里返回一次）。
+
+    令牌只能给**自己所在的租户**签——令牌就是租户边界本身，
+    不给"代别的租户签发"这个口子。
+    """
+    require_scope(identity, contract.SCOPE_MANAGE_TOKENS)
+    from .tenancy import get_tenant
+    from .tokens import issue as _issue, view as _view
+
+    tenant = get_tenant(identity.tenant_id)
+    scopes = [str(s) for s in (req.scopes or [])]
+    for scope in scopes:
+        if scope not in contract.SCOPES:
+            raise ServiceError(contract.ERROR_INVALID, f"没有这个权限范围：{scope}")
+
+    ttl = req.ttl_days
+    if ttl is None:
+        ttl = 0
+    elif ttl < 0:
+        raise ServiceError(contract.ERROR_INVALID, "有效期不能是负数")
+
+    record, plaintext = _issue(
+        identity.tenant_id,
+        principal=req.principal or identity.principal or "svc",
+        scopes=scopes or list(tenant.scopes),
+        label=req.label,
+        ttl_days=ttl,
+        expires_at=req.expires_at,
+        issued_by=identity.principal,
+    )
+    return TokenIssued(token=TokenView(**_view(record)), secret=plaintext)
+
+
+def list_tokens(identity: Identity) -> list[TokenView]:
+    """看本租户名下的令牌台账（只有元信息与掩码，没有明文）。"""
+    require_scope(identity, contract.SCOPE_MANAGE_TOKENS)
+    from .tokens import list_tokens as _list, view as _view
+
+    return [TokenView(**_view(rec)) for rec in _list(identity.tenant_id)]
+
+
+def revoke_token(token_id: str, identity: Identity) -> TokenView:
+    """吊销一把令牌（吊销后下一次用它调用就失败）。"""
+    require_scope(identity, contract.SCOPE_MANAGE_TOKENS)
+    from .tokens import revoke as _revoke, view as _view
+
+    record = _revoke(identity.tenant_id, token_id, revoked_by=identity.principal)
+    if not record:
+        # 别的租户令牌按"不存在"处理，不泄露存在性
+        raise ServiceError(contract.ERROR_NOT_FOUND, "令牌不存在")
+    return TokenView(**_view(record))
 
 
 # --------------------------------------------------------------------------

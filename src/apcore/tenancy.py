@@ -314,7 +314,30 @@ def authenticate(
     if token:
         matched = _match_token(token)
         if matched is None:
-            raise TenantError("unauthenticated", "令牌无效")
+            # 静态令牌没匹配上 → 看是不是平台自己签发的令牌（可吊销、可过期的那种）
+            from . import tokens as tokens_mod
+
+            found = tokens_mod.find_by_secret(token)
+            if found is None:
+                raise TenantError("unauthenticated", "令牌无效")
+            tenant_id, record = found
+            tenant = tenants.get(tenant_id)
+            if tenant is None:
+                raise TenantError("unauthenticated", "令牌无效")
+            state = tokens_mod.status_of(record)
+            if state == tokens_mod.STATUS_REVOKED:
+                raise TenantError("unauthenticated", "令牌已吊销")
+            if state == tokens_mod.STATUS_EXPIRED:
+                raise TenantError("unauthenticated", "令牌已过期")
+            if tenant_hint and tenant_hint != tenant_id:
+                raise TenantError("forbidden", "令牌不能用于其它租户")
+            tokens_mod.touch(tenant_id, str(record.get("id", "")))
+            return Identity(
+                tenant_id=tenant_id,
+                principal=str(record.get("principal") or "svc"),
+                scopes=frozenset(record.get("scopes") or tenant.scopes),
+                local=local,
+            )
         tenant, spec = matched
         if tenant_hint and tenant_hint != tenant.id:
             raise TenantError("forbidden", "令牌不能用于其它租户")

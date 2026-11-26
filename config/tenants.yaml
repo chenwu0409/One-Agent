@@ -7,14 +7,19 @@
 #   default 租户 → 用 .agent/ 本身（旧数据原地不动，不迁移、不丢）
 #   其它租户    → .agent/tenants/<租户名>/
 #
+# 另有一类令牌是平台自己签发的（`ap tokens --issue`）：可吊销、可设有效期，
+# 落盘只存哈希，台账在租户自己的目录里（<租户目录>/tokens.json）。
+# 两类令牌都走同一套鉴权，环境变量那把先匹配。
+#
 # scopes 是这个租户的权限范围：
 #   run                  提交任务、恢复任务
 #   read                 看线程、对话、用量、事件
 #   approve              给审批结论
 #   manage_credentials   登记/清除接入信息（API Key）
+#   manage_tokens        签发/吊销访问令牌、看令牌台账
 
 defaults:
-  scopes: [run, read, approve, manage_credentials]
+  scopes: [run, read, approve, manage_credentials, manage_tokens]
 
 tenants:
   default:

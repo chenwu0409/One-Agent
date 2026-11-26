@@ -37,11 +37,12 @@ src/apcore/
   eval/              压缩保真度评测集（spec / redact / cases / judge / runner / report / selftest）
   contract.py        对外接口契约：请求/响应/错误/事件的唯一事实源（v1）
   tenancy.py         多租户与权限隔离：身份判定、数据目录归属、跨租户可见性
+  tokens.py          访问令牌：签发、吊销、有效期、只存哈希、审计留痕
   service.py         业务门面：HTTP 与对外 SDK 共用的那一层
   sdk/               对外统一 SDK（client / errors / events）：跨进程 HTTP 客户端 + 进程内客户端
   webui.py + static/console.html + static/ap-client.js  Web 控制台（对话 / 模型接入 / 回放 / 人工批准）
   api.py             HTTP 层：鉴权 + 门面 + 契约三层，/v1/* 按契约暴露
-  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval / approvals / approve / constraints
+  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval / approvals / approve / constraints / tokens
 ```
 
 另有 `config/sandbox.yaml` 存放沙箱规则（唯一事实源）、`config/mcp.yaml` 存放 MCP 服务器接入方式、
@@ -592,6 +593,75 @@ git commit -m "说明这次交付了什么"
 .\.venv\Scripts\python.exe scripts\verify_promote_live.py
 ```
 
+## 访问令牌：签发得出来，也收得回去（能管得住的钥匙）
+
+租户要能通，今天只有一条路：有人手工把密钥写进环境变量。
+没有签发动作（谁给谁发）、没有吊销动作（人走了怎么断）、没有有效期（泄露了只能手工换）。
+
+现在补上了生产形态的令牌（`src/apcore/tokens.py`）：
+
+```
+ap tokens --issue --label 调度器 --scopes run,read --ttl-days 30
+        │
+        ▼  明文只打印这一次（落盘只有 sha256 哈希，之后谁也查不出来）
+   apt_<令牌号>_<随机串>
+        │
+        ├─ 用它调接口 → 身份与权限范围按登记的来
+        ├─ 吊销（ap tokens --revoke <令牌号>）→ 下一次调用就 401
+        ├─ 到期 → 自动失效
+        └─ 拿它指别的租户 → 403
+```
+
+口径：
+
+| 口径 | 做法 | 为什么 |
+|---|---|---|
+| **只存哈希** | 台账里只有 sha256，明文签发那一次返回 | 明文落盘等于把钥匙挂在门上；丢了只能吊销重发 |
+| **吊销即时生效** | 吊销后下一次调用就失败，不等重启 | 人离职了要马上断，不是"下次重启生效" |
+| **可以设有效期** | 默认 30 天（`--ttl-days`，0 = 不过期） | 长期有效的密钥迟早泄露 |
+| **一个租户多把并存** | 每把标用途（调度器 / 控制台），互不影响 | 换密钥不用把所有人都踢下线 |
+| **不跨租户** | 令牌只对签发它的租户有效 | 令牌就是租户边界本身 |
+| **留痕** | 签发与吊销写进租户自己的审计流水 | 出了事要能查"谁在什么时候发了哪把钥匙" |
+| **新增权限档位** | `manage_tokens`：签发/吊销/看台账 | 管钥匙这件事不该跟普通读取一个档 |
+
+与旧的静态令牌并存：租户配置里用环境变量登记的令牌（`env: NAME`）继续有效，
+那是部署期手工配的"长期钥匙"；平台签发的是可轮换的那把。两者走同一套鉴权。
+
+HTTP 与 SDK：
+
+```powershell
+# HTTP
+POST /v1/tokens                    签发（响应里的 secret 只出现一次）
+GET  /v1/tokens                    看台账（只有元信息与掩码）
+POST /v1/tokens/{id}/revoke        吊销
+```
+
+```python
+from apcore.sdk import ApcoreClient
+
+client = ApcoreClient(base_url="http://127.0.0.1:8000", token="...")
+issued = client.issue_token(label="调度器", scopes=["run", "read"], ttl_days=30)
+print(issued.secret)        # 只有这一次
+client.revoke_token(issued.token.id)
+```
+
+`doctor` 第 20 项会端到端自检：签发即可用、明文不落盘、跨租户被拒、吊销即失效、
+过期自动失效、签发与吊销都留痕。
+
+真服务端到端实测（另开终端起服务，然后跑）：
+
+```powershell
+$env:AP_HOME = "<临时目录>"    # 别污染真实 .agent/
+.\.venv\Scripts\python.exe -m uvicorn apcore.api:app --host 127.0.0.1 --port 8018
+.\.venv\Scripts\python.exe scripts\verify_tokens_live.py --home "<同一个临时目录>"
+```
+
 ## 现在还不具备的能力（按顺序补）
 
-- 令牌签发与轮换的生产形态（签发接口、吊销、过期、多令牌并存、审计）
+- 约束台账对外可查可撤（HTTP / SDK / 控制台，目前只有命令行能用）
+- 宪法的人工提升通道（系统永远不自动改宪法，但人想固化条款时缺正式入口）
+- 租户治理（增删改租户、停用后令牌立即失效、租户与预算档案绑定）
+- 审计与脱敏体检（跨租户汇总视图、日志里有没有漏密钥的自查）
+- Web 控制台补齐（约束、令牌、审计、租户四个面板）
+- 评测扩容（需要脱敏后的真实对话样本）
+- 生产化运维（备份恢复、健康检查、按花费上限的限流）

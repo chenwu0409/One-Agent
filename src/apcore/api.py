@@ -26,6 +26,7 @@ from .contract import (
     ModelTestRequest,
     RunRequest,
     RunResponse,
+    TokenIssueRequest,
 )
 from .tenancy import Identity, TenantError, authenticate, require_scope
 
@@ -109,6 +110,15 @@ def _service_error(exc: service.ServiceError) -> service.ServiceError:
 
 @app.exception_handler(service.ServiceError)
 async def _handle_service_error(request: Request, exc: service.ServiceError):  # noqa: ARG001
+    return JSONResponse(
+        status_code=contract.error_status(exc.code),
+        content=contract.error_body(exc.code, str(exc)),
+    )
+
+
+@app.exception_handler(TenantError)
+async def _handle_tenant_error(request: Request, exc: TenantError):  # noqa: ARG001
+    """权限不足 / 租户不存在也按契约错误体返回（403 / 404，不是 500）。"""
     return JSONResponse(
         status_code=contract.error_status(exc.code),
         content=contract.error_body(exc.code, str(exc)),
@@ -298,6 +308,37 @@ def v1_test_model(req: ModelTestRequest, request: Request) -> dict[str, Any]:
     identity = current_identity(request)
     try:
         return service.test_model(req, identity)
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/tokens")
+def v1_issue_token(req: TokenIssueRequest, request: Request) -> dict[str, Any]:
+    """签发一把令牌（明文只在这条响应里出现一次）。"""
+    identity = current_identity(request)
+    try:
+        return service.issue_token(req, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.get("/v1/tokens")
+def v1_list_tokens(request: Request) -> dict[str, Any]:
+    """看本租户的令牌台账（只有元信息与掩码）。"""
+    identity = current_identity(request)
+    try:
+        items = service.list_tokens(identity)
+        return {"items": [i.model_dump() for i in items]}
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/tokens/{token_id}/revoke")
+def v1_revoke_token(token_id: str, request: Request) -> dict[str, Any]:
+    """吊销一把令牌（吊销后下一次用它调用就失败）。"""
+    identity = current_identity(request)
+    try:
+        return service.revoke_token(token_id, identity).model_dump()
     except service.ServiceError as exc:
         raise exc
 

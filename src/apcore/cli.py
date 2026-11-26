@@ -344,6 +344,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("约束提升", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 20. 访问令牌签发与吊销 ==")
+    try:
+        ok_all = _doctor_tokens(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("令牌管理", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -424,6 +430,98 @@ def _doctor_constraints(ok_all: bool) -> bool:
         "约束提升",
         "实测：硬约束被识别并写入 L1 台账、重复说只记一条、台账逐字进载荷、"
         "模型自己的话不算约束、偏好类只报告、跨租户不串",
+    )
+    return ok_all
+
+
+def _doctor_tokens(ok_all: bool) -> bool:
+    """访问令牌自检：签发出来的令牌，能不能用、能不能收。
+
+    令牌这一层的价值全在"能不能管"上，所以这里端到端验五件事：
+    - 签发：新令牌能通过鉴权，身份与权限范围都对；
+    - 只存哈希：落盘文件里找不到明文；
+    - 跨租户：令牌不能拿去用别的租户；
+    - 吊销：吊销后下一次调用就失败；
+    - 过期：到期自动失效。
+
+    全程在临时目录里跑，不碰真实的 .agent/。
+    """
+    import os
+    import tempfile
+    from datetime import datetime, timedelta
+
+    from . import tokens as tokens_mod
+    from .settings import get_settings
+    from .tenancy import TenantError, authenticate, tenant_scope
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-tokens-") as tmp:
+        os.environ["AP_HOME"] = tmp
+        get_settings.cache_clear()
+        try:
+            with tenant_scope("default"):
+                record, secret = tokens_mod.issue(
+                    "default",
+                    principal="svc-doctor",
+                    scopes=["run", "read"],
+                    label="自检",
+                    ttl_days=30,
+                )
+                assert secret.startswith(tokens_mod.TOKEN_PREFIX), "令牌格式不对"
+
+                # 落盘只有哈希，明文查不到
+                ledger = tokens_mod.ledger_path("default").read_text(encoding="utf-8")
+                assert secret not in ledger, "明文令牌落盘了"
+                assert record["hash"] in ledger, "台账里没有哈希"
+
+                # 新令牌能用：身份、权限范围都对
+                ident = authenticate(token=secret, remote_host="127.0.0.1")
+                assert ident.tenant_id == "default", f"令牌把身份带到了别的租户：{ident.tenant_id}"
+                assert ident.principal == "svc-doctor", f"主体不对：{ident.principal}"
+                assert set(ident.scopes) == {"run", "read"}, f"权限范围不对：{ident.scopes}"
+
+                # 令牌不能跨租户用
+                try:
+                    authenticate(token=secret, tenant_hint="other", remote_host="127.0.0.1")
+                    raise AssertionError("令牌被拿去用别的租户了")
+                except TenantError as exc:
+                    assert exc.code == "forbidden", f"跨租户应该被拒：{exc.code}"
+
+                # 吊销后立即失效
+                tokens_mod.revoke("default", record["id"], revoked_by="doctor")
+                try:
+                    authenticate(token=secret, remote_host="127.0.0.1")
+                    raise AssertionError("吊销后的令牌还能用")
+                except TenantError as exc:
+                    assert exc.code == "unauthenticated", f"吊销后应该被拒：{exc.code}"
+
+                # 过期自动失效
+                past = (datetime.now() - timedelta(days=1)).isoformat(timespec="seconds")
+                expired_rec, expired_secret = tokens_mod.issue(
+                    "default", principal="svc-expired", scopes=["read"], expires_at=past
+                )
+                assert tokens_mod.status_of(expired_rec) == tokens_mod.STATUS_EXPIRED, "过期令牌状态不对"
+                try:
+                    authenticate(token=expired_secret, remote_host="127.0.0.1")
+                    raise AssertionError("过期的令牌还能用")
+                except TenantError as exc:
+                    assert exc.code == "unauthenticated", f"过期应该被拒：{exc.code}"
+
+                # 审计留痕
+                audit = tokens_mod.read_audit("default")
+                events = {a.get("event") for a in audit}
+                assert "token.issued" in events, "签发没留痕"
+                assert "token.revoked" in events, "吊销没留痕"
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "令牌管理",
+        "实测：签发即可用、明文不落盘、跨租户被拒、吊销即失效、过期自动失效、签发吊销都留痕",
     )
     return ok_all
 
@@ -1240,6 +1338,68 @@ def cmd_constraints(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_tokens(args: argparse.Namespace) -> int:
+    """查看/签发/吊销访问令牌。
+
+    令牌明文只在签发那一次打印出来，之后任何地方都查不到（落盘只有哈希）。
+    """
+    from . import contract, service
+
+    identity = _cli_identity()
+
+    if args.issue:
+        scopes = [s.strip() for s in (args.scopes or "").split(",") if s.strip()]
+        req = contract.TokenIssueRequest(
+            principal=args.principal or "",
+            scopes=scopes,
+            label=args.label or "",
+            ttl_days=None if args.ttl_days is None else int(args.ttl_days),
+        )
+        try:
+            issued = service.issue_token(req, identity)
+        except service.ServiceError as exc:
+            print(f"[签发失败] {exc}")
+            return 1
+        print(f"[已签发] 令牌号 {issued.token.id}  用途 {issued.token.label or '（未标注）'}"
+              f"  权限 {','.join(issued.token.scopes)}")
+        if issued.token.expires_at:
+            print(f"         有效期至 {issued.token.expires_at}")
+        print()
+        print("  明文（只这一次，丢了只能吊销重发）：")
+        print(f"    {issued.secret}")
+        return 0
+
+    if args.revoke:
+        try:
+            view = service.revoke_token(args.revoke, identity)
+        except service.ServiceError as exc:
+            print(f"[吊销失败] {exc}")
+            return 1
+        print(f"[已吊销] {view.id}  吊销时间 {view.revoked_at}")
+        return 0
+
+    items = service.list_tokens(identity)
+    if not items:
+        print("（本租户还没有签发过令牌）")
+        print("签发一把：ap tokens --issue --label 调度器 --scopes run,read --ttl-days 30")
+        return 0
+    for view in items:
+        mark = {"active": "生效", "expired": "已过期", "revoked": "已吊销"}.get(view.status, view.status)
+        scope_text = ",".join(view.scopes)
+        print(f"{view.id}  [{mark}]  {view.label or '（未标注）'}  主体 {view.principal}  权限 {scope_text}")
+        meta = []
+        if view.expires_at:
+            meta.append(f"有效期至 {view.expires_at}")
+        if view.last_used_at:
+            meta.append(f"最后使用 {view.last_used_at}")
+        if meta:
+            print("      " + " · ".join(meta))
+    print()
+    print("签发一把：ap tokens --issue --label 调度器 --scopes run,read --ttl-days 30")
+    print("吊销一把：ap tokens --revoke <令牌号>")
+    return 0
+
+
 def cmd_approvals(args: argparse.Namespace) -> int:
     """列出等待人工批准的清单（走业务门面，与 HTTP/SDK 同一套语义）。"""
     from . import service
@@ -1621,6 +1781,15 @@ def main(argv: list[str] | None = None) -> int:
     p_cons.add_argument("--all", action="store_true", help="连已撤销的一起列")
     p_cons.add_argument("--revoke", default="", help="撤销某条（如 K-01）")
     p_cons.set_defaults(func=cmd_constraints)
+
+    p_tok = sub.add_parser("tokens", help="查看/签发/吊销访问令牌")
+    p_tok.add_argument("--issue", action="store_true", help="签发一把新令牌（明文只打印一次）")
+    p_tok.add_argument("--principal", default="", help="这把令牌代表谁（如 svc-a）")
+    p_tok.add_argument("--scopes", default="", help="权限范围，逗号分隔（留空 = 继承租户）")
+    p_tok.add_argument("--label", default="", help="用途标注（如 调度器）")
+    p_tok.add_argument("--ttl-days", type=int, default=30, help="有效期（天）；0 = 不过期")
+    p_tok.add_argument("--revoke", default="", help="吊销某把令牌（令牌号）")
+    p_tok.set_defaults(func=cmd_tokens)
 
     p_mcp = sub.add_parser("mcp", help="列出 MCP 服务器、工具与管控口径")
     p_mcp.set_defaults(func=cmd_mcp)

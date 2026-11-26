@@ -7,6 +7,9 @@ __pycache__/
 .agent/trace/
 .agent/digest/
 .agent/state/
+# 令牌台账（只有哈希，但也不该入库；每个租户目录里都有一份）
+.agent/tokens.json
+.agent/tenants/tokens.json
 # 多租户的数据目录（每个租户一份，属于运行产物）
 .agent/tenants/
 .scratch/
