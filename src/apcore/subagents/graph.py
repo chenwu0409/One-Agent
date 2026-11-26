@@ -1,0 +1,331 @@
+"""子 Agent 子图：独立状态、独立预算、独立模型路由。
+
+与主图的关系：
+- 主图把子任务交给子图，子图**看不到主图对话**（上下文隔离）；
+- 子图**必须看到 L0 宪法与 L1 账本**（硬约束不能因为隔离而丢失，这是红线②）；
+- 子图有自己的预算闸门：进模型前先算 token，超了就不调模型，直接回 blocked；
+- 子图状态写在独立 thread（sub-父任务-子任务），可独立回放与审计；
+- 子图不再往下委派（工具集里没有委派工具），深度天然封顶。
+
+子图是完整的 LangGraph 图，可以单独调试、单独路由到不同模型。
+"""
+from __future__ import annotations
+
+import json
+import re
+from typing import Annotated, Any, Sequence, TypedDict
+
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
+from langgraph.prebuilt import ToolNode
+
+from ..memory import layers
+from ..memory.assemble import estimate_messages, estimate_tokens
+from ..models import METER, build_chat_model
+from ..settings import budget_for
+from ..tools import all_tools
+from ..trace import TraceWriter
+from .contract import (
+    STATUS_BLOCKED,
+    STATUS_DONE,
+    STATUS_FAILED,
+    DelegationResult,
+    render_request,
+)
+from .roles import RoleSpec, get_role
+
+
+class SubAgentState(TypedDict, total=False):
+    messages: Annotated[list[BaseMessage], add_messages]
+    role: str
+    task_id: str
+    objective: str
+    inputs: list[str]
+    acceptance: list[str]
+    constraints: list[str]
+    step: int
+    tool_rounds: int
+    tokens_used: int
+    gate_tokens: int
+    done: bool
+    blocked_reason: str
+    result: dict[str, Any]
+
+
+def _tool_subset(names: Sequence[str]) -> list[Any]:
+    wanted = set(names)
+    return [t for t in all_tools() if getattr(t, "name", "") in wanted]
+
+
+def _assemble_payload(state: SubAgentState, role: RoleSpec) -> list[BaseMessage]:
+    """组装子 Agent 的输入：宪法 + 账本 + 角色说明 + 交接单 + 已有消息。
+
+    注意：宪法与账本是运行时无条件注入的，不依赖模型转述，也绝不进入压缩。
+    """
+    request = {
+        "task_id": state.get("task_id", "T?"),
+        "role": state.get("role", role.key),
+        "objective": state.get("objective", ""),
+        "inputs": state.get("inputs", []),
+        "acceptance": state.get("acceptance", []),
+        "constraints": state.get("constraints", []),
+    }
+    system = (
+        f"{role.title}\n\n{role.prompt}\n\n"
+        f"## L0 宪法（最高约束，逐字遵守）\n{layers.constitution()}\n\n"
+        f"## L1 账本（目标 / 决策 / 证伪 / 进度）\n{layers.task_card()}\n\n"
+        f"## 本次交接单\n{render_request(request)}"
+    )
+    payload: list[BaseMessage] = [HumanMessage(content=system)]
+    payload.extend(state.get("messages", []))
+    return payload
+
+
+def _parse_structured(text: str) -> dict[str, Any]:
+    """从模型输出里抽取 JSON 对象，容错：找不到就用原文兜底。"""
+    if not text:
+        return {}
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```[a-zA-Z]*\n?", "", cleaned)
+        cleaned = re.sub(r"```$", "", cleaned.strip())
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        pass
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end > start:
+        try:
+            return json.loads(cleaned[start : end + 1])
+        except json.JSONDecodeError:
+            return {}
+    return {}
+
+
+def build_subagent_graph(
+    role_key: str,
+    *,
+    thread_id: str,
+    profile: str | None = None,
+    model_factory=None,
+    checkpointer=None,
+):
+    """编译子 Agent 子图。"""
+    role = get_role(role_key)
+    tools = _tool_subset(role.tools)
+    budget = budget_for(role.budget_profile)
+    effective = int(budget.get("effective", 24000))
+    hard = int(budget.get("hard", effective + 8000))
+    trace = TraceWriter(thread_id)
+    model_cache: dict[str, Any] = {}
+
+    def model_for(with_tools: bool):
+        ck = f"{role.model}:{with_tools}"
+        if ck not in model_cache:
+            if model_factory is not None:
+                model_cache[ck] = model_factory(role.model, with_tools)
+            else:
+                base = build_chat_model(role.model)
+                model_cache[ck] = base.bind_tools(tools) if with_tools else base
+        return model_cache[ck]
+
+    def prepare_node(state: SubAgentState) -> dict[str, Any]:
+        """预算闸门：在进模型之前算 token，超了就不调模型。"""
+        payload = _assemble_payload(state, role)
+        tokens = estimate_messages(payload)
+        trace.write(
+            "subagent_prepare",
+            role=role.key,
+            tokens=tokens,
+            effective=effective,
+            hard=hard,
+        )
+        if tokens > hard:
+            return {
+                "done": True,
+                "gate_tokens": tokens,
+                "blocked_reason": f"子任务载荷 {tokens} token 超过子预算硬水位 {hard}，已拒绝调用模型",
+            }
+        if tokens > effective:
+            # 软水位：裁掉最早的历史消息再进模型，但不碰宪法与账本
+            trimmed = _trim_history(state, role, effective)
+            return {"gate_tokens": tokens, "messages": trimmed}
+        return {"gate_tokens": tokens}
+
+    def _trim_history(state: SubAgentState, spec: RoleSpec, target: int) -> list[BaseMessage]:
+        history = list(state.get("messages", []))
+        while history and estimate_messages(_assemble_payload({**state, "messages": history}, spec)) > target:
+            history.pop(0)
+        return history
+
+    def agent_node(state: SubAgentState) -> dict[str, Any]:
+        if state.get("done"):
+            return {}
+        payload = _assemble_payload(state, role)
+        tokens = estimate_messages(payload)
+        if tokens > hard:  # 兜底闸门，任何路径都不允许绕过
+            trace.write("subagent_blocked", role=role.key, tokens=tokens, hard=hard)
+            return {
+                "done": True,
+                "blocked_reason": f"载荷 {tokens} token 超过硬水位 {hard}",
+            }
+        ai = model_for(with_tools=True).invoke(payload)
+        usage = getattr(ai, "usage_metadata", None)
+        used = 0
+        if usage:
+            METER.record(role.model, dict(usage))
+            used = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
+        trace.write(
+            "subagent_model_call",
+            role=role.key,
+            model=role.model,
+            tokens=tokens,
+            tool_calls=[tc.get("name") for tc in (ai.tool_calls or [])],
+        )
+        return {
+            "messages": [ai],
+            "step": int(state.get("step", 0)) + 1,
+            "tokens_used": int(state.get("tokens_used", 0)) + used,
+        }
+
+    def after_agent(state: SubAgentState) -> str:
+        if state.get("done"):
+            return "finalize"
+        ai = None
+        for m in reversed(state.get("messages", [])):
+            if isinstance(m, AIMessage):
+                ai = m
+                break
+        if ai is not None and getattr(ai, "tool_calls", None):
+            return "tools"
+        return "finalize"
+
+    def tools_node(state: SubAgentState) -> dict[str, Any]:
+        out = ToolNode(tools).invoke(dict(state))
+        return {
+            "messages": out.get("messages", []),
+            "tool_rounds": int(state.get("tool_rounds", 0)) + 1,
+        }
+
+    def after_tools(state: SubAgentState) -> str:
+        if int(state.get("tool_rounds", 0)) >= role.max_tool_rounds:
+            trace.write("subagent_tool_cap", role=role.key, rounds=state.get("tool_rounds", 0))
+            return "finalize"
+        return "prepare"
+
+    def finalize_node(state: SubAgentState) -> dict[str, Any]:
+        """收口：产出结构化回执。"""
+        result: DelegationResult = {
+            "task_id": state.get("task_id", ""),
+            "role": role.key,
+            "status": STATUS_DONE,
+            "summary": "",
+            "evidence": [],
+            "open_issues": [],
+            "artifacts": [],
+            "tokens_used": int(state.get("tokens_used", 0)),
+            "budget_tokens": effective,
+            "sub_thread": thread_id,
+        }
+        if state.get("done") and state.get("blocked_reason"):
+            result["status"] = STATUS_BLOCKED
+            result["summary"] = state["blocked_reason"]
+            result["open_issues"] = [state["blocked_reason"]]
+            trace.write("subagent_result", role=role.key, status=STATUS_BLOCKED)
+            return {"result": result, "done": True}
+
+        payload = _assemble_payload(state, role)
+        instruction = HumanMessage(
+            content=(
+                "收口时间。只输出 JSON，字段为 summary（结论先行）、evidence（证据指针数组）、"
+                "open_issues（未完成/待确认数组）、artifacts（产出物路径数组）。"
+                "不要输出其它文字。"
+            )
+        )
+        ai = model_for(with_tools=False).invoke(list(payload) + [instruction])
+        usage = getattr(ai, "usage_metadata", None)
+        if usage:
+            METER.record(role.model, dict(usage))
+            result["tokens_used"] = int(result["tokens_used"]) + int(usage.get("input_tokens", 0)) + int(
+                usage.get("output_tokens", 0)
+            )
+        data = _parse_structured(str(ai.content))
+        if not data:
+            result["status"] = STATUS_FAILED
+            result["summary"] = str(ai.content)[:500]
+            result["open_issues"] = ["模型未输出可解析的结构化回执"]
+        else:
+            result["summary"] = str(data.get("summary", ""))
+            result["evidence"] = [str(x) for x in (data.get("evidence") or [])]
+            result["open_issues"] = [str(x) for x in (data.get("open_issues") or [])]
+            result["artifacts"] = [str(x) for x in (data.get("artifacts") or [])]
+            if not result["summary"]:
+                result["status"] = STATUS_FAILED
+                result["open_issues"].append("回执缺少结论")
+        trace.write(
+            "subagent_result",
+            role=role.key,
+            status=result["status"],
+            tokens_used=result["tokens_used"],
+        )
+        return {"result": result, "done": True, "messages": [ai]}
+
+    graph = StateGraph(SubAgentState)
+    graph.add_node("prepare", prepare_node)
+    graph.add_node("agent", agent_node)
+    graph.add_node("tools", tools_node)
+    graph.add_node("finalize", finalize_node)
+
+    graph.add_edge(START, "prepare")
+    graph.add_edge("prepare", "agent")
+    graph.add_conditional_edges("agent", after_agent, {"tools": "tools", "finalize": "finalize"})
+    graph.add_conditional_edges("tools", after_tools, {"prepare": "prepare", "finalize": "finalize"})
+    graph.add_edge("finalize", END)
+
+    return graph.compile(checkpointer=checkpointer)
+
+
+def run_subagent(
+    request: dict[str, Any],
+    *,
+    thread_id: str,
+    profile: str | None = None,
+    model_factory=None,
+    checkpointer=None,
+) -> DelegationResult:
+    """跑一次子 Agent，返回结构化回执。"""
+    role = get_role(str(request.get("role", "")))
+    app = build_subagent_graph(
+        role.key,
+        thread_id=thread_id,
+        profile=profile,
+        model_factory=model_factory,
+        checkpointer=checkpointer,
+    )
+    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 40}
+    state = app.invoke(
+        {
+            "messages": [],
+            "role": role.key,
+            "task_id": str(request.get("task_id", "T1")),
+            "objective": str(request.get("objective", "")),
+            "inputs": list(request.get("inputs", [])),
+            "acceptance": list(request.get("acceptance", [])),
+            "constraints": list(request.get("constraints", [])),
+        },
+        config=config,
+    )
+    result = dict(state.get("result", {}))
+    result.setdefault("task_id", str(request.get("task_id", "T1")))
+    result.setdefault("role", role.key)
+    result.setdefault("status", STATUS_FAILED)
+    result.setdefault("summary", "")
+    result.setdefault("evidence", [])
+    result.setdefault("open_issues", [])
+    result.setdefault("artifacts", [])
+    result.setdefault("tokens_used", 0)
+    result.setdefault("budget_tokens", int(budget_for(role.budget_profile).get("effective", 24000)))
+    result["sub_thread"] = thread_id
+    return result  # type: ignore[return-value]

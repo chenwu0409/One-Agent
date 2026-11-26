@@ -1,0 +1,35 @@
+[project]
+name = "agent-platform"
+version = "0.1.0"
+description = "Company-grade multi-agent platform skeleton: LangGraph runtime + LangChain components + own control layer"
+requires-python = ">=3.11"
+# 版本口径：下界 = 本仓库实测通过的版本，上界 = 下一个大版本之前。
+# 精确组合由 requirements.lock.txt 锁定，两者都要与基线一致。
+dependencies = [
+  "langgraph>=1.2.24,<2",
+  "langgraph-prebuilt>=1.1.3,<2",
+  "langgraph-checkpoint>=4.3.2,<5",
+  "langgraph-checkpoint-sqlite>=3.1.3,<4",
+  "langchain-core>=1.8.5,<2",
+  "langchain-openai>=1.8.5,<2",
+  "pydantic>=2.14.4,<3",
+  "pydantic-settings>=2.16.3,<3",
+  "PyYAML>=6.0.4,<7",
+]
+
+[project.optional-dependencies]
+api = ["fastapi>=0.165,<1", "uvicorn>=0.54,<1"]
+dev = ["pytest>=9.2,<10"]
+
+[project.scripts]
+ap = "apcore.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+apcore = ["static/*.html"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

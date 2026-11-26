@@ -1,0 +1,158 @@
+"""全局配置与路径解析。
+
+约定：配置分两层，环境变量管凭证与开关，YAML 管模型与预算。
+任何预算数字都不允许写死在代码里。
+"""
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
+
+    # 凭证
+    minimax_api_key: str = ""
+    minimax_base_url: str = "https://api.minimax.chat/v1"
+    dashscope_api_key: str = ""
+    dashscope_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    ollama_base_url: str = "http://127.0.0.1:11434/v1"
+    ollama_api_key: str = "ollama"
+
+    # 运行参数
+    ap_default_model: str = "m27"
+    ap_budget_profile: str = "m27"
+    ap_home: str = ""
+    ap_trace: int = 1
+
+    # 持久化 checkpointer
+    ap_state_backend: str = "sqlite"  # sqlite | memory
+    ap_state_db: str = ""  # 留空则用 .agent/state/checkpoints.db
+
+    @property
+    def project_root(self) -> Path:
+        return Path(__file__).resolve().parents[2]
+
+    @property
+    def agent_home(self) -> Path:
+        if self.ap_home:
+            return Path(self.ap_home).expanduser().resolve()
+        return self.project_root / ".agent"
+
+    @property
+    def state_dir(self) -> Path:
+        """持久化状态目录：checkpoint 库 + 审计快照。"""
+        return self.agent_home / "state"
+
+    @property
+    def state_db_path(self) -> Path:
+        """checkpoint 数据库路径。相对路径按项目根解析，绝对路径原样使用。"""
+        if self.ap_state_db:
+            path = Path(self.ap_state_db).expanduser()
+        else:
+            path = self.state_dir / "checkpoints.db"
+        if path.is_absolute():
+            return path
+        return (self.project_root / path).resolve()
+
+    @property
+    def trace_enabled(self) -> bool:
+        return bool(self.ap_trace)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+def _load_yaml(rel: str) -> dict[str, Any]:
+    path = get_settings().project_root / "config" / rel
+    if not path.exists():
+        raise FileNotFoundError(f"缺少配置文件: {path}")
+    with path.open("r", encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
+@lru_cache
+def load_models_config() -> dict[str, Any]:
+    return _load_yaml("models.yaml")
+
+
+@lru_cache
+def load_budgets_config() -> dict[str, Any]:
+    return _load_yaml("budgets.yaml")
+
+
+def budget_for(profile: str | None = None) -> dict[str, Any]:
+    cfg = load_budgets_config()
+    name = profile or get_settings().ap_budget_profile
+    budgets = cfg.get("budgets", {})
+    if name not in budgets:
+        name = cfg.get("default_model", "m27")
+    data = dict(budgets[name])
+    data["profile"] = name
+    return data
+
+
+def limits() -> dict[str, Any]:
+    return load_budgets_config().get("limits", {})
+
+
+def checkpoint_keep() -> int:
+    """每个 thread 自动保留的 checkpoint 数量，0 表示不自动清理。"""
+    try:
+        return int(limits().get("checkpoint_keep_per_thread", 0) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def snapshot_mode() -> str:
+    """自动快照粒度：summary（只留摘要索引）或 full（落完整快照文件）。"""
+    mode = str(limits().get("snapshot_mode", "summary") or "summary").lower()
+    return "full" if mode == "full" else "summary"
+
+
+def routing() -> dict[str, Any]:
+    return load_budgets_config().get("routing", {})
+
+
+def ensure_home() -> Path:
+    home = get_settings().agent_home
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "digest").mkdir(exist_ok=True)
+    (home / "archive").mkdir(exist_ok=True)
+    (home / "trace").mkdir(exist_ok=True)
+    (home / "state").mkdir(exist_ok=True)
+    return home
+
+
+def resolve_api_key(env_name: str) -> str:
+    value = os.environ.get(env_name, "")
+    if value:
+        return value
+    mapping = {
+        "MINIMAX_API_KEY": get_settings().minimax_api_key,
+        "DASHSCOPE_API_KEY": get_settings().dashscope_api_key,
+        "OLLAMA_API_KEY": get_settings().ollama_api_key,
+    }
+    return mapping.get(env_name, "")
+
+
+def resolve_base_url(env_name: str, fallback: str) -> str:
+    value = os.environ.get(env_name, "")
+    if value:
+        return value
+    mapping = {
+        "MINIMAX_BASE_URL": get_settings().minimax_base_url,
+        "DASHSCOPE_BASE_URL": get_settings().dashscope_base_url,
+        "OLLAMA_BASE_URL": get_settings().ollama_base_url,
+    }
+    return mapping.get(env_name, fallback)

@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.env
+.agent/archive/
+.agent/trace/
+.agent/digest/
+.agent/state/
+.scratch/
+
+# 本地运行产物
+*.log
+.DS_Store
+.idea/
+.vscode/
+
+# 注意：.agent/ 下的 L0 宪法与 L1 账本（constitution/goal/decisions/progress/refuted）
+# 是项目资产，必须纳入版本管理——它们是最高层约束，改动应留痕。

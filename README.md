@@ -1,0 +1,121 @@
+# Agent Platform（路线 A 骨架）
+
+基于 **LangGraph（运行时）+ LangChain（组件层）+ 自研控制层** 的公司级多 Agent 平台骨架。
+目标是先把"骨架能跑、结构不歪"这件事做出来，再往上长业务。
+
+## 三条设计红线
+
+1. **对话是视图，磁盘才是真相。** 每次进模型都从四层记忆现拼 payload，历史消息不直接进模型。
+2. **只有 L2 允许压缩。** L0 宪法、L1 账本、L3 档案一律不经过摘要器，从结构上杜绝"压缩丢约束"。
+3. **连续性是状态机问题。** 靠 `.agent/` + checkpoint 恢复，不靠对话续命。
+
+## 目录
+
+```
+src/apcore/
+  settings.py        配置与路径（YAML 管预算，环境变量管凭证）
+  models.py          模型注册表、OpenAI 兼容适配、路由、成本核算、计价护栏
+  memory/layers.py   四层记忆读写、决策/证伪追加、产物登记、L3 归档
+  memory/assemble.py 上下文装配 + 工具结果遮蔽 + token 估算
+  memory/compress.py 五级压缩阶梯 + 结构化摘要卡 + 摘要验收
+  graph.py           LangGraph 主图（compress → agent → tools）
+  checkpoint/        SQLite 持久化 checkpointer、审计快照、任务回放
+  tools.py           受控文件读写、受控 shell、账本写入
+  trace.py           JSONL 追踪
+  api.py             FastAPI 最小可用面
+  cli.py             init / doctor / run / status / threads / snapshot / replay / resume
+```
+
+## 快速开始
+
+```powershell
+pwsh -File scripts\verify.ps1                        # 建环境 + 装依赖 + 离线自检 + 回归
+.\.venv\Scripts\python.exe -m apcore.cli run "任意任务" --dry   # 假模型干跑，验证循环闭环
+Copy-Item .env.example .env                          # 填凭证
+.\.venv\Scripts\python.exe -m apcore.cli run "梳理 src 下的模块依赖"
+```
+
+## 依赖版本口径
+
+- `pyproject.toml`：下界 = 实测通过的版本，上界 = 下个大版本之前（例如 `langgraph>=1.2.24,<2`）。
+- `requirements.lock.txt`：精确锁定 59 个包的实际版本，新机器照此安装即可复现同一环境。
+- `doctor` 第 10 项逐项比对"锁文件 vs 当前环境"，**版本漂移即 FAIL**，并给出刷新命令。
+- 升级流程：`pip install -U <包名>` → `python scripts\make_lock.py` → 跑 `doctor` 与 `pytest`。
+
+当前基线：langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / langgraph-checkpoint 4.3.2 / langgraph-checkpoint-sqlite 3.1.3 / pydantic 2.14.4 / fastapi 0.165.0 / pytest 9.2.0（均为 PyPI 当前最新稳定版）。
+
+API：
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn apcore.api:app --port 8000
+```
+
+## Web 控制台（看得见的 Agent 窗口）
+
+```powershell
+.\.venv\Scripts\python.exe -m apcore.cli console --port 8000
+# 浏览器打开 http://127.0.0.1:8000/
+```
+
+页面能做的事：新建任务（可勾"离线假模型"，不需要任何 API Key）、看对话与工具调用、
+看线程列表、切换"回放"页查看 checkpoint 时间线与 trace 事件。
+
+实现要点：单文件 HTML + 原生 JS，不引任何 CDN，内网/离线可用；页面读的是 checkpoint 里的
+真实状态（磁盘是真相），不另存一份对话；实时性靠 SSE 推送。
+
+![控制台](docs/console.jpg)
+
+## 子 Agent 委派
+
+主 Agent 通过工具 `delegate_task` 把子任务交给独立子 Agent（编码 / 代码评审 / 测试）：
+
+```
+delegate_task(role="coder", objective="…", acceptance="…", inputs="…", constraints="…")
+```
+
+- **上下文隔离**：子 Agent 看不到主图对话，但一定看得到 L0 宪法与 L1 账本；
+- **独立预算**：每个角色在 `config/budgets.yaml` 里有自己的预算档案，闸门焊在调模型之前；
+- **独立状态**：子图状态写在 `sub-<父任务>-<子任务号>` 线程，可单独回放与审计；
+- **深度封顶**：子 Agent 的工具集里没有委派工具，不会无限下派；
+- **回执限长**：回给主 Agent 的结构化回执受 `subagent_return_tokens` 约束，不灌爆主上下文。
+
+## 状态持久化（SQLite checkpointer）
+
+运行状态落在 `.agent/state/checkpoints.db`，进程重启后同一 `thread_id` 可以接着跑。
+
+```powershell
+.\.venv\Scripts\python.exe -m apcore.cli threads                 # 列出所有 thread
+.\.venv\Scripts\python.exe -m apcore.cli snapshot <thread>       # 生成完整快照（消息全文）
+.\.venv\Scripts\python.exe -m apcore.cli snapshot <thread> --summary   # 只追加一条摘要记录
+.\.venv\Scripts\python.exe -m apcore.cli replay <thread>         # 回放 checkpoint 时间线
+.\.venv\Scripts\python.exe -m apcore.cli resume <thread> --dry   # 从最后一个 checkpoint 续跑
+.\.venv\Scripts\python.exe -m apcore.cli run "任务" --thread t1 --resume
+.\.venv\Scripts\python.exe -m apcore.cli prune --keep 50          # 每 thread 只保留最近 50 个 checkpoint
+```
+
+留痕分两档：
+
+- **摘要档（默认，自动）**——每个任务结束追加一行元数据（任务、步数、消息条数、token 估算、摘要卡长度）到 `.agent/state/snapshots/<thread>.index.jsonl`，成本极低。
+- **完整档（按需，手动）**——`ap snapshot <thread>` 才落消息全文的 JSON 文件。
+
+保留策略写在 `config/budgets.yaml` 的 `limits` 里：
+
+```yaml
+checkpoint_keep_per_thread: 0   # 0=不自动清理；>0 时每次任务结束只保留最近 N 个 checkpoint
+snapshot_mode: summary           # summary=自动只留摘要；full=自动落完整快照
+```
+
+清理时会额外保留最老那条的父节点，避免链路断裂导致断点续跑失效。
+
+可用 `AP_STATE_BACKEND=memory` 退回内存态（仅调试用）。
+
+## 命名注意
+
+包名用 `apcore` 而不是 `platform`。`platform` 与 Python 标准库同名，会直接导致
+`ModuleNotFoundError: __path__ attribute not found on 'platform'`。这个坑在骨架期一定要踩一次并记住。
+
+## 现在还不具备的能力（按顺序补）
+
+- 子 Agent 委派（当前只有单 Agent）→ 加 subgraph + 结构化交接 schema
+- 压缩保真度回归评测集 → 把历史轨迹做成可回放样本
+- 租户隔离与鉴权 → API 层中间件

@@ -1,0 +1,86 @@
+# 上下文预算是第一等参数，不要留在代码里拍脑袋
+default_model: m27
+
+budgets:
+  m27:
+    context_window: 204800
+    effective: 140000        # 按标称 68% 取，避开退化地带
+    soft: 120000             # 软触发：开始做结构化摘要
+    hard: 150000             # 硬触发：必须完成压缩，否则拒绝调用
+    output_reserve: 16000
+    protect_tail: 40000      # 尾部保护垫，护住进行中的工作
+    prune_min_gain: 20000    # 分区裁剪收益低于此值不做
+    tail_keep_messages: 12
+    tool_mask_keep: 6        # 保留最近 N 条工具结果原文
+
+  m3:
+    context_window: 1000000
+    effective: 700000
+    soft: 600000
+    hard: 760000
+    output_reserve: 32000
+    protect_tail: 80000
+    prune_min_gain: 40000
+    tail_keep_messages: 16
+    tool_mask_keep: 8
+
+  qwen_coder_local:
+    context_window: 32768
+    effective: 24000
+    soft: 20000
+    hard: 26000
+    output_reserve: 6000
+    protect_tail: 8000
+    prune_min_gain: 4000
+    tail_keep_messages: 8
+    tool_mask_keep: 4
+
+  # 子 Agent 独立预算：与主任务分开记账，子任务有自己的闸门
+  subagent_coder:
+    context_window: 131072
+    effective: 32000
+    soft: 24000
+    hard: 40000
+    output_reserve: 4000
+    protect_tail: 8000
+    prune_min_gain: 4000
+    tail_keep_messages: 8
+    tool_mask_keep: 4
+
+  subagent_reviewer:
+    context_window: 204800
+    effective: 24000
+    soft: 18000
+    hard: 32000
+    output_reserve: 4000
+    protect_tail: 6000
+    prune_min_gain: 4000
+    tail_keep_messages: 6
+    tool_mask_keep: 3
+
+  subagent_tester:
+    context_window: 204800
+    effective: 24000
+    soft: 18000
+    hard: 32000
+    output_reserve: 4000
+    protect_tail: 6000
+    prune_min_gain: 4000
+    tail_keep_messages: 8
+    tool_mask_keep: 3
+
+routing:
+  # 预计载荷低于阈值走便宜模型；跨文件、长历史才上大窗口
+  simple_max_tokens: 60000
+  simple_model: m27
+  complex_model: m3
+
+limits:
+  max_tool_iterations: 5
+  max_subagent_depth: 1
+  max_concurrency: 4
+  compress_circuit_breaker: 3
+  subagent_return_tokens: 1500
+  # 持久化状态保留策略
+  checkpoint_keep_per_thread: 0   # 0=不自动清理；>0 时每次任务结束只保留最近 N 个 checkpoint
+  snapshot_mode: summary           # summary=自动只留摘要索引；full=自动落完整快照文件

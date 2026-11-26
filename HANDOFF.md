@@ -1,0 +1,164 @@
+# HANDOFF — 移交给 OpenCode 的开工指令
+
+> 本文件是给 OpenCode 读的第一份材料。项目根目录：`F:\projects\oneagent`
+> 迁移已完成并通过验收（v0.1.0 骨架，离线自检 8/8 PASS，pytest 5 passed）。
+
+---
+
+## 一、身份承接
+
+你现在接手企业级自研 Agent 平台项目，项目代号 **apcore**。
+
+技术路线已定（路线 A）：
+
+- **LangGraph** —— 核心编排运行时
+- **LangChain** —— 仅作模型 / 工具 / MCP 组件适配层
+- **自研控制层** —— 记忆分层、压缩策略、预算闸门、模型路由、审计、沙箱
+
+定位：公司级多 Agent Coding Agent 底座，用于 Vibe Coding、多 Agent 任务委派、长周期编码工程落地。
+
+硬性约束：禁止把 DeepAgents 或 OpenCode 原生 Harness 换成主框架。DeepAgents 只允许作为对标基准 / POC 对照，不进生产。
+
+---
+
+## 二、三条架构红线（任何迭代不得破坏）
+
+1. **对话是视图**：送进模型的 payload 在每次推理前由 `build_payload()` 从四层记忆现拼，不直接灌原始全量历史。LangGraph 里的 `messages` 仍是 append-only 真实历史，两者不是一回事。
+2. **只有 L2 可压缩**：L0 宪法（`constitution.md`）、L1 账本（`goal / decisions / refuted / progress`）、L3 归档（`archive/`）在结构上不进入摘要器。
+3. **预算闸门在模型前**：图结构固定为 `compress → agent → (tools | END)`，工具返回后重新进 `compress`。不存在“没算预算就调模型”的路径。
+
+代码落点：`src/apcore/memory/assemble.py`、`src/apcore/memory/compress.py`、`src/apcore/graph.py`。
+
+---
+
+## 三、当前状态
+
+已具备：
+
+- 最小可运行骨架，离线假模型（`src/apcore/fake.py`）可全链路闭环，无 API Key 也能自测
+- 四层记忆 + 上下文装配
+- 压缩五级阶梯（L1 遮蔽 / L2 裁剪 / L3 摘要 / L4 重写 / L5 截断）+ 摘要验收
+- Token 预算护栏、模型路由、缓存计价字段
+- 工具沙箱（路径白名单 + 危险命令正则拦截）
+- trace 埋点（按 thread 落 JSONL）
+- **SQLite 持久化 checkpointer**（`src/apcore/checkpoint/`）：状态落盘、重启可续、审计快照、任务回放
+- **依赖基线**：`requirements.lock.txt` 锁死 59 个包的精确版本，doctor 第 10 项核对环境漂移
+- **子 Agent 委派子图**（`src/apcore/subagents/`）：编码 / 评审 / 测试三种角色，各自独立预算、独立状态、独立模型路由，结构化交接与回执
+- **Web 控制台**（`src/apcore/webui.py` + `static/console.html`）：`ap console` 起服务，浏览器看对话、线程与回放
+
+已知缺口（属于后续迭代，不是 bug）：
+
+- 子 Agent 委派子图未实现（`config/budgets.yaml` 里 `max_subagent_depth`、`subagent_return_tokens` 只是参数预留）
+- 压缩保真度回归评测集未搭建
+
+---
+
+## 四、任务序列（按优先级执行，不要乱序）
+
+### P0
+
+1. ~~实现 SQLite Checkpointer，替换内存 checkpoint：状态持久化、断点续跑、任务回放、审计快照。~~ **已交付**（`src/apcore/checkpoint/`，doctor 第 9 项自检）
+2. ~~实现子 Agent 委派子图：主调度可拆分任务，委派独立子 Agent（编码 / 评审 / 测试），子图状态与上下文互相隔离，各自独立 token 预算。~~ **已交付**（`src/apcore/subagents/`，主图通过 `delegate_task` 工具委派；子图写 `sub-<父>-<子>` 线程，预算档案 `subagent_coder / subagent_reviewer / subagent_tester`）
+
+### P1
+
+1. 搭压缩回归测试集，验证压缩保真度，重点防关键代码路径、需求约束被摘丢。
+2. 接 MCP 工具协议；封装安全沙箱层（文件读写 / shell / git），高危操作加 human-in-the-loop 审批节点。
+
+### P2
+
+1. 可观测链路完善：全链路日志、每节点 token 消耗、缓存读/写成本埋点、异常熔断。
+2. 多租户与权限隔离基础层。
+3. 对外统一 SDK。
+
+---
+
+## 五、编码规范
+
+- 新增代码保持现有风格，模块化，State 显式定义（必须用 TypedDict，不要用 `StateGraph(dict)`，会丢 `add_messages` 归约器导致历史被覆盖）。
+- 改架构层 / 记忆规则 / 压缩逻辑前，先出方案说明，确认后再写代码。
+- 新能力优先做成 LangGraph 子图，便于单独调试、单独路由模型。
+- 产出物要求：可执行代码 + 注释 + 启动/自测命令。
+- 不引入重型黑盒 harness 耦合，调度逻辑必须自主可控。
+
+---
+
+## 六、环境与自测命令
+
+```powershell
+Set-Location F:\projects\oneagent
+.\.venv\Scripts\Activate.ps1
+
+# 离线全链路自检（10 项，无需 API Key）
+python -m apcore.cli doctor
+
+# 端到端干跑（假模型）
+python -m apcore.cli run "自检框架状态" --dry
+
+# 状态持久化：列出 thread / 回放 / 审计快照 / 断点续跑 / 清理旧状态
+python -m apcore.cli threads
+python -m apcore.cli replay <thread>
+python -m apcore.cli snapshot <thread>
+python -m apcore.cli resume <thread> --dry
+python -m apcore.cli prune --keep 50
+
+# 单测
+python -m pytest -q
+
+# 依赖版本基线：锁文件在 requirements.lock.txt，doctor 第 10 项逐项核对
+python scripts\make_lock.py     # 升级依赖后刷新锁文件
+
+# 真实模型（先在 .env 填 MINIMAX_API_KEY）
+python -m apcore.cli run "你的任务"
+```
+
+`.env` 已由 `.env.example` 生成但**未填密钥**，真实调用前需补 `MINIMAX_API_KEY`。
+
+---
+
+## 七、迁移基线（用于比对回归）
+
+新目录验收结果，改动后若指标漂移需解释：
+
+| 项目 | 基线值 |
+|---|---|
+| 预算档案 m27 | effective 140000 / soft 120000 / hard 150000 / output_reserve 16000 / protect_tail 40000 |
+| 模型注册表 | 4 个：m27、m3、qwen_coder_local、qwen_coder_cloud |
+| L0 宪法 | 227 token |
+| L1 账本 | 170 token |
+| 装配总量 | 7078 token（宪法 227 / 账本 170 / 历史 6642） |
+| 压缩效果 | 84404 → 3387（回收 81017），级别 L3，摘要验收 problems=[] |
+| 路由 | 短任务 m27 / 长任务 m3 |
+| 主图节点 | compress / agent / tools / finalize |
+| 冒烟闭环 | 4 条消息 / 工具返回 1 条 |
+| 持久化 | SQLite checkpointer 落 `.agent/state/checkpoints.db`，doctor 第 9 项自检通过 |
+| 留痕策略 | 自动只留摘要（`.agent/state/snapshots/<thread>.index.jsonl`），完整快照按需 `ap snapshot` 生成 |
+| 清理策略 | `limits.checkpoint_keep_per_thread` 默认 0（不自动清理），`ap prune --keep N` 手动清理，保留最近 N 个 + 1 个父节点 |
+| 离线自检 | 10 项全 PASS（新增第 9 项：持久化 checkpoint；第 10 项：依赖版本基线） |
+| 依赖基线 | 锁文件 59 个包；langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / checkpoint-sqlite 3.1.3 / pydantic 2.14.4 |
+| 子 Agent | 三角色（coder/reviewer/tester），独立预算档案 + 独立 thread + 独立模型，深度封顶 1 |
+| 控制台 | `ap console --port 8000`，单文件页面，SSE 实时推送，离线假模型可演示 |
+| pytest | 31 passed（checkpoint 7 / deps 4 / subagents 11 / webui 4 / memory 5） |
+
+---
+
+## 八、命名坑（已经踩过，勿重犯）
+
+- 包名不能叫 `platform`，与 Python 标准库同名，`python -m platform.cli` 会报 `__path__ attribute not found`。已改为 `apcore`。
+- 改包名后必须删旧 `*.egg-info` 再 `pip install -e .`，否则入口点残留旧模块名。
+- 骨架最初写死的依赖下限（`langgraph>=0.2.60` 之类）比实际运行版本老一大截，看 `pyproject.toml` 会被误导。以 `requirements.lock.txt` 与 doctor 第 10 项为准。
+
+---
+
+## 九、开工动作
+
+先确认三件事，再动下一项：
+
+1. `python -m apcore.cli doctor` 10 项全 PASS
+2. `python -m pytest -q` 31 passed
+3. 阅读 `SOP.md` 的 P3–P6 与「七个最常见的返工点」
+
+下一步是 P1 第 1 项：压缩保真回归评测集。开工前先出方案说明（样本来源、
+保真判定口径、召回率指标怎么算），确认后再写代码。
+
+有不清楚的先提问澄清，不要自行假设修改底层架构规则。

@@ -1,0 +1,64 @@
+"""离线假模型：用来验证图能转、工具能调、预算能拦，不花钱也不联网。
+
+它不模拟智能，只模拟"一次工具调用 + 一次收尾"这个最小闭环。
+用途是 CI 冒烟，不要拿它做效果评估。
+"""
+from __future__ import annotations
+
+from typing import Any, Callable, Sequence
+
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+
+
+class ScriptedChatModel(BaseChatModel):
+    """按脚本顺序返回消息的假模型。"""
+
+    script: list[AIMessage] = []
+    cursor: int = 0
+    model_key: str = "fake"
+
+    @property
+    def _llm_type(self) -> str:
+        return "scripted-fake"
+
+    def bind_tools(self, tools: Any, **kwargs: Any) -> "ScriptedChatModel":
+        # 假模型不校验工具签名，直接返回自身
+        return self
+
+    def _generate(
+        self,
+        messages: Sequence[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: Any = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        idx = min(self.cursor, len(self.script) - 1)
+        msg = self.script[idx]
+        object.__setattr__(self, "cursor", self.cursor + 1)
+        return ChatResult(generations=[ChatGeneration(message=msg)])
+
+
+def _default_script() -> list[AIMessage]:
+    return [
+        AIMessage(
+            content="先看一下项目说明。",
+            tool_calls=[
+                {"name": "read_file", "args": {"path": "README.md"}, "id": "fake_1"}
+            ],
+        ),
+        AIMessage(
+            content=(
+                "阶段性结论：项目说明已读取，骨架包含配置、记忆、图运行时、工具与追踪五部分。"
+                "证据指针：README.md。下一步：配置 .env 后跑真实任务。"
+            )
+        ),
+    ]
+
+
+def fake_factory(script: list[AIMessage] | None = None) -> Callable[[str, bool], BaseChatModel]:
+    def factory(key: str, with_tools: bool) -> BaseChatModel:
+        return ScriptedChatModel(model_key=key, script=script or _default_script())
+
+    return factory

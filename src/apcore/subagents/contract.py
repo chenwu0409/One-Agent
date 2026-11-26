@@ -1,0 +1,123 @@
+"""子 Agent 委派契约：交接什么、返回什么、怎么校验。
+
+设计原则：
+1. 交接是结构化的，不是"把整段对话丢给另一个模型"；
+2. 返回也是结构化的，主 Agent 拿到的是结论 + 证据指针 + 遗留问题，不是流水账；
+3. 硬约束靠字段传引用（L0 宪法 / L1 账本由运行时无条件注入，不靠模型转述）。
+"""
+from __future__ import annotations
+
+import json
+from typing import Any, TypedDict
+
+ROLE_CODER = "coder"
+ROLE_REVIEWER = "reviewer"
+ROLE_TESTER = "tester"
+ROLES = (ROLE_CODER, ROLE_REVIEWER, ROLE_TESTER)
+
+STATUS_DONE = "done"
+STATUS_BLOCKED = "blocked"
+STATUS_FAILED = "failed"
+
+
+class DelegationRequest(TypedDict, total=False):
+    """主 Agent → 子 Agent 的交接单。"""
+
+    task_id: str
+    role: str
+    objective: str
+    inputs: list[str]  # 相关文件路径 / 证据指针
+    acceptance: list[str]  # 完成判据
+    constraints: list[str]  # 硬约束引用（原文引用，不是转述）
+    budget_tokens: int  # 本次委派的独立预算上限
+    notes: str
+
+
+class DelegationResult(TypedDict, total=False):
+    """子 Agent → 主 Agent 的回执。"""
+
+    task_id: str
+    role: str
+    status: str  # done / blocked / failed
+    summary: str  # 结论先行
+    evidence: list[str]  # 证据指针：路径:行号 / commit / 命令输出
+    open_issues: list[str]  # 没做完的、待确认的
+    artifacts: list[str]  # 产出物路径
+    tokens_used: int
+    budget_tokens: int
+    sub_thread: str  # 子图自己的 thread，回放/审计用
+
+
+REQUIRED_REQUEST_FIELDS = ("role", "objective")
+REQUIRED_RESULT_FIELDS = ("task_id", "role", "status", "summary")
+
+
+def validate_request(req: dict[str, Any]) -> list[str]:
+    """返回问题列表，空列表表示交接单合法。"""
+    problems: list[str] = []
+    for field in REQUIRED_REQUEST_FIELDS:
+        if not str(req.get(field, "")).strip():
+            problems.append(f"缺少必填字段: {field}")
+    role = str(req.get("role", ""))
+    if role and role not in ROLES:
+        problems.append(f"未知角色: {role}，可选: {', '.join(ROLES)}")
+    budget = req.get("budget_tokens", 0)
+    if budget is not None and int(budget) < 0:
+        problems.append("budget_tokens 不能为负")
+    return problems
+
+
+def validate_result(result: dict[str, Any]) -> list[str]:
+    problems: list[str] = []
+    for field in REQUIRED_RESULT_FIELDS:
+        if field not in result:
+            problems.append(f"回执缺少必填字段: {field}")
+    if result.get("status") not in (STATUS_DONE, STATUS_BLOCKED, STATUS_FAILED):
+        problems.append(f"非法状态: {result.get('status')}")
+    return problems
+
+
+def render_request(req: dict[str, Any]) -> str:
+    """把交接单渲染成子 Agent 可读的指令文本（不含 L0/L1，那些由运行时注入）。"""
+    lines = [f"# 子任务 {req.get('task_id', 'T?')}", "", "## 目标", str(req.get("objective", ""))]
+    if req.get("inputs"):
+        lines += ["", "## 相关输入（证据指针）", *[f"- {i}" for i in req["inputs"]]]
+    if req.get("acceptance"):
+        lines += ["", "## 完成判据", *[f"- {a}" for a in req["acceptance"]]]
+    if req.get("constraints"):
+        lines += ["", "## 必须遵守的硬约束（逐字遵守）", *[f"- {c}" for c in req["constraints"]]]
+    if req.get("notes"):
+        lines += ["", "## 补充说明", str(req["notes"])]
+    lines += [
+        "",
+        "## 交付要求",
+        "- 结论先行，给出证据指针",
+        "- 不确定的事写进「未完成」，不要用推测填空",
+        "- 只做这个子任务范围的事，不要顺手改别的",
+    ]
+    return "\n".join(lines)
+
+
+def render_result(result: dict[str, Any], max_tokens: int = 1500) -> str:
+    """把回执渲染成回给主 Agent 的文本，并按 token 上限截断。"""
+    payload = {
+        "task_id": result.get("task_id", ""),
+        "role": result.get("role", ""),
+        "status": result.get("status", STATUS_FAILED),
+        "summary": result.get("summary", ""),
+        "evidence": result.get("evidence", []),
+        "open_issues": result.get("open_issues", []),
+        "artifacts": result.get("artifacts", []),
+        "tokens_used": result.get("tokens_used", 0),
+        "sub_thread": result.get("sub_thread", ""),
+    }
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    limit_chars = max(200, max_tokens * 3)  # 中文约 1.2 字符/token，留 3 倍余量足够宽松
+    if len(text) > limit_chars:
+        trimmed = dict(payload)
+        trimmed["summary"] = str(trimmed.get("summary", ""))[: limit_chars // 2]
+        trimmed["evidence"] = list(trimmed.get("evidence", []))[:10]
+        trimmed["open_issues"] = list(trimmed.get("open_issues", []))[:10]
+        text = json.dumps(trimmed, ensure_ascii=False, indent=2)
+        text += f"\n[已按 {max_tokens} token 上限截断]"
+    return text

@@ -1,0 +1,470 @@
+"""命令行入口：init / doctor / run / status / compress-test。
+
+doctor 是这套骨架的验收工具：它不联网、不花钱，只验证结构是否成立。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import uuid
+from pathlib import Path
+from typing import Any, Sequence
+
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
+
+from .memory import compress as comp
+from .memory import layers
+from .memory.assemble import build_payload, estimate_messages, estimate_tokens
+from .models import METER, budget_summary, list_models, route
+from .settings import budget_for, checkpoint_keep, ensure_home, limits
+
+
+def _ok(label: str, detail: str = "") -> bool:
+    print(f"  [PASS] {label}" + (f"  {detail}" if detail else ""))
+    return True
+
+
+def _fail(label: str, detail: str = "") -> bool:
+    print(f"  [FAIL] {label}" + (f"  {detail}" if detail else ""))
+    return False
+
+
+def _synthetic_history(rounds: int = 160, payload_chars: int = 1600) -> list[BaseMessage]:
+    msgs: list[BaseMessage] = [HumanMessage(content="任务：重构支付模块，先做依赖梳理。")]
+    body = "def compute(x):\n    return x * 2\n" * (payload_chars // 30)
+    for i in range(rounds):
+        cid = f"call_{i}"
+        msgs.append(
+            AIMessage(
+                content=f"第 {i} 步：读取模块并记录依赖。",
+                tool_calls=[{"name": "read_file", "args": {"path": "src/a.py"}, "id": cid}],
+            )
+        )
+        msgs.append(ToolMessage(content=body, tool_call_id=cid, name="read_file"))
+    return msgs
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    home = layers.bootstrap(force=args.force)
+    print(f"记忆目录已就绪: {home}")
+    for name in ["constitution.md", "goal.md", "decisions.md", "refuted.md", "progress.md"]:
+        print(f"  - {home / name}")
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    print("== 1. 配置加载 ==")
+    ok_all = True
+    try:
+        budget = budget_summary()
+        _ok("预算档案", json.dumps(budget, ensure_ascii=False))
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("预算档案", str(exc)) and ok_all
+
+    try:
+        models = list_models()
+        _ok("模型注册表", f"{len(models)} 个: {', '.join(models)}")
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("模型注册表", str(exc)) and ok_all
+
+    print("== 2. 四层记忆 ==")
+    home = ensure_home()
+    try:
+        cons = layers.constitution()
+        _ok("L0 宪法层可读", f"{estimate_tokens(cons)} token")
+        card = layers.task_card()
+        _ok("L1 账本可读", f"{estimate_tokens(card)} token")
+        _ok("L1 决策日志", f"{len(layers.recent_decisions(1))} 字符")
+        _ok("L1 已证伪清单", f"{len(layers.recent_refuted(1))} 字符")
+        _ok("L3 归档目录", str(home / "archive"))
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("四层记忆", str(exc)) and ok_all
+
+    print("== 3. 上下文装配 ==")
+    try:
+        msgs = _synthetic_history(rounds=60)
+        payload, report = build_payload(msgs)
+        _ok(
+            "装配成功",
+            f"总 {report.total_tokens} token / 宪法 {report.constitution_tokens} / "
+            f"账本 {report.ledger_tokens} / 历史 {report.history_tokens}",
+        )
+        assert report.constitution_tokens > 0, "宪法层没有被注入"
+        assert report.total_tokens > 0, "装配结果为空"
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("上下文装配", str(exc)) and ok_all
+
+    print("== 4. 压缩阶梯与验收 ==")
+    try:
+        msgs = _synthetic_history(rounds=160)
+        before = estimate_messages(msgs)
+        result = comp.compress(msgs, stage="doctor", force_level="L3")
+        ok, problems = comp.verify_digest(result.digest)
+        _ok(
+            "压缩生效",
+            f"{before} -> {result.after_tokens}（回收 {result.gain}），级别 {result.level}",
+        )
+        ok_all = (_ok("摘要验收", f"problems={problems}") if ok else _fail("摘要验收", str(problems))) and ok_all
+        assert (home / "archive").exists(), "归档目录缺失"
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("压缩阶梯", str(exc)) and ok_all
+
+    print("== 5. 路由与计价护栏 ==")
+    try:
+        _ok("短任务路由", route(30000, history_depth=5))
+        _ok("长任务路由", route(300000, history_depth=60))
+        _ok("限流参数", json.dumps(limits(), ensure_ascii=False))
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("路由", str(exc)) and ok_all
+
+    print("== 6. 图编译 ==")
+    try:
+        from .graph import build_graph
+
+        app = build_graph(thread_id="doctor")
+        nodes = sorted(app.get_graph().nodes.keys())
+        _ok("主图编译成功", f"节点: {', '.join(nodes)}")
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("图编译", str(exc)) and ok_all
+
+    print("== 7. 追踪写入 ==")
+    try:
+        from .trace import TraceWriter
+
+        tw = TraceWriter("doctor")
+        tw.write("doctor", ok=True)
+        _ok("trace 可写", str(tw.path))
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("trace", str(exc)) and ok_all
+
+    print("== 8. 端到端冒烟（假模型，不联网）==")
+    try:
+        from .checkpoint.store import CheckpointStore
+        from .fake import fake_factory
+        from .graph import run_task
+
+        # 冒烟用临时库，不往真实 checkpoint 库里写垃圾状态
+        scratch = CheckpointStore(ensure_home() / "state" / "_doctor.db", "sqlite")
+        state = run_task(
+            "读取 README 并给出阶段性结论。",
+            thread_id="doctor-smoke",
+            model_factory=fake_factory(),
+            checkpointer=scratch.saver,
+            snapshot=False,
+        )
+        scratch.close()
+        msgs = state.get("messages", [])
+        finals = [m for m in msgs if isinstance(m, AIMessage) and not getattr(m, "tool_calls", None)]
+        tool_msgs = [m for m in msgs if isinstance(m, ToolMessage)]
+        if finals and tool_msgs:
+            _ok("循环闭环", f"{len(msgs)} 条消息 / 工具返回 {len(tool_msgs)} 条")
+        else:
+            ok_all = _fail("循环闭环", f"消息 {len(msgs)}，final={len(finals)}，tool={len(tool_msgs)}")
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("端到端冒烟", f"{type(exc).__name__}: {exc}") and ok_all
+
+    print("== 9. 持久化 checkpoint ==")
+    try:
+        ok_all = _doctor_checkpoint(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("持久化 checkpoint", f"{type(exc).__name__}: {exc}") and ok_all
+
+    print("== 10. 依赖版本基线 ==")
+    try:
+        from .deps import compare_dependencies, refresh_hint
+
+        report = compare_dependencies()
+        if not report.get("checked"):
+            ok_all = _fail("依赖版本基线", str(report.get("reason", "缺少锁文件"))) and ok_all
+        elif report["ok"]:
+            ok_all = _ok("依赖版本基线", f"{report['checked']} 个包与锁文件一致") and ok_all
+        else:
+            detail = "; ".join(
+                f"{d['name']} 锁={d['locked']} 实装={d['installed'] or '未安装'}"
+                for d in report["drift"]
+            )
+            ok_all = _fail("依赖版本基线", detail) and ok_all
+            print(f"         刷新：{refresh_hint()}")
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("依赖版本基线", f"{type(exc).__name__}: {exc}") and ok_all
+
+    print()
+    print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
+    return 0 if ok_all else 1
+
+
+def _doctor_checkpoint(ok_all: bool) -> bool:
+    """持久化自检：写 checkpoint → 关库 → 重开 → 状态还在。"""
+    from typing import TypedDict
+
+    from langgraph.graph import END, START, StateGraph
+
+    from .checkpoint.store import CheckpointStore
+
+    class SeedState(TypedDict, total=False):
+        value: str
+
+    db = ensure_home() / "state" / "_doctor.db"
+    for suffix in ("", "-wal", "-shm"):
+        target = Path(str(db) + suffix)
+        if target.exists():
+            target.unlink()
+
+    store = CheckpointStore(db, "sqlite")
+    graph = StateGraph(SeedState)
+    graph.add_node("seed", lambda state: {"value": str(state.get("value", "")) + "|persisted"})
+    graph.add_edge(START, "seed")
+    graph.add_edge("seed", END)
+    app = graph.compile(checkpointer=store.saver)
+    app.invoke({"value": "seed"}, config={"configurable": {"thread_id": "doctor-cp"}})
+    store.close()
+
+    reopened = CheckpointStore(db, "sqlite")
+    try:
+        tup = reopened.saver.get_tuple({"configurable": {"thread_id": "doctor-cp"}})
+        value = (tup.checkpoint.get("channel_values", {}) or {}).get("value", "") if tup else ""
+        ok = bool(value.endswith("|persisted"))
+        ok_all = (_ok("SQLite 落盘", f"{db.name} / value={value}") if ok else _fail("SQLite 落盘", str(value))) and ok_all
+        threads = reopened.list_threads()
+        ok_all = (_ok("线程可枚举", f"{len(threads)} 个") if threads else _fail("线程可枚举", "空")) and ok_all
+
+        # 清理策略：只保留最近 N 个 + 一个父节点（防断链）
+        before = len(reopened.checkpoints("doctor-cp"))
+        removed = reopened.prune_thread("doctor-cp", keep=1)
+        after = len(reopened.checkpoints("doctor-cp"))
+        ok = before > 0 and after <= 2 and removed == before - after
+        ok_all = (
+            _ok("checkpoint 清理", f"{before} → {after}（删除 {removed}）")
+            if ok
+            else _fail("checkpoint 清理", f"{before} → {after}")
+        ) and ok_all
+    finally:
+        reopened.close()
+        for suffix in ("", "-wal", "-shm"):
+            target = Path(str(db) + suffix)
+            if target.exists():
+                target.unlink()
+    return ok_all
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    from .graph import run_task
+
+    thread_id = args.thread or f"run-{uuid.uuid4().hex[:8]}"
+    factory = None
+    if args.dry:
+        from .fake import fake_factory
+
+        factory = fake_factory()
+    print(f"[run] thread={thread_id} profile={args.profile or 'default'} dry={args.dry}")
+    result = run_task(
+        args.task,
+        thread_id=thread_id,
+        profile=args.profile,
+        model_factory=factory,
+        resume=args.resume,
+    )
+    messages: Sequence[BaseMessage] = result.get("messages", [])
+    final = [m for m in messages if isinstance(m, AIMessage) and not getattr(m, "tool_calls", None)]
+    print("\n[最终答复]\n" + (final[-1].content if final else "（无文本答复）"))
+    print("\n[用量]" + json.dumps(METER.snapshot(), ensure_ascii=False))
+    print(f"[trace] {ensure_home() / 'trace' / (thread_id + '.jsonl')}")
+    return 0
+
+
+def cmd_threads(args: argparse.Namespace) -> int:
+    """列出所有持久化 thread。"""
+    from .checkpoint.store import get_store
+
+    store = get_store()
+    rows = store.list_threads()
+    if not rows:
+        print("（暂无持久化 thread）")
+        return 0
+    print(f"checkpoint 库: {store.db_path}  后端: {store.backend}")
+    for row in rows:
+        print(
+            f"  {row['thread_id']}  checkpoints={row['checkpoints']}  "
+            f"last={row['last_ts']}  id={row['last_checkpoint_id'][:12]}"
+        )
+    return 0
+
+
+def cmd_snapshot(args: argparse.Namespace) -> int:
+    """生成指定 thread 的审计快照。
+
+    默认落完整快照文件（消息全文），--summary 只追加一条摘要记录。
+    """
+    from .checkpoint.audit import list_snapshots, list_summaries, snapshot_checkpoint
+    from .checkpoint.store import get_store
+
+    store = get_store()
+    latest = store.latest(args.thread)
+    if latest is None:
+        print(f"[snapshot] thread={args.thread} 无 checkpoint，先跑一次任务")
+        return 1
+    path = snapshot_checkpoint(
+        args.thread,
+        latest.checkpoint,
+        checkpoint_id=str(latest.checkpoint.get("id", "")),
+        metadata=latest.metadata,
+        source="manual",
+        full=not args.summary,
+    )
+    print(f"[snapshot] {path}")
+    snaps = list_snapshots(args.thread)
+    summaries = list_summaries(args.thread)
+    print(f"[snapshot] 完整快照 {len(snaps)} 份 / 摘要记录 {len(summaries)} 条")
+    for item in summaries[-5:]:
+        print(
+            f"  - {item.get('ts')} step={item.get('step')} msgs={item.get('messages')} "
+            f"tokens≈{item.get('tokens')} src={item.get('source')}"
+        )
+    return 0
+
+
+def cmd_prune(args: argparse.Namespace) -> int:
+    """清理旧 checkpoint：每个 thread 只保留最近 N 个（默认取配置值）。"""
+    from .checkpoint.store import get_store
+
+    store = get_store()
+    keep = args.keep if args.keep is not None else checkpoint_keep()
+    if keep <= 0:
+        print("[prune] 未配置保留数量，未做清理。用 --keep N 手动指定。")
+        return 0
+    if args.thread:
+        removed = store.prune_thread(args.thread, keep)
+        print(f"[prune] thread={args.thread} 保留最近 {keep} 个，删除 {removed} 个")
+    else:
+        result = store.prune_all(keep)
+        total = sum(result.values())
+        print(f"[prune] 保留最近 {keep} 个/thread，共删除 {total} 个")
+        for tid, n in result.items():
+            print(f"  - {tid}: -{n}")
+    return 0
+
+
+def cmd_replay(args: argparse.Namespace) -> int:
+    """回放一个 thread 的 checkpoint 时间线。"""
+    from .checkpoint.replay import format_timeline, replay_timeline
+
+    report = replay_timeline(args.thread, limit=args.limit)
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+    else:
+        print(format_timeline(report))
+    return 0
+
+
+def cmd_resume(args: argparse.Namespace) -> int:
+    """从该 thread 的最后一个 checkpoint 接着跑（断点续跑）。"""
+    from .graph import run_task
+
+    factory = None
+    if args.dry:
+        from .fake import fake_factory
+
+        factory = fake_factory()
+    print(f"[resume] thread={args.thread} dry={args.dry}")
+    result = run_task(
+        "",
+        thread_id=args.thread,
+        profile=args.profile,
+        model_factory=factory,
+        resume=True,
+    )
+    messages: Sequence[BaseMessage] = result.get("messages", [])
+    final = [m for m in messages if isinstance(m, AIMessage) and not getattr(m, "tool_calls", None)]
+    print("\n[续跑结论]\n" + (final[-1].content if final else "（无文本答复）"))
+    return 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    print(json.dumps(budget_summary(args.profile), ensure_ascii=False, indent=2))
+    print(json.dumps(METER.snapshot(), ensure_ascii=False, indent=2))
+    try:
+        from .checkpoint.store import get_store
+
+        store = get_store()
+        rows = store.list_threads()
+        print(f"持久化 thread: {len(rows)} 个（后端 {store.backend}，库 {store.db_path}）")
+        for row in rows[:5]:
+            print(f"  - {row['thread_id']}  checkpoints={row['checkpoints']}  last={row['last_ts']}")
+    except Exception as exc:  # noqa: BLE001
+        print(f"持久化 thread: 读取失败 {exc}")
+    print("产物:")
+    for item in layers.artifacts():
+        print(f"  - {item['path']}  verified={item['verified']}  {item.get('purpose', '')}")
+    return 0
+
+
+def cmd_console(args: argparse.Namespace) -> int:
+    """启动 Web 控制台（浏览器打开 http://127.0.0.1:<port>/）。"""
+    import uvicorn
+
+    port = int(args.port)
+    print(f"[console] http://127.0.0.1:{port}/  （Ctrl+C 停止）")
+    uvicorn.run("apcore.api:app", host=args.host, port=port, log_level="warning")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="ap", description="多 Agent 平台骨架 CLI")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_init = sub.add_parser("init", help="初始化 .agent 四层记忆文件")
+    p_init.add_argument("--force", action="store_true", help="覆盖已存在的文件")
+    p_init.set_defaults(func=cmd_init)
+
+    p_doc = sub.add_parser("doctor", help="离线验收：配置、记忆、装配、压缩、图编译")
+    p_doc.set_defaults(func=cmd_doctor)
+
+    p_run = sub.add_parser("run", help="跑一个真实任务（需要模型凭证）")
+    p_run.add_argument("task")
+    p_run.add_argument("--thread", default="")
+    p_run.add_argument("--profile", default="")
+    p_run.add_argument("--dry", action="store_true", help="用假模型跑，不联网不花钱")
+    p_run.add_argument("--resume", action="store_true", help="从该 thread 最后一个 checkpoint 接着跑")
+    p_run.set_defaults(func=cmd_run)
+
+    p_threads = sub.add_parser("threads", help="列出所有持久化 thread")
+    p_threads.set_defaults(func=cmd_threads)
+
+    p_snap = sub.add_parser("snapshot", help="生成指定 thread 的审计快照")
+    p_snap.add_argument("thread")
+    p_snap.add_argument("--summary", action="store_true", help="只追加摘要记录，不落完整快照")
+    p_snap.set_defaults(func=cmd_snapshot)
+
+    p_prune = sub.add_parser("prune", help="清理旧 checkpoint（每 thread 只保留最近 N 个）")
+    p_prune.add_argument("--thread", default="", help="留空则清理全部 thread")
+    p_prune.add_argument("--keep", type=int, default=None, help="保留数量，留空取配置值")
+    p_prune.set_defaults(func=cmd_prune)
+
+    p_replay = sub.add_parser("replay", help="回放指定 thread 的 checkpoint 时间线")
+    p_replay.add_argument("thread")
+    p_replay.add_argument("--limit", type=int, default=0)
+    p_replay.add_argument("--json", action="store_true")
+    p_replay.set_defaults(func=cmd_replay)
+
+    p_resume = sub.add_parser("resume", help="从最后一个 checkpoint 断点续跑")
+    p_resume.add_argument("thread")
+    p_resume.add_argument("--profile", default="")
+    p_resume.add_argument("--dry", action="store_true")
+    p_resume.set_defaults(func=cmd_resume)
+
+    p_con = sub.add_parser("console", help="启动 Web 控制台")
+    p_con.add_argument("--host", default="127.0.0.1")
+    p_con.add_argument("--port", type=int, default=8000)
+    p_con.set_defaults(func=cmd_console)
+
+    p_st = sub.add_parser("status", help="查看预算、用量与产物")
+    p_st.add_argument("--profile", default="")
+    p_st.set_defaults(func=cmd_status)
+
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

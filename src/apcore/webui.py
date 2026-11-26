@@ -1,0 +1,131 @@
+"""Web 控制台：一个能看见 Agent 在干什么的最小窗口。
+
+设计取向：
+1. **磁盘是真相**——页面显示的是 checkpoint 里的真实状态，不是另存一份对话；
+2. **零外部依赖**——单文件 HTML + 原生 JS，不引 CDN，内网/离线可用；
+3. **不侵入主图**——通过 SSE 轮询 checkpoint 与 trace，不改图结构。
+
+使用：.\\.venv\\Scripts\\python.exe -m uvicorn apcore.api:app --port 8000
+然后浏览器打开 http://127.0.0.1:8000/
+"""
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import Any, Iterator
+
+from .checkpoint.store import get_store
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+CONSOLE_FILE = STATIC_DIR / "console.html"
+
+MAX_CONTENT_CHARS = 4000
+
+
+def console_page() -> str:
+    """返回控制台页面 HTML。"""
+    if not CONSOLE_FILE.exists():
+        return "<html><body><h1>控制台页面缺失</h1></body></html>"
+    return CONSOLE_FILE.read_text(encoding="utf-8")
+
+
+def _message_view(message: Any) -> dict[str, Any]:
+    content = getattr(message, "content", message)
+    if not isinstance(content, str):
+        content = json.dumps(content, ensure_ascii=False, default=str)
+    truncated = len(content) > MAX_CONTENT_CHARS
+    tool_calls = [
+        {"name": tc.get("name"), "args": tc.get("args")}
+        for tc in (getattr(message, "tool_calls", None) or [])
+    ]
+    return {
+        "type": getattr(message, "type", "unknown"),
+        "content": content[:MAX_CONTENT_CHARS],
+        "truncated": truncated,
+        "tool_calls": tool_calls,
+        "name": getattr(message, "name", None),
+    }
+
+
+def thread_view(thread_id: str, store=None) -> dict[str, Any]:
+    """取一个 thread 的当前状态快照（消息 + 计数 + 载荷报告）。"""
+    store = store or get_store()
+    latest = store.latest(thread_id)
+    if latest is None:
+        return {"thread_id": thread_id, "messages": [], "exists": False}
+    values = latest.checkpoint.get("channel_values", {}) or {}
+    messages = values.get("messages", []) or []
+    return {
+        "thread_id": thread_id,
+        "exists": True,
+        "task": values.get("task", ""),
+        "step": values.get("step", 0),
+        "tool_rounds": values.get("tool_rounds", 0),
+        "done": bool(values.get("done", False)),
+        "checkpoint_id": str(latest.checkpoint.get("id", "")),
+        "updated_at": str(latest.checkpoint.get("ts", "")),
+        "payload_report": values.get("payload_report", {}),
+        "messages": [_message_view(m) for m in messages],
+    }
+
+
+def _trace_tail(thread_id: str, since: int) -> tuple[list[dict[str, Any]], int]:
+    from .checkpoint.replay import _trace_events
+
+    events = _trace_events(thread_id)
+    return events[since:], len(events)
+
+
+def stream_thread(
+    thread_id: str,
+    interval: float = 0.6,
+    max_seconds: int = 1800,
+    store=None,
+) -> Iterator[str]:
+    """SSE 事件流：持续推送状态变化与 trace 事件。
+
+    事件类型：
+    - state   ：完整状态快照（首次连接与每次有变化时）
+    - trace   ：新增的 trace 事件
+    - done    ：任务结束
+    """
+    store = store or get_store()
+    sent_messages = -1
+    trace_index = 0
+    deadline = time.time() + max_seconds
+    idle_since = time.time()
+
+    while time.time() < deadline:
+        latest = store.latest(thread_id)
+        if latest is None:
+            yield _sse("state", {"thread_id": thread_id, "exists": False, "messages": []})
+            time.sleep(interval)
+            continue
+
+        values = latest.checkpoint.get("channel_values", {}) or {}
+        messages = values.get("messages", []) or []
+        if len(messages) != sent_messages:
+            sent_messages = len(messages)
+            idle_since = time.time()
+            view = thread_view(thread_id)
+            yield _sse("state", view)
+
+        new_events, trace_index = _trace_tail(thread_id, trace_index)
+        for ev in new_events:
+            yield _sse("trace", ev)
+
+        if values.get("done"):
+            yield _sse("done", {"thread_id": thread_id})
+            return
+
+        if time.time() - idle_since > 30:
+            yield _sse("idle", {"thread_id": thread_id, "note": "30 秒无变化，连接保持"})
+            idle_since = time.time()
+
+        time.sleep(interval)
+
+
+def _sse(event: str, data: dict[str, Any]) -> str:
+    payload = json.dumps(data, ensure_ascii=False, default=str)
+    return f"event: {event}\ndata: {payload}\n\n"

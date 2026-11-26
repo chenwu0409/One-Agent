@@ -1,0 +1,59 @@
+# 模型注册表。价格单位：元 / 百万 token，按实际账单口径填，用于成本核算。
+models:
+  m27:
+    provider: openai_compatible
+    base_url_env: MINIMAX_BASE_URL
+    default_base_url: https://api.minimax.chat/v1
+    api_key_env: MINIMAX_API_KEY
+    model: MiniMax-M2.7
+    context_window: 204800
+    max_output: 16000
+    price_in: 2.1
+    price_out: 8.4
+    price_cache_in: 0.42
+    local: false
+    disable_thinking: true
+
+  m3:
+    provider: openai_compatible
+    base_url_env: MINIMAX_BASE_URL
+    default_base_url: https://api.minimax.chat/v1
+    api_key_env: MINIMAX_API_KEY
+    model: MiniMax-M3
+    context_window: 1000000
+    max_output: 32000
+    price_in: 4.2
+    price_out: 16.8
+    price_cache_in: 0.84
+    local: false
+    disable_thinking: true
+    # 这个档位之上单价翻倍，路由层必须拦住
+    hard_price_tier: 512000
+
+  qwen_coder_local:
+    provider: openai_compatible
+    base_url_env: OLLAMA_BASE_URL
+    default_base_url: http://127.0.0.1:11434/v1
+    api_key_env: OLLAMA_API_KEY
+    model: qwen2.5-coder:32b
+    context_window: 32768
+    max_output: 8000
+    price_in: 0
+    price_out: 0
+    price_cache_in: 0
+    local: true
+    disable_thinking: false
+
+  qwen_coder_cloud:
+    provider: openai_compatible
+    base_url_env: DASHSCOPE_BASE_URL
+    default_base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    api_key_env: DASHSCOPE_API_KEY
+    model: qwen3-coder-plus
+    context_window: 131072
+    max_output: 16000
+    price_in: 1.0
+    price_out: 4.0
+    price_cache_in: 0.1
+    local: false
+    disable_thinking: true

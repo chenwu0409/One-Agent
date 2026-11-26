@@ -1,0 +1,117 @@
+"""委派执行器：主 Agent 说"派谁做什么"，这里负责跑子图并把回执交回去。
+
+关键约束：
+1. 交接单先校验，字段不全直接退回，不让子 Agent 瞎猜；
+2. 子图状态写到独立 thread，主图与子图的状态互不可见、可分别回放；
+3. 深度封顶：子 Agent 不再往下派（工具集里没有委派工具），这里再做一次显式拦截；
+4. 回执有 token 上限，避免子 Agent 的长篇流水账灌爆主 Agent 的上下文。
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from ..settings import limits
+from .contract import (
+    STATUS_FAILED,
+    DelegationResult,
+    render_result,
+    validate_request,
+)
+from .graph import run_subagent
+
+
+def split_items(raw: str) -> list[str]:
+    """把模型给的换行/分号分隔文本切成条目列表。"""
+    if not raw:
+        return []
+    parts = re.split(r"[\n;；]+", raw)
+    return [p.strip(" -•\t") for p in parts if p.strip(" -•\t")]
+
+
+def current_thread_id(default: str = "default") -> str:
+    """从 LangGraph 运行上下文里取当前 thread（主图 thread）。"""
+    try:
+        from langgraph.config import get_config
+
+        cfg = get_config() or {}
+        return str((cfg.get("configurable") or {}).get("thread_id") or default)
+    except Exception:  # noqa: BLE001  脱离图运行时调用时退化成默认 thread
+        return default
+
+
+def delegate(
+    request: dict[str, Any],
+    *,
+    parent_thread: str | None = None,
+    model_factory=None,
+    profile: str | None = None,
+) -> DelegationResult:
+    """执行一次委派，返回结构化回执。"""
+    parent = parent_thread or current_thread_id()
+    task_id = str(request.get("task_id") or "T1")
+    role = str(request.get("role", ""))
+
+    problems = validate_request(request)
+    if problems:
+        return {
+            "task_id": task_id,
+            "role": role,
+            "status": STATUS_FAILED,
+            "summary": "交接单不合法，未执行：" + "；".join(problems),
+            "evidence": [],
+            "open_issues": problems,
+            "artifacts": [],
+            "tokens_used": 0,
+            "budget_tokens": 0,
+            "sub_thread": "",
+        }
+
+    max_depth = int(limits().get("max_subagent_depth", 1))
+    depth = int(request.get("depth", 0) or 0)
+    if depth >= max_depth:
+        return {
+            "task_id": task_id,
+            "role": role,
+            "status": STATUS_FAILED,
+            "summary": f"委派深度已达上限 {max_depth}，不再继续下派。",
+            "evidence": [],
+            "open_issues": ["深度超限"],
+            "artifacts": [],
+            "tokens_used": 0,
+            "budget_tokens": 0,
+            "sub_thread": "",
+        }
+
+    sub_thread = f"sub-{parent}-{task_id}"
+    from ..checkpoint.store import get_store
+    from ..runtime_ctx import get_model_factory
+
+    # 父线程登记过的模型工厂优先（离线假模型场景），没有才走真实模型
+    factory = model_factory or get_model_factory(parent)
+    result = run_subagent(
+        request,
+        thread_id=sub_thread,
+        profile=profile,
+        model_factory=factory,
+        checkpointer=get_store().saver,
+    )
+    return result
+
+
+def delegate_to_text(
+    request: dict[str, Any],
+    *,
+    parent_thread: str | None = None,
+    model_factory=None,
+    profile: str | None = None,
+) -> str:
+    """执行委派并渲染成回给主 Agent 的文本（受 token 上限约束）。"""
+    result = delegate(
+        request,
+        parent_thread=parent_thread,
+        model_factory=model_factory,
+        profile=profile,
+    )
+    max_tokens = int(limits().get("subagent_return_tokens", 1500))
+    return render_result(result, max_tokens)
