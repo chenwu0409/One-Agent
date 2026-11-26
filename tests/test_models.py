@@ -305,7 +305,7 @@ def test_stream_does_not_finish_early_on_second_turn(tmp_path):
                 run_status=lambda tid: "running",
             )
         )
-        assert not any(e.startswith("event: done") for e in events), "任务还在跑，流就结束了"
+        assert not any(e.get("event") == "done" for e in events), "任务还在跑，流就结束了"
 
         # 任务真正结束，才收尾
         events = list(
@@ -317,6 +317,6 @@ def test_stream_does_not_finish_early_on_second_turn(tmp_path):
                 run_status=lambda tid: "done",
             )
         )
-        assert any(e.startswith("event: done") for e in events)
+        assert any(e.get("event") == "done" for e in events)
     finally:
         store.close()

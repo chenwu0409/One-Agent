@@ -85,14 +85,15 @@ def stream_thread(
     max_seconds: int = 1800,
     store=None,
     run_status=None,
-) -> Iterator[str]:
-    """SSE 事件流：持续推送状态变化与 trace 事件。
+) -> Iterator[dict[str, Any]]:
+    """事件流：产出 {"event": 名字, "data": 内容} 的字典。
 
     事件类型：
     - state   ：完整状态快照（首次连接与每次有变化时）
     - trace   ：新增的 trace 事件
     - done    ：任务结束
-
+    - approval：挂在等人审批上
+    - idle    ：长时间无变化，连接保持
     run_status：一个可选的回调，返回该 thread 当前任务的真实状态
     （running / done / failed）。它存在的意义是——状态库里 `done` 标记是**上一轮**
     留下的，同一个对话发第二条消息时会先读到旧标记，导致流提前收尾、回复不显示。
@@ -108,7 +109,7 @@ def stream_thread(
     while time.time() < deadline:
         latest = store.latest(thread_id)
         if latest is None:
-            yield _sse("state", {"thread_id": thread_id, "exists": False, "messages": []})
+            yield {"event": "state", "data": {"thread_id": thread_id, "exists": False, "messages": []}}
             time.sleep(interval)
             continue
 
@@ -119,34 +120,35 @@ def stream_thread(
             stable_polls = 0
             idle_since = time.time()
             view = thread_view(thread_id, store)
-            yield _sse("state", view)
+            yield {"event": "state", "data": view}
         else:
             stable_polls += 1
 
         new_events, trace_index = _trace_tail(thread_id, trace_index)
         for ev in new_events:
-            yield _sse("trace", ev)
+            yield {"event": "trace", "data": ev}
 
         status = run_status(thread_id) if run_status is not None else None
         if status in ("done", "failed"):
-            yield _sse("done", {"thread_id": thread_id, "status": status})
+            yield {"event": "done", "data": {"thread_id": thread_id, "status": status}}
             return
         if status == "waiting_approval":
             # 挂在等人审批上：工具还没跑过，任务没结束，但要通知前端。
-            yield _sse("approval", {"thread_id": thread_id, "status": status})
+            yield {"event": "approval", "data": {"thread_id": thread_id, "status": status}}
             return
         if status is None and values.get("done") and stable_polls >= 1:
             # 没有活跃任务记录（老对话或命令行跑的），状态稳定一帧后判定结束
-            yield _sse("done", {"thread_id": thread_id, "status": "done"})
+            yield {"event": "done", "data": {"thread_id": thread_id, "status": "done"}}
             return
 
         if time.time() - idle_since > 30:
-            yield _sse("idle", {"thread_id": thread_id, "note": "30 秒无变化，连接保持"})
+            yield {"event": "idle", "data": {"thread_id": thread_id, "note": "30 秒无变化，连接保持"}}
             idle_since = time.time()
 
         time.sleep(interval)
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:
+    """把一个事件包成 SSE 帧（HTTP 层用；事件流本身产出的是字典）。"""
     payload = json.dumps(data, ensure_ascii=False, default=str)
     return f"event: {event}\ndata: {payload}\n\n"
