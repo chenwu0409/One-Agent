@@ -27,6 +27,7 @@ from .checkpoint.store import get_store
 from .memory import compress as comp
 from .memory import calibration
 from .memory import layers
+from .memory import quality as quality_mod
 from .memory.assemble import (
     build_payload,
     estimate_messages,
@@ -56,6 +57,8 @@ class AgentState(TypedDict, total=False):
     tool_failures: dict[str, int]
     model_errors: int
     compress_misses: int
+    # 压缩连续压出红线级质量问题的次数（与"没收益"分开计数）
+    compress_quality_misses: int
 
 
 def _last_ai(messages: Sequence[BaseMessage]) -> AIMessage | None:
@@ -163,21 +166,28 @@ def make_nodes(
         messages = state.get("messages", [])
         tokens = estimate_messages(messages)
 
-        # 熔断：连续压了多次都没有收益，就别再压了——问题不在历史长度上，
+        # 熔断 1：连续压了多次都没有收益，就别再压了——问题不在历史长度上，
         # 再压下去只是白花 token。这时改成直接放行，把判断留给模型。
         misses = int(state.get("compress_misses", 0) or 0)
+        quality_misses = int(state.get("compress_quality_misses", 0) or 0)
         breaker = int(limits().get("compress_circuit_breaker", 3) or 0)
         if breaker > 0 and misses >= breaker:
             trace.write("compress_breaker", misses=misses, tokens=tokens)
-            return {"compress_misses": misses}
+            return {"compress_misses": misses, "compress_quality_misses": quality_misses}
+
+        # 熔断 2：连续压出红线级质量问题，也别再压了——压了反而有害。
+        quality_breaker = int(limits().get("compress_quality_breaker", 3) or 0)
+        if quality_breaker > 0 and quality_misses >= quality_breaker:
+            trace.write("compress_quality_breaker", misses=quality_misses, tokens=tokens)
+            return {"compress_misses": misses, "compress_quality_misses": quality_misses}
 
         result = comp.compress(messages, profile=profile, stage=state.get("task", "")[:40])
 
         budget = budget_for(profile)
         min_gain = int(budget.get("prune_min_gain", 20000))
-        meaningful = result.gain >= min_gain or result.level == "L4"
 
-        if result.level == "none" or not meaningful:
+        # 没什么可压的（历史还短）：不算失败，也不计入熔断计数。
+        if result.level == "none":
             trace.write("compress_skip", tokens=tokens, level=result.level, gain=result.gain)
             patch = obs.node_patch(
                 "",
@@ -186,35 +196,100 @@ def make_nodes(
                 extra={"skipped": 1, "gain": int(result.gain)},
             )
             METER.record_node(obs.NODE_COMPRESS, patch)
-            # "没什么可压的"（历史还短）不是失败，不计入熔断计数；
-            # 只有"压了但没省下什么"才算一次没收益。
-            next_misses = misses if result.level == "none" else misses + 1
             return {
-                "compress_misses": next_misses,
+                "compress_misses": misses,
+                "compress_quality_misses": quality_misses,
                 "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_COMPRESS, patch),
             }
 
-        # 验收时带上原文与宪法：证据指针必须逐字一致、宪法条款不许被改写。
-        # 这两条是"压缩不改写证据"的最后一道闸——摘要卡自己宣称"禁止改写"，
-        # 那就得真的验一遍，不能只靠声明。
+        # 质量判定：这次压缩"值不值"。量的收益要乘上质系数才是真收益。
+        # 验收时带上原文与宪法：证据指针必须逐字一致、宪法条款不许被改写、
+        # 用户明确约束必须还在摘要卡里——这三条是"压缩不改写证据"的最后一道闸，
+        # 摘要卡自己宣称"禁止改写"，那就得真的验一遍，不能只靠声明。
         original_text = "\n".join(
             m.content if isinstance(m.content, str) else str(m.content)
             for m in messages
         )
-        ok, problems = comp.verify_digest(
+        dropped = list(messages[: result.mask_before]) if result.mask_before else []
+        constraints = comp.extract_constraints(dropped)
+        assessment = quality_mod.assess(
             result.digest,
             original_text=original_text,
             constitution_text=layers.constitution(),
+            constraints=constraints,
         )
+        effective_gain = int(result.gain * assessment.factor)
+
+        # 红线级：这次压缩有害——不采用（不挂摘要卡、不截断历史），
+        # 原始内容仍在归档里可回溯，任务继续往下跑，并留痕告诉人为什么。
+        if assessment.rejected:
+            trace.write(
+                "compress_rejected",
+                level=result.level,
+                gain=result.gain,
+                factor=assessment.factor,
+                red_lines=assessment.red_lines,
+            )
+            patch = obs.node_patch(
+                "",
+                None,
+                estimated=tokens,
+                extra={
+                    "rejected": 1,
+                    "gain": int(result.gain),
+                    "quality": assessment.verdict,
+                    "quality_factor": assessment.factor,
+                },
+            )
+            METER.record_node(obs.NODE_COMPRESS, patch)
+            return {
+                "compress_misses": misses + 1,
+                "compress_quality_misses": quality_misses + 1,
+                "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_COMPRESS, patch),
+            }
+
+        meaningful = effective_gain >= min_gain or result.level == "L4"
+
+        if not meaningful:
+            trace.write(
+                "compress_skip",
+                tokens=tokens,
+                level=result.level,
+                gain=result.gain,
+                effective_gain=effective_gain,
+                quality=assessment.verdict,
+            )
+            patch = obs.node_patch(
+                "",
+                None,
+                estimated=tokens,
+                extra={
+                    "skipped": 1,
+                    "gain": int(result.gain),
+                    "effective_gain": effective_gain,
+                    "quality": assessment.verdict,
+                    "quality_factor": assessment.factor,
+                },
+            )
+            METER.record_node(obs.NODE_COMPRESS, patch)
+            # 压了但没剩下什么（或者质量打折后不值）——记一次没收益。
+            return {
+                "compress_misses": misses + 1,
+                "compress_quality_misses": quality_misses,
+                "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_COMPRESS, patch),
+            }
+
         trace.write(
             "compress",
             level=result.level,
             before=result.before_tokens,
             after=result.after_tokens,
             gain=result.gain,
+            effective_gain=effective_gain,
+            quality=assessment.verdict,
+            quality_factor=assessment.factor,
             archive=result.archive_path,
-            verified=ok,
-            problems=problems,
+            problems=assessment.problems,
         )
         # 摘要卡累积，最多保留最近两张，避免卡片本身膨胀
         prev = state.get("digest", "")
@@ -228,13 +303,21 @@ def make_nodes(
             "",
             None,
             estimated=int(result.before_tokens),
-            extra={"after_tokens": int(result.after_tokens), "gain": int(result.gain)},
+            extra={
+                "after_tokens": int(result.after_tokens),
+                "gain": int(result.gain),
+                "effective_gain": effective_gain,
+                "quality": assessment.verdict,
+                "quality_factor": assessment.factor,
+            },
         )
         METER.record_node(obs.NODE_COMPRESS, patch)
         return {
             "digest": merged,
             "mask_before": result.mask_before,
             "compress_misses": 0,
+            # 质量这一关过了，计数清零
+            "compress_quality_misses": 0,
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_COMPRESS, patch),
         }
 

@@ -309,6 +309,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("可观测与熔断", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 17. 压缩质量与收益 ==")
+    try:
+        ok_all = _doctor_compress_quality(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("压缩质量与收益", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -618,6 +624,108 @@ def _doctor_observability(ok_all: bool) -> bool:
         f"按节点记账（agent 输入 {agent_stat.get('input_tokens')} / 缓存读 "
         f"{agent_stat.get('cache_read_tokens')} / 缓存写 {agent_stat.get('cache_write_tokens')}）；"
         f"缓存写入按写入价计费；工具连续失败熔断、模型连续报错熔断、压缩无收益熔断 都已触发",
+    )
+    return ok_all
+
+
+def _doctor_compress_quality(ok_all: bool) -> bool:
+    """压缩质量自检：收益要乘上质量系数，红线级压缩不许采用。
+
+    全离线：不联网、不花钱。
+    """
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from .fake import ScriptedChatModel
+    from .graph import make_nodes
+    from .memory import compress as comp
+    from .memory import quality as quality_mod
+    from .trace import TraceWriter
+
+    digest = (
+        "## 阶段摘要卡 · 自检\n"
+        "- 覆盖消息数：3\n"
+        "- 原文分片：x#1\n"
+        "- 用户明确约束（必须遵守，不得省略）：\n"
+        "  - 不得改动 L0 宪法\n"
+        "- 证据指针（禁止改写，需要细节按此取回）：\n"
+        "  - `src/apcore/graph.py:42`\n"
+        "- 已做决策与理由：见 decisions.md（本卡不重复）\n"
+        "- 已证伪路径：见 refuted.md（本卡不重复）\n"
+        "- 未完成与下一步：见 progress.md\n"
+        "- 约束：见 constitution.md，本卡不得改写任何 C 编号条款\n"
+    )
+    original_text = "见 src/apcore/graph.py:42 的内容"
+
+    # 1) 合格摘要卡：系数 1
+    good = quality_mod.assess(
+        digest, original_text=original_text, constitution_text=layers.constitution()
+    )
+    assert good.factor == quality_mod.FACTOR_OK, f"合格摘要卡被判成 {good}"
+
+    # 2) 证据指针被改写：红线级，系数 0
+    tampered = digest.replace("src/apcore/graph.py:42", "src/apcore/graph.py:99")
+    bad = quality_mod.assess(tampered, original_text=original_text)
+    assert bad.rejected, f"被改写的指针没被判红线：{bad}"
+    assert bad.factor == quality_mod.FACTOR_REJECTED, bad
+
+    # 3) 图里怎么用：红线压缩不采用；一般级打折后仍采用，但收益减半
+    model = ScriptedChatModel(model_key="fake", script=[AIMessage(content="好。")])
+
+    def factory(key: str, with_tools: bool):
+        return model
+
+    original_compress = comp.compress
+
+    def _fake_compress(messages, *, profile=None, stage="", force_level=None, archive_home=None):
+        return comp.CompressionResult(
+            level="L3",
+            before_tokens=51000,
+            after_tokens=1000,
+            mask_before=max(1, len(messages) // 2),
+            digest=current_digest[0],
+            archive_path="fake#1",
+            kept=list(messages),
+        )
+
+    current_digest = [tampered]
+    comp.compress = _fake_compress  # noqa: SLF001
+    try:
+        nodes = make_nodes(TraceWriter("doctor-quality"), None, factory, None, True, "doctor-quality")
+        messages = [
+            HumanMessage(content="先做一件事，不得改动 L0 宪法。"),
+            HumanMessage(content="做完了。"),
+        ]
+
+        rejected_out = nodes["compress"]({"messages": messages})
+        assert "digest" not in rejected_out, "红线级压缩不该被采用"
+        assert "mask_before" not in rejected_out, "红线级压缩不该截断历史"
+        assert rejected_out.get("compress_quality_misses") == 1, rejected_out
+
+        # 结构缺项 → 一般级：约束还在，但摘要卡不完整
+        current_digest[0] = (
+            "## 阶段摘要卡\n"
+            "- 覆盖消息数：1\n"
+            "- 用户明确约束（必须遵守，不得省略）：\n"
+            "  - 先做一件事，不得改动 L0 宪法\n"
+        )
+        degraded_out = nodes["compress"]({"messages": messages})
+        assert "digest" in degraded_out, "一般级问题不该把压缩整个否掉"
+        stat = (degraded_out.get("node_usage") or {}).get("compress") or {}
+        assert stat.get("quality") == quality_mod.VERDICT_DEGRADED, stat
+        assert stat.get("effective_gain") == int(stat.get("gain") * 0.5), stat
+
+        # 4) 连续压出红线 → 压缩熔断
+        breaker_out = nodes["compress"](
+            {"messages": messages, "compress_quality_misses": 99}
+        )
+        assert "digest" not in breaker_out, "质量熔断没生效"
+    finally:
+        comp.compress = original_compress  # noqa: SLF001
+
+    _ok(
+        "压缩质量与收益",
+        f"合格摘要卡系数 1；指针被改写判红线（系数 0，压缩不采用）；"
+        f"一般级问题系数 0.5（收益减半仍采用）；连续质不合格 → 压缩熔断",
     )
     return ok_all
 

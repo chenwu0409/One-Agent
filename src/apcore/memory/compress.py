@@ -115,7 +115,10 @@ _CONSTRAINT_HINTS = (
     "别改",
     "不许",
 )
-_CONSTRAINT_MAX = 6
+# 摘要卡最多带多少条用户明确约束。
+# 这些约束丢了就是红线（质量判定会拒掉这次压缩），所以宁可多带几条：
+# 每条最多 140 字，20 条也就 700 token 出头。
+_CONSTRAINT_MAX = 20
 _CONSTRAINT_MAX_CHARS = 140
 
 
@@ -328,49 +331,32 @@ def verify_digest(
     *,
     original_text: str = "",
     constitution_text: str = "",
+    constraints: tuple[str, ...] | list[str] = (),
 ) -> tuple[bool, list[str]]:
-    """压缩验收：摘要里必须还能回答五个问题，外加两条保真检查。
+    """压缩验收：返回 (有没有问题, 问题清单)。
 
-    original_text：被摘要的原文。给了就检查"证据指针必须与原文逐字一致"。
-    constitution_text：宪法原文。给了就检查"摘要卡没改写 C 编号条款"。
+    判定细则在 quality.assess —— 运行时决策与离线评测共用同一把尺子，
+    免得线上判一套、评测判另一套。
     """
-    problems: list[str] = []
-    if "constitution.md" not in digest:
-        problems.append("摘要未指向宪法层，约束可能丢失")
-    if "decisions.md" not in digest:
-        problems.append("摘要未指向决策日志")
-    if "refuted.md" not in digest:
-        problems.append("摘要未指向已证伪清单")
-    if "原文分片" not in digest:
-        problems.append("摘要未标注原文分片，无法回溯")
-    if len(digest) < 200:
-        problems.append("摘要过短，可能丢失阶段结论")
+    from .quality import assess
 
-    # 保真检查 1：证据指针必须与原文逐字一致。
-    # 改写过的指针（行号错一位、路径被截断）比没有指针更危险——
-    # 模型会拿着错的路径去找文件，找不到还以为文件不存在。
-    if original_text:
-        for pointer in _digest_pointers(digest):
-            if pointer not in original_text:
-                problems.append(f"摘要卡的证据指针与原文不一致: {pointer}")
-            elif _is_truncated_pointer(pointer, original_text):
-                problems.append(f"摘要卡的证据指针被截断: {pointer}")
+    result = assess(
+        digest,
+        original_text=original_text,
+        constitution_text=constitution_text,
+        constraints=constraints,
+    )
+    return (not result.problems, list(result.problems))
 
-    # 保真检查 2：摘要卡不许改写 C 编号条款。
-    if constitution_text:
-        original_clauses = {
-            line.strip()
-            for line in constitution_text.splitlines()
-            if re.match(r"^-\s*C\d+", line.strip())
-        }
-        for line in digest.splitlines():
-            s = line.strip()
-            if not re.match(r"^-\s*C\d+", s):
-                continue
-            if s not in original_clauses:
-                problems.append(f"摘要卡改写了宪法条款: {s}")
 
-    return (not problems, problems)
+def digest_pointers(digest: str) -> list[str]:
+    """摘要卡"证据指针"小节里的条目（公开版，供质量判定复用）。"""
+    return _digest_pointers(digest)
+
+
+def pointer_is_truncated(pointer: str, original_text: str) -> bool:
+    """这个证据指针是不是被截掉了一截（公开版，供质量判定复用）。"""
+    return _is_truncated_pointer(pointer, original_text)
 
 
 def _digest_pointers(digest: str) -> list[str]:

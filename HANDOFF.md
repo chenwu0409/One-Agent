@@ -68,6 +68,11 @@
   账随 checkpoint 落盘 + 进程级累计；缓存写入按写入价单独计价（没配就按原价，宁可高估）；
   三种熔断（工具连续失败、模型接口连续报错、压缩连续没收益），阈值写在
   `config/budgets.yaml` 的 `limits`；`ap usage` 按节点打印用量与成本，控制台有成本面板
+- **压缩质量进入收益判定**（`src/apcore/memory/quality.py`）：收益按"量 × 质"算——
+  红线级（指针被改写/截断、宪法被改写、用户明确约束丢失）系数 0 且这次压缩**不采用**；
+  一般级（结构缺项、摘要过短）系数 0.5，收益减半仍采用；
+  连续压出红线单独熔断（`limits.compress_quality_breaker`）；
+  判定不额外调模型，运行时与评测集共用同一把尺子（`compress.verify_digest` 转到这里）
 
 已知缺口（属于后续迭代，不是 bug）：
 
@@ -100,8 +105,16 @@
    三种熔断（工具连续失败、模型接口连续报错、压缩连续没收益），阈值写在
    `config/budgets.yaml` 的 `limits`；`ap usage` 按节点打印用量与成本；控制台有成本面板；
    doctor 第 16 项把这三件事真跑一遍。
-2. 多租户与权限隔离基础层。
-3. 对外统一 SDK。
+2. ~~压缩收益不能只看压缩率，要看压缩质量。~~
+   **已交付**（`src/apcore/memory/quality.py`）：收益按"量 × 质"算——
+   红线级（证据指针被改写/被截断、宪法条款被改写、用户明确约束丢失）系数 0 且
+   **这次压缩不采用**（不挂摘要卡、不截断历史，原始内容仍在归档里可回溯）；
+   一般级（结构缺项、摘要过短）系数 0.5，收益减半仍采用；
+   连续压出红线会单独熔断（`limits.compress_quality_breaker`），与"没收益"熔断分开计数。
+   判定全用运行时就有的信号（不额外调模型），运行时与评测集共用同一把尺子；
+   doctor 第 17 项自检。
+3. 多租户与权限隔离基础层。
+4. 对外统一 SDK。
 
 ---
 
@@ -121,7 +134,7 @@
 Set-Location F:\projects\oneagent
 .\.venv\Scripts\Activate.ps1
 
-# 离线全链路自检（16 项，无需 API Key）
+# 离线全链路自检（17 项，无需 API Key）
 python -m apcore.cli doctor
 
 # 压缩保真度评测（只测量，不改策略）
@@ -169,7 +182,7 @@ python -m apcore.cli run "你的任务"
 
 仓库已 `git init`（分支 `main`），基线提交 `ec4e12b`。改动按下面几条走：
 
-- **提交前必须跑自检**：`python -m apcore.cli doctor` 16 项 PASS + `python -m pytest -q` 全绿，再提交。
+- **提交前必须跑自检**：`python -m apcore.cli doctor` 17 项 PASS + `python -m pytest -q` 全绿，再提交。
 - **一次提交一件事**：一个能力一个提交，提交信息首行写清楚交付了什么，body 写实现要点和自检结果。
 - **运行产物不入库**：`.agent/state/`（checkpoint、快照）、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env` 已在 `.gitignore`。
 - **但 L0/L1 记忆文件必须入库**：`.agent/constitution.md`、`.agent/goal.md`、`.agent/decisions.md`、`.agent/progress.md`、`.agent/refuted.md` 是项目资产，改动要留痕（宪法是最高层约束，更不能悄悄改）。
@@ -202,7 +215,7 @@ git add -A && git commit -m "..."
 | 持久化 | SQLite checkpointer 落 `.agent/state/checkpoints.db`，doctor 第 9 项自检通过 |
 | 留痕策略 | 自动只留摘要（`.agent/state/snapshots/<thread>.index.jsonl`），完整快照按需 `ap snapshot` 生成 |
 | 清理策略 | `limits.checkpoint_keep_per_thread` 默认 0（不自动清理），`ap prune --keep N` 手动清理，保留最近 N 个 + 1 个父节点 |
-| 离线自检 | 16 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准；第 14 项工具沙箱与人工审批；第 15 项 MCP 工具接入；第 16 项可观测与熔断） |
+| 离线自检 | 17 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准；第 14 项工具沙箱与人工审批；第 15 项 MCP 工具接入；第 16 项可观测与熔断；第 17 项压缩质量与收益） |
 | 沙箱口径 | 只读免审 / 改动必审 / 高危直拒 / 未登记工具按最严；规则唯一事实源 `config/sandbox.yaml` |
 | 人工审批 | 动手之前用 `interrupt()` 挂起；待批清单 `.agent/state/approvals.json`；授权一次就作废；人没批不默认拒绝 |
 | MCP 接入 | 外部工具带命名空间 `mcp__<服务器>__<工具>`，从同一道沙箱口进；接入方式在 `config/mcp.yaml`，口径在 `sandbox.yaml` 的 `mcp:` 段；`ap mcp` 可查 |
@@ -211,7 +224,7 @@ git add -A && git commit -m "..."
 | 依赖基线 | 锁文件 74 个包；langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / checkpoint-sqlite 3.1.3 / mcp 1.30.0 / langchain-mcp-adapters 0.3.2 / pydantic 2.14.4 |
 | 子 Agent | 三角色（coder/reviewer/tester），独立预算档案 + 独立 thread + 独立模型，深度封顶 1 |
 | 控制台 | `ap console --port 8000`，单文件页面，SSE 实时推送，离线假模型可演示 |
-| pytest | 166 passed（checkpoint 7 / deps 4 / subagents 11 / webui 4 / memory 5 / models 18 / eval 23 / 压缩修复 15 / 估算校准 20 / 沙箱与审批 23 / 命令行审批 6 / MCP 接入 15 / 可观测与熔断 15） |
+| pytest | 177 passed（checkpoint 7 / deps 4 / subagents 11 / webui 4 / memory 5 / models 18 / eval 23 / 压缩修复 15 / 估算校准 20 / 沙箱与审批 23 / 命令行审批 6 / MCP 接入 15 / 可观测与熔断 15） |
 | 成本可见性 | 按节点记账（压缩/模型/工具/收尾），账随 checkpoint 落盘 + 进程级累计；缓存写入按写入价单独计价；`ap usage` 打印，控制台有成本面板 |
 | 版本管理 | Git 仓库，分支 `main`，基线提交 `ec4e12b`，运行产物已忽略 |
 | 模型目录 | 4 个来源（MiniMax / 百炼 / 本地 Ollama / 自定义）、4 个正式模型；网页上可现填自定义模型 |
@@ -232,8 +245,8 @@ git add -A && git commit -m "..."
 
 先确认三件事，再动下一项：
 
-1. `python -m apcore.cli doctor` 16 项全 PASS
-2. `python -m pytest -q` 166 passed
+1. `python -m apcore.cli doctor` 17 项全 PASS
+2. `python -m pytest -q` 177 passed
 3. 阅读 `SOP.md` 的 P3–P6 与「七个最常见的返工点」
 
 下一步是 P2 剩余部分：多租户与权限隔离基础层、对外统一 SDK。

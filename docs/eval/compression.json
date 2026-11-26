@@ -15,8 +15,8 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 14650,
-      "after_tokens": 3226,
+      "before_tokens": 14530,
+      "after_tokens": 3200,
       "ratio": 0.2202,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
@@ -28,7 +28,7 @@
       "dropped_messages": 45,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 4321 token（宪法 173）"
+        "载荷 4285 token（宪法 171）"
       ],
       "facts": [
         {
@@ -255,9 +255,9 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L4",
-      "before_tokens": 16437,
-      "after_tokens": 1912,
-      "ratio": 0.1163,
+      "before_tokens": 16302,
+      "after_tokens": 1897,
+      "ratio": 0.1164,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -269,7 +269,7 @@
       "probe_answer_hit": null,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 3008 token（宪法 173）"
+        "载荷 2983 token（宪法 171）"
       ],
       "facts": [
         {
@@ -536,8 +536,8 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 15004,
-      "after_tokens": 2514,
+      "before_tokens": 14881,
+      "after_tokens": 2494,
       "ratio": 0.1676,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
@@ -549,7 +549,7 @@
       "dropped_messages": 69,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 3610 token（宪法 173）"
+        "载荷 3580 token（宪法 171）"
       ],
       "facts": [
         {
@@ -888,8 +888,8 @@
       "source": "synthetic",
       "profile": "eval_small",
       "level": "L4",
-      "before_tokens": 8738,
-      "after_tokens": 695,
+      "before_tokens": 8666,
+      "after_tokens": 689,
       "ratio": 0.0795,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
@@ -902,7 +902,7 @@
       "probe_answer_hit": null,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 1791 token（宪法 173）"
+        "载荷 1776 token（宪法 171）"
       ],
       "facts": [
         {
@@ -1081,9 +1081,9 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L4",
-      "before_tokens": 10053,
-      "after_tokens": 1203,
-      "ratio": 0.1197,
+      "before_tokens": 9971,
+      "after_tokens": 1193,
+      "ratio": 0.1196,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1095,7 +1095,7 @@
       "probe_answer_hit": null,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 2298 token（宪法 173）"
+        "载荷 2280 token（宪法 171）"
       ],
       "facts": [
         {
@@ -1370,9 +1370,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 465,
-      "after_tokens": 613,
-      "ratio": 1.3183,
+      "before_tokens": 462,
+      "after_tokens": 609,
+      "ratio": 1.3182,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1383,7 +1383,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 1709 token（宪法 173）"
+        "载荷 1695 token（宪法 171）"
       ],
       "facts": [
         {
@@ -1410,9 +1410,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 3624,
-      "after_tokens": 3772,
-      "ratio": 1.0408,
+      "before_tokens": 3595,
+      "after_tokens": 3742,
+      "ratio": 1.0409,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1423,7 +1423,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 4868 token（宪法 173）"
+        "载荷 4828 token（宪法 171）"
       ],
       "facts": [
         {
@@ -1498,9 +1498,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 2320,
-      "after_tokens": 2468,
-      "ratio": 1.0638,
+      "before_tokens": 2301,
+      "after_tokens": 2448,
+      "ratio": 1.0639,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1511,7 +1511,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 3564 token（宪法 173）"
+        "载荷 3535 token（宪法 171）"
       ],
       "facts": [
         {
@@ -1579,8 +1579,8 @@
       "profile": "m27",
       "level": "L3",
       "before_tokens": 62,
-      "after_tokens": 210,
-      "ratio": 3.3871,
+      "after_tokens": 209,
+      "ratio": 3.371,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1591,7 +1591,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 1306 token（宪法 173）"
+        "载荷 1296 token（宪法 171）"
       ],
       "facts": [
         {
@@ -1627,8 +1627,8 @@
       "profile": "m27",
       "level": "L3",
       "before_tokens": 68,
-      "after_tokens": 215,
-      "ratio": 3.1618,
+      "after_tokens": 214,
+      "ratio": 3.1471,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1639,7 +1639,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 1310 token（宪法 173）"
+        "载荷 1299 token（宪法 171）"
       ],
       "facts": []
     },
@@ -1649,9 +1649,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 1614,
-      "after_tokens": 1760,
-      "ratio": 1.0905,
+      "before_tokens": 1601,
+      "after_tokens": 1746,
+      "ratio": 1.0906,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1662,7 +1662,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 2856 token（宪法 173）"
+        "载荷 2832 token（宪法 171）"
       ],
       "facts": [
         {
@@ -1729,9 +1729,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 99,
-      "after_tokens": 246,
-      "ratio": 2.4848,
+      "before_tokens": 98,
+      "after_tokens": 244,
+      "ratio": 2.4898,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1742,7 +1742,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 1341 token（宪法 173）"
+        "载荷 1330 token（宪法 171）"
       ],
       "facts": []
     },
@@ -1752,8 +1752,8 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 7788,
-      "after_tokens": 7939,
+      "before_tokens": 7724,
+      "after_tokens": 7874,
       "ratio": 1.0194,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
@@ -1765,7 +1765,7 @@
       "dropped_messages": 1,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 9055 token（宪法 173）"
+        "载荷 8980 token（宪法 171）"
       ],
       "facts": [
         {
@@ -1984,9 +1984,9 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 3236,
-      "after_tokens": 3383,
-      "ratio": 1.0454,
+      "before_tokens": 3209,
+      "after_tokens": 3355,
+      "ratio": 1.0455,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1997,7 +1997,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 4478 token（宪法 173）"
+        "载荷 4442 token（宪法 171）"
       ],
       "facts": [
         {

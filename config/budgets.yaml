@@ -94,6 +94,7 @@ limits:
   max_concurrency: 4
   # 熔断阈值：连续出问题就停下来，别再重复烧钱
   compress_circuit_breaker: 3   # 压缩连续 3 次没有收益 → 跳过压缩
+  compress_quality_breaker: 3   # 压缩连续 3 次压出红线级质量问题 → 停止压缩
   tool_failure_threshold: 2     # 同一个工具连续失败 2 次 → 不再重复调它
   model_error_threshold: 3      # 模型接口连续报错 3 次 → 停止本轮
   subagent_return_tokens: 1500
