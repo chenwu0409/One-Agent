@@ -77,6 +77,8 @@ class Tenant:
     budget_profile: str = ""
     # 这个租户是否必须带令牌才能访问。
     auth_required: bool = False
+    # 租户被停用：所有令牌立刻失效，历史数据保留。
+    disabled: bool = False
 
     @property
     def label(self) -> str:
@@ -178,16 +180,39 @@ def _scopes_from(raw: Any, fallback: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def load_tenants() -> dict[str, Tenant]:
-    """读租户配置（config/tenants.yaml），解析成 Tenant 对象。"""
+    """读租户配置（静态定义 ＋ 治理叠加配置），解析成 Tenant 对象。
+
+    静态定义在 `config/tenants.yaml`（人写、纳管）；
+    叠加配置在数据目录（运行时治理动作：新建、停用、绑预算档案）。
+    同名租户以叠加配置为准。
+    """
     cfg = load_tenants_config()
     defaults = cfg.get("defaults", {}) or {}
     default_scopes = _scopes_from(defaults.get("scopes"), ())
     out: dict[str, Tenant] = {}
+
+    # 静态定义
+    static: dict[str, dict[str, Any]] = {}
     for tid, raw in (cfg.get("tenants", {}) or {}).items():
-        raw = raw or {}
+        if isinstance(raw, dict):
+            static[str(tid)] = raw
+
+    # 叠加配置（优先级更高）
+    from . import tenant_admin
+
+    overlay = tenant_admin.overlay_tenants()
+    merged = dict(static)
+    merged.update(overlay)
+
+    for tid, raw in merged.items():
         auth = raw.get("auth", {}) or {}
+        # 租户自己的权限范围先定下来：令牌的范围不能比租户更宽
+        scopes = _scopes_from(raw.get("scopes"), default_scopes)
+        token_source = raw.get("tokens")
+        if token_source is None:
+            token_source = auth.get("tokens", []) or []
         tokens: list[TokenSpec] = []
-        for spec in auth.get("tokens", []) or []:
+        for spec in token_source:
             if not isinstance(spec, dict):
                 continue
             env = str(spec.get("env", "")).strip()
@@ -197,10 +222,9 @@ def load_tenants() -> dict[str, Tenant]:
                 TokenSpec(
                     env=env,
                     principal=str(spec.get("principal", "")),
-                    scopes=_scopes_from(spec.get("scopes"), default_scopes),
+                    scopes=_scopes_from(spec.get("scopes"), scopes),
                 )
             )
-        scopes = _scopes_from(raw.get("scopes"), default_scopes)
         out[str(tid)] = Tenant(
             id=str(tid),
             name=str(raw.get("name", "")),
@@ -210,6 +234,7 @@ def load_tenants() -> dict[str, Tenant]:
             sandbox=dict(raw.get("sandbox", {}) or {}),
             budget_profile=str(raw.get("budget_profile", "")),
             auth_required=bool(tokens) or bool(auth.get("required", False)),
+            disabled=bool(raw.get("disabled", False)),
         )
     if DEFAULT_TENANT not in out:
         # 没有显式配默认租户也能跑：本地自用默认免鉴权，但只允许本机访问。
@@ -322,7 +347,7 @@ def authenticate(
                 raise TenantError("unauthenticated", "令牌无效")
             tenant_id, record = found
             tenant = tenants.get(tenant_id)
-            if tenant is None:
+            if tenant is None or tenant.disabled:
                 raise TenantError("unauthenticated", "令牌无效")
             state = tokens_mod.status_of(record)
             if state == tokens_mod.STATUS_REVOKED:
@@ -339,6 +364,9 @@ def authenticate(
                 local=local,
             )
         tenant, spec = matched
+        if tenant.disabled:
+            # 租户被停用：它名下所有令牌立刻失效
+            raise TenantError("unauthenticated", "该租户已停用")
         if tenant_hint and tenant_hint != tenant.id:
             raise TenantError("forbidden", "令牌不能用于其它租户")
         return Identity(
@@ -353,6 +381,8 @@ def authenticate(
     tenant = tenants.get(tid)
     if tenant is None:
         raise TenantError("not_found", f"租户不存在：{tid}")
+    if tenant.disabled:
+        raise TenantError("unauthenticated", "该租户已停用")
     if tenant.auth_required:
         raise TenantError("unauthenticated", "该租户需要令牌才能访问")
     if not local:

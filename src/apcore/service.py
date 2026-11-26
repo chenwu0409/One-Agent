@@ -41,6 +41,9 @@ from .contract import (
     ModelTestRequest,
     RunRequest,
     RunResponse,
+    TenantCreateRequest,
+    TenantUpdateRequest,
+    TenantView,
     ThreadState,
     ThreadSummary,
     TokenIssueRequest,
@@ -447,6 +450,100 @@ def _constraint_view(item: Any) -> ConstraintView:
         created=item.created,
         replaces=item.replaces,
     )
+
+
+# --------------------------------------------------------------------------
+# 租户治理
+# --------------------------------------------------------------------------
+
+
+def list_tenants(identity: Identity) -> list[TenantView]:
+    """看全部租户（名字、权限范围、令牌登记情况、是否停用）。
+
+    令牌只显示环境变量名，不显示值。
+    """
+    require_scope(identity, contract.SCOPE_MANAGE_TENANTS)
+    from . import tenant_admin
+    from .tenancy import list_tenants as _list
+
+    out: list[TenantView] = []
+    for tenant in _list():
+        entry = {
+            "name": tenant.name,
+            "scopes": list(tenant.scopes),
+            "tokens": [
+                {"env": spec.env, "principal": spec.principal, "scopes": list(spec.scopes)}
+                for spec in tenant.tokens
+            ],
+            "budget_profile": tenant.budget_profile,
+            "disabled": tenant.disabled,
+            "home": str(tenant.home),
+        }
+        out.append(TenantView(id=tenant.id, **entry))
+    return out
+
+
+def create_tenant(req: TenantCreateRequest, identity: Identity) -> TenantView:
+    """新建一个租户（令牌只登记环境变量名）。"""
+    require_scope(identity, contract.SCOPE_MANAGE_TENANTS)
+    from . import tenant_admin
+
+    for scope in req.scopes or []:
+        if scope not in contract.SCOPES:
+            raise ServiceError(contract.ERROR_INVALID, f"没有这个权限范围：{scope}")
+    try:
+        tenant_admin.create_tenant(
+            req.tenant_id,
+            name=req.name,
+            home=req.home,
+            scopes=req.scopes,
+            tokens=req.tokens,
+            budget_profile=req.budget_profile,
+        )
+    except ValueError as exc:
+        raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+    return TenantView(id=req.tenant_id, name=req.name, scopes=list(req.scopes or []))
+
+
+def update_tenant(
+    tenant_id: str, req: TenantUpdateRequest, identity: Identity
+) -> TenantView:
+    """改一个租户的定义。"""
+    require_scope(identity, contract.SCOPE_MANAGE_TENANTS)
+    from . import tenant_admin
+
+    fields: dict[str, Any] = {}
+    if req.name is not None:
+        fields["name"] = req.name
+    if req.scopes is not None:
+        for scope in req.scopes:
+            if scope not in contract.SCOPES:
+                raise ServiceError(contract.ERROR_INVALID, f"没有这个权限范围：{scope}")
+        fields["scopes"] = list(req.scopes)
+    if req.budget_profile is not None:
+        fields["budget_profile"] = req.budget_profile
+    try:
+        entry = tenant_admin.update_tenant(tenant_id, **fields)
+    except ValueError as exc:
+        raise ServiceError(contract.ERROR_NOT_FOUND, str(exc)) from exc
+    return TenantView(id=tenant_id, **tenant_admin.tenant_view(entry))
+
+
+def set_tenant_disabled(
+    tenant_id: str, disabled: bool, identity: Identity
+) -> TenantView:
+    """停用/启用一个租户。
+
+    停用 = 该租户的所有令牌**立刻失效**；历史数据全部保留，可再启用。
+    """
+    require_scope(identity, contract.SCOPE_MANAGE_TENANTS)
+    from . import tenant_admin
+
+    try:
+        entry = tenant_admin.set_disabled(tenant_id, disabled)
+    except ValueError as exc:
+        raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+    return TenantView(id=tenant_id, **tenant_admin.tenant_view(entry))
 
 
 # --------------------------------------------------------------------------

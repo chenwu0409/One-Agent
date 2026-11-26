@@ -27,6 +27,8 @@ from .contract import (
     ModelTestRequest,
     RunRequest,
     RunResponse,
+    TenantCreateRequest,
+    TenantUpdateRequest,
     TokenIssueRequest,
 )
 from .tenancy import Identity, TenantError, authenticate, require_scope
@@ -330,6 +332,59 @@ def v1_revoke_constraint(entry_id: str, request: Request) -> dict[str, Any]:
     identity = current_identity(request)
     try:
         return service.revoke_constraint(entry_id, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.get("/v1/tenants")
+def v1_list_tenants(request: Request) -> dict[str, Any]:
+    """看全部租户（令牌只显示环境变量名）。"""
+    identity = current_identity(request)
+    try:
+        items = service.list_tenants(identity)
+        return {"items": [i.model_dump() for i in items]}
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/tenants")
+def v1_create_tenant(req: TenantCreateRequest, request: Request) -> dict[str, Any]:
+    """新建一个租户。"""
+    identity = current_identity(request)
+    try:
+        return service.create_tenant(req, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.patch("/v1/tenants/{tenant_id}")
+def v1_update_tenant(
+    tenant_id: str, req: TenantUpdateRequest, request: Request
+) -> dict[str, Any]:
+    """改一个租户的定义。"""
+    identity = current_identity(request)
+    try:
+        return service.update_tenant(tenant_id, req, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/tenants/{tenant_id}/disable")
+def v1_disable_tenant(tenant_id: str, request: Request) -> dict[str, Any]:
+    """停用一个租户（它的令牌立刻失效，数据保留）。"""
+    identity = current_identity(request)
+    try:
+        return service.set_tenant_disabled(tenant_id, True, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/tenants/{tenant_id}/enable")
+def v1_enable_tenant(tenant_id: str, request: Request) -> dict[str, Any]:
+    """启用一个租户。"""
+    identity = current_identity(request)
+    try:
+        return service.set_tenant_disabled(tenant_id, False, identity).model_dump()
     except service.ServiceError as exc:
         raise exc
 

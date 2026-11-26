@@ -37,12 +37,13 @@ src/apcore/
   eval/              压缩保真度评测集（spec / redact / cases / judge / runner / report / selftest）
   contract.py        对外接口契约：请求/响应/错误/事件的唯一事实源（v1）
   tenancy.py         多租户与权限隔离：身份判定、数据目录归属、跨租户可见性
+  tenant_admin.py    租户治理：叠加配置、新建/停用/启用、绑预算档案
   tokens.py          访问令牌：签发、吊销、有效期、只存哈希、审计留痕
   service.py         业务门面：HTTP 与对外 SDK 共用的那一层
   sdk/               对外统一 SDK（client / errors / events）：跨进程 HTTP 客户端 + 进程内客户端
   webui.py + static/console.html + static/ap-client.js  Web 控制台（对话 / 模型接入 / 回放 / 人工批准）
   api.py             HTTP 层：鉴权 + 门面 + 契约三层，/v1/* 按契约暴露
-  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval / approvals / approve / constraints / tokens
+  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval / approvals / approve / constraints / tokens / constitution / tenants
 ```
 
 另有 `config/sandbox.yaml` 存放沙箱规则（唯一事实源）、`config/mcp.yaml` 存放 MCP 服务器接入方式、
@@ -724,9 +725,61 @@ $env:AP_HOME = "<临时目录>"
 .\.venv\Scripts\python.exe scripts\verify_constitution_live.py --home "<同一个临时目录>"
 ```
 
+## 租户治理：停用一个租户，当场就断
+
+租户定义写在 `config/tenants.yaml`（纳管文件，人写的，带注释）。
+但运维动作——"新建一个租户""这个租户先停用""把它绑到某个预算档案"——
+是**运行时的事**，不该要求人去改那个带注释的文件（机器改写会把注释弄丢）。
+
+所以现在分两层：
+
+```
+config/tenants.yaml                 静态定义（人写、纳管、带注释）
+      ＋
+<数据目录>/tenants.overlay.yaml      治理叠加配置（运行时可改，不入库）
+      ＝
+运行时真正生效的租户表（同名以叠加配置为准）
+```
+
+```powershell
+ap tenants                                        # 看全部租户
+ap tenants --create team-b --name "B 组" --scopes run,read --token-env TEAM_B_TOKEN
+ap tenants --disable team-b                       # 停用：令牌当场失效，数据保留
+ap tenants --enable team-b                        # 恢复
+```
+
+口径：
+
+| 口径 | 做法 | 为什么 |
+|---|---|---|
+| **叠加优先于静态** | 同名租户以叠加配置为准；叠加里没有的静态租户照常生效 | 运维动作不该要求人改纳管文件 |
+| **停用即失效** | 租户一停用，它名下所有令牌**下一次调用就 401** | 客户走了、密钥泄露了，要马上断，不能等令牌自然过期 |
+| **只停用、不删除** | 停用/退役保留全部历史数据（对话、台账、审计），可再启用 | 删掉的数据是再也查不回来的 |
+| **令牌仍只登记变量名** | 配置里只写环境变量名，值永远不落盘 | 与既有口径一致 |
+| **令牌范围不超过租户范围** | 令牌没单独登记范围时，继承**租户**的范围 | 租户是边界，令牌不能比边界更宽 |
+| **可绑预算档案** | 租户可指定用 `config/budgets.yaml` 里的哪个预算档案 | 不同客户的花费不该混在一起 |
+| **权限单列一档** | `manage_tenants`：新建/停用/启用/绑档案 | 停掉一个租户是影响别人的动作，不该和普通读取同档 |
+
+对外接口：`GET /v1/tenants`、`POST /v1/tenants`、`PATCH /v1/tenants/{id}`、
+`POST /v1/tenants/{id}/disable`、`POST /v1/tenants/{id}/enable`；
+SDK `list_tenants()` / `create_tenant()` / `update_tenant()` /
+`disable_tenant()` / `enable_tenant()`。
+
+`doctor` 第 23 项会端到端自检：新建即可用、预算档案绑得上、停用后令牌立刻失效、
+启用即恢复、数据保留不删。
+
+真服务端到端实测：
+
+```powershell
+$env:AP_HOME = "<临时目录>"
+$env:AP_TENANTS_OVERLAY = "<临时目录>\tenants.overlay.yaml"
+$env:TEAM_B_TOKEN = "team-b-token"
+.\.venv\Scripts\python.exe -m uvicorn apcore.api:app --host 127.0.0.1 --port 8022
+.\.venv\Scripts\python.exe scripts\verify_tenant_admin_live.py --home "<同一个临时目录>"
+```
+
 ## 现在还不具备的能力（按顺序补）
 
-- 租户治理（增删改租户、停用后令牌立即失效、租户与预算档案绑定）
 - 审计与脱敏体检（跨租户汇总视图、日志里有没有漏密钥的自查）
 - Web 控制台补齐（约束、令牌、审计、租户四个面板）
 - 评测扩容（需要脱敏后的真实对话样本）

@@ -37,6 +37,9 @@ from ..contract import (
     ModelTestRequest,
     RunRequest,
     RunResponse,
+    TenantCreateRequest,
+    TenantUpdateRequest,
+    TenantView,
     ThreadState,
     ThreadSummary,
     TokenIssueRequest,
@@ -352,6 +355,56 @@ class ApcoreClient(BaseClient):
             **self._request("POST", f"/v1/constitution/proposals/{proposal_id}/apply")
         )
 
+    # --- 租户治理 -----------------------------------------------------------
+
+    def list_tenants(self) -> list[TenantView]:
+        """看全部租户。"""
+        body = self._request("GET", "/v1/tenants")
+        return [TenantView(**x) for x in body.get("items", [])]
+
+    def create_tenant(
+        self,
+        tenant_id: str,
+        *,
+        name: str = "",
+        home: str = "",
+        scopes: list[str] | None = None,
+        tokens: list[dict[str, Any]] | None = None,
+        budget_profile: str = "",
+    ) -> TenantView:
+        """新建一个租户（令牌只登记环境变量名）。"""
+        req = TenantCreateRequest(
+            tenant_id=tenant_id,
+            name=name,
+            home=home,
+            scopes=list(scopes or []),
+            tokens=list(tokens or []),
+            budget_profile=budget_profile,
+        )
+        return TenantView(**self._request("POST", "/v1/tenants", json_body=req.model_dump()))
+
+    def update_tenant(
+        self,
+        tenant_id: str,
+        *,
+        name: str | None = None,
+        scopes: list[str] | None = None,
+        budget_profile: str | None = None,
+    ) -> TenantView:
+        """改一个租户的定义。"""
+        req = TenantUpdateRequest(name=name, scopes=scopes, budget_profile=budget_profile)
+        return TenantView(
+            **self._request("PATCH", f"/v1/tenants/{tenant_id}", json_body=req.model_dump())
+        )
+
+    def disable_tenant(self, tenant_id: str) -> TenantView:
+        """停用一个租户（令牌立刻失效，数据保留）。"""
+        return TenantView(**self._request("POST", f"/v1/tenants/{tenant_id}/disable"))
+
+    def enable_tenant(self, tenant_id: str) -> TenantView:
+        """启用一个租户。"""
+        return TenantView(**self._request("POST", f"/v1/tenants/{tenant_id}/enable"))
+
     def events(self, run_id: str) -> Iterator[Event]:
         """订阅事件流（SSE）。"""
         with self._client.stream(
@@ -648,6 +701,78 @@ class LocalClient(BaseClient):
         with self._scope():
             try:
                 return service.apply_constitution_proposal(proposal_id, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    # --- 租户治理 -----------------------------------------------------------
+
+    def list_tenants(self) -> list[TenantView]:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.list_tenants(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def create_tenant(
+        self,
+        tenant_id: str,
+        *,
+        name: str = "",
+        home: str = "",
+        scopes: list[str] | None = None,
+        tokens: list[dict[str, Any]] | None = None,
+        budget_profile: str = "",
+    ) -> TenantView:
+        from .. import service
+
+        req = TenantCreateRequest(
+            tenant_id=tenant_id,
+            name=name,
+            home=home,
+            scopes=list(scopes or []),
+            tokens=list(tokens or []),
+            budget_profile=budget_profile,
+        )
+        with self._scope():
+            try:
+                return service.create_tenant(req, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def update_tenant(
+        self,
+        tenant_id: str,
+        *,
+        name: str | None = None,
+        scopes: list[str] | None = None,
+        budget_profile: str | None = None,
+    ) -> TenantView:
+        from .. import service
+
+        req = TenantUpdateRequest(name=name, scopes=scopes, budget_profile=budget_profile)
+        with self._scope():
+            try:
+                return service.update_tenant(tenant_id, req, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def disable_tenant(self, tenant_id: str) -> TenantView:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.set_tenant_disabled(tenant_id, True, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def enable_tenant(self, tenant_id: str) -> TenantView:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.set_tenant_disabled(tenant_id, False, self._identity)
             except service.ServiceError as exc:
                 raise self._to_error(exc) from exc
 

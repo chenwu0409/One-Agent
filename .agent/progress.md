@@ -2,9 +2,9 @@
 
 ## 当前状态
 
-- 阶段：P3 第四项交付（宪法的人工提升通道）
-- 正在做：后续开发清单第 4 项（租户治理）
-- 下一步：租户治理 → 审计与脱敏 → 控制台补齐 → 评测扩容 → 生产化运维
+- 阶段：P3 第五项交付（租户治理）
+- 正在做：后续开发清单第 5 项（审计与脱敏体检）
+- 下一步：审计与脱敏 → 控制台补齐 → 评测扩容 → 生产化运维
 
 ## 环境状态
 
@@ -88,3 +88,11 @@
   `manage_constitution`；全程留痕在提议台账里
   （doctor 第 22 项，pytest 238 passed 全绿，
   `scripts/verify_constitution_live.py` 真服务端到端实测全通过）
+- 租户治理：静态定义仍在 `config/tenants.yaml`（人写、纳管、带注释），运行时的治理动作
+  （新建/停用/启用/绑预算档案）写在叠加配置 `<数据目录>/tenants.overlay.yaml`（可用
+  `AP_TENANTS_OVERLAY` 指到别处，不入库），同名租户叠加优先；**停用 = 该租户所有令牌
+  下一次调用就 401**，启用即恢复；"删除"= 停用（历史数据一条不删）；令牌只登记环境
+  变量名、范围不超过租户范围；新增权限档位 `manage_tenants`；命令行 `ap tenants`、
+  HTTP 五个接口、SDK 五个方法
+  （doctor 第 23 项，pytest 252 passed 全绿，
+  `scripts/verify_tenant_admin_live.py` 真服务端到端实测全通过）

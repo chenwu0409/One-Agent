@@ -362,6 +362,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("宪法提升通道", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 23. 租户治理 ==")
+    try:
+        ok_all = _doctor_tenant_admin(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("租户治理", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -702,6 +708,96 @@ def _doctor_constitution(ok_all: bool) -> bool:
         "宪法提升通道",
         "实测：提议不写宪法、确认才写、写前留旧版快照、原条款不动、自动流程不碰宪法、"
         "无确认人写不进去",
+    )
+    return ok_all
+
+
+def _doctor_tenant_admin(ok_all: bool) -> bool:
+    """租户治理自检：新建 → 能用 → 停用立刻失效 → 启用恢复 → 数据保留。
+
+    治理动作的价值全在"停用立刻见效"上：客户走了、密钥泄露了，
+    停一下就得马上断，不能等令牌自然过期。
+
+    全程在临时目录里跑，不碰真实的 .agent/。
+    """
+    import os
+    import tempfile
+
+    from . import tenant_admin
+    from .settings import get_settings
+    from .tenancy import TenantError, authenticate, load_tenants, tenant_scope
+
+    old_home = os.environ.get("AP_HOME", "")
+    old_overlay = os.environ.get(tenant_admin.OVERLAY_ENV, "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-tenants-") as tmp:
+        os.environ["AP_HOME"] = tmp
+        os.environ[tenant_admin.OVERLAY_ENV] = str(Path(tmp) / "tenants.overlay.yaml")
+        get_settings.cache_clear()
+        try:
+            # 新建一个租户，登记一把令牌（令牌值在环境变量里）
+            os.environ["AP_DOCTOR_TEAM_TOKEN"] = "doctor-team-token"
+            entry = tenant_admin.create_tenant(
+                "doctor-team",
+                name="自检租户",
+                scopes=["run", "read"],
+                tokens=[{"env": "AP_DOCTOR_TEAM_TOKEN", "principal": "svc-doctor"}],
+                budget_profile="m27",
+            )
+            assert entry["disabled"] is False, "新租户不该是停用状态"
+
+            tenants = load_tenants()
+            assert "doctor-team" in tenants, "新租户没生效"
+            tenant = tenants["doctor-team"]
+            assert tenant.scopes == ("run", "read"), f"权限范围不对：{tenant.scopes}"
+            assert tenant.budget_profile == "m27", "预算档案没绑上"
+
+            # 令牌能用
+            ident = authenticate(token="doctor-team-token", remote_host="127.0.0.1")
+            assert ident.tenant_id == "doctor-team", f"身份不对：{ident.tenant_id}"
+            assert set(ident.scopes) == {"run", "read"}, f"权限不对：{ident.scopes}"
+
+            # 停用 → 立刻失效
+            tenant_admin.set_disabled("doctor-team", True)
+            try:
+                authenticate(token="doctor-team-token", remote_host="127.0.0.1")
+                raise AssertionError("停用的租户还能用令牌")
+            except TenantError as exc:
+                assert exc.code == "unauthenticated", f"停用应该被拒：{exc.code}"
+
+            # 启用 → 又能用
+            tenant_admin.set_disabled("doctor-team", False)
+            ident = authenticate(token="doctor-team-token", remote_host="127.0.0.1")
+            assert ident.tenant_id == "doctor-team"
+
+            # 数据保留：租户目录还在
+            with tenant_scope("doctor-team"):
+                from .settings import ensure_home
+
+                home = ensure_home()
+                assert home.exists(), "停用后数据目录被删了"
+
+            # "删除" = 停用，不删数据
+            tenant_admin.retire_tenant("doctor-team")
+            assert load_tenants()["doctor-team"].disabled, "退役后不该是启用状态"
+            with tenant_scope("doctor-team"):
+                from .settings import ensure_home
+
+                assert ensure_home().exists(), "退役把数据删了"
+        finally:
+            os.environ.pop("AP_DOCTOR_TEAM_TOKEN", None)
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            if old_overlay:
+                os.environ[tenant_admin.OVERLAY_ENV] = old_overlay
+            else:
+                os.environ.pop(tenant_admin.OVERLAY_ENV, None)
+            get_settings.cache_clear()
+
+    _ok(
+        "租户治理",
+        "实测：新建租户即可用、预算档案绑得上、停用后令牌立刻失效、启用即恢复、数据保留不删",
     )
     return ok_all
 
@@ -1646,6 +1742,78 @@ def _proposal_request(text: str, source: str, title: str):
     return ConstitutionProposalRequest(text=text, source=source or "人工提议", title=title or "")
 
 
+def cmd_tenants(args: argparse.Namespace) -> int:
+    """查看/新建/停用租户（治理动作）。
+
+    口径：静态定义在 config/tenants.yaml（人写、纳管）；运行时的治理动作
+    写在叠加配置里（数据目录），同名租户以叠加配置为准。
+    停用 = 该租户的令牌立刻失效，历史数据保留，可再启用。
+    """
+    from . import contract, service
+
+    identity = _cli_identity()
+
+    if args.create:
+        token_specs = []
+        for env in args.token_env or []:
+            token_specs.append({"env": env})
+        req = contract.TenantCreateRequest(
+            tenant_id=args.create,
+            name=args.name or "",
+            home=args.home or "",
+            scopes=[s.strip() for s in (args.scopes or "").split(",") if s.strip()],
+            tokens=token_specs,
+            budget_profile=args.budget_profile or "",
+        )
+        try:
+            view = service.create_tenant(req, identity)
+        except service.ServiceError as exc:
+            print(f"[新建失败] {exc}")
+            return 1
+        print(f"[已新建] 租户 {view.id}  {view.name}")
+        print(f"         权限范围 {','.join(view.scopes) or '（继承默认）'}")
+        if args.token_env:
+            print(f"         令牌登记（环境变量）：{', '.join(args.token_env)}")
+        print("注意：令牌值要自己写进对应环境变量，配置文件里只记变量名。")
+        return 0
+
+    if args.disable:
+        try:
+            view = service.set_tenant_disabled(args.disable, True, identity)
+        except service.ServiceError as exc:
+            print(f"[停用失败] {exc}")
+            return 1
+        print(f"[已停用] {view.id} —— 它的令牌立刻失效，历史数据保留")
+        return 0
+
+    if args.enable:
+        try:
+            view = service.set_tenant_disabled(args.enable, False, identity)
+        except service.ServiceError as exc:
+            print(f"[启用失败] {exc}")
+            return 1
+        print(f"[已启用] {view.id}")
+        return 0
+
+    items = service.list_tenants(identity)
+    if not items:
+        print("（没有租户）")
+        return 0
+    for view in items:
+        mark = "（已停用）" if view.disabled else ""
+        print(f"{view.id}  {view.name}{mark}")
+        meta = [f"权限 {','.join(view.scopes) or '继承默认'}"]
+        if view.budget_profile:
+            meta.append(f"预算档案 {view.budget_profile}")
+        if view.tokens:
+            meta.append("令牌 " + ", ".join(t["env"] for t in view.tokens))
+        print("      " + " · ".join(meta))
+    print()
+    print("新建：ap tenants --create team-b --name \"B 组\" --scopes run,read --token-env TEAM_B_TOKEN")
+    print("停用：ap tenants --disable team-b")
+    return 0
+
+
 def cmd_approvals(args: argparse.Namespace) -> int:
     """列出等待人工批准的清单（走业务门面，与 HTTP/SDK 同一套语义）。"""
     from . import service
@@ -2044,6 +2212,17 @@ def main(argv: list[str] | None = None) -> int:
     p_const.add_argument("--proposals", action="store_true", help="列出全部条款提议")
     p_const.add_argument("--apply", default="", help="确认某条提议，写进宪法（如 P-01）")
     p_const.set_defaults(func=cmd_constitution)
+
+    p_tens = sub.add_parser("tenants", help="查看/新建/停用租户")
+    p_tens.add_argument("--create", default="", help="新建一个租户（租户号）")
+    p_tens.add_argument("--name", default="", help="租户显示名")
+    p_tens.add_argument("--home", default="", help="数据目录（留空用默认 .agent/tenants/<租户号>）")
+    p_tens.add_argument("--scopes", default="", help="权限范围，逗号分隔")
+    p_tens.add_argument("--token-env", action="append", default=[], help="登记令牌的环境变量名（可重复）")
+    p_tens.add_argument("--budget-profile", default="", help="绑定的预算档案名")
+    p_tens.add_argument("--disable", default="", help="停用某个租户（令牌立刻失效，数据保留）")
+    p_tens.add_argument("--enable", default="", help="启用某个租户")
+    p_tens.set_defaults(func=cmd_tenants)
 
     p_mcp = sub.add_parser("mcp", help="列出 MCP 服务器、工具与管控口径")
     p_mcp.set_defaults(func=cmd_mcp)

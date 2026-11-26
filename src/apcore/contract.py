@@ -52,6 +52,7 @@ SCOPE_APPROVE = "approve"  # 给审批结论
 SCOPE_MANAGE_CREDENTIALS = "manage_credentials"  # 登记/清除接入信息（API Key）
 SCOPE_MANAGE_TOKENS = "manage_tokens"  # 签发/吊销访问令牌、看令牌台账
 SCOPE_MANAGE_CONSTITUTION = "manage_constitution"  # 提议/确认写入 L0 宪法条款
+SCOPE_MANAGE_TENANTS = "manage_tenants"  # 新建/停用/启用租户、绑预算档案
 
 SCOPES = (
     SCOPE_RUN,
@@ -60,6 +61,7 @@ SCOPES = (
     SCOPE_MANAGE_CREDENTIALS,
     SCOPE_MANAGE_TOKENS,
     SCOPE_MANAGE_CONSTITUTION,
+    SCOPE_MANAGE_TENANTS,
 )
 
 # --------------------------------------------------------------------------
@@ -327,6 +329,37 @@ class ConstitutionView(BaseModel):
 
     text: str = ""
     clauses: int = 0
+
+
+class TenantCreateRequest(BaseModel):
+    """新建一个租户。"""
+
+    tenant_id: str = Field(min_length=1)
+    name: str = ""
+    home: str = ""
+    scopes: list[str] = Field(default_factory=list)
+    tokens: list[dict[str, Any]] = Field(default_factory=list)  # 只写环境变量名
+    budget_profile: str = ""
+
+
+class TenantUpdateRequest(BaseModel):
+    """改一个租户的定义（只改给定的字段）。"""
+
+    name: str | None = None
+    scopes: list[str] | None = None
+    budget_profile: str | None = None
+
+
+class TenantView(BaseModel):
+    """一个租户的对外视图（令牌只有环境变量名，没有值）。"""
+
+    id: str
+    name: str = ""
+    scopes: list[str] = Field(default_factory=list)
+    tokens: list[dict[str, Any]] = Field(default_factory=list)
+    budget_profile: str = ""
+    disabled: bool = False
+    home: str = ""
 
 
 class Event(BaseModel):
