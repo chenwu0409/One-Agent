@@ -51,5 +51,8 @@ def test_api_exposes_console_routes():
         "/api/console/stream/{thread_id}",
         "/runs",
         "/threads/{thread_id}/replay",
+        "/api/approvals",
+        "/api/approvals/{approval_id}",
+        "/runs/{thread_id}/resume",
     ):
         assert p in paths, f"缺少控制台路由: {p}"

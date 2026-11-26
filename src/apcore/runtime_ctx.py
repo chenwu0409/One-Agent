@@ -13,6 +13,7 @@ import threading
 from typing import Any, Callable
 
 _FACTORIES: dict[str, Callable[..., Any]] = {}
+_GRANTS: dict[str, dict[str, Any]] = {}
 _LOCK = threading.Lock()
 
 
@@ -34,5 +35,24 @@ def get_model_factory(scope: str | None) -> Callable[..., Any] | None:
 
 
 def clear_model_factories() -> None:
+    """清空所有登记（测试用）。"""
     with _LOCK:
         _FACTORIES.clear()
+        _GRANTS.clear()
+
+
+def register_grants(scope: str, grants: dict[str, Any] | None) -> None:
+    """登记某个作用域的人工授权（空字典 = 收回）。"""
+    with _LOCK:
+        if not grants:
+            _GRANTS.pop(scope, None)
+        else:
+            _GRANTS[scope] = dict(grants)
+
+
+def get_grants(scope: str | None) -> dict[str, Any]:
+    """取某个作用域的人工授权。"""
+    if not scope:
+        return {}
+    with _LOCK:
+        return dict(_GRANTS.get(scope) or {})

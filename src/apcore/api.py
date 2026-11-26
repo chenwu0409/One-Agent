@@ -72,6 +72,35 @@ def _invoke(thread_id: str, req: RunRequest) -> None:
         state = graph.invoke(
             {"messages": [HumanMessage(content=req.task)], "task": req.task}, config=cfg
         )
+        if state.get("__interrupt__"):
+            # 挂在等人审批上：工具还没跑过，任务没结束。
+            from .approvals import pending
+
+            items = pending(thread_id)
+            with _LOCK:
+                _RUNS[thread_id].update(
+                    {
+                        "status": "waiting_approval",
+                        "answer": None,
+                        "approvals": [
+                            {
+                                "id": r.id,
+                                "thread_id": r.thread_id,
+                                "items": [
+                                    {
+                                        "call_id": i.call_id,
+                                        "tool": i.tool,
+                                        "summary": i.summary,
+                                        "reason": i.reason,
+                                    }
+                                    for i in r.items
+                                ],
+                            }
+                            for r in items
+                        ],
+                    }
+                )
+            return
         messages = state.get("messages", [])
         text = [
             m.content
@@ -118,6 +147,78 @@ def get_run(thread_id: str) -> RunResponse:
 @app.get("/usage")
 def usage() -> dict[str, Any]:
     return METER.snapshot()
+
+
+# ---------------------------------------------------------------- 人工审批
+
+
+class ApprovalRequest(BaseModel):
+    decision: str = Field(pattern="^(approve|reject)$")
+    call_ids: list[str] | None = None  # 只针对某几笔；不给则整条一个结论
+
+
+@app.get("/api/approvals")
+def list_approvals(thread_id: str | None = None) -> dict[str, Any]:
+    """列出等待人工批准的清单。"""
+    from .approvals import pending
+
+    items = pending(thread_id)
+    return {
+        "items": [
+            {
+                "id": r.id,
+                "thread_id": r.thread_id,
+                "created_at": r.created_at,
+                "items": [
+                    {
+                        "call_id": i.call_id,
+                        "tool": i.tool,
+                        "summary": i.summary,
+                        "reason": i.reason,
+                        "grant": i.grant,
+                        "decision": i.decision,
+                    }
+                    for i in r.items
+                ],
+            }
+            for r in items
+        ]
+    }
+
+
+@app.post("/api/approvals/{approval_id}")
+def decide_approval(approval_id: str, req: ApprovalRequest) -> dict[str, Any]:
+    """给一条申请下结论（批准 / 拒绝）。"""
+    from .approvals import decide, find
+
+    if find(approval_id) is None:
+        raise HTTPException(status_code=404, detail="申请不存在")
+    updated = decide(approval_id, req.decision, only=req.call_ids)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="申请不存在")
+    return {"id": updated.id, "thread_id": updated.thread_id, "decision": req.decision}
+
+
+@app.post("/runs/{thread_id}/resume")
+def resume_run(thread_id: str) -> dict[str, Any]:
+    """批完从断点继续跑。"""
+    from .approvals import PendingApprovalError
+    from .graph import resume_task
+
+    try:
+        state = resume_task(thread_id)
+    except PendingApprovalError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    messages = state.get("messages", [])
+    text = [
+        m.content
+        for m in messages
+        if isinstance(m, AIMessage) and not getattr(m, "tool_calls", None)
+    ]
+    status = "waiting_approval" if state.get("__interrupt__") else "done"
+    with _LOCK:
+        _RUNS[thread_id] = {"status": status, "answer": text[-1] if text else None}
+    return {"thread_id": thread_id, "status": status, "answer": text[-1] if text else None}
 
 
 @app.get("/threads")
@@ -168,7 +269,14 @@ def console_stream(thread_id: str) -> StreamingResponse:
     from .webui import stream_thread
 
     def run_status(tid: str) -> str | None:
-        """这个对话当前有没有正在跑的任务。"""
+        """这个对话当前有没有正在跑的任务。
+
+        挂在等人审批上也算"没结束"：工具还没跑过，任务还在等。
+        """
+        from .approvals import pending
+
+        if pending(tid):
+            return "waiting_approval"
         with _LOCK:
             rec = _RUNS.get(tid)
         return rec["status"] if rec else None

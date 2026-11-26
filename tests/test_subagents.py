@@ -192,9 +192,18 @@ def test_role_tool_sets_are_narrow():
 
 
 def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
-    """主图通过 delegate_task 工具委派，子 Agent 跑完把结构化回执交回来。"""
+    """主图通过 delegate_task 工具委派，子 Agent 跑完把结构化回执交回来。
+
+    委派会改动项目，所以按新口径必须先过人工审批：
+    先挂起 → 人批了 → 恢复时才真正派出去。
+    """
+    from apcore import approvals
+    from apcore.settings import get_settings
+
     store = CheckpointStore(tmp_path / "cp.db", "sqlite")
     monkeypatch.setattr("apcore.checkpoint.store.get_store", lambda *a, **k: store)
+    monkeypatch.setenv("AP_HOME", str(tmp_path / "home"))
+    get_settings.cache_clear()
     try:
         script = [
             AIMessage(
@@ -219,12 +228,26 @@ def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
         def factory(key: str, with_tools: bool):
             return model
 
-        from apcore.graph import build_graph
+        from apcore.graph import resume_task, run_task
 
-        app = build_graph(thread_id="main-1", model_factory=factory, checkpointer=store.saver)
-        state = app.invoke(
-            {"messages": [HumanMessage(content="请派子任务")], "task": "请派子任务"},
-            config={"configurable": {"thread_id": "main-1"}},
+        state = run_task(
+            "请派子任务",
+            thread_id="main-1",
+            model_factory=factory,
+            checkpointer=store.saver,
+            snapshot=False,
+        )
+        # 委派要改动项目 → 先挂起等人批
+        assert "__interrupt__" in state, "委派没有走审批"
+        pending = approvals.pending("main-1")
+        assert pending and pending[0].items[0].tool == "delegate_task"
+
+        approvals.decide(pending[0].id, approvals.APPROVE)
+        state = resume_task(
+            "main-1",
+            model_factory=factory,
+            checkpointer=store.saver,
+            snapshot=False,
         )
         tool_msgs = [m for m in state["messages"] if getattr(m, "type", "") == "tool"]
         assert tool_msgs, "主图没有产生工具调用"
@@ -236,4 +259,6 @@ def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
         assert "sub-main-1-T7" in threads
         assert "main-1" in threads
     finally:
+        approvals.clear()
         store.close()
+        get_settings.cache_clear()

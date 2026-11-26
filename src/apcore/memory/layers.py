@@ -189,7 +189,12 @@ def register_artifact(path: str, purpose: str = "", sha: str = "") -> None:
             "at": f"{datetime.now():%Y-%m-%d %H:%M:%S}",
         }
     )
-    store.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+    # 固定用 LF 换行：这个文件是纳管文件，Windows 上默认的 CRLF 会把整份文件刷成差异。
+    store.write_text(
+        json.dumps(items, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
 
 
 def artifacts() -> list[dict[str, Any]]:

@@ -15,16 +15,17 @@ import json
 import re
 from typing import Annotated, Any, Sequence, TypedDict
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
-from langgraph.prebuilt import ToolNode
 
+from .. import sandbox
 from ..memory import calibration
 from ..memory import layers
 from ..memory.assemble import estimate_messages, estimate_tokens, raw_estimate_messages
 from ..models import METER, build_chat_model
 from ..settings import budget_for
+from ..tool_gate import execute_one, plan as gate_plan, rejection_message, tool_map
 from ..tools import all_tools, token_cost
 from ..trace import TraceWriter
 from .contract import (
@@ -112,10 +113,17 @@ def build_subagent_graph(
     profile: str | None = None,
     model_factory=None,
     checkpointer=None,
+    grants: dict[str, Any] | None = None,
 ):
-    """编译子 Agent 子图。"""
+    """编译子 Agent 子图。
+
+    grants：父级给的授权（人工批准过这次委派时才有写权限）。
+    子 Agent 拿不到人，所以它自己不做审批：只读直接放行，改动类
+    要么凭父级授权放行，要么退回并说明原因，让主 Agent 去问人。
+    """
     role = get_role(role_key)
     tools = _tool_subset(role.tools)
+    tools_by_name = tool_map(tools)
     budget = budget_for(role.budget_profile)
     effective = int(budget.get("effective", 24000))
     hard = int(budget.get("hard", effective + 8000))
@@ -218,9 +226,65 @@ def build_subagent_graph(
         return "finalize"
 
     def tools_node(state: SubAgentState) -> dict[str, Any]:
-        out = ToolNode(tools).invoke(dict(state))
+        """工具节点：子 Agent 也过沙箱，但它自己不能审批。
+
+        口径：
+        - 只读：直接执行；
+        - 改动类：父级授权过了就放行；没授权就退回，并说清"这需要人工批准"，
+          让主 Agent 知道该去问人（子 Agent 拿不到人，问了也没人答）。
+        """
+        ai = None
+        for m in reversed(state.get("messages", [])):
+            if isinstance(m, AIMessage):
+                ai = m
+                break
+        calls = list(getattr(ai, "tool_calls", []) or [])
+        if not calls:
+            return {"tool_rounds": int(state.get("tool_rounds", 0)) + 1}
+
+        plan = gate_plan(calls, grants=grants)
+        by_call = {item.call_id: item for item in plan.allowed}
+        by_call.update({item.call_id: item for item in plan.needs_approval})
+        by_call.update({item.call_id: item for item in plan.denied})
+
+        messages: list[ToolMessage] = []
+        for call in calls:
+            call_id = str(call.get("id", ""))
+            item = by_call.get(call_id)
+            if item is None:
+                messages.append(
+                    ToolMessage(
+                        content="工具调用无法识别，已跳过。",
+                        tool_call_id=call_id,
+                        name=str(call.get("name", "")),
+                    )
+                )
+                continue
+            if item.decision.action == sandbox.DENY:
+                messages.append(rejection_message(item))
+                continue
+            if item.decision.action == sandbox.APPROVE:
+                messages.append(
+                    rejection_message(
+                        item,
+                        note="子任务无法自行取得人工批准，请交回主任务处理",
+                    )
+                )
+                continue
+            tool = tools_by_name.get(item.name)
+            if tool is None:
+                messages.append(
+                    ToolMessage(
+                        content=f"工具不存在：{item.name}",
+                        tool_call_id=call_id,
+                        name=item.name,
+                    )
+                )
+                continue
+            messages.append(execute_one(tool, item))
+
         return {
-            "messages": out.get("messages", []),
+            "messages": messages,
             "tool_rounds": int(state.get("tool_rounds", 0)) + 1,
         }
 
@@ -309,6 +373,7 @@ def run_subagent(
     profile: str | None = None,
     model_factory=None,
     checkpointer=None,
+    grants: dict[str, Any] | None = None,
 ) -> DelegationResult:
     """跑一次子 Agent，返回结构化回执。"""
     role = get_role(str(request.get("role", "")))
@@ -318,6 +383,7 @@ def run_subagent(
         profile=profile,
         model_factory=model_factory,
         checkpointer=checkpointer,
+        grants=grants,
     )
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 40}
     state = app.invoke(

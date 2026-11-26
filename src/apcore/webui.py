@@ -129,6 +129,10 @@ def stream_thread(
         if status in ("done", "failed"):
             yield _sse("done", {"thread_id": thread_id, "status": status})
             return
+        if status == "waiting_approval":
+            # 挂在等人审批上：工具还没跑过，任务没结束，但要通知前端。
+            yield _sse("approval", {"thread_id": thread_id, "status": status})
+            return
         if status is None and values.get("done") and stable_polls >= 1:
             # 没有活跃任务记录（老对话或命令行跑的），状态稳定一帧后判定结束
             yield _sse("done", {"thread_id": thread_id, "status": "done"})

@@ -1,0 +1,149 @@
+"""沙箱层：决定一次工具调用是自动放行、等人批，还是直接拒绝。
+
+为什么要有这一层：
+工具是 Agent 唯一能对外动手的通道。"模型自觉不干危险的事"不可靠——
+防线必须落在代码里，而不是提示词里。这一层把"哪些动作能自己做、
+哪些必须先问人"写成配置（config/sandbox.yaml），代码只负责执行口径。
+
+三条口径：
+1. **只读免审**：看状态、读文件、跑测试这类不改东西的操作，直接执行。
+2. **改动必审**：写文件、改 git 历史、装包、委派子任务，先等人批。
+3. **未登记的工具按最严处理**（要审批）：我们不知道它会干什么，就不能默认信任。
+   这条同时是将来 MCP 工具的接缝——外部工具一律从这里进，一样受管控。
+
+审批本身由 LangGraph 的 interrupt 实现（见 approvals.py 与 graph.py）：
+图在这里挂起，等人给答复，再从挂起处继续——不会"先执行再问"。
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from .settings import load_sandbox_config
+
+# 决策动作
+ALLOW = "allow"
+APPROVE = "approve"
+DENY = "deny"
+
+
+@dataclass
+class Decision:
+    """一次工具调用的判定结果。"""
+
+    action: str  # allow / approve / deny
+    reason: str
+    grant: str = ""  # 批准后授予的范围（write_once / delegate）
+
+    @property
+    def needs_approval(self) -> bool:
+        return self.action == APPROVE
+
+
+def _rule(tool_name: str) -> dict[str, Any]:
+    rules = load_sandbox_config()
+    tools = rules.get("tools", {}) or {}
+    rule = tools.get(tool_name)
+    if isinstance(rule, dict):
+        return rule
+    defaults = rules.get("defaults", {}) or {}
+    return {
+        "action": defaults.get("action", APPROVE),
+        "reason": defaults.get("reason", "未登记的工具，按最严格口径处理"),
+        "grant": "",
+    }
+
+
+def _shell_segments(command: str) -> list[str]:
+    """把一条复合命令拆成单段（按 && || ; | 换行切）。"""
+    parts = re.split(r"&&|\|\||;|\||\n", command)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _deny_hit(command: str) -> str:
+    """命中高危命令就返回命中的那一条，没命中返回空串。"""
+    rules = load_sandbox_config().get("shell", {}) or {}
+    for raw in rules.get("deny_commands", []) or []:
+        pat = re.escape(str(raw)).replace(r"\ ", r"\s+")
+        if re.search(rf"\b{pat}\b", command, re.I):
+            return str(raw)
+    return ""
+
+
+def _shell_action(command: str) -> Decision:
+    """按命令是否只读分流。"""
+    rules = load_sandbox_config().get("shell", {}) or {}
+    readonly = [str(x).lower() for x in (rules.get("readonly_commands") or [])]
+
+    hit = _deny_hit(command)
+    if hit:
+        return Decision(
+            action=DENY,
+            reason=f"命中高危命令 '{hit}'，直接拒绝，不给审批机会",
+        )
+
+    segments = _shell_segments(command)
+    if not segments:
+        return Decision(action=DENY, reason="空命令")
+
+    for seg in segments:
+        low = seg.lower()
+        if not any(low.startswith(cmd) for cmd in readonly):
+            return Decision(
+                action=APPROVE,
+                reason="命令会改动系统状态，需要人工确认",
+                grant="write",
+            )
+    return Decision(action=ALLOW, reason="只读命令，不改任何状态")
+
+
+def classify(
+    tool_name: str,
+    args: dict[str, Any] | None = None,
+    *,
+    grants: dict[str, Any] | None = None,
+) -> Decision:
+    """判定一次工具调用。
+
+    grants：上层已授予的权限（由人工审批产生）。例如人工批准了"委派子任务"，
+    那么该子任务里的项目内改动就被授权了。
+    """
+    args = args or {}
+    rule = _rule(tool_name)
+    action = str(rule.get("action", APPROVE))
+    reason = str(rule.get("reason", ""))
+    grant = str(rule.get("grant", ""))
+
+    if action == "dynamic":
+        # 只有 run_shell 用动态判定
+        decision = _shell_action(str(args.get("command", "")))
+    elif action == ALLOW:
+        return Decision(action=ALLOW, reason=reason)
+    elif action == DENY:
+        return Decision(action=DENY, reason=reason or "该操作被策略拒绝")
+    else:
+        decision = Decision(action=APPROVE, reason=reason or "需要人工确认", grant=grant)
+
+    if decision.action == APPROVE and grants:
+        # 上层已获授权 → 直接放行。但"高危命令"是 DENY，不受授权影响。
+        if decision.grant and grants.get(decision.grant):
+            return Decision(action=ALLOW, reason="上层任务已获人工授权")
+
+    return decision
+
+
+def describe(tool_name: str, args: dict[str, Any] | None = None) -> str:
+    """一句话描述这次调用要做什么，给审批的人看。"""
+    args = args or {}
+    if tool_name == "run_shell":
+        return f"执行命令：{args.get('command', '')}"
+    if tool_name == "write_file":
+        return f"写入文件：{args.get('path', '')}"
+    if tool_name == "delegate_task":
+        role = args.get("role", "")
+        return f"委派子任务（{role}）：{args.get('objective', '')}"
+    if tool_name == "read_file":
+        return f"读取文件：{args.get('path', '')}"
+    detail = ", ".join(f"{k}={v}" for k, v in list(args.items())[:3])
+    return f"调用工具 {tool_name}" + (f"（{detail}）" if detail else "")

@@ -291,9 +291,131 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("估算校准", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 14. 工具沙箱与人工审批 ==")
+    try:
+        ok_all = _doctor_sandbox(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("沙箱与审批", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
+
+
+def _doctor_sandbox(ok_all: bool) -> bool:
+    """沙箱与审批自检：判定口径、审批挂起/恢复、放行链路。
+
+    全离线：用假模型触发一次"要审批"的调用，验证图会挂起、
+    人批完能从断点继续、结论用一次就作废。
+    """
+    from . import approvals as approvals_mod
+    from . import sandbox
+    from .checkpoint.store import CheckpointStore
+    from .fake import ScriptedChatModel
+    from .graph import build_graph, resume_task, run_task
+    from langchain_core.messages import AIMessage
+
+    # 1) 只读命令自动放行
+    ro = sandbox.classify("run_shell", {"command": "git status"})
+    assert ro.action == sandbox.ALLOW, f"只读命令没放行：{ro}"
+
+    # 2) 改动类命令要审批
+    rw = sandbox.classify("run_shell", {"command": "pip install requests"})
+    assert rw.action == sandbox.APPROVE, f"改动命令没要求审批：{rw}"
+
+    # 3) 高危命令直接拒绝，且不受授权影响
+    danger = sandbox.classify("run_shell", {"command": "rm -rf build"})
+    assert danger.action == sandbox.DENY, f"高危命令没拒绝：{danger}"
+    danger_granted = sandbox.classify(
+        "run_shell", {"command": "rm -rf build"}, grants={"write": True}
+    )
+    assert danger_granted.action == sandbox.DENY, "高危命令被授权放行了"
+
+    # 4) 未登记的工具按最严口径（要审批）
+    unknown = sandbox.classify("some_mcp_tool", {})
+    assert unknown.action == sandbox.APPROVE, f"未登记工具没要求审批：{unknown}"
+
+    # 5) 有授权时改动类放行
+    granted = sandbox.classify("write_file", {"path": "a.txt"}, grants={"write": True})
+    assert granted.action == sandbox.ALLOW, f"授权没放行：{granted}"
+
+    # 6) 待批清单落在正确的位置
+    apath = approvals_mod.state_path()
+    assert apath.name == approvals_mod.STATE_FILE and apath.parent.exists(), "待批清单位置不对"
+
+    # 7) 全链路：图挂起 → 人批 → 恢复 → 工具真的执行了
+    script = [
+        AIMessage(
+            content="写个文件。",
+            tool_calls=[
+                {
+                    "name": "write_file",
+                    "args": {"path": ".agent/state/_doctor_sandbox.txt", "content": "ok"},
+                    "id": "d1",
+                }
+            ],
+        ),
+        AIMessage(content="写完了。"),
+    ]
+    target = ensure_home() / "state" / "_doctor_sandbox.txt"
+    if target.exists():
+        target.unlink()
+
+    scratch = CheckpointStore(ensure_home() / "state" / "_doctor_sandbox.db", "sqlite")
+    thread = "doctor-sandbox"
+    # 同一个模型实例跨两次运行（脚本按顺序推进）：恢复时不会又从头来一遍
+    model = ScriptedChatModel(model_key="fake", script=script)
+
+    def factory(key: str, with_tools: bool):
+        return model
+
+    # 产物清单是纳管文件，自检不能往里留垃圾：先存一份原样，测完还原。
+    artifacts_file = ensure_home() / "artifacts.json"
+    artifacts_before = (
+        artifacts_file.read_bytes() if artifacts_file.exists() else b"[]\n"
+    )
+    try:
+        approvals_mod.clear()
+        state = run_task(
+            "写个文件",
+            thread_id=thread,
+            model_factory=factory,
+            checkpointer=scratch.saver,
+            snapshot=False,
+        )
+        assert "__interrupt__" in state, "要审批的动作没有挂起"
+        pending = approvals_mod.pending(thread)
+        assert pending, "挂起后没有登记待批事项"
+        assert target.exists() is False, "挂起时工具不该被执行"
+
+        approvals_mod.decide(pending[0].id, approvals_mod.APPROVE)
+        after = resume_task(
+            thread,
+            model_factory=factory,
+            checkpointer=scratch.saver,
+            snapshot=False,
+        )
+        assert "__interrupt__" not in after, "批完还是挂着"
+        assert target.exists(), "批准后工具没有执行"
+        # 结论用一次就作废：同一动作再提出来要重新批
+        assert not approvals_mod.pending(thread), "批准后仍在待批清单里"
+    finally:
+        scratch.close()
+        approvals_mod.clear()
+        for suffix in ("", "-wal", "-shm"):
+            p = Path(str(ensure_home() / "state" / "_doctor_sandbox.db") + suffix)
+            if p.exists():
+                p.unlink()
+        if target.exists():
+            target.unlink()
+        artifacts_file.write_bytes(artifacts_before)
+
+    _ok(
+        "沙箱与审批",
+        f"只读免审 / 改动必审 / 高危直拒 / 未登记按最严；"
+        f"挂起→批准→恢复→执行 全链路通；待批清单 {apath.name}",
+    )
+    return ok_all
 
 
 def _doctor_checkpoint(ok_all: bool) -> bool:
@@ -350,6 +472,24 @@ def _doctor_checkpoint(ok_all: bool) -> bool:
     return ok_all
 
 
+def _print_pending(thread_id: str = "") -> int:
+    """打印待人工批准的清单，并告诉人怎么批。"""
+    from .approvals import pending
+
+    items = pending(thread_id or None)
+    if not items:
+        return 0
+    print("\n[等待人工批准]")
+    for req in items:
+        print(f"  申请 {req.id}  thread={req.thread_id}  {req.created_at}")
+        for item in req.items:
+            print(f"    - {item.summary}")
+            print(f"      理由：{item.reason}")
+    print("\n批决方式：ap approve <申请号> --approve   或   ap approve <申请号> --reject")
+    print("批完接着跑：ap resume <thread>")
+    return len(items)
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     from .graph import run_task
 
@@ -367,11 +507,56 @@ def cmd_run(args: argparse.Namespace) -> int:
         model_factory=factory,
         resume=args.resume,
     )
+    if result.get("__interrupt__"):
+        # 图挂在等人审批上：工具还没跑过，任务没结束。
+        _print_pending(thread_id)
+        return 2
     messages: Sequence[BaseMessage] = result.get("messages", [])
     final = [m for m in messages if isinstance(m, AIMessage) and not getattr(m, "tool_calls", None)]
     print("\n[最终答复]\n" + (final[-1].content if final else "（无文本答复）"))
     print("\n[用量]" + json.dumps(METER.snapshot(), ensure_ascii=False))
     print(f"[trace] {ensure_home() / 'trace' / (thread_id + '.jsonl')}")
+    return 0
+
+
+def cmd_approvals(args: argparse.Namespace) -> int:
+    """列出等待人工批准的清单。"""
+    from .approvals import pending
+
+    items = pending(args.thread or None)
+    if not items:
+        print("（没有待批准的事项）")
+        return 0
+    for req in items:
+        print(f"{req.id}  thread={req.thread_id}  {req.created_at}")
+        for item in req.items:
+            state = "已批" if item.decision else "待批"
+            print(f"  - [{state}] {item.summary}")
+            print(f"      理由：{item.reason}")
+    print("\n批决：ap approve <申请号> --approve | --reject")
+    return 0
+
+
+def cmd_approve(args: argparse.Namespace) -> int:
+    """给等待批准的申请下结论。"""
+    from .approvals import decide, find
+
+    req = find(args.id)
+    if req is None:
+        print(f"[approve] 找不到申请 {args.id}")
+        return 1
+    decision = "approve" if args.approve else "reject"
+    only = args.call or None
+    updated = decide(args.id, decision, only=only)
+    if updated is None:
+        print(f"[approve] 记录失败：{args.id}")
+        return 1
+    print(f"[approve] {args.id} → {'批准' if decision == 'approve' else '拒绝'}")
+    for item in updated.items:
+        if only and item.call_id not in only:
+            continue
+        print(f"  - {item.summary}：{item.decision}")
+    print(f"接着跑：ap resume {updated.thread_id}")
     return 0
 
 
@@ -460,8 +645,12 @@ def cmd_replay(args: argparse.Namespace) -> int:
 
 
 def cmd_resume(args: argparse.Namespace) -> int:
-    """从该 thread 的最后一个 checkpoint 接着跑（断点续跑）。"""
-    from .graph import run_task
+    """从该 thread 的最后一个 checkpoint 接着跑（断点续跑）。
+
+    如果上次是挂在等人审批上：把待批清单里人给出的结论带回图里继续；
+    人还没批的按"未批准"处理（工具不执行，模型收到说明）。
+    """
+    from .graph import resume_task
 
     factory = None
     if args.dry:
@@ -469,13 +658,24 @@ def cmd_resume(args: argparse.Namespace) -> int:
 
         factory = fake_factory()
     print(f"[resume] thread={args.thread} dry={args.dry}")
-    result = run_task(
-        "",
-        thread_id=args.thread,
-        profile=args.profile,
-        model_factory=factory,
-        resume=True,
-    )
+    try:
+        result = resume_task(
+            args.thread,
+            profile=args.profile,
+            model_factory=factory,
+        )
+    except Exception as exc:  # noqa: BLE001
+        from .approvals import PendingApprovalError
+
+        if isinstance(exc, PendingApprovalError):
+            print("[resume] 还没批完，先处理待批事项：")
+            _print_pending(args.thread)
+            return 2
+        raise
+    if result.get("__interrupt__"):
+        # 又遇到新的待批事项（模型又提了新动作）
+        _print_pending(args.thread)
+        return 2
     messages: Sequence[BaseMessage] = result.get("messages", [])
     final = [m for m in messages if isinstance(m, AIMessage) and not getattr(m, "tool_calls", None)]
     print("\n[续跑结论]\n" + (final[-1].content if final else "（无文本答复）"))
@@ -605,6 +805,18 @@ def main(argv: list[str] | None = None) -> int:
     p_resume.add_argument("--profile", default="")
     p_resume.add_argument("--dry", action="store_true")
     p_resume.set_defaults(func=cmd_resume)
+
+    p_appr = sub.add_parser("approvals", help="列出等待人工批准的清单")
+    p_appr.add_argument("--thread", default="", help="只看待某个 thread 的")
+    p_appr.set_defaults(func=cmd_approvals)
+
+    p_ap = sub.add_parser("approve", help="给等待批准的申请下结论")
+    p_ap.add_argument("id", help="申请号（ap approvals 里能看到）")
+    g = p_ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--approve", action="store_true", help="批准")
+    g.add_argument("--reject", action="store_true", help="拒绝")
+    p_ap.add_argument("--call", action="append", default=[], help="只针对某一笔调用（可重复）")
+    p_ap.set_defaults(func=cmd_approve)
 
     p_con = sub.add_parser("console", help="启动 Web 控制台")
     p_con.add_argument("--host", default="127.0.0.1")

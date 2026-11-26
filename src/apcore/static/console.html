@@ -108,6 +108,15 @@
   th { color: var(--muted); font-weight: 600; }
   .empty { color: var(--muted); text-align: center; margin-top: 40px; }
   .testline { font-size: 11px; margin-top: 6px; white-space: pre-wrap; word-break: break-all; }
+  .appr {
+    border: 1px solid var(--warn); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px;
+    background: rgba(210, 153, 34, .08);
+  }
+  .appr .what { font-size: 12px; color: var(--text); word-break: break-word; }
+  .appr .why { font-size: 11px; color: var(--muted); margin: 4px 0 8px; }
+  .appr .row { margin-top: 0; }
+  .appr button.ok { border-color: var(--ok); color: var(--ok); }
+  .appr button.no { border-color: var(--danger); color: var(--danger); }
 </style>
 </head>
 <body>
@@ -155,6 +164,10 @@
       </div>
       <div class="testline" id="model-status"></div>
       <div class="hint" id="key-hint"></div>
+    </div>
+    <div class="section" id="approval-section" style="display:none">
+      <h2>等待批准</h2>
+      <div id="approvals"></div>
     </div>
     <div class="section" style="padding-bottom:6px"><h2>对话</h2></div>
     <div id="threads"></div>
@@ -373,6 +386,58 @@ function findModelName(key) {
   return m ? m.model : key;
 }
 
+// ------------------------------------------------------------ 人工批准
+async function loadApprovals() {
+  try {
+    const r = await fetch('/api/approvals');
+    const d = await r.json();
+    const list = d.items || [];
+    const sec = document.getElementById('approval-section');
+    const box = document.getElementById('approvals');
+    sec.style.display = list.length ? 'block' : 'none';
+    box.innerHTML = '';
+    list.forEach(req => {
+      const el = document.createElement('div');
+      el.className = 'appr';
+      let html = '';
+      (req.items || []).forEach(it => {
+        html += '<div class="what">' + esc(it.summary) + '</div>';
+        html += '<div class="why">' + esc(it.reason || '') + '</div>';
+      });
+      html += '<div class="row">'
+        + '<button class="ok" onclick="decideApproval(\'' + req.id + '\',\'approve\')">批准</button>'
+        + '<button class="no" onclick="decideApproval(\'' + req.id + '\',\'reject\')">拒绝</button>'
+        + '<span class="grow"></span><span class="hint" style="margin:0">' + esc(req.thread_id) + '</span>'
+        + '</div>';
+      el.innerHTML = html;
+      box.appendChild(el);
+    });
+  } catch (e) { /* 读不到就先不显示 */ }
+}
+
+async function decideApproval(id, decision) {
+  try {
+    const r = await fetch('/api/approvals/' + encodeURIComponent(id), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision: decision })
+    });
+    const d = await r.json();
+    if (!r.ok) { setStatus('批决失败: ' + (d.detail || r.status), 'err'); return; }
+    setStatus(decision === 'approve' ? '已批准，正在继续执行' : '已拒绝', decision === 'approve' ? 'ok' : 'warn');
+    loadApprovals();
+    // 批完把任务接着跑起来
+    const tid = d.thread_id;
+    if (tid) {
+      try {
+        const rr = await fetch('/runs/' + encodeURIComponent(tid) + '/resume', { method: 'POST' });
+        const dd = await rr.json();
+        if (!rr.ok) setStatus('继续执行失败: ' + (dd.detail || rr.status), 'err');
+        else if (current === tid) openThread(tid);
+      } catch (e) { setStatus('继续执行失败: ' + e, 'err'); }
+    }
+  } catch (e) { setStatus('批决失败: ' + e, 'err'); }
+}
+
 // ------------------------------------------------------------ 对话
 async function loadThreads() {
   try {
@@ -396,6 +461,7 @@ async function loadThreads() {
       openThread(d.threads[0].thread_id);
     }
   } catch (e) { setStatus('读取线程失败: ' + e, 'err'); }
+  loadApprovals();
 }
 
 function newChat() {
@@ -468,6 +534,11 @@ function openThread(tid) {
     if (current) loadReplay(current);
     loadThreads();
   });
+  es.addEventListener('approval', () => {
+    setStatus('等待人工批准（见左侧清单）', 'warn');
+    if (es) { es.close(); es = null; }
+    loadApprovals();
+  });
   es.addEventListener('idle', () => setStatus('等待中…'));
   es.onerror = () => { if (es) setStatus('连接中断', 'err'); };
 }
@@ -539,6 +610,7 @@ document.getElementById('custom-model').addEventListener('input', updateActiveMo
 loadCatalog();
 loadThreads();
 setInterval(loadThreads, 8000);
+setInterval(loadApprovals, 5000);
 </script>
 </body>
 </html>

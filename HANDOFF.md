@@ -39,7 +39,7 @@
 - 四层记忆 + 上下文装配
 - 压缩五级阶梯（L1 遮蔽 / L2 裁剪 / L3 摘要 / L4 重写 / L5 截断）+ 摘要验收
 - Token 预算护栏、模型路由、缓存计价字段
-- 工具沙箱（路径白名单 + 危险命令正则拦截）
+- 工具沙箱（路径白名单 + 危险命令正则拦截；判定口径已升级为「只读免审 / 改动必审 / 高危直拒 / 未登记最严」，见下方人工审批部分）
 - trace 埋点（按 thread 落 JSONL）
 - **SQLite 持久化 checkpointer**（`src/apcore/checkpoint/`）：状态落盘、重启可续、审计快照、任务回放
 - **依赖基线**：`requirements.lock.txt` 锁死 59 个包的精确版本，doctor 第 10 项核对环境漂移
@@ -53,11 +53,19 @@
   摘要卡证据指针被截断；另加"摘要卡固定保留用户明确约束"与摘要验收的保真检查
 - **token 估算校准**（`src/apcore/memory/calibration.py`）：从模型报回来的真实 input_tokens
   拟合"真实 ≈ 固定开销 + 斜率 × 估算"，按模型分别记；预算闸门不再靠猜
+- **安全沙箱层**（`src/apcore/sandbox.py`、`tool_gate.py`，规则在 `config/sandbox.yaml`）：
+  只读免审、改动必审、高危直拒、未登记工具按最严；主图与子 Agent 图共用同一道闸门
+- **人工审批**（`src/apcore/approvals.py`）：用 LangGraph `interrupt()` 在动手之前挂起等人批，
+  待批清单落 `.agent/state/approvals.json`；CLI（`ap approvals` / `ap approve` / `ap resume`）、
+  Web 控制台「等待批准」面板、HTTP 接口（`/api/approvals`、`/runs/{id}/resume`）三条入口
+- **授权一次就作废**：批过的动作执行完结论即失效，同一动作再提出来要重新批；
+  人还没批就恢复不默认当成拒绝，继续挂着等答复；高危命令不受授权影响
 
 已知缺口（属于后续迭代，不是 bug）：
 
 - 用户当面说过的约束还不会自动提升到 L1 账本（评测报告里有"该被提升"清单）
 - 未接远程仓库（只有本地仓库，无 origin）
+- 还没接 MCP 服务器——沙箱那道门已经留好，未登记工具默认按最严处理，接进来即受同样管控
 
 ---
 
@@ -73,7 +81,10 @@
 1. ~~搭压缩回归测试集，验证压缩保真度，重点防关键代码路径、需求约束被摘丢。~~ **已交付**
    （`src/apcore/eval/`，doctor 第 12 项自检）。配套的三处压缩缺陷也已修完，
    基线 14 样本全通过。
-2. 接 MCP 工具协议；封装安全沙箱层（文件读写 / shell / git），高危操作加 human-in-the-loop 审批节点。
+2. ~~接 MCP 工具协议；封装安全沙箱层（文件读写 / shell / git），高危操作加 human-in-the-loop 审批节点。~~
+   **沙箱 + 审批已交付**（`src/apcore/sandbox.py`、`tool_gate.py`、`approvals.py`、`grants.py`，
+   规则在 `config/sandbox.yaml`，doctor 第 14 项自检全链路）；
+   **MCP 协议待接**——从同一道沙箱口进，一样受审批管控。
 
 ### P2
 
@@ -99,7 +110,7 @@
 Set-Location F:\projects\oneagent
 .\.venv\Scripts\Activate.ps1
 
-# 离线全链路自检（12 项，无需 API Key）
+# 离线全链路自检（14 项，无需 API Key）
 python -m apcore.cli doctor
 
 # 压缩保真度评测（只测量，不改策略）
@@ -119,6 +130,12 @@ python -m apcore.cli prune --keep 50
 # 单测
 python -m pytest -q
 
+# 人工审批：看待批清单 → 批 → 从断点继续
+python -m apcore.cli approvals
+python -m apcore.cli approvals --thread <thread>
+python -m apcore.cli approve <申请号> --approve    # 或 --reject
+python -m apcore.cli resume <thread>
+
 # 依赖版本基线：锁文件在 requirements.lock.txt，doctor 第 10 项逐项核对
 python scripts\make_lock.py     # 升级依赖后刷新锁文件
 
@@ -134,7 +151,7 @@ python -m apcore.cli run "你的任务"
 
 仓库已 `git init`（分支 `main`），基线提交 `ec4e12b`。改动按下面几条走：
 
-- **提交前必须跑自检**：`python -m apcore.cli doctor` 12 项 PASS + `python -m pytest -q` 全绿，再提交。
+- **提交前必须跑自检**：`python -m apcore.cli doctor` 14 项 PASS + `python -m pytest -q` 全绿，再提交。
 - **一次提交一件事**：一个能力一个提交，提交信息首行写清楚交付了什么，body 写实现要点和自检结果。
 - **运行产物不入库**：`.agent/state/`（checkpoint、快照）、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env` 已在 `.gitignore`。
 - **但 L0/L1 记忆文件必须入库**：`.agent/constitution.md`、`.agent/goal.md`、`.agent/decisions.md`、`.agent/progress.md`、`.agent/refuted.md` 是项目资产，改动要留痕（宪法是最高层约束，更不能悄悄改）。
@@ -167,13 +184,15 @@ git add -A && git commit -m "..."
 | 持久化 | SQLite checkpointer 落 `.agent/state/checkpoints.db`，doctor 第 9 项自检通过 |
 | 留痕策略 | 自动只留摘要（`.agent/state/snapshots/<thread>.index.jsonl`），完整快照按需 `ap snapshot` 生成 |
 | 清理策略 | `limits.checkpoint_keep_per_thread` 默认 0（不自动清理），`ap prune --keep N` 手动清理，保留最近 N 个 + 1 个父节点 |
-| 离线自检 | 13 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准） |
+| 离线自检 | 14 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准；第 14 项工具沙箱与人工审批） |
+| 沙箱口径 | 只读免审 / 改动必审 / 高危直拒 / 未登记工具按最严；规则唯一事实源 `config/sandbox.yaml` |
+| 人工审批 | 动手之前用 `interrupt()` 挂起；待批清单 `.agent/state/approvals.json`；授权一次就作废；人没批不默认拒绝 |
 | 压缩保真评测 | 14 样本（5 合成 + 9 真实），红线存活率 100%，关键诉求可见率 100%，**14 样本全通过**，压缩后真实模型仍能答对被压掉的内容 |
 | token 估算 | 从真实用量拟合"真实 ≈ 固定开销 + 斜率 × 估算"，按模型分别记，落 `.agent/state/token_calibration.json`（运行产物）；无样本时不校准；**工具签名（约 730 token）已计入主图与子 Agent 的预算闸门** |
 | 依赖基线 | 锁文件 59 个包；langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / checkpoint-sqlite 3.1.3 / pydantic 2.14.4 |
 | 子 Agent | 三角色（coder/reviewer/tester），独立预算档案 + 独立 thread + 独立模型，深度封顶 1 |
 | 控制台 | `ap console --port 8000`，单文件页面，SSE 实时推送，离线假模型可演示 |
-| pytest | 107 passed（checkpoint 7 / deps 4 / subagents 11 / webui 4 / memory 5 / models 18 / eval 23 / 压缩修复 15 / 估算校准 20） |
+| pytest | 136 passed（checkpoint 7 / deps 4 / subagents 11 / webui 4 / memory 5 / models 18 / eval 23 / 压缩修复 15 / 估算校准 20 / 沙箱与审批 23 / 命令行审批 6） |
 | 版本管理 | Git 仓库，分支 `main`，基线提交 `ec4e12b`，51 个文件入版本管理，运行产物已忽略 |
 | 模型目录 | 4 个来源（MiniMax / 百炼 / 本地 Ollama / 自定义）、4 个正式模型；网页上可现填自定义模型 |
 | 密钥存放 | 默认只存内存（进程重启失效）；勾「记住」才写 `.env`；接口回显只给掩码 |
@@ -193,12 +212,12 @@ git add -A && git commit -m "..."
 
 先确认三件事，再动下一项：
 
-1. `python -m apcore.cli doctor` 13 项全 PASS
-2. `python -m pytest -q` 107 passed
+1. `python -m apcore.cli doctor` 14 项全 PASS
+2. `python -m pytest -q` 136 passed
 3. 阅读 `SOP.md` 的 P3–P6 与「七个最常见的返工点」
 
-下一步是 P1 第 2 项：接 MCP 工具协议 + 安全沙箱层。
-压缩保真评测、压缩器修复、token 估算校准均已完成并提交，基线 14 样本全通过。
+下一步是 P1 第 2 项剩余部分：接 MCP 工具协议（从同一道沙箱口进，一样受审批管控）。
+沙箱层与人工审批已完成并提交，压缩保真评测、压缩器修复、token 估算校准均已完成并提交，基线 14 样本全通过。
 
 每完成一项能力：跑一遍自检，然后按第七节的 Git 约定提交。
 

@@ -24,12 +24,18 @@ src/apcore/
   checkpoint/        SQLite 持久化 checkpointer、审计快照、任务回放
   subagents/         子 Agent 委派子图（编码 / 评审 / 测试）
   tools.py           受控文件读写、受控 shell、账本写入、子 Agent 委派工具
+  sandbox.py         工具沙箱判定：自动放行 / 等人批 / 直接拒绝
+  approvals.py       人工审批：待批清单落盘、批决、挂起与恢复
+  grants.py          授权能力名（可改项目 / 可委派子任务）
+  tool_gate.py       闸门：一轮工具调用怎么分流怎么执行
   trace.py           JSONL 追踪
   eval/              压缩保真度评测集（spec / redact / cases / judge / runner / report / selftest）
-  webui.py + static/console.html  Web 控制台（对话 / 模型接入 / 回放）
+  webui.py + static/console.html  Web 控制台（对话 / 模型接入 / 回放 / 人工批准）
   api.py             FastAPI 最小可用面
-  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval
+  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval / approvals / approve
 ```
+
+另有 `config/sandbox.yaml` 存放沙箱规则（唯一事实源）。
 
 另有 `eval/samples/real/` 存放脱敏后的真实轨迹样本（进版本管理，当回归基线用）、
 `docs/eval/compression.md` 与 `docs/eval/compression.json` 存放评测基线报告。
@@ -74,7 +80,8 @@ API：
   通不通几毫秒内就返回，错误原样透出（比如 401 说清是密钥问题还是地址问题）；
 - **聊天**：底部输入框直接对话，支持多轮（同一个对话会一直累积上下文）；
 - **看过程**：对话与工具调用按轮次铺开，底部实时显示步数、工具轮数、本轮载荷 token；
-- **回放**：切到「回放」页看整个任务的 checkpoint 时间线与埋点事件。
+- **回放**：切到「回放」页看整个任务的 checkpoint 时间线与埋点事件；
+- **人工批准**：左侧「等待批准」面板列出 Agent 想做的改动，批准或拒绝，批准后自动续跑。
 
 两个开关：
 
@@ -110,6 +117,53 @@ delegate_task(role="coder", objective="…", acceptance="…", inputs="…", con
 - **独立状态**：子图状态写在 `sub-<父任务>-<子任务号>` 线程，可单独回放与审计；
 - **深度封顶**：子 Agent 的工具集里没有委派工具，不会无限下派；
 - **回执限长**：回给主 Agent 的结构化回执受 `subagent_return_tokens` 约束，不灌爆主上下文。
+
+## 安全沙箱与人工审批
+
+**Agent 唯一能对外动手的通道是工具，所以防线必须落在代码里，而不是提示词里。**
+沙箱层（`src/apcore/sandbox.py` + `src/apcore/tool_gate.py`）在每次工具调用前判定一次，
+三种结果：
+
+| 判定 | 含义 | 例子 |
+|---|---|---|
+| **自动放行** | 不改任何东西，直接执行 | 读文件、看 git 状态、跑测试、写决策日志 |
+| **等人批准** | 会改东西，先问人 | 写文件、改 git 历史、装包、委派子任务 |
+| **直接拒绝** | 高危动作，不给授权的机会 | `rm -rf`、`git push`、格式化磁盘、删注册表 |
+
+三条口径写在 `config/sandbox.yaml` 里（唯一事实源，改规则不用改代码）：
+
+1. **只读免审**——`run_shell` 按 `&&` / `||` / `;` / `|` 拆段，每一段都必须是只读命令才放行；
+2. **改动必审**——写文件、装包、改 git、委派子任务，先挂起等人批；
+3. **未登记的工具按最严处理**——我们不知道它会干什么，就不能默认信任。
+   这条同时是将来 MCP 工具进来的那道门：外部工具一律从同一个口子进，一样受管控。
+
+**审批发生在动手之前。** 用 LangGraph 的 `interrupt()` 实现：图在工具节点里挂起，
+工具一次都没跑过，状态存进 checkpoint；人给了答复再从挂起处继续。
+待批清单落盘在 `.agent/state/approvals.json`，批了什么、谁批的都留痕（兼审计）。
+
+```powershell
+.\.venv\Scripts\python.exe -m apcore.cli run "任务" --thread t1     # 跑到要审批的动作就挂起
+.\.venv\Scripts\python.exe -m apcore.cli approvals                 # 看有哪些在等批
+.\.venv\Scripts\python.exe -m apcore.cli approvals --thread t1     # 只看某个任务
+.\.venv\Scripts\python.exe -m apcore.cli approve ap-xxxx --approve # 批（--reject 拒绝）
+.\.venv\Scripts\python.exe -m apcore.cli resume t1                 # 批完接着跑
+```
+
+Web 控制台左侧有「等待批准」面板，批准/拒绝后自动续跑；接口是
+`GET /api/approvals`、`POST /api/approvals/{id}`、`POST /runs/{thread}/resume`。
+
+几条容易忽略但很关键的语义：
+
+- **授权一次就作废**——批过的动作执行完，结论即失效；同一个动作再提出来要重新批，
+  否则批一次就变成永久通行证。
+- **人还没批就恢复，不会默认当成拒绝**——继续挂着等答复。
+  把人还没看过的高危动作直接判死是更糟的错误。
+- **高危命令不受授权影响**——批了也没用，直接拒绝。
+- **子 Agent 拿不到人**：只读放行；改动类要么凭父级授权放行，
+  要么退回并说明"需人工批准，请交回主任务"。
+
+`doctor` 第 14 项会自检整条链路：只读放行、改动需审、高危直拒、未登记最严、
+授权放行、待批清单位置，以及"挂起 → 批准 → 恢复 → 工具真的执行了"。
 
 ## 状态持久化（SQLite checkpointer）
 
@@ -219,7 +273,8 @@ snapshot_mode: summary           # summary=自动只留摘要；full=自动落�
 
 ## 版本管理
 
-仓库用 Git，分支 `main`，基线提交 `ec4e12b`（骨架基线：持久化 checkpointer + 子 Agent 委派 + Web 控制台）。
+仓库用 Git，分支 `main`。骨架基线提交 `ec4e12b`（持久化 checkpointer + 子 Agent 委派 + Web 控制台），
+最近一次交付是安全沙箱层与人工审批。
 
 ```powershell
 git status                # 看改了什么
@@ -230,7 +285,7 @@ git commit -m "说明这次交付了什么"
 
 约定：
 
-- 提交前跑一遍 `python -m apcore.cli doctor`（13 项 PASS）与 `python -m pytest -q`（全绿）。
+- 提交前跑一遍 `python -m apcore.cli doctor`（14 项 PASS）与 `python -m pytest -q`（全绿）。
 - 一次提交一件事，提交信息写清交付内容和自检结果。
 - 运行产物不入库：`.agent/state/`、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env`。
 - 但 L0 宪法与 L1 账本（`.agent/constitution.md`、`goal/decisions/progress/refuted.md`）**要入库**——它们是项目资产，改动必须留痕。
@@ -245,4 +300,6 @@ git commit -m "说明这次交付了什么"
 
 - 用户约束的自动提升 → 用户当面说过的约束还不会自动写进 L1 账本，
   压缩后只能从归档里翻（评测报告里有"该被提升"清单）
+- MCP 工具协议 → 沙箱那道门已经留好（未登记工具按最严处理），
+  但还没有接 MCP 服务器；接进来后走同一个口子、同样受审批管控
 - 租户隔离与鉴权 → API 层中间件

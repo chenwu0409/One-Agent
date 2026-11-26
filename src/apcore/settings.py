@@ -95,6 +95,12 @@ def load_budgets_config() -> dict[str, Any]:
     return _load_yaml("budgets.yaml")
 
 
+@lru_cache
+def load_sandbox_config() -> dict[str, Any]:
+    """沙箱规则：工具调用的放行 / 审批 / 拒绝口径。"""
+    return _load_yaml("sandbox.yaml")
+
+
 def providers_config() -> dict[str, Any]:
     """服务来源目录：provider_key -> {label, base_url, api_key_env, ...}。
 

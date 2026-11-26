@@ -85,16 +85,20 @@ def delegate(
 
     sub_thread = f"sub-{parent}-{task_id}"
     from ..checkpoint.store import get_store
-    from ..runtime_ctx import get_model_factory
+    from ..runtime_ctx import get_model_factory, get_grants
 
     # 父线程登记过的模型工厂优先（离线假模型场景），没有才走真实模型
     factory = model_factory or get_model_factory(parent)
+    # 父级拿到的授权（人工批准过这次委派）带进子图：
+    # 子 Agent 拿不到人，问了也没人答，批过的权限必须跟得进去。
+    grants = get_grants(parent)
     result = run_subagent(
         request,
         thread_id=sub_thread,
         profile=profile,
         model_factory=factory,
         checkpointer=get_store().saver,
+        grants=grants,
     )
     return result
 

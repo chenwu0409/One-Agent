@@ -12,11 +12,14 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Sequence, TypedDict
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
-from langgraph.prebuilt import ToolNode
+from langgraph.types import Command, interrupt
 
+from . import approvals as approvals_mod
+from . import grants as grants_mod
+from . import sandbox
 from .checkpoint.audit import snapshot_checkpoint, snapshot_state
 from .checkpoint.store import get_store
 from .memory import compress as comp
@@ -28,8 +31,9 @@ from .memory.assemble import (
     raw_estimate_messages,
 )
 from .models import METER, build_chat_model, guard_price_tier, route
-from .runtime_ctx import register_model_factory
+from .runtime_ctx import get_grants, register_grants, register_model_factory
 from .settings import budget_for, checkpoint_keep, limits, snapshot_mode
+from .tool_gate import execute_one, plan as gate_plan, rejection_message, tool_map
 from .tools import all_tools, token_cost
 from .trace import TraceWriter
 
@@ -104,8 +108,10 @@ def make_nodes(
     model_factory=None,
     force_model: str | None = None,
     tools_enabled: bool = True,
+    thread_id: str = "default",
 ) -> dict[str, Any]:
     tools = all_tools() if tools_enabled else []
+    tools_by_name = tool_map(tools)
     model_cache: dict[str, Any] = {}
     # 工具签名的成本：每次带工具的调用都要发出去、都要计费。
     tools_tokens, raw_tools_tokens = _tools_cost(tools)
@@ -213,12 +219,145 @@ def make_nodes(
             return "tools"
         return END
 
+    def _approval_items(plan) -> list[approvals_mod.ApprovalItem]:
+        """把"需要审批"的调用翻译成给人看的条目。"""
+        items: list[approvals_mod.ApprovalItem] = []
+        for item in plan.needs_approval:
+            items.append(
+                approvals_mod.ApprovalItem(
+                    call_id=item.call_id,
+                    tool=item.name,
+                    args=item.args,
+                    summary=sandbox.describe(item.name, item.args),
+                    reason=item.decision.reason,
+                    grant=item.decision.grant,
+                )
+            )
+        return items
+
+    def _resolve_decisions(approval_id: str, answer: Any) -> dict[str, str]:
+        """恢复后确定每个调用的结论。
+
+        以待批清单里记录的人工结论为准（`ap approve` 写进去的），
+        恢复时带回来的答复只作为补充，并同步落盘留痕。
+        """
+        record = approvals_mod.find(approval_id)
+        decisions: dict[str, str] = {}
+        if record:
+            for item in record.items:
+                if item.decision:
+                    decisions[item.call_id] = item.decision
+        if isinstance(answer, dict):
+            extra = answer.get("decisions")
+            if isinstance(extra, dict):
+                for call_id, value in extra.items():
+                    if value in (approvals_mod.APPROVE, approvals_mod.REJECT):
+                        decisions[str(call_id)] = value
+        return decisions
+
     def tools_node(state: AgentState) -> dict[str, Any]:
-        out = ToolNode(tools).invoke(dict(state))
+        """工具节点：先过沙箱，再动手。
+
+        - 放行的：直接执行；
+        - 要审批的：**先挂起等人答**，人没答之前工具一次都没跑过；
+        - 拒绝的：照旧回一条结果，让模型知道这件事没做成、为什么。
+        """
+        ai = _last_ai(state.get("messages", []))
+        calls = list(getattr(ai, "tool_calls", []) or [])
+        if not calls:
+            return {"tool_rounds": int(state.get("tool_rounds", 0)) + 1}
+
+        plan = gate_plan(calls, grants=get_grants(thread_id))
+        decisions: dict[str, str] = {}
+        if plan.has_approval:
+            items = _approval_items(plan)
+            request = approvals_mod.create(thread_id, items)
+            trace.write(
+                "tool_approval_request",
+                approval_id=request.id,
+                items=[i.summary for i in items],
+            )
+            # 挂起：工具还没跑过。等人给答复，再从这一行继续。
+            answer = interrupt(
+                {
+                    "type": "tool_approval",
+                    "approval_id": request.id,
+                    "thread_id": thread_id,
+                    "requests": [
+                        {
+                            "call_id": i.call_id,
+                            "tool": i.tool,
+                            "summary": i.summary,
+                            "reason": i.reason,
+                        }
+                        for i in items
+                    ],
+                }
+            )
+            decisions = _resolve_decisions(request.id, answer)
+            trace.write(
+                "tool_approval_decision",
+                approval_id=request.id,
+                decisions=decisions,
+            )
+            # 这次授权用完就作废：同一动作下次再提出来，要重新批。
+            approvals_mod.mark_consumed(request.id)
+
+        by_call = {item.call_id: item for item in plan.allowed}
+        by_call.update({item.call_id: item for item in plan.needs_approval})
+        by_call.update({item.call_id: item for item in plan.denied})
+
+        messages: list[ToolMessage] = []
+        for call in calls:
+            call_id = str(call.get("id", ""))
+            item = by_call.get(call_id)
+            if item is None:
+                messages.append(
+                    ToolMessage(
+                        content="工具调用无法识别，已跳过。",
+                        tool_call_id=call_id,
+                        name=str(call.get("name", "")),
+                    )
+                )
+                continue
+            if item.decision.action == sandbox.DENY:
+                messages.append(rejection_message(item))
+                continue
+            if item.decision.action == sandbox.APPROVE:
+                verdict = decisions.get(call_id, "")
+                if verdict != approvals_mod.APPROVE:
+                    messages.append(
+                        rejection_message(item, note="人工未批准")
+                    )
+                    continue
+            messages.append(_run_tool(item))
+
         return {
-            "messages": out.get("messages", []),
+            "messages": messages,
             "tool_rounds": int(state.get("tool_rounds", 0)) + 1,
         }
+
+    def _run_tool(item) -> ToolMessage:
+        """执行一个已放行的工具调用。
+
+        委派类调用会把"写权限"带进子任务：人批了这次委派，子 Agent 就
+        能在项目内改东西，不用再问（子 Agent 拿不到人）。
+        """
+        tool = tools_by_name.get(item.name)
+        if tool is None:
+            return ToolMessage(
+                content=f"工具不存在：{item.name}",
+                tool_call_id=item.call_id,
+                name=item.name,
+            )
+        if item.name == "delegate_task" and item.decision.grant == "delegate":
+            # 授权只在这次委派期间有效，调用结束就收回。
+            register_grants(thread_id, grants_mod.grants_for_decision("delegate"))
+            try:
+                return execute_one(tool, item)
+            finally:
+                register_grants(thread_id, None)
+        return execute_one(tool, item)
 
     def after_tools(state: AgentState) -> str:
         rounds = int(state.get("tool_rounds", 0)) + 1
@@ -280,7 +419,12 @@ def build_graph(
     tools_enabled=False：纯聊天模式，不挂工具。
     """
     nodes = make_nodes(
-        TraceWriter(thread_id), profile, model_factory, force_model, tools_enabled
+        TraceWriter(thread_id),
+        profile,
+        model_factory,
+        force_model,
+        tools_enabled,
+        thread_id,
     )
     graph = StateGraph(AgentState)
 
@@ -319,6 +463,9 @@ def run_task(
 
     resume=True 表示从该 thread 的最后一个 checkpoint 接着跑（断点续跑），
     不再重复注入新的 HumanMessage。
+
+    遇到要人工审批的动作时，图会挂起（工具还没跑过），返回的状态里带
+    `__interrupt__`；批完用 `ap resume` 从断点继续。
     """
     app = build_graph(
         thread_id=thread_id,
@@ -344,6 +491,80 @@ def run_task(
         _write_audit_snapshot(thread_id, result, saver)
     _prune_checkpoints(thread_id)
     return result
+
+
+def suspended(thread_id: str, checkpointer=None) -> bool:
+    """这个 thread 是否正挂在等人审批。"""
+    app = build_graph(thread_id=thread_id, checkpointer=checkpointer)
+    config = {"configurable": {"thread_id": thread_id}}
+    try:
+        state = app.get_state(config)
+    except Exception:  # noqa: BLE001  查不到就当作没挂起
+        return False
+    return bool(getattr(state, "interrupts", ()))
+
+
+def resume_task(
+    thread_id: str,
+    *,
+    profile: str | None = None,
+    model_factory=None,
+    checkpointer=None,
+    force_model: str | None = None,
+    tools_enabled: bool = True,
+    snapshot: bool = True,
+):
+    """从断点继续跑。
+
+    如果上次是挂在等人审批：把待批清单里人已经给出的结论带回图里。
+    如果人还没批，抛 PendingApprovalError——继续挂着等答复，
+    不默认当成"没批就拒绝"（那会直接把人还没看过的高危动作判死）。
+    """
+    app = build_graph(
+        thread_id=thread_id,
+        profile=profile,
+        model_factory=model_factory,
+        checkpointer=checkpointer,
+        force_model=force_model,
+        tools_enabled=tools_enabled,
+    )
+    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 60}
+    saver = checkpointer if checkpointer is not None else get_store().saver
+
+    state = app.get_state(config)
+    if not getattr(state, "interrupts", ()):
+        # 没挂起：重复 resume 不该重跑一遍，直接把当前状态交回去
+        return dict(getattr(state, "values", None) or {})
+
+    still_waiting = approvals_mod.pending(thread_id)
+    if still_waiting:
+        raise approvals_mod.PendingApprovalError(still_waiting)
+
+    answer = _pending_answer(thread_id)
+    if answer is not None:
+        result = app.invoke(Command(resume=answer), config=config)
+    else:
+        result = app.invoke(None, config=config)
+
+    if snapshot:
+        _write_audit_snapshot(thread_id, result, saver)
+    _prune_checkpoints(thread_id)
+    return result
+
+
+def _pending_answer(thread_id: str) -> dict[str, Any] | None:
+    """把该 thread 最近一条申请里人给出的结论整理成恢复用的答复。
+
+    没有申请记录 → 返回 None（说明不是审批挂起，走普通续跑）。
+    批过 → 带结论；没批 → 空结论，图里按"人工未批准"处理。
+    """
+    request = approvals_mod.latest(thread_id)
+    if request is None:
+        return None
+    decisions = {
+        item.call_id: item.decision for item in request.items if item.decision
+    }
+    return {"approval_id": request.id, "decisions": decisions}
 
 
 def _write_audit_snapshot(thread_id: str, state: dict[str, Any], saver) -> None:

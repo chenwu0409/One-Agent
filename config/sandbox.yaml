@@ -1,0 +1,75 @@
+# 沙箱规则：一次工具调用是自动放行、等人批，还是直接拒绝。
+#
+# 口径（用户拍板）：
+#   只读免审 —— 看状态、读文件、跑测试这类不改东西的操作，直接执行；
+#   改动必审 —— 会改东西的操作（写文件、改 git 历史、装包、委派子任务），先等人批；
+#   未登记的工具按最严口径处理（要审批），因为我们不知道它会干什么。
+#
+# 这个文件是规则的唯一事实源，改规则不用改代码。
+
+defaults:
+  action: approve        # 未登记的工具默认要审批（不信任）
+  reason: "未登记的工具，按最严格口径处理"
+
+tools:
+  read_file:
+    action: allow
+    reason: "只读项目内文件，不改任何状态"
+
+  record_decision:
+    action: allow
+    reason: "写入 L1 决策日志，受控写入且全程有审计"
+
+  record_refuted:
+    action: allow
+    reason: "写入 L1 已证伪清单，受控写入且全程有审计"
+
+  write_file:
+    action: approve
+    reason: "会改动项目文件，需要人工确认"
+    grant: write          # 已获"可改项目"授权时放行（由上级委派带来）
+
+  run_shell:
+    action: dynamic        # 按命令是否只读分流
+    reason: "命令按是否只读分流"
+
+  delegate_task:
+    action: approve
+    reason: "委派子 Agent 会改动项目，需要人工确认"
+    grant: delegate       # 已获"可委派"授权时放行
+
+shell:
+  # 只读命令：以下面这些开头的命令自动放行（允许前面用 cd / && 串联多段，
+  # 每一段都必须是只读命令）。
+  readonly_commands:
+    - git status
+    - git diff
+    - git log
+    - git show
+    - git branch
+    - ls
+    - dir
+    - cat
+    - type
+    - head
+    - tail
+    - grep
+    - find
+    - pwd
+    - pytest
+    - python -m pytest
+    - ruff
+    - mypy
+
+  # 高危命令：直接拒绝，连审批机会都不给。
+  # 注意：工具层还有一份正则拦截（tools.py 的 DENY_PATTERNS），那是最后一道网；
+  # 这里拦得更早，好让模型拿到清楚的拒绝理由。
+  deny_commands:
+    - rm -rf
+    - git push
+    - format
+    - del /f
+    - rd /s
+    - shutdown
+    - reg delete
+    - mkfs
