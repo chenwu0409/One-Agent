@@ -101,6 +101,18 @@ def load_sandbox_config() -> dict[str, Any]:
     return _load_yaml("sandbox.yaml")
 
 
+@lru_cache
+def load_mcp_config() -> dict[str, Any]:
+    """MCP 服务器接入方式（连哪个服务器、怎么连）。
+
+    文件不存在不算错——没配 MCP 服务器就是没有 MCP 工具，不该让自检挂掉。
+    """
+    try:
+        return _load_yaml("mcp.yaml")
+    except FileNotFoundError:
+        return {}
+
+
 def providers_config() -> dict[str, Any]:
     """服务来源目录：provider_key -> {label, base_url, api_key_env, ...}。
 

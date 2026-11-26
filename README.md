@@ -28,6 +28,7 @@ src/apcore/
   approvals.py       人工审批：待批清单落盘、批决、挂起与恢复
   grants.py          授权能力名（可改项目 / 可委派子任务）
   tool_gate.py       闸门：一轮工具调用怎么分流怎么执行
+  mcp.py             外部 MCP 服务器接入：连上、取工具、包成同步工具
   trace.py           JSONL 追踪
   eval/              压缩保真度评测集（spec / redact / cases / judge / runner / report / selftest）
   webui.py + static/console.html  Web 控制台（对话 / 模型接入 / 回放 / 人工批准）
@@ -35,7 +36,8 @@ src/apcore/
   cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval / approvals / approve
 ```
 
-另有 `config/sandbox.yaml` 存放沙箱规则（唯一事实源）。
+另有 `config/sandbox.yaml` 存放沙箱规则（唯一事实源）、`config/mcp.yaml` 存放 MCP 服务器接入方式，
+`examples/mcp_demo_server.py` 是自带的演示 MCP 服务器。
 
 另有 `eval/samples/real/` 存放脱敏后的真实轨迹样本（进版本管理，当回归基线用）、
 `docs/eval/compression.md` 与 `docs/eval/compression.json` 存放评测基线报告。
@@ -52,12 +54,12 @@ Copy-Item .env.example .env                          # 填凭证
 ## 依赖版本口径
 
 - `pyproject.toml`：下界 = 实测通过的版本，上界 = 下个大版本之前（例如 `langgraph>=1.2.24,<2`）。
-- `requirements.lock.txt`：精确锁定 59 个包的实际版本，新机器照此安装即可复现同一环境。
+- `requirements.lock.txt`：精确锁定 74 个包的实际版本，新机器照此安装即可复现同一环境。
 - `doctor` 第 10 项逐项比对"锁文件 vs 当前环境"，**版本漂移即 FAIL**，并给出刷新命令。
 - `doctor` 第 11 项核对模型目录与密钥脱敏，**目录为空或脱敏失效即 FAIL**。
 - 升级流程：`pip install -U <包名>` → `python scripts\make_lock.py` → 跑 `doctor` 与 `pytest`。
 
-当前基线：langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / langgraph-checkpoint 4.3.2 / langgraph-checkpoint-sqlite 3.1.3 / pydantic 2.14.4 / fastapi 0.165.0 / pytest 9.2.0（均为 PyPI 当前最新稳定版）。
+当前基线：langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / langgraph-checkpoint 4.3.2 / langgraph-checkpoint-sqlite 3.1.3 / mcp 1.30.0 / langchain-mcp-adapters 0.3.2 / pydantic 2.14.4 / fastapi 0.165.0 / pytest 9.2.0（均为 PyPI 当前最新稳定版）。
 
 API：
 
@@ -164,6 +166,53 @@ Web 控制台左侧有「等待批准」面板，批准/拒绝后自动续跑；
 
 `doctor` 第 14 项会自检整条链路：只读放行、改动需审、高危直拒、未登记最严、
 授权放行、待批清单位置，以及"挂起 → 批准 → 恢复 → 工具真的执行了"。
+
+## MCP 工具接入（外部工具从同一个口子进）
+
+外部 MCP 服务器是别人写的，我们不知道它的工具到底会干什么——所以它们**不走后门**，
+和内置工具走**同一道沙箱闸门**，口径也一样。
+
+```yaml
+# config/mcp.yaml —— 连哪个服务器、怎么连
+servers:
+  filesystem:
+    enabled: true
+    transport: stdio          # stdio 起本地子进程 / http 走远端
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "."]
+```
+
+```yaml
+# config/sandbox.yaml —— 每个外部工具的管控口径（唯一事实源）
+mcp:
+  filesystem:
+    read_file:
+      action: allow
+      reason: "只读项目内文件，不改任何状态"
+    write_file:
+      action: approve
+      reason: "会改动项目文件，需要人工确认"
+      grant: write
+```
+
+- **工具带命名空间**：外部工具暴露成 `mcp__<服务器>__<工具>`，不会和内置工具撞名
+  （外部服务器很常见地提供 `read_file` 这种名字）；
+- **没登记的外部工具按最严口径处理**（要审批）——服务器里多出来的工具我们没审过，
+  不能默认信任；
+- **审批口径完全一致**：只读的直接放行，改动的挂起等人批，批完才真的调外部服务器；
+- 服务器连不上只记一条 trace，**不让整轮任务崩掉**。
+
+看一眼当前接了哪些服务器、每个工具什么口径：
+
+```powershell
+.\.venv\Scripts\python.exe -m apcore.cli mcp
+```
+
+`doctor` 第 15 项会真起一个子进程走一遍 MCP 协议，验证：连得上、工具带命名空间、
+只读免审、改动必审、未登记最严，以及"挂起 → 批准 → 恢复 → 真的调到了外部服务器"。
+
+仓库自带一个演示服务器 `examples/mcp_demo_server.py`（一个只读回显工具 + 一个写文件工具），
+默认不启用；要用就在 `config/mcp.yaml` 里把它打开，并在 `sandbox.yaml` 里登记它的口径。
 
 ## 状态持久化（SQLite checkpointer）
 
@@ -285,7 +334,7 @@ git commit -m "说明这次交付了什么"
 
 约定：
 
-- 提交前跑一遍 `python -m apcore.cli doctor`（14 项 PASS）与 `python -m pytest -q`（全绿）。
+- 提交前跑一遍 `python -m apcore.cli doctor`（15 项 PASS）与 `python -m pytest -q`（全绿）。
 - 一次提交一件事，提交信息写清交付内容和自检结果。
 - 运行产物不入库：`.agent/state/`、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env`。
 - 但 L0 宪法与 L1 账本（`.agent/constitution.md`、`goal/decisions/progress/refuted.md`）**要入库**——它们是项目资产，改动必须留痕。
@@ -300,6 +349,4 @@ git commit -m "说明这次交付了什么"
 
 - 用户约束的自动提升 → 用户当面说过的约束还不会自动写进 L1 账本，
   压缩后只能从归档里翻（评测报告里有"该被提升"清单）
-- MCP 工具协议 → 沙箱那道门已经留好（未登记工具按最严处理），
-  但还没有接 MCP 服务器；接进来后走同一个口子、同样受审批管控
 - 租户隔离与鉴权 → API 层中间件

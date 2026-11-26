@@ -17,7 +17,7 @@ from .memory import compress as comp
 from .memory import layers
 from .memory.assemble import build_payload, estimate_messages, estimate_tokens
 from .models import METER, budget_summary, list_models, route
-from .settings import budget_for, checkpoint_keep, ensure_home, limits
+from .settings import budget_for, checkpoint_keep, ensure_home, get_settings, limits
 
 
 def _ok(label: str, detail: str = "") -> bool:
@@ -297,6 +297,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("沙箱与审批", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 15. MCP 工具接入 ==")
+    try:
+        ok_all = _doctor_mcp(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("MCP 接入", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -414,6 +420,149 @@ def _doctor_sandbox(ok_all: bool) -> bool:
         "沙箱与审批",
         f"只读免审 / 改动必审 / 高危直拒 / 未登记按最严；"
         f"挂起→批准→恢复→执行 全链路通；待批清单 {apath.name}",
+    )
+    return ok_all
+
+
+def _demo_mcp_spec():
+    """自带的演示 MCP 服务器（不依赖配置里是否启用）。"""
+    from . import mcp
+
+    server_script = get_settings().project_root / "examples" / "mcp_demo_server.py"
+    return mcp.ServerSpec(
+        name="demo",
+        transport="stdio",
+        command=sys.executable,
+        args=[str(server_script)],
+    )
+
+
+def cmd_mcp(args: argparse.Namespace) -> int:
+    """列出 MCP 服务器、它们提供的工具，以及每个工具的管控口径。"""
+    from . import mcp, sandbox
+
+    specs = mcp.load_servers()
+    if not specs:
+        print("（没有配置任何 MCP 服务器）")
+        return 0
+
+    print("MCP 服务器（配置在 config/mcp.yaml）：")
+    for spec in specs:
+        state = "已启用" if spec.enabled else "未启用"
+        print(f"\n  {spec.name}  [{spec.transport}]  {state}")
+        if not spec.enabled:
+            print("    （未启用，不连接）")
+            continue
+        result = mcp.server_tools(spec)
+        if result.errors:
+            for err in result.errors:
+                print(f"    [连接失败] {err}")
+            continue
+        for tool in result.tools:
+            decision = sandbox.classify(tool.name, {})
+            mark = {
+                sandbox.ALLOW: "自动放行",
+                sandbox.APPROVE: "等人批准",
+                sandbox.DENY: "直接拒绝",
+            }.get(decision.action, decision.action)
+            print(f"    {tool.name}  → {mark}（{decision.reason}）")
+    print("\n口径写在 config/sandbox.yaml 的 mcp: 段里；没登记的工具按最严口径处理（要审批）。")
+    return 0
+
+
+def _doctor_mcp(ok_all: bool) -> bool:
+    """MCP 接入自检：连得上、工具带命名空间、口径对得上、审批链路通。
+
+    用自带的演示服务器（examples/mcp_demo_server.py）跑真实连接，
+    不联网、不花钱，但确实起一个子进程、走一遍 MCP 协议。
+    """
+    from . import approvals as approvals_mod
+    from . import mcp, sandbox
+    from .checkpoint.store import CheckpointStore
+    from .fake import ScriptedChatModel
+    from .graph import resume_task, run_task
+    from langchain_core.messages import AIMessage
+
+    # 1) 配置能读
+    specs = mcp.load_servers()
+    assert specs, "config/mcp.yaml 里一个服务器都没有"
+
+    # 2) 真的连上演示服务器，拿到工具
+    spec = _demo_mcp_spec()
+    loaded = mcp.load_tools([spec], use_cache=False)
+    assert not loaded.errors, f"MCP 服务器连不上：{loaded.errors}"
+    names = [t.name for t in loaded.tools]
+    assert names, "MCP 服务器没有提供任何工具"
+    assert all(n.startswith("mcp__demo__") for n in names), f"工具名没有带命名空间：{names}"
+
+    # 3) 口径：只读免审、改动必审、未登记最严
+    allow_name = "mcp__demo__echo"
+    approve_name = "mcp__demo__write_note"
+    assert allow_name in names, f"演示服务器没有 {allow_name}"
+    assert approve_name in names, f"演示服务器没有 {approve_name}"
+
+    assert sandbox.classify(allow_name, {}).action == sandbox.ALLOW, "MCP 只读工具没放行"
+    assert sandbox.classify(approve_name, {}).action == sandbox.APPROVE, "MCP 改动工具没要求审批"
+    unknown = sandbox.classify("mcp__demo__not_registered", {}).action
+    assert unknown == sandbox.APPROVE, "未登记的 MCP 工具没按最严口径处理"
+
+    # 4) 全链路：模型要用改动类外部工具 → 挂起 → 批准 → 恢复 → 真调到了服务器
+    script = [
+        AIMessage(
+            content="写一条笔记。",
+            tool_calls=[
+                {"name": approve_name, "args": {"text": "自检笔记"}, "id": "m1"}
+            ],
+        ),
+        AIMessage(content="写好了。"),
+    ]
+    model = ScriptedChatModel(model_key="fake", script=script)
+
+    def factory(key: str, with_tools: bool):
+        return model
+
+    scratch = CheckpointStore(ensure_home() / "state" / "_doctor_mcp.db", "sqlite")
+    thread = "doctor-mcp"
+    extra = list(loaded.tools)
+    try:
+        approvals_mod.clear()
+        state = run_task(
+            "写一条笔记",
+            thread_id=thread,
+            model_factory=factory,
+            checkpointer=scratch.saver,
+            snapshot=False,
+            extra_tools=extra,
+        )
+        assert "__interrupt__" in state, "外部改动类工具没有挂起等人批"
+        pending = approvals_mod.pending(thread)
+        assert pending, "挂起时没有登记待批事项"
+        assert pending[0].items[0].tool == approve_name
+
+        approvals_mod.decide(pending[0].id, approvals_mod.APPROVE)
+        after = resume_task(
+            thread,
+            model_factory=factory,
+            checkpointer=scratch.saver,
+            snapshot=False,
+            extra_tools=extra,
+        )
+        assert "__interrupt__" not in after, "批完还是挂着"
+        tool_msgs = [m for m in after["messages"] if getattr(m, "type", "") == "tool"]
+        assert tool_msgs, "没有工具结果"
+        assert "已写入" in tool_msgs[0].content, f"没有真的调到 MCP 服务器：{tool_msgs[0].content}"
+    finally:
+        scratch.close()
+        approvals_mod.clear()
+        for suffix in ("", "-wal", "-shm"):
+            p = Path(str(ensure_home() / "state" / "_doctor_mcp.db") + suffix)
+            if p.exists():
+                p.unlink()
+
+    _ok(
+        "MCP 接入",
+        f"{len(specs)} 个服务器已配置；演示服务器连上并提供 {len(names)} 个工具；"
+        f"只读免审 / 改动必审 / 未登记最严；挂起→批准→恢复→真的调到了外部服务器",
     )
     return ok_all
 
@@ -817,6 +966,9 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--reject", action="store_true", help="拒绝")
     p_ap.add_argument("--call", action="append", default=[], help="只针对某一笔调用（可重复）")
     p_ap.set_defaults(func=cmd_approve)
+
+    p_mcp = sub.add_parser("mcp", help="列出 MCP 服务器、工具与管控口径")
+    p_mcp.set_defaults(func=cmd_mcp)
 
     p_con = sub.add_parser("console", help="启动 Web 控制台")
     p_con.add_argument("--host", default="127.0.0.1")

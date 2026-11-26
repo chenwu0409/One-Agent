@@ -27,6 +27,26 @@ ALLOW = "allow"
 APPROVE = "approve"
 DENY = "deny"
 
+# 外部 MCP 工具的命名空间前缀：mcp__<服务器>__<工具>
+# 带命名空间是为了不和内置工具撞名（外部服务器很常见地提供 read_file）。
+MCP_PREFIX = "mcp__"
+
+
+def mcp_tool_name(server: str, tool: str) -> str:
+    """MCP 工具对外暴露的名字。"""
+    return f"{MCP_PREFIX}{server}__{tool}"
+
+
+def parse_mcp_tool_name(name: str) -> tuple[str, str] | None:
+    """从工具名里拆出 (服务器, 工具)；不是 MCP 工具就返回 None。"""
+    if not name.startswith(MCP_PREFIX):
+        return None
+    rest = name[len(MCP_PREFIX) :]
+    server, sep, tool = rest.partition("__")
+    if not sep or not server or not tool:
+        return None
+    return server, tool
+
 
 @dataclass
 class Decision:
@@ -47,6 +67,23 @@ def _rule(tool_name: str) -> dict[str, Any]:
     rule = tools.get(tool_name)
     if isinstance(rule, dict):
         return rule
+
+    parsed = parse_mcp_tool_name(tool_name)
+    if parsed:
+        # 外部 MCP 工具：口径写在 sandbox.yaml 的 mcp: 段里。
+        # 没登记的工具按最严处理——我们不知道它会干什么。
+        server, tool = parsed
+        server_rules = (rules.get("mcp", {}) or {}).get(server) or {}
+        mcp_rule = server_rules.get(tool)
+        if isinstance(mcp_rule, dict):
+            return mcp_rule
+        defaults = rules.get("defaults", {}) or {}
+        return {
+            "action": defaults.get("action", APPROVE),
+            "reason": f"外部工具 {server}/{tool} 未登记口径，按最严格口径处理",
+            "grant": "",
+        }
+
     defaults = rules.get("defaults", {}) or {}
     return {
         "action": defaults.get("action", APPROVE),
@@ -145,5 +182,11 @@ def describe(tool_name: str, args: dict[str, Any] | None = None) -> str:
         return f"委派子任务（{role}）：{args.get('objective', '')}"
     if tool_name == "read_file":
         return f"读取文件：{args.get('path', '')}"
+    parsed = parse_mcp_tool_name(tool_name)
+    if parsed:
+        server, tool = parsed
+        detail = ", ".join(f"{k}={v}" for k, v in list(args.items())[:3])
+        text = f"调用外部工具（{server}/{tool}）"
+        return text + (f"：{detail}" if detail else "")
     detail = ", ".join(f"{k}={v}" for k, v in list(args.items())[:3])
     return f"调用工具 {tool_name}" + (f"（{detail}）" if detail else "")

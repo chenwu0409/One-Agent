@@ -1,0 +1,28 @@
+# MCP 服务器接入方式：外部工具从哪儿来、怎么连。
+#
+# 这个文件只管"连接"；"能不能直接做、要不要先问人"写在 config/sandbox.yaml 的
+# `mcp:` 段里——那边是唯一的口径事实源。
+#
+# 三种接入方式：
+#   stdio —— 起一个本地子进程（command + args）
+#   http  —— 远端 MCP 服务（url）
+#   sse   —— 远端 MCP 服务（旧版 SSE 协议，url）
+#
+# command 写 python / python3 时用当前解释器跑，不用在配置里写死路径。
+
+servers:
+  # 自带的演示服务器：只有一个只读回显工具和一个写文件工具，
+  # 用来验证"MCP 工具从同一道沙箱口进、一样受审批管控"这条链路。
+  # 默认不启用——要用先在 sandbox.yaml 里登记它的工具口径。
+  demo:
+    enabled: false
+    transport: stdio
+    command: python
+    args: ["examples/mcp_demo_server.py"]
+
+  # 接真实服务器的例子（把 enabled 打开、把地址换成自己的）：
+  # filesystem:
+  #   enabled: true
+  #   transport: stdio
+  #   command: npx
+  #   args: ["-y", "@modelcontextprotocol/server-filesystem", "."]

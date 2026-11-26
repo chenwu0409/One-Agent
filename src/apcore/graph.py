@@ -19,6 +19,7 @@ from langgraph.types import Command, interrupt
 
 from . import approvals as approvals_mod
 from . import grants as grants_mod
+from . import mcp
 from . import sandbox
 from .checkpoint.audit import snapshot_checkpoint, snapshot_state
 from .checkpoint.store import get_store
@@ -109,8 +110,22 @@ def make_nodes(
     force_model: str | None = None,
     tools_enabled: bool = True,
     thread_id: str = "default",
+    extra_tools: Sequence[Any] | None = None,
 ) -> dict[str, Any]:
     tools = all_tools() if tools_enabled else []
+    if tools_enabled:
+        # 外部 MCP 工具从同一道沙箱口进：口径一样，审批一样。
+        # 连不上就当没有这些工具，不让整个图挂掉。
+        mcp_result = mcp.load_tools()
+        for err in mcp_result.errors:
+            trace.write("mcp_load_error", error=err)
+        if mcp_result.tools:
+            trace.write("mcp_tools_loaded", tools=[t.name for t in mcp_result.tools])
+        tools = tools + list(mcp_result.tools)
+    if extra_tools:
+        # 额外注入的工具（自检与测试用：直接塞一个 MCP 工具进来，
+        # 不用改配置就把它当外部工具走一遍闸门）。
+        tools = tools + list(extra_tools)
     tools_by_name = tool_map(tools)
     model_cache: dict[str, Any] = {}
     # 工具签名的成本：每次带工具的调用都要发出去、都要计费。
@@ -409,6 +424,7 @@ def build_graph(
     checkpointer=None,
     force_model: str | None = None,
     tools_enabled: bool = True,
+    extra_tools: Sequence[Any] | None = None,
 ):
     """编译主图。
 
@@ -417,6 +433,7 @@ def build_graph(
 
     force_model：钉死一个模型键，跳过自动路由——网页上用户选了哪个模型就用哪个。
     tools_enabled=False：纯聊天模式，不挂工具。
+    extra_tools：额外注入的工具（自检与测试用）。
     """
     nodes = make_nodes(
         TraceWriter(thread_id),
@@ -425,6 +442,7 @@ def build_graph(
         force_model,
         tools_enabled,
         thread_id,
+        extra_tools,
     )
     graph = StateGraph(AgentState)
 
@@ -458,6 +476,7 @@ def run_task(
     snapshot: bool = True,
     force_model: str | None = None,
     tools_enabled: bool = True,
+    extra_tools: Sequence[Any] | None = None,
 ):
     """跑一个任务。
 
@@ -474,6 +493,7 @@ def run_task(
         checkpointer=checkpointer,
         force_model=force_model,
         tools_enabled=tools_enabled,
+        extra_tools=extra_tools,
     )
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 60}
 
@@ -513,6 +533,7 @@ def resume_task(
     force_model: str | None = None,
     tools_enabled: bool = True,
     snapshot: bool = True,
+    extra_tools: Sequence[Any] | None = None,
 ):
     """从断点继续跑。
 
@@ -527,6 +548,7 @@ def resume_task(
         checkpointer=checkpointer,
         force_model=force_model,
         tools_enabled=tools_enabled,
+        extra_tools=extra_tools,
     )
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 60}
     saver = checkpointer if checkpointer is not None else get_store().saver
