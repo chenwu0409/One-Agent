@@ -28,6 +28,12 @@ def render_markdown(report: EvalReport) -> str:
     lines.append(f"- 红线存活率（可回取即算活）：{report.survived_ratio:.0%}")
     lines.append(f"- 关键诉求可见率（这一轮看得见）：{report.visible_ratio:.0%}")
     lines.append(f"- 可回取性检查：{'通过' if report.archive_ok else '未通过'}")
+    probed = [r for r in report.results if r.probe_answer_hit is not None]
+    if probed:
+        hits = sum(1 for r in probed if r.probe_answer_hit)
+        lines.append(
+            f"- 压缩后还能答对（真实模型探测）：{hits}/{len(probed)}"
+        )
     lines.append("")
 
     lines.append("## 逐样本结果")
@@ -73,6 +79,20 @@ def render_markdown(report: EvalReport) -> str:
         lines.append("|---|---|---|")
         for r, o in invisible:
             lines.append(f"| {r.case.title} | {o.fact.text[:60]} | {o.where} |")
+        lines.append("")
+
+    # 深度探测：压缩后模型还答不答得对（行为指标，不只是结构指标）
+    probed = [r for r in report.results if r.probe_answer_hit is not None]
+    if probed:
+        lines.append("## 压缩后还能不能答对（真实模型探测）")
+        lines.append("")
+        lines.append("问一个只有被压掉的原文里才有答案的问题，看模型答不答得对。")
+        lines.append("")
+        lines.append("| 样本 | 答对 |")
+        lines.append("|---|---|")
+        for r in probed:
+            mark = "是" if r.probe_answer_hit else "**否**"
+            lines.append(f"| {r.case.title} | {mark} |")
         lines.append("")
 
     promote = report.promote_items

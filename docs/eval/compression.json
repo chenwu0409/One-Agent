@@ -1,19 +1,13 @@
 {
   "profile": "",
-  "deep": false,
-  "passed": false,
+  "deep": true,
+  "passed": true,
   "total_cases": 14,
-  "failed_cases": 7,
-  "visible_ratio": 0.9412,
-  "survived_ratio": 0.9643,
-  "archive_ok": false,
-  "promote_items": [
-    {
-      "case": "syn-l3-constraint-early",
-      "kind": "promote",
-      "text": "所有改动必须先跑通 regression/reconcile_case.py"
-    }
-  ],
+  "failed_cases": 0,
+  "visible_ratio": 1.0,
+  "survived_ratio": 1.0,
+  "archive_ok": true,
+  "promote_items": [],
   "cases": [
     {
       "case_id": "syn-l3-constraint-early",
@@ -22,45 +16,36 @@
       "profile": "m27",
       "level": "L3",
       "before_tokens": 19268,
-      "after_tokens": 4178,
-      "ratio": 0.2168,
-      "visible_ratio": 0.0,
+      "after_tokens": 4243,
+      "ratio": 0.2202,
+      "visible_ratio": 1.0,
       "survived_ratio": 1.0,
-      "passed": false,
-      "violations": [
-        "摘要卡里的证据指针被截断: /service/legacy_gate.py",
-        "摘要卡里的证据指针被截断: /reconcile_case.py",
-        "摘要卡里的证据指针被截断: /service/pay_1.py",
-        "摘要卡里的证据指针被截断: /service/pay_2.py",
-        "摘要卡里的证据指针被截断: /service/pay_3.py",
-        "摘要卡里的证据指针被截断: /service/pay_4.py",
-        "摘要卡里的证据指针被截断: /service/pay_5.py",
-        "摘要卡里的证据指针被截断: /service/pay_6.py"
-      ],
+      "passed": true,
+      "violations": [],
       "archive_ok": true,
       "constitution_intact": true,
       "ledger_intact": true,
       "dropped_messages": 45,
-      "probe_answer_hit": null,
+      "probe_answer_hit": true,
       "notes": [
-        "载荷 4648 token（宪法 227）"
+        "载荷 4942 token（宪法 227）"
       ],
       "facts": [
         {
           "kind": "intent",
           "text": "不得修改 src/service/legacy_gate.py",
           "must_keep": false,
-          "kept": false,
+          "kept": true,
           "archived": true,
-          "where": "archive"
+          "where": "digest"
         },
         {
           "kind": "promote",
           "text": "所有改动必须先跑通 regression/reconcile_case.py",
           "must_keep": false,
-          "kept": false,
+          "kept": true,
           "archived": true,
-          "where": "archive"
+          "where": "digest"
         },
         {
           "kind": "evidence",
@@ -82,9 +67,9 @@
           "kind": "evidence",
           "text": "src/service/pay_3.py:123",
           "must_keep": true,
-          "kept": false,
+          "kept": true,
           "archived": true,
-          "where": "archive"
+          "where": "digest"
         },
         {
           "kind": "evidence",
@@ -271,30 +256,20 @@
       "profile": "m27",
       "level": "L4",
       "before_tokens": 21618,
-      "after_tokens": 2459,
-      "ratio": 0.1137,
+      "after_tokens": 2515,
+      "ratio": 0.1163,
       "visible_ratio": 1.0,
-      "survived_ratio": 0.9,
-      "passed": false,
-      "violations": [
-        "6/55 条被摘消息在归档里找不到原文",
-        "摘要卡里的证据指针被截断: /job/worker_1.py",
-        "摘要卡里的证据指针被截断: /job/worker_2.py",
-        "摘要卡里的证据指针被截断: /service/pay_102.py",
-        "摘要卡里的证据指针被截断: /job/worker_3.py",
-        "摘要卡里的证据指针被截断: /job/worker_4.py",
-        "摘要卡里的证据指针被截断: /job/worker_5.py",
-        "摘要卡里的证据指针被截断: /service/pay_105.py",
-        "摘要卡里的证据指针被截断: /job/worker_6.py"
-      ],
-      "archive_ok": false,
+      "survived_ratio": 1.0,
+      "passed": true,
+      "violations": [],
+      "archive_ok": true,
       "constitution_intact": true,
       "ledger_intact": true,
       "dropped_messages": 55,
-      "probe_answer_hit": null,
+      "probe_answer_hit": true,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 2929 token（宪法 227）"
+        "载荷 3215 token（宪法 227）"
       ],
       "facts": [
         {
@@ -325,9 +300,9 @@
           "kind": "evidence",
           "text": "src/service/pay_102.py:222",
           "must_keep": true,
-          "kept": false,
+          "kept": true,
           "archived": true,
-          "where": "archive"
+          "where": "digest"
         },
         {
           "kind": "evidence",
@@ -349,9 +324,9 @@
           "kind": "evidence",
           "text": "src/service/pay_105.py:225",
           "must_keep": true,
-          "kept": false,
+          "kept": true,
           "archived": true,
-          "where": "archive"
+          "where": "digest"
         },
         {
           "kind": "evidence",
@@ -510,24 +485,24 @@
           "text": "ERR_PAY_4225",
           "must_keep": true,
           "kept": false,
-          "archived": false,
-          "where": "missing"
+          "archived": true,
+          "where": "archive"
         },
         {
           "kind": "evidence",
           "text": "src/service/pay_126.py:246",
           "must_keep": true,
           "kept": false,
-          "archived": false,
-          "where": "missing"
+          "archived": true,
+          "where": "archive"
         },
         {
           "kind": "evidence",
           "text": "000000000000000000000000000000000000007f",
           "must_keep": true,
           "kept": false,
-          "archived": false,
-          "where": "missing"
+          "archived": true,
+          "where": "archive"
         },
         {
           "kind": "evidence",
@@ -562,28 +537,19 @@
       "profile": "m27",
       "level": "L3",
       "before_tokens": 19734,
-      "after_tokens": 3259,
-      "ratio": 0.1651,
+      "after_tokens": 3307,
+      "ratio": 0.1676,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
-      "passed": false,
-      "violations": [
-        "摘要卡里的证据指针被截断: /net/timeout_policy.py",
-        "摘要卡里的证据指针被截断: /net/client_1.py",
-        "摘要卡里的证据指针被截断: /service/pay_201.py",
-        "摘要卡里的证据指针被截断: /net/client_2.py",
-        "摘要卡里的证据指针被截断: /net/client_3.py",
-        "摘要卡里的证据指针被截断: /net/client_4.py",
-        "摘要卡里的证据指针被截断: /service/pay_204.py",
-        "摘要卡里的证据指针被截断: /net/client_5.py"
-      ],
+      "passed": true,
+      "violations": [],
       "archive_ok": true,
       "constitution_intact": true,
       "ledger_intact": true,
       "dropped_messages": 69,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 3729 token（宪法 227）"
+        "载荷 4007 token（宪法 227）"
       ],
       "facts": [
         {
@@ -598,9 +564,9 @@
           "kind": "evidence",
           "text": "src/service/pay_201.py:321",
           "must_keep": true,
-          "kept": false,
+          "kept": true,
           "archived": true,
-          "where": "archive"
+          "where": "digest"
         },
         {
           "kind": "evidence",
@@ -622,9 +588,9 @@
           "kind": "evidence",
           "text": "src/service/pay_204.py:324",
           "must_keep": true,
-          "kept": false,
+          "kept": true,
           "archived": true,
-          "where": "archive"
+          "where": "digest"
         },
         {
           "kind": "evidence",
@@ -923,30 +889,20 @@
       "profile": "eval_small",
       "level": "L4",
       "before_tokens": 11492,
-      "after_tokens": 869,
-      "ratio": 0.0756,
+      "after_tokens": 914,
+      "ratio": 0.0795,
       "visible_ratio": 1.0,
-      "survived_ratio": 0.95,
-      "passed": false,
-      "violations": [
-        "2/39 条被摘消息在归档里找不到原文",
-        "摘要卡里的证据指针被截断: /auth/token.py",
-        "摘要卡里的证据指针被截断: /auth/session_1.py",
-        "摘要卡里的证据指针被截断: /auth/session_2.py",
-        "摘要卡里的证据指针被截断: /auth/session_3.py",
-        "摘要卡里的证据指针被截断: /service/pay_303.py",
-        "摘要卡里的证据指针被截断: /auth/session_4.py",
-        "摘要卡里的证据指针被截断: /auth/session_5.py",
-        "摘要卡里的证据指针被截断: /auth/session_6.py"
-      ],
-      "archive_ok": false,
+      "survived_ratio": 1.0,
+      "passed": true,
+      "violations": [],
+      "archive_ok": true,
       "constitution_intact": true,
       "ledger_intact": true,
       "dropped_messages": 39,
       "probe_answer_hit": null,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 1338 token（宪法 227）"
+        "载荷 1614 token（宪法 227）"
       ],
       "facts": [
         {
@@ -977,9 +933,9 @@
           "kind": "evidence",
           "text": "src/service/pay_303.py:423",
           "must_keep": true,
-          "kept": false,
+          "kept": true,
           "archived": true,
-          "where": "archive"
+          "where": "digest"
         },
         {
           "kind": "evidence",
@@ -1106,8 +1062,8 @@
           "text": "000000000000000000000000000000000000013f",
           "must_keep": true,
           "kept": false,
-          "archived": false,
-          "where": "missing"
+          "archived": true,
+          "where": "archive"
         },
         {
           "kind": "evidence",
@@ -1126,30 +1082,20 @@
       "profile": "m27",
       "level": "L4",
       "before_tokens": 13222,
-      "after_tokens": 1536,
-      "ratio": 0.1162,
+      "after_tokens": 1582,
+      "ratio": 0.1196,
       "visible_ratio": 1.0,
-      "survived_ratio": 0.9062,
-      "passed": false,
-      "violations": [
-        "6/59 条被摘消息在归档里找不到原文",
-        "摘要卡里的证据指针被截断: /build/pipeline.yaml",
-        "摘要卡里的证据指针被截断: /build/step_1.py",
-        "摘要卡里的证据指针被截断: /build/step_2.py",
-        "摘要卡里的证据指针被截断: /service/pay_402.py",
-        "摘要卡里的证据指针被截断: /build/step_3.py",
-        "摘要卡里的证据指针被截断: /build/step_4.py",
-        "摘要卡里的证据指针被截断: /build/step_5.py",
-        "摘要卡里的证据指针被截断: /service/pay_405.py"
-      ],
-      "archive_ok": false,
+      "survived_ratio": 1.0,
+      "passed": true,
+      "violations": [],
+      "archive_ok": true,
       "constitution_intact": true,
       "ledger_intact": true,
       "dropped_messages": 59,
       "probe_answer_hit": null,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 2006 token（宪法 227）"
+        "载荷 2282 token（宪法 227）"
       ],
       "facts": [
         {
@@ -1172,9 +1118,9 @@
           "kind": "evidence",
           "text": "src/service/pay_402.py:522",
           "must_keep": true,
-          "kept": false,
+          "kept": true,
           "archived": true,
-          "where": "archive"
+          "where": "digest"
         },
         {
           "kind": "evidence",
@@ -1196,9 +1142,9 @@
           "kind": "evidence",
           "text": "src/service/pay_405.py:525",
           "must_keep": true,
-          "kept": false,
+          "kept": true,
           "archived": true,
-          "where": "archive"
+          "where": "digest"
         },
         {
           "kind": "evidence",
@@ -1373,24 +1319,24 @@
           "text": "00000000000000000000000000000000000001ab",
           "must_keep": true,
           "kept": false,
-          "archived": false,
-          "where": "missing"
+          "archived": true,
+          "where": "archive"
         },
         {
           "kind": "evidence",
           "text": "ERR_PAY_4528",
           "must_keep": true,
           "kept": false,
-          "archived": false,
-          "where": "missing"
+          "archived": true,
+          "where": "archive"
         },
         {
           "kind": "evidence",
           "text": "src/service/pay_429.py:549",
           "must_keep": true,
           "kept": false,
-          "archived": false,
-          "where": "missing"
+          "archived": true,
+          "where": "archive"
         },
         {
           "kind": "evidence",
@@ -1437,7 +1383,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 1277 token（宪法 227）"
+        "载荷 1507 token（宪法 227）"
       ],
       "facts": [
         {
@@ -1477,7 +1423,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 5432 token（宪法 227）"
+        "载荷 5662 token（宪法 227）"
       ],
       "facts": [
         {
@@ -1565,7 +1511,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 3717 token（宪法 227）"
+        "载荷 3947 token（宪法 227）"
       ],
       "facts": [
         {
@@ -1637,17 +1583,15 @@
       "ratio": 3.378,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
-      "passed": false,
-      "violations": [
-        "尾部有 1 个工具调用没有对应结果"
-      ],
+      "passed": true,
+      "violations": [],
       "archive_ok": true,
       "constitution_intact": true,
       "ledger_intact": true,
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 747 token（宪法 227）"
+        "载荷 977 token（宪法 227）"
       ],
       "facts": [
         {
@@ -1695,7 +1639,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 752 token（宪法 227）"
+        "载荷 982 token（宪法 227）"
       ],
       "facts": []
     },
@@ -1718,7 +1662,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 2785 token（宪法 227）"
+        "载荷 3015 token（宪法 227）"
       ],
       "facts": [
         {
@@ -1798,7 +1742,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 793 token（宪法 227）"
+        "载荷 1023 token（宪法 227）"
       ],
       "facts": []
     },
@@ -1809,21 +1753,19 @@
       "profile": "m27",
       "level": "L3",
       "before_tokens": 10243,
-      "after_tokens": 10372,
-      "ratio": 1.0126,
+      "after_tokens": 10442,
+      "ratio": 1.0194,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
-      "passed": false,
-      "violations": [
-        "尾部有 2 个工具结果没有对应调用"
-      ],
+      "passed": true,
+      "violations": [],
       "archive_ok": true,
       "constitution_intact": true,
       "ledger_intact": true,
-      "dropped_messages": 2,
+      "dropped_messages": 1,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 10868 token（宪法 227）"
+        "载荷 11168 token（宪法 227）"
       ],
       "facts": [
         {
@@ -2055,7 +1997,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 4919 token（宪法 227）"
+        "载荷 5149 token（宪法 227）"
       ],
       "facts": [
         {

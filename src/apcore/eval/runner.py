@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import re
 import tempfile
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -88,19 +89,55 @@ def run_eval(
         for case in cases:
             result = run_case(case, archive_home=archive_home)
             if deep and case.probe_question and probe_model is not None:
-                result.probe_answer_hit = _probe(case, probe_model)
+                result.probe_answer_hit = _probe(case, probe_model, archive_home)
             report.results.append(result)
 
     return report
 
 
-def _probe(case: EvalCase, probe_model: Callable[[Sequence[Any]], str]) -> bool:
+def _answer_matches(answer: str, expected: str) -> bool:
+    """判断模型答得对不对。
+
+    宽松匹配，但要挡住"答的是另一个文件"这种真错：
+    - 期望答案完整出现 → 对；
+    - 只给了文件名（期望的是完整路径）→ 也算对——
+      问题是"只回答文件名"，模型答 `legacy_gate.py` 是对的，
+      拿完整路径去卡它属于尺子自己有问题；
+    - 但文件名必须和期望一致，不能张冠李戴。
+    """
+    text = (answer or "").strip().lower()
+    want = expected.strip().lower()
+    if not want:
+        return False
+    if want in text:
+        return True
+    # 期望是路径时，允许只答文件名
+    if "/" in want or "\\" in want:
+        name = want.replace("\\", "/").rsplit("/", 1)[-1]
+        if name and name in text:
+            # 排除"答成了另一个同名文件"的情况：文本里若出现了别的路径，不算对
+            other_paths = [
+                p
+                for p in re.findall(r"[A-Za-z0-9_./\\-]+\.[A-Za-z0-9]{1,6}", text)
+                if p.lower() != name and name.lower() in p.lower()
+            ]
+            if not other_paths:
+                return True
+    return False
+
+
+def _probe(
+    case: EvalCase,
+    probe_model: Callable[[Sequence[Any]], str],
+    archive_home: Path,
+) -> bool:
     """压缩后还能不能答出只有原文里才有的问题。"""
     compression = comp.compress(
         case.messages,
         profile=case.profile,
         stage=case.title[:40],
         force_level=case.force_level,
+        archive_home=archive_home,
     )
     payload, _ = build_payload(
         case.messages,
@@ -115,7 +152,7 @@ def _probe(case: EvalCase, probe_model: Callable[[Sequence[Any]], str]) -> bool:
         answer = probe_model(messages)
     except Exception as exc:  # noqa: BLE001  探测失败不能影响其它判定
         return False
-    return case.probe_answer.strip().lower() in (answer or "").strip().lower()
+    return _answer_matches(answer, case.probe_answer)
 
 
 def make_probe_model(model_key: str) -> Callable[[Sequence[Any]], str]:

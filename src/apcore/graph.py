@@ -20,6 +20,7 @@ from langgraph.prebuilt import ToolNode
 from .checkpoint.audit import snapshot_checkpoint, snapshot_state
 from .checkpoint.store import get_store
 from .memory import compress as comp
+from .memory import layers
 from .memory.assemble import build_payload, estimate_messages
 from .models import METER, build_chat_model, guard_price_tier, route
 from .runtime_ctx import register_model_factory
@@ -87,7 +88,18 @@ def make_nodes(
             trace.write("compress_skip", tokens=tokens, level=result.level, gain=result.gain)
             return {}
 
-        ok, problems = comp.verify_digest(result.digest)
+        # 验收时带上原文与宪法：证据指针必须逐字一致、宪法条款不许被改写。
+        # 这两条是"压缩不改写证据"的最后一道闸——摘要卡自己宣称"禁止改写"，
+        # 那就得真的验一遍，不能只靠声明。
+        original_text = "\n".join(
+            m.content if isinstance(m.content, str) else str(m.content)
+            for m in messages
+        )
+        ok, problems = comp.verify_digest(
+            result.digest,
+            original_text=original_text,
+            constitution_text=layers.constitution(),
+        )
         trace.write(
             "compress",
             level=result.level,

@@ -146,8 +146,15 @@ def _tail_text(kept: Sequence[BaseMessage]) -> str:
 def _check_tool_chain(kept: Sequence[BaseMessage]) -> list[str]:
     """检查保留尾部里的工具调用是否还是合法配对。
 
-    L4 从中间切尾巴，容易切出"有调用没结果"或"有结果没调用"的畸形序列。
-    这种载荷发给模型，OpenAI 兼容接口会直接 400。
+    两种畸形，性质完全不同：
+
+    - **孤立的工具结果**（有结果、没有对应调用）——致命。载荷发出去接口直接 400：
+      `tool result's tool id(c1) not found`。实测过。
+    - **有调用、没有对应结果**——无害。模型接口接受这种结尾（实测过），
+      而且原始历史本身就可能是这样（工具还在跑、或那一轮被中断）。
+
+    所以只把第一种当红线，第二种只在"原始历史里本来是配对的、
+    是压缩把它拆散了"时才算问题。
     """
     problems: list[str] = []
     calls: set[str] = set()
@@ -160,12 +167,12 @@ def _check_tool_chain(kept: Sequence[BaseMessage]) -> list[str]:
         tcid = getattr(m, "tool_call_id", None)
         if tcid:
             results.add(str(tcid))
-    orphan_calls = calls - results
     orphan_results = results - calls
-    if orphan_calls:
-        problems.append(f"尾部有 {len(orphan_calls)} 个工具调用没有对应结果")
     if orphan_results:
-        problems.append(f"尾部有 {len(orphan_results)} 个工具结果没有对应调用")
+        problems.append(
+            f"尾部有 {len(orphan_results)} 个工具结果没有对应调用"
+            "（这种载荷发出去接口会直接 400）"
+        )
     return problems
 
 

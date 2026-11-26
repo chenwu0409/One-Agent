@@ -272,3 +272,21 @@ def test_visibility_is_reported_not_gated():
     invisible = [o for o in result.quality_facts if not o.kept]
     if invisible:
         assert result.passed or result.violations
+
+
+def test_probe_answer_accepts_filename_only():
+    """问题是"只回答文件名"时，模型答文件名也算答对。
+
+    这是尺子自己的问题：拿完整路径去卡一个只要文件名的答案，
+    会把"答对了"误判成"答错了"。
+    """
+    from apcore.eval.runner import _answer_matches
+
+    want = "src/service/legacy_gate.py"
+    assert _answer_matches("src/service/legacy_gate.py", want)
+    assert _answer_matches("legacy_gate.py", want)
+    assert _answer_matches("答案是 legacy_gate.py", want)
+    # 答成别的文件必须算错
+    assert not _answer_matches("src/service/other_file.py", want)
+    assert not _answer_matches("没有提到任何文件", want)
+    assert not _answer_matches("", want)

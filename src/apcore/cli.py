@@ -100,7 +100,14 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         msgs = _synthetic_history(rounds=160)
         before = estimate_messages(msgs)
         result = comp.compress(msgs, stage="doctor", force_level="L3")
-        ok, problems = comp.verify_digest(result.digest)
+        original_text = "\n".join(
+            m.content if isinstance(m.content, str) else str(m.content) for m in msgs
+        )
+        ok, problems = comp.verify_digest(
+            result.digest,
+            original_text=original_text,
+            constitution_text=layers.constitution(),
+        )
         _ok(
             "压缩生效",
             f"{before} -> {result.after_tokens}（回收 {result.gain}），级别 {result.level}",
