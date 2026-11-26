@@ -297,41 +297,17 @@ def touch(tenant_id: str, token_id: str) -> None:
 
 def audit(tenant_id: str, event: str, **fields: Any) -> None:
     """写一条审计流水（落在租户自己的目录里，跨租户互不可见）。"""
-    from .tenancy import tenant_home
+    from . import audit as audit_mod
 
-    try:
-        folder = tenant_home(tenant_id) / "trace"
-        folder.mkdir(parents=True, exist_ok=True)
-        record = {"ts": _stamp(), "event": event, **fields}
-        with (folder / "audit.jsonl").open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
-    except OSError:
-        # 审计写失败不能阻断业务动作（与"写记忆失败不阻断"同一口径）
-        return
+    # 走统一审计层：字段先过一遍脱敏，明文密钥不会进流水
+    audit_mod.record(event, tenant_id=tenant_id, **fields)
 
 
 def read_audit(tenant_id: str, limit: int = 200) -> list[dict[str, Any]]:
     """读审计流水（最近的在前）。"""
-    from .tenancy import tenant_home
+    from . import audit as audit_mod
 
-    path = tenant_home(tenant_id) / "trace" / "audit.jsonl"
-    if not path.exists():
-        return []
-    out: list[dict[str, Any]] = []
-    try:
-        for line in path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                out.append(json.loads(line))
-            except ValueError:
-                continue
-    except OSError:
-        return []
-    if limit > 0:
-        out = out[-limit:]
-    return list(reversed(out))
+    return audit_mod.read(tenant_id, limit=limit)
 
 
 # --------------------------------------------------------------------------

@@ -362,6 +362,41 @@ class TenantView(BaseModel):
     home: str = ""
 
 
+class AuditEntry(BaseModel):
+    """一条审计流水：谁、何时、做了什么、结果。"""
+
+    ts: str = ""
+    event: str = ""
+    actor: str = ""
+    result: str = ""
+    detail: dict[str, Any] = Field(default_factory=dict)
+
+
+class AuditSummary(BaseModel):
+    """审计概览。"""
+
+    total: int = 0
+    events: dict[str, int] = Field(default_factory=dict)
+    latest: dict[str, str] = Field(default_factory=dict)
+
+
+class SecretFinding(BaseModel):
+    """体检命中的一处疑似明文密钥（只给位置与掩码，不给原文）。"""
+
+    file: str = ""
+    line: int = 0
+    kind: str = ""
+    masked: str = ""
+
+
+class SecretScanReport(BaseModel):
+    """脱敏体检报告。"""
+
+    scanned_files: int = 0
+    findings: list[SecretFinding] = Field(default_factory=list)
+    clean: bool = True
+
+
 class Event(BaseModel):
     """统一事件流里的一条事件。"""
 

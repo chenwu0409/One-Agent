@@ -336,6 +336,53 @@ def v1_revoke_constraint(entry_id: str, request: Request) -> dict[str, Any]:
         raise exc
 
 
+@app.get("/v1/audit")
+def v1_list_audit(
+    request: Request,
+    limit: int = 200,
+    event: str = "",
+    since: str = "",
+) -> dict[str, Any]:
+    """看本租户的审计流水。"""
+    identity = current_identity(request)
+    try:
+        items = service.list_audit(identity, limit=limit, event=event, since=since)
+        return {"items": [i.model_dump() for i in items]}
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.get("/v1/audit/summary")
+def v1_audit_summary(request: Request) -> dict[str, Any]:
+    """本租户的审计概览（各类事件各多少条）。"""
+    identity = current_identity(request)
+    try:
+        return service.audit_summary(identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.get("/v1/audit/export")
+def v1_export_audit(request: Request, fmt: str = "jsonl") -> dict[str, Any]:
+    """导出本租户的审计流水（jsonl / csv）。"""
+    identity = current_identity(request)
+    try:
+        content = service.export_audit(identity, fmt=fmt)
+        return {"format": fmt, "content": content}
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/audit/scan")
+def v1_scan_secrets(request: Request) -> dict[str, Any]:
+    """脱敏体检：日志与 trace 里有没有明文密钥漏进去。"""
+    identity = current_identity(request)
+    try:
+        return service.scan_secrets(identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
 @app.get("/v1/tenants")
 def v1_list_tenants(request: Request) -> dict[str, Any]:
     """看全部租户（令牌只显示环境变量名）。"""

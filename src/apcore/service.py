@@ -30,6 +30,8 @@ from .contract import (
     ApprovalDecisionRequest,
     ApprovalItemView,
     ApprovalView,
+    AuditEntry,
+    AuditSummary,
     ConstraintView,
     ConstitutionProposalRequest,
     ConstitutionProposalView,
@@ -41,6 +43,8 @@ from .contract import (
     ModelTestRequest,
     RunRequest,
     RunResponse,
+    SecretFinding,
+    SecretScanReport,
     TenantCreateRequest,
     TenantUpdateRequest,
     TenantView,
@@ -436,6 +440,13 @@ def revoke_constraint(entry_id: str, identity: Identity) -> ConstraintView:
     target = items.get(new_id)
     if target is None:  # 写失败了（只记 trace 不阻断）：把原条目退回去
         raise ServiceError(contract.ERROR_UPSTREAM, "撤销记录没写成功")
+    _audit(
+        "constraint.revoked",
+        identity,
+        entry_id=entry_id,
+        record_id=new_id,
+        result="ok",
+    )
     return _constraint_view(target)
 
 
@@ -502,6 +513,14 @@ def create_tenant(req: TenantCreateRequest, identity: Identity) -> TenantView:
         )
     except ValueError as exc:
         raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+    _audit(
+        "tenant.created",
+        identity,
+        tenant=req.tenant_id,
+        scopes=list(req.scopes or []),
+        budget_profile=req.budget_profile,
+        result="ok",
+    )
     return TenantView(id=req.tenant_id, name=req.name, scopes=list(req.scopes or []))
 
 
@@ -543,6 +562,12 @@ def set_tenant_disabled(
         entry = tenant_admin.set_disabled(tenant_id, disabled)
     except ValueError as exc:
         raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+    _audit(
+        "tenant.disabled" if disabled else "tenant.enabled",
+        identity,
+        tenant=tenant_id,
+        result="ok",
+    )
     return TenantView(id=tenant_id, **tenant_admin.tenant_view(entry))
 
 
@@ -614,6 +639,14 @@ def apply_constitution_proposal(
     target = items.get(proposal_id)
     if target is None:
         raise ServiceError(contract.ERROR_NOT_FOUND, "提议不存在")
+    _audit(
+        "constitution.applied",
+        identity,
+        proposal_id=proposal_id,
+        clause=target.applied_clause,
+        snapshot=target.snapshot,
+        result="ok",
+    )
     return ConstitutionProposalView(**target.as_dict())
 
 
@@ -677,6 +710,89 @@ def revoke_token(token_id: str, identity: Identity) -> TokenView:
 
 
 # --------------------------------------------------------------------------
+# 审计与脱敏体检
+# --------------------------------------------------------------------------
+
+
+def _audit(event: str, identity: Identity, **fields: Any) -> None:
+    """写一条审计流水（写失败不阻断业务）。
+
+    审计是"事后能查"的东西，不是业务的前置条件——写不进去只该少一条记录，
+    不该让业务动作失败（与"写记忆失败不阻断"同一口径）。
+    """
+    from . import audit as audit_mod
+
+    actor = identity.principal or "unknown"
+    try:
+        audit_mod.record(
+            event,
+            tenant_id=identity.tenant_id,
+            actor=actor,
+            **fields,
+        )
+    except Exception:  # noqa: BLE001 审计失败不能拖垮业务
+        return
+
+
+def list_audit(
+    identity: Identity, *, limit: int = 200, event: str = "", since: str = ""
+) -> list[AuditEntry]:
+    """看本租户的审计流水（最近的在前）。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from . import audit as audit_mod
+
+    return [
+        AuditEntry(
+            ts=str(item.get("ts", "")),
+            event=str(item.get("event", "")),
+            actor=str(item.get("actor", "")),
+            result=str(item.get("result", "")),
+            detail={
+                k: v
+                for k, v in item.items()
+                if k not in ("ts", "event", "actor", "result")
+            },
+        )
+        for item in audit_mod.read(identity.tenant_id, limit=limit, event=event, since=since)
+    ]
+
+
+def export_audit(identity: Identity, *, fmt: str = "jsonl") -> str:
+    """导出本租户的审计流水（`jsonl` / `csv`）。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from . import audit as audit_mod
+
+    if fmt not in ("jsonl", "csv"):
+        raise ServiceError(contract.ERROR_INVALID, f"不支持的导出格式：{fmt}")
+    return audit_mod.export(identity.tenant_id, fmt=fmt)
+
+
+def audit_summary(identity: Identity) -> AuditSummary:
+    """本租户的审计概览。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from . import audit as audit_mod
+
+    data = audit_mod.summary(identity.tenant_id)
+    return AuditSummary(**data)
+
+
+def scan_secrets(identity: Identity) -> SecretScanReport:
+    """脱敏体检：本租户的日志与 trace 里有没有明文密钥漏进去。
+
+    只报告位置与类型（掩码），不删改——自动删可能把唯一的证据删了。
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from . import audit as audit_mod
+
+    data = audit_mod.scan(identity.tenant_id)
+    return SecretScanReport(
+        scanned_files=int(data.get("scanned_files", 0)),
+        findings=[SecretFinding(**f) for f in data.get("findings", [])],
+        clean=bool(data.get("clean", True)),
+    )
+
+
+# --------------------------------------------------------------------------
 # 模型与接入信息
 # --------------------------------------------------------------------------
 
@@ -713,6 +829,14 @@ def set_credential(req: CredentialRequest, identity: Identity) -> CredentialStat
 
     state = credential_state(req.provider)
     state["persisted_to"] = persisted
+    # 只记"改了凭证"，不记 Key 本身（审计层也会再脱敏一次，双保险）
+    _audit(
+        "credential.set",
+        identity,
+        provider=req.provider,
+        persisted=bool(persisted),
+        result="ok",
+    )
     return CredentialState(**state)
 
 
@@ -722,6 +846,7 @@ def clear_credential(provider: str, identity: Identity) -> CredentialState:
     from .credentials import clear_credential as _clear, credential_state
 
     _clear(provider)
+    _audit("credential.cleared", identity, provider=provider, result="ok")
     return CredentialState(**credential_state(provider))
 
 

@@ -27,6 +27,8 @@ from .. import contract
 from ..contract import (
     ApprovalDecisionRequest,
     ApprovalView,
+    AuditEntry,
+    AuditSummary,
     ConstraintView,
     ConstitutionProposalRequest,
     ConstitutionProposalView,
@@ -37,6 +39,7 @@ from ..contract import (
     ModelTestRequest,
     RunRequest,
     RunResponse,
+    SecretScanReport,
     TenantCreateRequest,
     TenantUpdateRequest,
     TenantView,
@@ -404,6 +407,33 @@ class ApcoreClient(BaseClient):
     def enable_tenant(self, tenant_id: str) -> TenantView:
         """启用一个租户。"""
         return TenantView(**self._request("POST", f"/v1/tenants/{tenant_id}/enable"))
+
+    # --- 审计与脱敏体检 ------------------------------------------------------
+
+    def list_audit(
+        self, *, limit: int = 200, event: str = "", since: str = ""
+    ) -> list[AuditEntry]:
+        """看本租户的审计流水（最近的在前）。"""
+        params = {"limit": limit}
+        if event:
+            params["event"] = event
+        if since:
+            params["since"] = since
+        body = self._request("GET", "/v1/audit", params=params)
+        return [AuditEntry(**x) for x in body.get("items", [])]
+
+    def audit_summary(self) -> AuditSummary:
+        """本租户的审计概览。"""
+        return AuditSummary(**self._request("GET", "/v1/audit/summary"))
+
+    def export_audit(self, fmt: str = "jsonl") -> str:
+        """导出本租户的审计流水。"""
+        body = self._request("GET", "/v1/audit/export", params={"fmt": fmt})
+        return str(body.get("content", ""))
+
+    def scan_secrets(self) -> SecretScanReport:
+        """脱敏体检：日志与 trace 里有没有明文密钥漏进去。"""
+        return SecretScanReport(**self._request("POST", "/v1/audit/scan"))
 
     def events(self, run_id: str) -> Iterator[Event]:
         """订阅事件流（SSE）。"""
@@ -773,6 +803,48 @@ class LocalClient(BaseClient):
         with self._scope():
             try:
                 return service.set_tenant_disabled(tenant_id, False, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    # --- 审计与脱敏体检 ------------------------------------------------------
+
+    def list_audit(
+        self, *, limit: int = 200, event: str = "", since: str = ""
+    ) -> list[AuditEntry]:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.list_audit(
+                    self._identity, limit=limit, event=event, since=since
+                )
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def audit_summary(self) -> AuditSummary:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.audit_summary(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def export_audit(self, fmt: str = "jsonl") -> str:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.export_audit(self._identity, fmt=fmt)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def scan_secrets(self) -> SecretScanReport:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.scan_secrets(self._identity)
             except service.ServiceError as exc:
                 raise self._to_error(exc) from exc
 

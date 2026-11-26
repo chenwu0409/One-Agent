@@ -368,6 +368,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("租户治理", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 24. 审计流水与脱敏体检 ==")
+    try:
+        ok_all = _doctor_audit(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("审计与脱敏", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -708,6 +714,85 @@ def _doctor_constitution(ok_all: bool) -> bool:
         "宪法提升通道",
         "实测：提议不写宪法、确认才写、写前留旧版快照、原条款不动、自动流程不碰宪法、"
         "无确认人写不进去",
+    )
+    return ok_all
+
+
+def _doctor_audit(ok_all: bool) -> bool:
+    """审计流水与脱敏体检自检。
+
+    要守住四件事：
+    - **审计里有事发生**：关键动作（改凭证、撤约束、写宪法、停租户）都留痕；
+    - **审计不记明文**：字段里的密钥类值一律掩码；
+    - **体检抓得住**：往 trace 里塞一段明文密钥，体检必须报出来；
+    - **跨租户看不见**：A 租户的审计流水，B 租户读不到。
+
+    全程在临时目录里跑，不碰真实的 .agent/。
+    """
+    import os
+    import tempfile
+
+    from . import audit as audit_mod
+    from . import contract, service
+    from .settings import get_settings
+    from .tenancy import Identity, tenant_scope
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-audit-") as tmp:
+        os.environ["AP_HOME"] = tmp
+        get_settings.cache_clear()
+        try:
+            ident = Identity(
+                tenant_id="default",
+                principal="doc",
+                scopes=frozenset(contract.SCOPES),
+            )
+            with tenant_scope("default"):
+                # ① 关键动作都留痕
+                service.set_credential(
+                    contract.CredentialRequest(provider="minimax", api_key="sk-doc-abcdefghijklmnop"),
+                    ident,
+                )
+                audit_mod.record(
+                    "tenant.disabled", tenant_id="default", actor="doc", tenant="x"
+                )
+                entries = service.list_audit(ident)
+                events = {e.event for e in entries}
+                assert "credential.set" in events, "改凭证没留痕"
+                assert "tenant.disabled" in events, "治理动作没留痕"
+                assert all(e.actor == "doc" for e in entries if e.event == "credential.set")
+
+                # ② 审计里没有明文
+                raw = audit_mod.audit_path("default").read_text(encoding="utf-8")
+                assert "sk-doc-abcdefghijklmnop" not in raw, "明文密钥进了审计流水"
+
+                # ③ 体检抓得住漏进日志的明文
+                trace_dir = audit_mod.audit_path("default").parent
+                trace_dir.mkdir(parents=True, exist_ok=True)
+                (trace_dir / "leaky.jsonl").write_text(
+                    '{"cmd": "curl -H Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345"}\n',
+                    encoding="utf-8",
+                )
+                report = service.scan_secrets(ident)
+                assert not report.clean, "体检没抓到漏进 trace 的明文令牌"
+                assert report.findings, "体检没给出命中位置"
+
+                # ④ 跨租户看不见
+                other = Identity(
+                    tenant_id="doctor-b", principal="b", scopes=frozenset({"read"})
+                )
+                with tenant_scope("doctor-b"):
+                    assert service.list_audit(other) == [], "审计串到了别的租户"
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "审计与脱敏",
+        "实测：关键动作都留痕、审计不记明文、体检抓得住漏进日志的密钥、跨租户看不见",
     )
     return ok_all
 
@@ -1742,6 +1827,67 @@ def _proposal_request(text: str, source: str, title: str):
     return ConstitutionProposalRequest(text=text, source=source or "人工提议", title=title or "")
 
 
+def cmd_audit(args: argparse.Namespace) -> int:
+    """查看/导出审计流水，以及脱敏体检。
+
+    审计流水记的是"谁、何时、做了什么、结果"——字段里的密钥类值一律掩码，
+    明文不落盘。体检会扫本租户的日志与 trace，看有没有明文密钥漏进去。
+    """
+    from . import contract, service
+
+    identity = _cli_identity()
+
+    if args.scan:
+        report = service.scan_secrets(identity)
+        print(f"扫了 {report.scanned_files} 个文件")
+        if report.clean:
+            print("[体检通过] 没发现明文密钥漏进日志与 trace。")
+            return 0
+        print(f"[体检发现 {len(report.findings)} 处疑似明文密钥]")
+        for item in report.findings:
+            print(f"  {item.file}:{item.line}  {item.kind}  {item.masked}")
+        print()
+        print("只报告不删改——改不改由人决定（自动删可能把唯一的证据删了）。")
+        return 1
+
+    if args.export:
+        content = service.export_audit(identity, fmt=args.export)
+        if args.output:
+            from pathlib import Path
+
+            Path(args.output).write_text(content, encoding="utf-8")
+            print(f"[已导出] {args.output}（{args.export} 格式，{len(content)} 字符）")
+        else:
+            print(content)
+        return 0
+
+    if args.summary:
+        data = service.audit_summary(identity)
+        print(f"共 {data.total} 条")
+        for event, count in sorted(data.events.items(), key=lambda kv: -kv[1]):
+            latest = data.latest.get(event, "")
+            print(f"  {event:<28} {count:>4} 条   最近 {latest}")
+        return 0
+
+    items = service.list_audit(identity, limit=args.limit)
+    if not items:
+        print("（本租户还没有审计记录）")
+        return 0
+    for item in items:
+        head = f"{item.ts}  {item.event}"
+        if item.actor:
+            head += f"  by {item.actor}"
+        print(head)
+        if item.detail:
+            parts = [f"{k}={v}" for k, v in item.detail.items() if k not in ("ts", "event")]
+            if parts:
+                print("      " + " · ".join(parts))
+    print()
+    print("导出：ap audit --export jsonl --output audit.jsonl")
+    print("体检：ap audit --scan")
+    return 0
+
+
 def cmd_tenants(args: argparse.Namespace) -> int:
     """查看/新建/停用租户（治理动作）。
 
@@ -2223,6 +2369,14 @@ def main(argv: list[str] | None = None) -> int:
     p_tens.add_argument("--disable", default="", help="停用某个租户（令牌立刻失效，数据保留）")
     p_tens.add_argument("--enable", default="", help="启用某个租户")
     p_tens.set_defaults(func=cmd_tenants)
+
+    p_aud = sub.add_parser("audit", help="查看/导出审计流水，脱敏体检")
+    p_aud.add_argument("--limit", type=int, default=50, help="列最近多少条")
+    p_aud.add_argument("--summary", action="store_true", help="只看概览（各类事件多少条）")
+    p_aud.add_argument("--export", default="", help="导出格式：jsonl / csv")
+    p_aud.add_argument("--output", default="", help="导出到哪个文件（留空打印到屏幕）")
+    p_aud.add_argument("--scan", action="store_true", help="脱敏体检：日志里有没有明文密钥")
+    p_aud.set_defaults(func=cmd_audit)
 
     p_mcp = sub.add_parser("mcp", help="列出 MCP 服务器、工具与管控口径")
     p_mcp.set_defaults(func=cmd_mcp)

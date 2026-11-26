@@ -37,13 +37,14 @@ src/apcore/
   eval/              压缩保真度评测集（spec / redact / cases / judge / runner / report / selftest）
   contract.py        对外接口契约：请求/响应/错误/事件的唯一事实源（v1）
   tenancy.py         多租户与权限隔离：身份判定、数据目录归属、跨租户可见性
+  audit.py           统一审计流水与脱敏体检：留痕、脱敏、密钥泄露扫描
   tenant_admin.py    租户治理：叠加配置、新建/停用/启用、绑预算档案
   tokens.py          访问令牌：签发、吊销、有效期、只存哈希、审计留痕
   service.py         业务门面：HTTP 与对外 SDK 共用的那一层
   sdk/               对外统一 SDK（client / errors / events）：跨进程 HTTP 客户端 + 进程内客户端
   webui.py + static/console.html + static/ap-client.js  Web 控制台（对话 / 模型接入 / 回放 / 人工批准）
   api.py             HTTP 层：鉴权 + 门面 + 契约三层，/v1/* 按契约暴露
-  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval / approvals / approve / constraints / tokens / constitution / tenants
+  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval / approvals / approve / constraints / tokens / constitution / tenants / audit
 ```
 
 另有 `config/sandbox.yaml` 存放沙箱规则（唯一事实源）、`config/mcp.yaml` 存放 MCP 服务器接入方式、
@@ -778,9 +779,62 @@ $env:TEAM_B_TOKEN = "team-b-token"
 .\.venv\Scripts\python.exe scripts\verify_tenant_admin_live.py --home "<同一个临时目录>"
 ```
 
+## 审计流水与脱敏体检（出了事查得到，日志里不漏密钥）
+
+今天各处的"留痕"是各写各的——令牌签发写一条、宪法写入自己写台账、工具调用写 trace。
+出了事要复盘只能一个地方一个地方翻；更要紧的是，翻出来的东西**不一定不漏密钥**：
+trace 里写进一段带 API Key 的命令行，就是一次泄露。
+
+现在有两件事（`src/apcore/audit.py`）：
+
+```
+关键动作发生
+      │
+      ▼
+① 统一审计流水（谁、何时、做了什么、结果）
+      │  落在租户自己的目录：<租户目录>/trace/audit.jsonl
+      │  字段里的密钥类值一律掩码，明文不落盘
+      ▼
+② 脱敏体检：扫租户目录里的日志与 trace
+         命中就报告（位置 + 类型 + 掩码），不删改
+```
+
+```powershell
+ap audit                    # 看最近的审计流水
+ap audit --summary          # 概览：各类事件多少条
+ap audit --export jsonl --output audit.jsonl
+ap audit --scan             # 脱敏体检
+```
+
+口径：
+
+| 口径 | 做法 | 为什么 |
+|---|---|---|
+| **统一流水** | 改凭证、撤约束、写宪法、停租户、签发/吊销令牌都写同一条流水 | 复盘不用一个地方一个地方翻 |
+| **审计不记明文** | 字段值先过脱敏，密钥类字段只留掩码 | 审计流水本身不该变成新的泄露点 |
+| **按租户分文件** | 落在租户自己的目录里 | 跨租户互相看不见（与其它数据同一口径） |
+| **可导出** | `jsonl` / `csv` | 外部归档、合规送审 |
+| **体检只报告不删改** | 给位置与类型，不动文件 | 自动删日志可能把唯一的证据也删了 |
+| **写审计失败不阻断业务** | 写不进去只少一条记录 | 审计是"事后能查"，不是业务的前置条件 |
+
+对外接口：`GET /v1/audit`、`GET /v1/audit/summary`、`GET /v1/audit/export?fmt=`、
+`POST /v1/audit/scan`；SDK `list_audit()` / `audit_summary()` / `export_audit()` /
+`scan_secrets()`。
+
+`doctor` 第 24 项会端到端自检：关键动作都留痕、审计不记明文、体检抓得住漏进日志的密钥、
+跨租户看不见。
+
+真服务端到端实测：
+
+```powershell
+$env:AP_HOME = "<临时目录>"
+.\.venv\Scripts\python.exe -m uvicorn apcore.api:app --host 127.0.0.1 --port 8023
+.\.venv\Scripts\python.exe scripts\verify_audit_live.py --home "<同一个临时目录>"
+```
+
 ## 现在还不具备的能力（按顺序补）
 
-- 审计与脱敏体检（跨租户汇总视图、日志里有没有漏密钥的自查）
+- 审计与脱敏体检（跨租户汇总视图）
 - Web 控制台补齐（约束、令牌、审计、租户四个面板）
 - 评测扩容（需要脱敏后的真实对话样本）
 - 生产化运维（备份恢复、健康检查、按花费上限的限流）
