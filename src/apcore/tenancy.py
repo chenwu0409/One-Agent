@@ -179,6 +179,40 @@ def _scopes_from(raw: Any, fallback: tuple[str, ...]) -> tuple[str, ...]:
     return fallback
 
 
+def _merge_tenant_raw(
+    static: dict[str, Any], overlay: dict[str, Any]
+) -> dict[str, Any]:
+    """叠加配置只覆盖它**真的写了东西**的字段。
+
+    为什么绕这一圈：叠加配置里若写下一个空的 scopes 列表，
+    旧口径会把它当成"没设"→回落到全局默认权限范围。
+    于是"停用一个权限很窄的租户"反而把它的权限**放大**了
+    （窄权限组 run/read 被改成 run/read/approve/manage_tenants）。
+
+    这里的规矩：**空值 = 没写 = 不覆盖静态定义**；
+    只有明确写了值才算覆盖（disabled 这种开关除外，它总有含义）。
+    这样叠加配置只管它自己管的事，静态定义仍是权限范围的唯一事实源。
+    """
+    merged = dict(static)
+    for key, value in overlay.items():
+        if isinstance(value, (list, dict, str)):
+            if value:  # 空 = 没写 = 不覆盖
+                merged[key] = value
+            continue
+        merged[key] = value  # 布尔开关等，直接覆盖
+    return merged
+
+
+def static_tenants() -> dict[str, dict[str, Any]]:
+    """静态定义里的租户表（`config/tenants.yaml`，人写、纳管）。
+
+    这是租户权限范围的事实源；治理叠加配置只能覆盖它明确写了值的字段。
+    """
+    cfg = load_tenants_config() or {}
+    raw = cfg.get("tenants", {}) or {}
+    return {str(k): dict(v) for k, v in raw.items() if isinstance(v, dict)}
+
+
 def load_tenants() -> dict[str, Tenant]:
     """读租户配置（静态定义 ＋ 治理叠加配置），解析成 Tenant 对象。
 
@@ -192,17 +226,16 @@ def load_tenants() -> dict[str, Tenant]:
     out: dict[str, Tenant] = {}
 
     # 静态定义
-    static: dict[str, dict[str, Any]] = {}
-    for tid, raw in (cfg.get("tenants", {}) or {}).items():
-        if isinstance(raw, dict):
-            static[str(tid)] = raw
+    static: dict[str, dict[str, Any]] = static_tenants()
 
     # 叠加配置（优先级更高）
     from . import tenant_admin
 
     overlay = tenant_admin.overlay_tenants()
-    merged = dict(static)
-    merged.update(overlay)
+    merged: dict[str, dict[str, Any]] = {}
+    for tid in set(static) | set(overlay):
+        # 叠加配置只覆盖它自己写了值的字段（见 _merge_tenant_raw）
+        merged[tid] = _merge_tenant_raw(static.get(tid, {}), overlay.get(tid, {}))
 
     for tid, raw in merged.items():
         auth = raw.get("auth", {}) or {}

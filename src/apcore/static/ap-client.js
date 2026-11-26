@@ -91,6 +91,40 @@ const ApClient = (() => {
     clearCredential: provider => request('DELETE', '/v1/credentials/' + encodeURIComponent(provider)),
     testModel: payload => request('POST', '/v1/models/test', { body: payload }),
     registerCustomModel: payload => request('POST', '/v1/models/custom', { body: payload }),
+
+    // --- 约束台账 ---------------------------------------------------------
+    listConstraints: includeAll => request(
+      'GET', '/v1/constraints', { params: { include_all: includeAll ? 'true' : '' } }
+    ),
+    revokeConstraint: id => request(
+      'POST', '/v1/constraints/' + encodeURIComponent(id) + '/revoke'
+    ),
+
+    // --- 令牌台账 ---------------------------------------------------------
+    issueToken: payload => request('POST', '/v1/tokens', { body: payload }),
+    listTokens: () => request('GET', '/v1/tokens'),
+    revokeToken: id => request(
+      'POST', '/v1/tokens/' + encodeURIComponent(id) + '/revoke'
+    ),
+
+    // --- 审计与脱敏体检 ---------------------------------------------------
+    listAudit: params => request('GET', '/v1/audit', { params: params }),
+    auditSummary: () => request('GET', '/v1/audit/summary'),
+    exportAudit: fmt => request('GET', '/v1/audit/export', { params: { fmt: fmt } }),
+    scanSecrets: () => request('POST', '/v1/audit/scan'),
+
+    // --- 租户治理 ---------------------------------------------------------
+    listTenants: () => request('GET', '/v1/tenants'),
+    createTenant: payload => request('POST', '/v1/tenants', { body: payload }),
+    updateTenant: (id, payload) => request(
+      'PATCH', '/v1/tenants/' + encodeURIComponent(id), { body: payload }
+    ),
+    disableTenant: id => request(
+      'POST', '/v1/tenants/' + encodeURIComponent(id) + '/disable'
+    ),
+    enableTenant: id => request(
+      'POST', '/v1/tenants/' + encodeURIComponent(id) + '/enable'
+    ),
   };
 
   /* 事件流（SSE）。

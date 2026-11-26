@@ -374,6 +374,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("审计与脱敏", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 25. Web 控制台补齐 ==")
+    try:
+        ok_all = _doctor_console(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("Web 控制台", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -793,6 +799,112 @@ def _doctor_audit(ok_all: bool) -> bool:
     _ok(
         "审计与脱敏",
         "实测：关键动作都留痕、审计不记明文、体检抓得住漏进日志的密钥、跨租户看不见",
+    )
+    return ok_all
+
+
+def _doctor_console(ok_all: bool) -> bool:
+    """Web 控制台四个面板自检（约束 / 令牌 / 审计 / 租户）。
+
+    要守住四件事：
+    - **页面里真的有这四个面板**（不是写在文档里、页面上却没有）；
+    - **薄客户端里有对应的方法**（页面不自己拼 URL，统一走 ap-client.js）；
+    - **面板背后的接口真的能用**（对着真实 HTTP 走一遍：签发令牌 → 看得到 →
+        吊销 → 状态变了；建租户 → 停用 → 启用；审计能查能导出能体检）；
+    - **令牌明文只出现一次**（签发响应里有，之后再查台账查不到明文）。
+
+    全程在临时目录里跑，不碰真实的 .agent/。
+    """
+    import os
+    import tempfile
+
+    from starlette.testclient import TestClient
+
+    from .api import app
+    from .settings import get_settings
+    from .webui import client_js, console_page
+
+    html = console_page()
+    js = client_js()
+
+    # ① 四个面板都在页面上
+    for panel in ("constraints", "tokens", "audit", "tenants"):
+        assert f'id="tab-{panel}"' in html, f"控制台缺 {panel} 面板的入口"
+        assert f'id="panel-{panel}"' in html, f"控制台缺 {panel} 面板的容器"
+
+    # ② 薄客户端里有对应的方法
+    for method in (
+        "listConstraints", "revokeConstraint",
+        "issueToken", "listTokens", "revokeToken",
+        "listAudit", "auditSummary", "exportAudit", "scanSecrets",
+        "listTenants", "createTenant", "disableTenant", "enableTenant",
+    ):
+        assert method in js, f"薄客户端缺方法 {method}"
+    # 页面里不自己拼 URL（与既有口径一致）
+    assert "fetch(" not in html, "控制台页面里自己发了请求，应该统一走 ap-client.js"
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-console-") as tmp:
+        os.environ["AP_HOME"] = tmp
+        get_settings.cache_clear()
+        try:
+            with TestClient(app) as tc:
+                # ③ 约束面板：能列、能撤
+                constraints = tc.get("/v1/constraints")
+                assert constraints.status_code == 200, constraints.text
+                assert "items" in constraints.json()
+
+                # ④ 令牌面板：签发 → 看得到 → 吊销；明文只出现一次
+                issued = tc.post(
+                    "/v1/tokens",
+                    json={"principal": "doc", "scopes": ["read"], "label": "自检"},
+                )
+                assert issued.status_code == 200, issued.text
+                body = issued.json()
+                secret = body.get("secret", "")
+                assert secret, "签发没返回明文令牌"
+                token_id = body["token"]["id"]
+
+                listed = tc.get("/v1/tokens")
+                assert listed.status_code == 200, listed.text
+                items = listed.json()["items"]
+                assert any(t["id"] == token_id for t in items), "台账里看不到刚签发的令牌"
+                assert all("secret" not in t for t in items), "台账里漏出了明文令牌"
+
+                revoked = tc.post(f"/v1/tokens/{token_id}/revoke")
+                assert revoked.status_code == 200, revoked.text
+                after = tc.get("/v1/tokens").json()["items"]
+                hit = [t for t in after if t["id"] == token_id]
+                assert hit and hit[0]["status"] == "revoked", "吊销后状态没变"
+
+                # ⑤ 租户面板：新建 → 停用 → 启用
+                created = tc.post(
+                    "/v1/tenants",
+                    json={"tenant_id": "doc-team", "name": "自检组", "scopes": ["run", "read"]},
+                )
+                assert created.status_code == 200, created.text
+                assert tc.get("/v1/tenants").status_code == 200
+                assert tc.post("/v1/tenants/doc-team/disable").status_code == 200
+                assert tc.post("/v1/tenants/doc-team/enable").status_code == 200
+
+                # ⑥ 审计面板：能查、能概览、能导出、能体检
+                audit = tc.get("/v1/audit")
+                assert audit.status_code == 200, audit.text
+                assert tc.get("/v1/audit/summary").status_code == 200
+                exported = tc.get("/v1/audit/export?fmt=jsonl")
+                assert exported.status_code == 200, exported.text
+                assert "content" in exported.json()
+                assert tc.post("/v1/audit/scan").status_code == 200
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "Web 控制台",
+        "实测：四个面板都在页面上、薄客户端方法齐全、接口真的能用、令牌明文只出现一次",
     )
     return ok_all
 

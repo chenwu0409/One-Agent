@@ -1,10 +1,12 @@
 """控制台回归集：页面能出、状态能读、路由都在。"""
 from __future__ import annotations
 
+import sys
+
 from apcore.checkpoint.store import CheckpointStore
 from apcore.fake import fake_factory
 from apcore.graph import build_graph
-from apcore.webui import console_page, thread_view
+from apcore.webui import client_js, console_page, thread_view
 
 
 def test_console_page_is_self_contained():
@@ -62,3 +64,103 @@ def test_api_exposes_console_routes():
         "/runs/{thread_id}/resume",
     ):
         assert p in paths, f"缺少控制台路由: {p}"
+
+
+# --------------------------------------------------------------------------
+# 控制台四个治理面板（约束 / 令牌 / 审计 / 租户）
+# --------------------------------------------------------------------------
+
+# 面板名字 → 页面上的 tab 入口 id
+PANELS = ("constraints", "tokens", "audit", "tenants")
+
+
+def test_console_has_four_governance_panels():
+    """四个面板的入口与容器都在页面上（不是只在文档里承诺过）。"""
+    html = console_page()
+    for panel in PANELS:
+        assert f'id="tab-{panel}"' in html, f"缺 {panel} 面板的入口"
+        assert f'id="panel-{panel}"' in html, f"缺 {panel} 面板的容器"
+
+
+def test_console_client_has_panel_methods():
+    """薄客户端里有四个面板要用的方法（页面不自己拼 URL）。"""
+    js = client_js()
+    for method in (
+        "listConstraints", "revokeConstraint",
+        "issueToken", "listTokens", "revokeToken",
+        "listAudit", "auditSummary", "exportAudit", "scanSecrets",
+        "listTenants", "createTenant", "disableTenant", "enableTenant",
+    ):
+        assert method + ":" in js or method + "(" in js, f"薄客户端缺方法 {method}"
+
+
+def test_console_does_not_handcraft_urls():
+    """页面里不自己发请求——统一走 ap-client.js（既有口径）。"""
+    html = console_page()
+    assert "fetch(" not in html
+
+
+def test_console_js_syntax_is_valid():
+    """控制台的两处脚本语法要过 node --check（没装 node 就跳过）。"""
+    import shutil
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    node = shutil.which("node")
+    if not node:
+        return
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from check_console_js import inline_script
+
+    html = console_page()
+    with tempfile.TemporaryDirectory(prefix="apcore-js-test-") as tmp:
+        for name, code in (
+            ("ap-client.js", client_js()),
+            ("console-inline.js", inline_script(html)),
+        ):
+            target = Path(tmp) / name
+            target.write_text(code, encoding="utf-8")
+            proc = subprocess.run(
+                [node, "--check", str(target)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            assert proc.returncode == 0, f"{name} 语法有问题：{proc.stderr}"
+
+
+def test_console_panels_hit_real_endpoints(tmp_path, monkeypatch):
+    """四个面板背后的接口真的能用（对着真实 HTTP 走一遍）。"""
+    monkeypatch.setenv("AP_HOME", str(tmp_path))
+    from starlette.testclient import TestClient
+
+    from apcore.api import app
+
+    with TestClient(app) as tc:
+        # 约束面板
+        assert tc.get("/v1/constraints").status_code == 200
+        # 令牌面板：签发 → 明文只这一次 → 吊销
+        issued = tc.post(
+            "/v1/tokens", json={"principal": "ui", "scopes": ["read"], "label": "面板"}
+        )
+        assert issued.status_code == 200, issued.text
+        secret = issued.json()["secret"]
+        token_id = issued.json()["token"]["id"]
+        assert secret
+        listed = tc.get("/v1/tokens").json()["items"]
+        assert all("secret" not in t for t in listed), "台账里漏出了明文令牌"
+        assert tc.post(f"/v1/tokens/{token_id}/revoke").status_code == 200
+        # 租户面板：新建 → 停用 → 启用
+        assert tc.post(
+            "/v1/tenants", json={"tenant_id": "ui-team", "name": "界面组", "scopes": ["run"]}
+        ).status_code == 200
+        assert tc.post("/v1/tenants/ui-team/disable").status_code == 200
+        assert tc.post("/v1/tenants/ui-team/enable").status_code == 200
+        # 审计面板：查 / 概览 / 导出 / 体检
+        assert tc.get("/v1/audit").status_code == 200
+        assert tc.get("/v1/audit/summary").status_code == 200
+        assert tc.get("/v1/audit/export?fmt=csv").status_code == 200
+        assert tc.post("/v1/audit/scan").status_code == 200
+

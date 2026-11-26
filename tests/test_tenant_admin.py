@@ -68,12 +68,15 @@ def test_new_tenant_token_works(overlay):
 
 def test_overlay_wins_over_static(overlay, monkeypatch):
     """叠加配置同名租户优先于静态定义。"""
+    from copy import deepcopy
+
     from apcore import tenancy
 
     original = tenancy.load_tenants_config
 
     def _patched():
-        cfg = original()
+        # 深拷贝再改：原函数返回的是缓存对象，直接改会把缓存污染掉
+        cfg = deepcopy(original())
         cfg.setdefault("tenants", {})["team-b"] = {
             "name": "静态的 B 组",
             "scopes": ["read"],
@@ -236,3 +239,92 @@ def test_cli_tenants_command(overlay, capsys):
     assert main(["tenants"]) == 0
     out = capsys.readouterr().out
     assert "已停用" in out
+
+
+# --------------------------------------------------------------------------
+# 回归：停用租户不能把它的权限范围放大，也不能凭空造出租户
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def static_narrow_tenant(overlay, monkeypatch):
+    """静态定义里放一个**权限很窄**的租户（作用域比全局默认小得多）。"""
+    from copy import deepcopy
+
+    from apcore import tenancy
+
+    original = tenancy.load_tenants_config
+
+    def _patched():
+        cfg = deepcopy(original())
+        cfg.setdefault("tenants", {})["narrow"] = {
+            "name": "窄权限组",
+            "scopes": ["run", "read"],
+            "tokens": [{"env": "AP_NARROW_TOKEN", "principal": "svc-narrow"}],
+        }
+        return cfg
+
+    monkeypatch.setattr(tenancy, "load_tenants_config", _patched)
+    return "narrow"
+
+
+def test_disable_static_tenant_does_not_widen_its_scopes(static_narrow_tenant):
+    """停用一个窄权限租户，不能顺手把它的权限**放大**成全局默认那一档。
+
+    旧口径下，停用会在叠加配置里写一个空的 scopes 占位，
+    合并时"空 = 没设"→回落到全局默认权限，
+    窄权限组（run/read）就被悄悄放大成 run/read/approve/manage_tenants。
+    """
+    from apcore import tenant_admin
+
+    before = load_tenants()["narrow"].scopes
+    assert before == ("run", "read"), "测试前提不对：静态定义的权限范围应当是窄的"
+
+    tenant_admin.set_disabled("narrow", True)
+    during = load_tenants()["narrow"]
+    assert during.disabled is True
+    assert during.scopes == ("run", "read"), f"停用把权限范围放大了：{during.scopes}"
+
+    tenant_admin.set_disabled("narrow", False)
+    after = load_tenants()["narrow"]
+    assert after.disabled is False
+    assert after.scopes == ("run", "read"), f"启用把权限范围放大了：{after.scopes}"
+
+
+def test_disable_static_tenant_keeps_its_token_registration(static_narrow_tenant):
+    """停用/启用不能把静态定义里登记的令牌弄丢（令牌范围也不许变宽）。"""
+    from apcore import tenant_admin
+
+    tenant_admin.set_disabled("narrow", True)
+    tenant = load_tenants()["narrow"]
+    assert [t.env for t in tenant.tokens] == ["AP_NARROW_TOKEN"]
+    assert tenant.tokens[0].scopes == ("run", "read")
+
+
+def test_update_static_tenant_keeps_other_fields(static_narrow_tenant):
+    """改一个静态租户的名字，不能顺手把它的权限范围清空。"""
+    from apcore import tenant_admin
+
+    tenant_admin.update_tenant("narrow", name="改过名字的组")
+    tenant = load_tenants()["narrow"]
+    assert tenant.name == "改过名字的组"
+    assert tenant.scopes == ("run", "read"), f"改名字把权限范围弄丢了：{tenant.scopes}"
+
+
+def test_disable_unknown_tenant_is_not_found(overlay):
+    """停用一个根本不存在的租户号：按"不存在"处理，不能凭空造一个出来。"""
+    from apcore import tenant_admin
+
+    with pytest.raises(tenant_admin.TenantNotFound):
+        tenant_admin.set_disabled("no-such-tenant", True)
+    assert "no-such-tenant" not in load_tenants()
+
+
+def test_disable_unknown_tenant_over_http_returns_404(overlay):
+    """接口层同样按 404 处理（不是 400，更不是凭空造一个）。"""
+    with TestClient(app) as tc:
+        resp = tc.post("/v1/tenants/no-such-tenant/disable")
+        assert resp.status_code == 404, resp.text
+        assert resp.json()["error"] == contract.ERROR_NOT_FOUND
+        listed = tc.get("/v1/tenants").json()["items"]
+        assert not any(t["id"] == "no-such-tenant" for t in listed)

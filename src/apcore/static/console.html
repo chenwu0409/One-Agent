@@ -117,6 +117,34 @@
   .appr .row { margin-top: 0; }
   .appr button.ok { border-color: var(--ok); color: var(--ok); }
   .appr button.no { border-color: var(--danger); color: var(--danger); }
+
+  /* 治理类面板（约束 / 令牌 / 审计 / 租户） */
+  .panel { flex: 1; overflow-y: auto; padding: 16px; display: none; }
+  .panel h3 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+  .panel .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .panel .toolbar .grow { flex: 1; }
+  .card {
+    border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+    padding: 10px 12px; margin-bottom: 10px;
+  }
+  .card .head { display: flex; gap: 10px; align-items: center; }
+  .card .head .grow { flex: 1; }
+  .card .body { margin-top: 6px; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+  .card .meta { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .badge {
+    font-size: 11px; border: 1px solid var(--line); border-radius: 999px;
+    padding: 1px 8px; color: var(--muted);
+  }
+  .badge.ok { color: var(--ok); border-color: var(--ok); }
+  .badge.warn { color: var(--warn); border-color: var(--warn); }
+  .badge.danger { color: var(--danger); border-color: var(--danger); }
+  .secret {
+    font-family: Consolas, monospace; font-size: 13px; word-break: break-all;
+    background: rgba(63, 185, 80, .1); border: 1px solid var(--ok);
+    border-radius: 6px; padding: 8px 10px; margin-top: 8px;
+  }
+  .note { font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 </style>
 </head>
 <body>
@@ -181,9 +209,102 @@
     <div class="tabs">
       <div class="tab active" onclick="switchTab('stream')" id="tab-stream">对话</div>
       <div class="tab" onclick="switchTab('replay')" id="tab-replay">回放</div>
+      <div class="tab" onclick="switchTab('constraints')" id="tab-constraints">约束</div>
+      <div class="tab" onclick="switchTab('tokens')" id="tab-tokens">令牌</div>
+      <div class="tab" onclick="switchTab('audit')" id="tab-audit">审计</div>
+      <div class="tab" onclick="switchTab('tenants')" id="tab-tenants">租户</div>
     </div>
     <div id="stream"><div class="empty">左侧选择模型后，直接在下面发消息。</div></div>
     <div id="replay"></div>
+    <div class="panel" id="panel-constraints">
+      <div class="toolbar">
+        <button onclick="loadConstraints()">刷新</button>
+        <label class="chk"><input type="checkbox" id="constraint-all" onchange="loadConstraints()" /> 含已撤销</label>
+        <span class="grow"></span>
+        <span class="note" id="constraint-status"></span>
+      </div>
+      <div id="constraint-list"></div>
+    </div>
+    <div class="panel" id="panel-tokens">
+      <div class="toolbar">
+        <button onclick="loadTokens()">刷新</button>
+        <span class="grow"></span>
+        <span class="note" id="token-status"></span>
+      </div>
+      <div class="card">
+        <h3>签发新令牌</h3>
+        <div class="grid2">
+          <div class="field">
+            <label>代表谁（principal）</label>
+            <input type="text" id="token-principal" placeholder="例如 调度器 / 控制台" />
+          </div>
+          <div class="field">
+            <label>用途标注</label>
+            <input type="text" id="token-label" placeholder="例如 运营值班" />
+          </div>
+          <div class="field">
+            <label>权限范围（逗号分隔，留空 = 继承租户）</label>
+            <input type="text" id="token-scopes" placeholder="run,read" />
+          </div>
+          <div class="field">
+            <label>有效期（天，0 = 永不过期）</label>
+            <input type="text" id="token-ttl" value="30" />
+          </div>
+        </div>
+        <div class="row">
+          <button class="primary" onclick="issueToken()">签发</button>
+          <span class="note">明文只在这里弹一次，刷新页面就再也拿不到了。</span>
+        </div>
+        <div id="token-secret"></div>
+      </div>
+      <div id="token-list"></div>
+    </div>
+    <div class="panel" id="panel-audit">
+      <div class="toolbar">
+        <button onclick="loadAudit()">刷新</button>
+        <button onclick="exportAudit('jsonl')">导出 jsonl</button>
+        <button onclick="exportAudit('csv')">导出 csv</button>
+        <button onclick="scanSecrets()">脱敏体检</button>
+        <span class="grow"></span>
+        <span class="note" id="audit-status"></span>
+      </div>
+      <div id="audit-summary"></div>
+      <div id="audit-list"></div>
+      <div id="audit-scan"></div>
+    </div>
+    <div class="panel" id="panel-tenants">
+      <div class="toolbar">
+        <button onclick="loadTenants()">刷新</button>
+        <span class="grow"></span>
+        <span class="note" id="tenant-status"></span>
+      </div>
+      <div class="card">
+        <h3>新建租户</h3>
+        <div class="grid2">
+          <div class="field">
+            <label>租户号</label>
+            <input type="text" id="tenant-id" placeholder="例如 team-b" />
+          </div>
+          <div class="field">
+            <label>名称</label>
+            <input type="text" id="tenant-name" placeholder="例如 B 组" />
+          </div>
+          <div class="field">
+            <label>权限范围（逗号分隔）</label>
+            <input type="text" id="tenant-scopes" placeholder="run,read" />
+          </div>
+          <div class="field">
+            <label>令牌环境变量名（逗号分隔，只登记名字）</label>
+            <input type="text" id="tenant-token-env" placeholder="TEAM_B_TOKEN" />
+          </div>
+        </div>
+        <div class="row">
+          <button class="primary" onclick="createTenant()">新建</button>
+          <span class="note">令牌只登记环境变量名，值永远不落盘。</span>
+        </div>
+      </div>
+      <div id="tenant-list"></div>
+    </div>
     <div class="composer">
       <textarea id="task" placeholder="说点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
       <div class="row" style="align-items:center">
@@ -215,6 +336,11 @@ function fmt(t) { return t ? String(t).replace('T', ' ').slice(0, 19) : ''; }
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+// 放进 onclick 的字符串参数要能挡住引号与反斜杠（id 来自服务端，不完全可控）
+function jesc(s) {
+  return String(s == null ? '' : s)
+    .replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/</g, '\\u003c');
 }
 function setStatus(text, cls) {
   const el = document.getElementById('status');
@@ -609,10 +735,288 @@ async function loadReplay(tid) {
 }
 
 function switchTab(name) {
-  document.getElementById('stream').style.display = name === 'stream' ? 'block' : 'none';
-  document.getElementById('replay').style.display = name === 'replay' ? 'block' : 'none';
-  document.getElementById('tab-stream').classList.toggle('active', name === 'stream');
-  document.getElementById('tab-replay').classList.toggle('active', name === 'replay');
+  // 对话 / 回放是两个大视图；治理类面板走 .panel 容器
+  const panels = ['stream', 'replay', 'constraints', 'tokens', 'audit', 'tenants'];
+  panels.forEach(p => {
+    const el = document.getElementById(p === 'stream' ? 'stream' : (p === 'replay' ? 'replay' : 'panel-' + p));
+    if (!el) return;
+    el.style.display = p === name ? (p === 'stream' || p === 'replay' ? 'block' : 'block') : 'none';
+  });
+  ['stream', 'replay', 'constraints', 'tokens', 'audit', 'tenants'].forEach(p => {
+    const tab = document.getElementById('tab-' + p);
+    if (tab) tab.classList.toggle('active', p === name);
+  });
+  // 治理类面板不显示输入框（那里发不了消息）
+  document.querySelector('.composer').style.display = (name === 'stream') ? '' : 'none';
+  if (name === 'constraints') loadConstraints();
+  if (name === 'tokens') loadTokens();
+  if (name === 'audit') loadAudit();
+  if (name === 'tenants') loadTenants();
+}
+
+// ------------------------------------------------------------ 约束台账
+async function loadConstraints() {
+  const box = document.getElementById('constraint-list');
+  const status = document.getElementById('constraint-status');
+  try {
+    const all = document.getElementById('constraint-all').checked;
+    const d = await ApClient.listConstraints(all);
+    const items = d.items || [];
+    status.textContent = items.length + ' 条记录';
+    if (!items.length) {
+      box.innerHTML = '<div class="empty">本租户还没有用户约束。</div>';
+      return;
+    }
+    let html = '';
+    items.forEach(c => {
+      const cls = c.active ? 'ok' : 'warn';
+      const word = c.active ? '生效中' : (c.replaces ? '已撤销' : '其它');
+      html += '<div class="card"><div class="head">'
+        + '<span class="badge ' + cls + '">' + word + '</span>'
+        + '<span class="grow"></span>'
+        + '<span class="badge">' + esc(c.id) + '</span>'
+        + (c.active ? '<button onclick="revokeConstraint(\'' + jesc(c.id) + '\')">撤销</button>' : '')
+        + '</div><div class="body">' + esc(c.text) + '</div>'
+        + '<div class="meta">来源 ' + esc(c.source || '-') + ' · 记于 ' + esc(c.created || '-')
+        + (c.replaces ? ' · 撤销的是 ' + esc(c.replaces) : '') + '</div></div>';
+    });
+    box.innerHTML = html;
+  } catch (e) {
+    status.textContent = '';
+    box.innerHTML = '<div class="empty">读取失败：' + esc(e.message || e) + '</div>';
+  }
+}
+
+async function revokeConstraint(id) {
+  try {
+    await ApClient.revokeConstraint(id);
+    setStatus('已撤销约束 ' + id, 'ok');
+    loadConstraints();
+  } catch (e) {
+    setStatus('撤销失败: ' + (e.message || e), 'err');
+  }
+}
+
+// ------------------------------------------------------------ 令牌台账
+async function loadTokens() {
+  const box = document.getElementById('token-list');
+  const status = document.getElementById('token-status');
+  try {
+    const d = await ApClient.listTokens();
+    const items = d.items || [];
+    status.textContent = items.length + ' 把令牌';
+    if (!items.length) {
+      box.innerHTML = '<div class="empty">本租户还没有签发过令牌。</div>';
+      return;
+    }
+    let html = '';
+    items.forEach(t => {
+      const cls = t.status === 'active' ? 'ok' : (t.status === 'revoked' ? 'danger' : 'warn');
+      html += '<div class="card"><div class="head">'
+        + '<span class="badge ' + cls + '">' + esc(t.status) + '</span>'
+        + '<span>' + esc(t.principal || '-') + '</span>'
+        + (t.label ? '<span class="badge">' + esc(t.label) + '</span>' : '')
+        + '<span class="grow"></span>'
+        + '<span class="badge">' + esc(t.masked || '') + '</span>'
+        + (t.status === 'active'
+            ? '<button onclick="revokeToken(\'' + jesc(t.id) + '\')">吊销</button>' : '')
+        + '</div><div class="meta">权限 ' + esc((t.scopes || []).join(',') || '继承租户')
+        + ' · 签发 ' + esc(t.created_at || '-')
+        + ' · 过期 ' + esc(t.expires_at || '不过期')
+        + (t.last_used_at ? ' · 最近用 ' + esc(t.last_used_at) : '')
+        + '</div></div>';
+    });
+    box.innerHTML = html;
+  } catch (e) {
+    status.textContent = '';
+    box.innerHTML = '<div class="empty">读取失败：' + esc(e.message || e) + '</div>';
+  }
+}
+
+async function issueToken() {
+  const scopes = document.getElementById('token-scopes').value.split(',')
+    .map(s => s.trim()).filter(s => s);
+  const ttl = parseInt(document.getElementById('token-ttl').value, 10);
+  const body = {
+    principal: document.getElementById('token-principal').value.trim(),
+    label: document.getElementById('token-label').value.trim(),
+    scopes: scopes,
+    ttl_days: isNaN(ttl) ? 30 : ttl,
+  };
+  try {
+    const d = await ApClient.issueToken(body);
+    document.getElementById('token-secret').innerHTML =
+      '<div class="note">新令牌的明文（只显示这一次，刷新就没了）：</div>'
+      + '<div class="secret">' + esc(d.secret) + '</div>';
+    setStatus('已签发令牌 ' + d.token.id, 'ok');
+    loadTokens();
+  } catch (e) {
+    setStatus('签发失败: ' + (e.message || e), 'err');
+  }
+}
+
+async function revokeToken(id) {
+  try {
+    await ApClient.revokeToken(id);
+    setStatus('已吊销令牌 ' + id, 'ok');
+    loadTokens();
+  } catch (e) {
+    setStatus('吊销失败: ' + (e.message || e), 'err');
+  }
+}
+
+// ------------------------------------------------------------ 审计与体检
+async function loadAudit() {
+  const box = document.getElementById('audit-list');
+  const status = document.getElementById('audit-status');
+  try {
+    const d = await ApClient.listAudit({ limit: 100 });
+    const items = d.items || [];
+    status.textContent = items.length + ' 条流水';
+    const sum = await ApClient.auditSummary();
+    let html = '<h3>概览（共 ' + sum.total + ' 条）</h3><table><tr><th>事件</th><th>条数</th><th>最近一次</th></tr>';
+    Object.keys(sum.events || {}).sort((a, b) => sum.events[b] - sum.events[a]).forEach(k => {
+      html += '<tr><td>' + esc(k) + '</td><td>' + sum.events[k] + '</td><td>'
+        + esc((sum.latest || {})[k] || '') + '</td></tr>';
+    });
+    html += '</table>';
+    document.getElementById('audit-summary').innerHTML = html;
+
+    let list = '<h3>流水（最近的在前）</h3>';
+    if (!items.length) {
+      list += '<div class="empty">本租户还没有审计记录。</div>';
+    } else {
+      list += '<table><tr><th>时间</th><th>事件</th><th>谁</th><th>详情</th></tr>';
+      items.forEach(e => {
+        const detail = Object.keys(e.detail || {}).map(k => k + '=' + JSON.stringify(e.detail[k])).join(' ');
+        list += '<tr><td>' + esc(e.ts) + '</td><td>' + esc(e.event) + '</td><td>'
+          + esc(e.actor || '-') + '</td><td>' + esc(detail).slice(0, 200) + '</td></tr>';
+      });
+      list += '</table>';
+    }
+    box.innerHTML = list;
+  } catch (e) {
+    status.textContent = '';
+    box.innerHTML = '<div class="empty">读取失败：' + esc(e.message || e) + '</div>';
+  }
+}
+
+async function exportAudit(fmt) {
+  try {
+    const d = await ApClient.exportAudit(fmt);
+    const blob = new Blob([d.content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'audit.' + fmt;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setStatus('已导出 audit.' + fmt, 'ok');
+  } catch (e) {
+    setStatus('导出失败: ' + (e.message || e), 'err');
+  }
+}
+
+async function scanSecrets() {
+  const box = document.getElementById('audit-scan');
+  try {
+    const d = await ApClient.scanSecrets();
+    if (d.clean) {
+      box.innerHTML = '<div class="note ok">体检通过：扫了 ' + d.scanned_files
+        + ' 个文件，没发现明文密钥漏进日志与 trace。</div>';
+      setStatus('体检通过', 'ok');
+      return;
+    }
+    let html = '<div class="note err">体检发现 ' + d.findings.length
+      + ' 处疑似明文密钥（只报告不删改——改不改由人决定）：</div><table><tr><th>位置</th><th>类型</th><th>掩码</th></tr>';
+    d.findings.forEach(f => {
+      html += '<tr><td>' + esc(f.file) + ':' + f.line + '</td><td>' + esc(f.kind)
+        + '</td><td>' + esc(f.masked) + '</td></tr>';
+    });
+    html += '</table>';
+    box.innerHTML = html;
+    setStatus('体检发现 ' + d.findings.length + ' 处疑似泄露', 'warn');
+  } catch (e) {
+    box.innerHTML = '<div class="note err">体检失败：' + esc(e.message || e) + '</div>';
+  }
+}
+
+// ------------------------------------------------------------ 租户治理
+async function loadTenants() {
+  const box = document.getElementById('tenant-list');
+  const status = document.getElementById('tenant-status');
+  try {
+    const d = await ApClient.listTenants();
+    const items = d.items || [];
+    status.textContent = items.length + ' 个租户';
+    let html = '';
+    items.forEach(t => {
+      const envs = (t.tokens || []).map(x => x.env || x).join(', ');
+      html += '<div class="card"><div class="head">'
+        + '<span class="badge ' + (t.disabled ? 'danger' : 'ok') + '">'
+        + (t.disabled ? '已停用' : '正常') + '</span>'
+        + '<span>' + esc(t.name || t.id) + '</span>'
+        + '<span class="badge">' + esc(t.id) + '</span>'
+        + '<span class="grow"></span>'
+        + (t.disabled
+            ? '<button onclick="enableTenant(\'' + jesc(t.id) + '\')">启用</button>'
+            : '<button onclick="disableTenant(\'' + jesc(t.id) + '\')">停用</button>')
+        + '</div><div class="meta">权限 ' + esc((t.scopes || []).join(',') || '-')
+        + ' · 令牌环境变量 ' + esc(envs || '无')
+        + (t.budget_profile ? ' · 预算档案 ' + esc(t.budget_profile) : '')
+        + '</div></div>';
+    });
+    box.innerHTML = html || '<div class="empty">还没有租户。</div>';
+  } catch (e) {
+    status.textContent = '';
+    box.innerHTML = '<div class="empty">读取失败：' + esc(e.message || e) + '</div>';
+  }
+}
+
+async function createTenant() {
+  const tid = document.getElementById('tenant-id').value.trim();
+  if (!tid) { setStatus('先填租户号', 'warn'); return; }
+  const scopes = document.getElementById('tenant-scopes').value.split(',')
+    .map(s => s.trim()).filter(s => s);
+  const envs = document.getElementById('tenant-token-env').value.split(',')
+    .map(s => s.trim()).filter(s => s);
+  const body = {
+    tenant_id: tid,
+    name: document.getElementById('tenant-name').value.trim(),
+    scopes: scopes,
+    tokens: envs.map(e => ({ env: e })),
+  };
+  try {
+    await ApClient.createTenant(body);
+    setStatus('已新建租户 ' + tid, 'ok');
+    document.getElementById('tenant-id').value = '';
+    document.getElementById('tenant-name').value = '';
+    loadTenants();
+  } catch (e) {
+    setStatus('新建失败: ' + (e.message || e), 'err');
+  }
+}
+
+async function disableTenant(id) {
+  try {
+    await ApClient.disableTenant(id);
+    setStatus('已停用 ' + id + '（它的令牌下一次调用就失效，数据保留）', 'ok');
+    loadTenants();
+  } catch (e) {
+    setStatus('停用失败: ' + (e.message || e), 'err');
+  }
+}
+
+async function enableTenant(id) {
+  try {
+    await ApClient.enableTenant(id);
+    setStatus('已启用 ' + id, 'ok');
+    loadTenants();
+  } catch (e) {
+    setStatus('启用失败: ' + (e.message || e), 'err');
+  }
 }
 
 document.getElementById('task').addEventListener('keydown', (e) => {
@@ -622,6 +1026,7 @@ document.getElementById('custom-model').addEventListener('input', updateActiveMo
 
 loadCatalog();
 loadThreads();
+switchTab('stream');
 setInterval(loadThreads, 8000);
 setInterval(loadApprovals, 5000);
 </script>

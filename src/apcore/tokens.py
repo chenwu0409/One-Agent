@@ -213,7 +213,8 @@ def issue(
         _write_ledger(path, records)
 
     audit(tenant_id, "token.issued", token_id=token_id, principal=record["principal"],
-          label=label, scopes=record["scopes"], expires_at=deadline, by=issued_by)
+          label=label, scopes=record["scopes"], expires_at=deadline,
+          by=issued_by, actor=issued_by or "")
     return dict(record), plaintext
 
 
@@ -228,7 +229,8 @@ def revoke(tenant_id: str, token_id: str, *, revoked_by: str = "") -> dict[str, 
                     rec["revoked_at"] = _stamp()
                     _write_ledger(path, records)
                 audit(tenant_id, "token.revoked", token_id=token_id,
-                      principal=rec.get("principal", ""), by=revoked_by)
+                      principal=rec.get("principal", ""), by=revoked_by,
+                      actor=revoked_by or "")
                 return dict(rec)
     return {}
 

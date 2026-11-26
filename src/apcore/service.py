@@ -468,30 +468,36 @@ def _constraint_view(item: Any) -> ConstraintView:
 # --------------------------------------------------------------------------
 
 
+def _tenant_view(tenant: Any) -> TenantView:
+    """按**合并后的生效口径**给出一个租户的视图。
+
+    租户定义有两处来源（静态定义 + 治理叠加配置），
+    对外只应该给一份合并后的结果，否则会出现
+    "列表里是一个权限范围，停用后返回的又是另一个"这种自相矛盾。
+    """
+    return TenantView(
+        id=tenant.id,
+        name=tenant.name,
+        scopes=list(tenant.scopes),
+        tokens=[
+            {"env": spec.env, "principal": spec.principal, "scopes": list(spec.scopes)}
+            for spec in tenant.tokens
+        ],
+        budget_profile=tenant.budget_profile,
+        disabled=tenant.disabled,
+        home=str(tenant.home),
+    )
+
+
 def list_tenants(identity: Identity) -> list[TenantView]:
     """看全部租户（名字、权限范围、令牌登记情况、是否停用）。
 
     令牌只显示环境变量名，不显示值。
     """
     require_scope(identity, contract.SCOPE_MANAGE_TENANTS)
-    from . import tenant_admin
     from .tenancy import list_tenants as _list
 
-    out: list[TenantView] = []
-    for tenant in _list():
-        entry = {
-            "name": tenant.name,
-            "scopes": list(tenant.scopes),
-            "tokens": [
-                {"env": spec.env, "principal": spec.principal, "scopes": list(spec.scopes)}
-                for spec in tenant.tokens
-            ],
-            "budget_profile": tenant.budget_profile,
-            "disabled": tenant.disabled,
-            "home": str(tenant.home),
-        }
-        out.append(TenantView(id=tenant.id, **entry))
-    return out
+    return [_tenant_view(tenant) for tenant in _list()]
 
 
 def create_tenant(req: TenantCreateRequest, identity: Identity) -> TenantView:
@@ -521,7 +527,9 @@ def create_tenant(req: TenantCreateRequest, identity: Identity) -> TenantView:
         budget_profile=req.budget_profile,
         result="ok",
     )
-    return TenantView(id=req.tenant_id, name=req.name, scopes=list(req.scopes or []))
+    from .tenancy import get_tenant
+
+    return _tenant_view(get_tenant(req.tenant_id))
 
 
 def update_tenant(
@@ -542,10 +550,14 @@ def update_tenant(
     if req.budget_profile is not None:
         fields["budget_profile"] = req.budget_profile
     try:
-        entry = tenant_admin.update_tenant(tenant_id, **fields)
-    except ValueError as exc:
+        tenant_admin.update_tenant(tenant_id, **fields)
+    except tenant_admin.TenantNotFound as exc:
         raise ServiceError(contract.ERROR_NOT_FOUND, str(exc)) from exc
-    return TenantView(id=tenant_id, **tenant_admin.tenant_view(entry))
+    except ValueError as exc:
+        raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+    from .tenancy import get_tenant
+
+    return _tenant_view(get_tenant(tenant_id))
 
 
 def set_tenant_disabled(
@@ -557,9 +569,13 @@ def set_tenant_disabled(
     """
     require_scope(identity, contract.SCOPE_MANAGE_TENANTS)
     from . import tenant_admin
+    from .tenancy import get_tenant
 
     try:
-        entry = tenant_admin.set_disabled(tenant_id, disabled)
+        tenant_admin.set_disabled(tenant_id, disabled)
+    except tenant_admin.TenantNotFound as exc:
+        # 租户不存在：按"不存在"处理，不凭空造一个出来
+        raise ServiceError(contract.ERROR_NOT_FOUND, str(exc)) from exc
     except ValueError as exc:
         raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
     _audit(
@@ -568,7 +584,7 @@ def set_tenant_disabled(
         tenant=tenant_id,
         result="ok",
     )
-    return TenantView(id=tenant_id, **tenant_admin.tenant_view(entry))
+    return _tenant_view(get_tenant(tenant_id))
 
 
 # --------------------------------------------------------------------------

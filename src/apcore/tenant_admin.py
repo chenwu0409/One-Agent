@@ -71,6 +71,24 @@ _OVERLAY_HEADER = """# 租户治理叠加配置（运行时可改，不入库）
 """
 
 
+class TenantNotFound(ValueError):
+    """租户不存在（静态定义与叠加配置里都没有）。
+
+    单独一个类型，是为了让上层能区分"不存在"（404）
+    和"请求本身不合法"（400）——凭空造一个租户是不能接受的。
+    """
+
+
+def _static_tenants() -> dict[str, dict[str, Any]]:
+    """静态定义里的租户表（`config/tenants.yaml`）。
+
+    跟解析层共用同一个来源，避免"治理层以为有、运行时以为没有"的分歧。
+    """
+    from .tenancy import static_tenants
+
+    return static_tenants()
+
+
 def overlay_path() -> Path:
     """叠加配置文件的路径。"""
     override = os.environ.get(OVERLAY_ENV, "").strip()
@@ -145,6 +163,8 @@ def create_tenant(
     tenants = data.setdefault("tenants", {})
     if tid in tenants:
         raise ValueError(f"租户已存在（叠加配置里）：{tid}")
+    # 静态定义里有的同名租户：叠加配置优先（见模块口径），
+    # 但只覆盖它明确写了值的字段，别把静态定义里的权限范围清空。
 
     token_specs: list[dict[str, Any]] = []
     for spec in tokens or []:
@@ -177,13 +197,23 @@ def create_tenant(
 
 
 def update_tenant(tenant_id: str, **fields: Any) -> dict[str, Any]:
-    """改一个租户的定义（只改给定的字段）。"""
+    """改一个租户的定义（只改给定的字段）。
+
+    叠加配置里没有这个租户时（它只存在于静态定义里），
+    会在叠加配置里新建一条**只含要改的字段**的记录——
+    其余字段仍然以静态定义为准，不会被清空。
+    """
     tid = (tenant_id or "").strip()
+    if not tid:
+        raise ValueError("租户号不能为空")
     data = load_overlay()
     tenants = data.setdefault("tenants", {})
-    if tid not in tenants:
-        raise ValueError(f"叠加配置里没有这个租户：{tid}")
-    entry = tenants[tid]
+    entry = tenants.get(tid)
+    if entry is None:
+        if tid not in _static_tenants():
+            raise TenantNotFound(f"租户不存在：{tid}")
+        entry = {}
+        tenants[tid] = entry
     for key, value in fields.items():
         if key not in TENANT_FIELDS:
             raise ValueError(f"不能改这个字段：{key}")
@@ -196,20 +226,24 @@ def set_disabled(tenant_id: str, disabled: bool = True) -> dict[str, Any]:
     """停用/启用一个租户。
 
     停用 = 该租户的所有令牌立刻失效（鉴权层直接拒），历史数据全部保留。
+
+    两条硬规矩：
+    1. **不凭空造租户**：静态定义与叠加配置里都没有的租户号，按"不存在"处理。
+    2. **不放大权限**：静态定义的租户被停用时，叠加配置里只写"停用"这一件事，
+       它的权限范围仍以静态定义为准——写一个空的 scopes 占位会被当成
+       "没设"→回落到全局默认权限，把窄权限租户放大成最宽的一档。
     """
     tid = (tenant_id or "").strip()
+    if not tid:
+        raise ValueError("租户号不能为空")
     data = load_overlay()
     tenants = data.setdefault("tenants", {})
     entry = tenants.get(tid)
     if entry is None:
-        # 静态定义的租户：停用也要能写进叠加配置（覆盖静态）
-        entry = {
-            "name": tid,
-            "home": "",
-            "scopes": [],
-            "tokens": [],
-            "budget_profile": "",
-        }
+        if tid not in _static_tenants():
+            raise TenantNotFound(f"租户不存在：{tid}")
+        # 静态定义的租户：叠加配置里只记"停用"这一件事，其余字段以静态定义为准
+        entry = {}
         tenants[tid] = entry
     entry["disabled"] = bool(disabled)
     save_overlay(data)
