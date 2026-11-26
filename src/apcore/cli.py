@@ -386,6 +386,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("评测回归基线", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 27. 生产化运维 ==")
+    try:
+        ok_all = _doctor_ops(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("生产化运维", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -805,6 +811,138 @@ def _doctor_audit(ok_all: bool) -> bool:
     _ok(
         "审计与脱敏",
         "实测：关键动作都留痕、审计不记明文、体检抓得住漏进日志的密钥、跨租户看不见",
+    )
+    return ok_all
+
+
+def _doctor_ops(ok_all: bool) -> bool:
+    """生产化运维自检：备份恢复、健康检查、限流。
+
+    要守住六件事：
+    - **备份能打出来**：产物里有清单（大小、sha256）；
+    - **恢复前先校验**：文件对不上就整体拒绝，不落地半份数据；
+    - **恢复不静默覆盖**：目标目录非空时必须显式 force；
+    - **健康检查分得清**：活着与能干活是两回事，且不泄露目录绝对路径；
+    - **限流真的拦得住**：超上限后提交任务被拒（429）；
+    - **限流拦不住离线假模型**：演练不该被自己的额度拦下。
+
+    全程在临时目录里跑，不碰真实的 .agent/。
+    """
+    import os
+    import tempfile
+
+    from . import backup as backup_mod
+    from . import contract, ratelimit as rl, service
+    from .settings import get_settings
+    from .tenancy import Identity, tenant_scope
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-ops-") as tmp:
+        os.environ["AP_HOME"] = tmp
+        get_settings.cache_clear()
+        try:
+            ident = Identity(
+                tenant_id="default",
+                principal="doc",
+                scopes=frozenset(contract.SCOPES),
+            )
+            with tenant_scope("default"):
+                home = Path(tmp) / "tenant"
+                home.mkdir(parents=True, exist_ok=True)
+                (home / "memory.md").write_text("红线：不得改写证据指针。\n", encoding="utf-8")
+                (home / "nested").mkdir(exist_ok=True)
+                (home / "nested" / "data.json").write_text('{"ok": true}', encoding="utf-8")
+
+                # ① 备份能打出来，清单里有大小与 sha256
+                manifest = backup_mod.create_backup(home=home)
+                assert manifest["file_count"] == 2, f"备份文件数不对：{manifest['file_count']}"
+                entries = {e["path"]: e for e in manifest["files"]}
+                assert "memory.md" in entries and "nested/data.json" in entries, "备份清单缺文件"
+                assert all(len(e["sha256"]) == 64 for e in entries.values()), "备份清单缺 sha256"
+
+                # ② 恢复前先校验：篡改一个字节就整体拒绝
+                archive = Path(manifest["archive"])
+                import zipfile
+
+                with zipfile.ZipFile(archive) as zf:
+                    names = zf.namelist()
+                    good = {n: zf.read(n) for n in names}
+                broken = archive.with_name("broken.zip")
+                with zipfile.ZipFile(broken, "w") as zf:
+                    for n, data in good.items():
+                        if n == "memory.md":
+                            data = data + b"tampered"
+                        zf.writestr(n, data)
+                target = Path(tmp) / "restored"
+                target.mkdir()
+                try:
+                    backup_mod.restore_backup(broken, home=target, force=True)
+                except backup_mod.BackupError:
+                    pass
+                else:
+                    raise AssertionError("校验不过的备份被恢复了")
+                assert not any(target.iterdir()), "校验失败时落地了半份数据"
+
+                # ③ 恢复不静默覆盖：目录非空必须显式 force
+                try:
+                    backup_mod.restore_backup(archive, home=home)
+                except backup_mod.BackupError:
+                    pass
+                else:
+                    raise AssertionError("目标目录非空时没要求 --force 就恢复了")
+
+                # ④ 恢复成功：内容与原件一致
+                ok_target = Path(tmp) / "restored-ok"
+                result = backup_mod.restore_backup(archive, home=ok_target, force=True)
+                assert result["restored"] == 2, f"恢复文件数不对：{result['restored']}"
+                assert (ok_target / "memory.md").read_text(encoding="utf-8").startswith("红线")
+
+                # ⑤ 健康检查：活着与能干活分开，且不泄露目录绝对路径
+                view = service.health()
+                assert view.live, "存活探针说进程不在"
+                assert view.ready, f"就绪探针说不健康：{view.reason}"
+                blob = json.dumps(view.model_dump(), ensure_ascii=False)
+                assert str(tmp) not in blob, "健康检查泄露了数据目录绝对路径"
+                assert str(home) not in blob, "健康检查泄露了租户目录绝对路径"
+
+                # ⑥ 限流：超上限后提交任务被拒（429）
+                cfg = rl.rate_limit_config()
+                old_cfg = dict(cfg)
+                try:
+                    rl.rate_limit_config = lambda: {  # type: ignore[assignment]
+                        "window_hours": 24.0,
+                        "max_cost_cny": 0.001,
+                    }
+                    rl.record_spend(1.0, calls=1)
+                    assert rl.check().get("exceeded"), "超上限了还没判定为超限"
+                    try:
+                        service.submit_run(
+                            contract.RunRequest(task="限流自检"), ident
+                        )
+                    except service.ServiceError as exc:
+                        assert exc.code == contract.ERROR_RATE_LIMITED, f"错误码不对：{exc.code}"
+                        assert contract.error_status(exc.code) == 429, "限流没有映射到 429"
+                    else:
+                        raise AssertionError("超限后仍然提交了任务")
+
+                    # ⑦ 离线假模型不受限流约束（演练不该被自己的额度拦下）
+                    from .fake import ScriptedChatModel
+
+                    fake = ScriptedChatModel(script=[])
+                    assert rl.gate(fake).get("allowed"), "离线假模型被限流拦了"
+                finally:
+                    rl.rate_limit_config = lambda: old_cfg  # type: ignore[assignment]
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "生产化运维",
+        "实测：备份可打可校验、恢复不静默覆盖、健康检查不泄露路径、"
+        "超限提交被拒（429）、离线演练不被限流拦",
     )
     return ok_all
 
@@ -2305,6 +2443,100 @@ def cmd_resume(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_health(args: argparse.Namespace) -> int:
+    """健康检查：分别报「活着」与「能干活」。
+
+    - **存活**：进程还在不在。不碰外部依赖，永远快、永远不误报；
+    - **就绪**：能不能接活（数据目录可写、配置能加载、限流账本可读）。
+
+    不回数据目录的绝对路径——这是给部署与负载均衡看的。
+    """
+    from . import service
+
+    view = service.health()
+    print(f"存活：{'是' if view.live else '否'}    就绪：{'是' if view.ready else '否'}")
+    print(f"契约版本：{view.contract_version}    运行时长：{view.uptime_seconds:.1f} 秒")
+    for name, item in (view.checks or {}).items():
+        mark = "OK  " if item.get("ok") else "FAIL"
+        print(f"  [{mark}] {name}：{item.get('detail', '')}")
+    if view.reason:
+        print()
+        print(view.reason)
+    return 0 if view.ready else 1
+
+
+def cmd_ratelimit(args: argparse.Namespace) -> int:
+    """限流状态：窗口内花了多少、上限多少、还剩多少。
+
+    口径与预算闸门同一把尺子——都按真实花费算，不按调用次数算。
+    """
+    from . import service
+
+    identity = _cli_identity()
+    if args.reset:
+        view = service.reset_rate_limit(identity)
+        print(f"限流账本已清零（窗口重开）。上限：{view.max_cost_cny} 元 / {view.window_hours:.0f} 小时")
+        return 0
+
+    view = service.rate_limit_status(identity)
+    if not view.enabled:
+        print("限流未启用（上限为 0 = 不限）。")
+        print(f"配置位置：config/budgets.yaml 的 limits.rate_limit")
+        return 0
+    print(f"上限：{view.max_cost_cny} 元 / {view.window_hours:.0f} 小时")
+    print(f"已用：{view.cost_cny} 元（{view.calls} 次调用）")
+    remaining = view.remaining_cny if view.remaining_cny is not None else 0.0
+    print(f"剩余：{remaining} 元")
+    if view.exceeded:
+        print()
+        print("已超限：新的模型调用会被拒（HTTP 429）。调高上限或清零账本后可恢复。")
+        return 1
+    return 0
+
+
+def cmd_backup(args: argparse.Namespace) -> int:
+    """备份/恢复本租户的数据目录。
+
+    - `--create`（默认）：打一个 zip 备份包 + 清单（大小、sha256）；
+    - `--list`：看有哪些备份；
+    - `--restore <名字>`：恢复一份备份。目标目录非空时必须加 `--force`
+      （恢复是破坏性动作，静默覆盖等于把用户的数据悄悄换掉）。
+    """
+    from . import service
+    from .contract import RestoreRequest
+
+    identity = _cli_identity()
+
+    if args.list:
+        items = service.list_backups(identity)
+        if not items:
+            print("（本租户还没有备份）")
+            return 0
+        for item in items:
+            print(f"{item.name}    {item.file_count} 个文件    {item.size} 字节    {item.created_at}")
+        return 0
+
+    if args.restore:
+        try:
+            result = service.restore_backup(
+                RestoreRequest(name=args.restore, force=bool(args.force)), identity
+            )
+        except service.ServiceError as exc:
+            print(f"恢复失败：{exc}")
+            return 1
+        print(f"已恢复 {result.restored} 个文件（校验通过）→ {result.home}")
+        return 0
+
+    try:
+        manifest = service.create_backup(identity, name=args.name or "")
+    except service.ServiceError as exc:
+        print(f"备份失败：{exc}")
+        return 1
+    print(f"[已备份] {manifest.file_count} 个文件，{manifest.total_bytes} 字节")
+    print(f"时间：{manifest.created_at}")
+    return 0
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     print(json.dumps(budget_summary(args.profile), ensure_ascii=False, indent=2))
     print(json.dumps(METER.snapshot(), ensure_ascii=False, indent=2))
@@ -2587,6 +2819,21 @@ def main(argv: list[str] | None = None) -> int:
 
     p_mcp = sub.add_parser("mcp", help="列出 MCP 服务器、工具与管控口径")
     p_mcp.set_defaults(func=cmd_mcp)
+
+    p_health = sub.add_parser("health", help="健康检查（存活 / 就绪）")
+    p_health.set_defaults(func=cmd_health)
+
+    p_rl = sub.add_parser("ratelimit", help="查看/重置限流账本")
+    p_rl.add_argument("--reset", action="store_true", help="清零账本（窗口重开）")
+    p_rl.set_defaults(func=cmd_ratelimit)
+
+    p_bk = sub.add_parser("backup", help="备份/恢复本租户数据目录")
+    p_bk.add_argument("--create", action="store_true", help="打一个备份包（默认动作）")
+    p_bk.add_argument("--name", default="", help="备份名字（留空按时间命名）")
+    p_bk.add_argument("--list", action="store_true", help="列出已有备份")
+    p_bk.add_argument("--restore", default="", help="恢复某个备份（文件名）")
+    p_bk.add_argument("--force", action="store_true", help="确认覆盖目标目录里已有的数据")
+    p_bk.set_defaults(func=cmd_backup)
 
     p_usage = sub.add_parser("usage", help="按节点查看 token 用量与成本")
     p_usage.add_argument("--thread", default="", help="只看某一轮任务的账（随 checkpoint 落盘）")

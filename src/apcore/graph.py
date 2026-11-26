@@ -76,7 +76,30 @@ def _record_usage(key: str, ai: AIMessage, trace: TraceWriter) -> None:
     if not usage:
         return
     METER.record(key, dict(usage))
-    trace.write("usage", model=key, **dict(usage), total=METER.snapshot())
+    # 限流记账（第三道）：每次真实模型调用后记一笔花费。
+    # 离线假模型的用量是写死的假数字，不计（口径同 D-12）。
+    from . import ratelimit as rl
+
+    cost = rl.record_model_call(key, ai)
+    trace.write("usage", model=key, **dict(usage), total=METER.snapshot(), cost_cny=cost)
+
+
+def _rate_limit_blocked(model: Any, trace: TraceWriter) -> str:
+    """限流闸门（第二道）：调模型前再拦一次。
+
+    为什么要第二道：提交任务时还没超限，一轮任务跑下来可能就超了。
+    这里拦住，模型就不会被调用——超限之后的每一次调用都是白花钱。
+
+    返回空串表示放行；返回非空串表示被拦，串就是给用户看的说明。
+    """
+    from . import ratelimit as rl
+
+    verdict = rl.gate(model)
+    if verdict.get("allowed"):
+        return ""
+    reason = str(verdict.get("reason") or "本租户花费已达上限，本轮不再调用模型。")
+    trace.write("rate_limited", reason=reason)
+    return reason
 
 
 def _tool_failed(message: ToolMessage) -> bool:
@@ -406,8 +429,18 @@ def make_nodes(
                 **promote_patch,
             }
 
+        model = model_for(key, with_tools=tools_enabled)
+        blocked = _rate_limit_blocked(model, trace)
+        if blocked:
+            return {
+                "messages": [AIMessage(content=f"[系统] {blocked} 请稍后再试，或调高限流上限。")],
+                "done": True,
+                "payload_report": report.as_dict(),
+                **promote_patch,
+            }
+
         try:
-            ai = model_for(key, with_tools=tools_enabled).invoke(payload)
+            ai = model.invoke(payload)
         except Exception as exc:  # noqa: BLE001  模型接口报错要能停下来，而不是整轮崩掉
             errors = int(state.get("model_errors", 0) or 0) + 1
             threshold = int(limits().get("model_error_threshold", 3) or 3)
@@ -680,7 +713,16 @@ def make_nodes(
                 )
             )
         ]
-        ai = model_for(key, with_tools=False).invoke(final_payload)
+        model = model_for(key, with_tools=False)
+        blocked = _rate_limit_blocked(model, trace)
+        if blocked:
+            return {
+                "messages": [AIMessage(content=f"[系统] {blocked} 请稍后再试，或调高限流上限。")],
+                "done": True,
+                "payload_report": report.as_dict(),
+            }
+
+        ai = model.invoke(final_payload)
         _record_usage(key, ai, trace)
         _calibrate_tokens(key, ai, final_payload, trace)
         trace.write("finalize", model=key, tokens=report.total_tokens)

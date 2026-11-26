@@ -32,6 +32,8 @@ from .contract import (
     ApprovalView,
     AuditEntry,
     AuditSummary,
+    BackupManifestView,
+    BackupView,
     ConstraintView,
     ConstitutionProposalRequest,
     ConstitutionProposalView,
@@ -40,7 +42,11 @@ from .contract import (
     CredentialState,
     ErrorResponse,
     Event,
+    HealthView,
     ModelTestRequest,
+    RateLimitView,
+    RestoreRequest,
+    RestoreResultView,
     RunRequest,
     RunResponse,
     SecretFinding,
@@ -184,6 +190,16 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str) -> None:
 def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
     """提交一个任务，立即返回句柄（不阻塞等结果）。"""
     require_scope(identity, contract.SCOPE_RUN)
+
+    # 限流闸门（第一道）：提交前就拒，调用方立刻拿到 429，
+    # 不用等任务跑起来才发现超了额度。演练（dry）不花钱，不拦。
+    if not req.dry:
+        from . import ratelimit as rl
+
+        verdict = rl.gate(tenant_id=identity.tenant_id)
+        if not verdict.get("allowed"):
+            raise ServiceError(contract.ERROR_RATE_LIMITED, str(verdict.get("reason") or "已超限"))
+
     run_id = req.thread_id or f"api-{uuid.uuid4().hex[:10]}"
     _set_run(run_id, status=contract.STATUS_RUNNING, answer=None)
 
@@ -961,3 +977,127 @@ def stream_events(
             return
         elif kind == "idle":
             yield Event(type=contract.EVENT_RUN_IDLE, data=raw.get("data", {}))
+
+
+# --------------------------------------------------------------------------
+# 生产化运维：健康检查 / 限流 / 备份恢复
+# --------------------------------------------------------------------------
+
+
+def health() -> HealthView:
+    """健康检查（不认身份：给负载均衡与部署探针看）。
+
+    两个口径分开：
+    - **存活**（live）：进程还在不在。不碰任何外部依赖——
+      数据库慢一点不等于进程该被重启。
+    - **就绪**（ready）：能不能接活。依赖不可用就不算就绪，
+      但进程仍然活着（让排障的人能进来看）。
+
+    不含任何租户信息——这是全局视角，不是某个租户的。
+    """
+    from . import health as health_mod
+
+    return health_mod.check()
+
+
+def rate_limit_status(identity: Identity) -> RateLimitView:
+    """本租户的限流状态（窗口内花了多少、上限多少、还剩多少）。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from . import ratelimit as rl
+
+    snap = rl.snapshot()
+    return RateLimitView(**snap)
+
+
+def reset_rate_limit(identity: Identity) -> RateLimitView:
+    """把限流账本清零（窗口重开）。
+
+    这是运维动作：确认是误伤、或者刚调高了上限之后，需要一个口子。
+    """
+    require_scope(identity, contract.SCOPE_MANAGE_OPS)
+    from . import ratelimit as rl
+
+    rl.reset()
+    _audit("ratelimit.reset", identity, result="ok")
+    return RateLimitView(**rl.snapshot())
+
+
+def create_backup(identity: Identity, name: str = "") -> BackupManifestView:
+    """给本租户的数据目录打一个备份包。"""
+    require_scope(identity, contract.SCOPE_MANAGE_OPS)
+    from . import backup as backup_mod
+
+    try:
+        manifest = backup_mod.create_backup(name=name)
+    except backup_mod.BackupError as exc:
+        raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+    _audit(
+        "backup.created",
+        identity,
+        name=manifest.get("archive", ""),
+        file_count=int(manifest.get("file_count", 0)),
+        result="ok",
+    )
+    return BackupManifestView(
+        backup_version=int(manifest.get("backup_version", 1)),
+        created_at=str(manifest.get("created_at", "")),
+        file_count=int(manifest.get("file_count", 0)),
+        total_bytes=int(manifest.get("total_bytes", 0)),
+        files=list(manifest.get("files", []) or []),
+    )
+
+
+def list_backups(identity: Identity) -> list[BackupView]:
+    """本租户的备份清单（新的在前）。"""
+    require_scope(identity, contract.SCOPE_MANAGE_OPS)
+    from . import backup as backup_mod
+
+    return [
+        BackupView(
+            name=str(item.get("name", "")),
+            created_at=str(item.get("created_at", "")),
+            file_count=int(item.get("file_count", 0)),
+            size=int(item.get("size", 0)),
+            path=str(item.get("path", "")),
+        )
+        for item in backup_mod.list_backups()
+    ]
+
+
+def restore_backup(req: RestoreRequest, identity: Identity) -> RestoreResultView:
+    """把一份备份恢复回本租户的数据目录。
+
+    先校验 sha256 再落地；目标目录非空时必须显式 `force`——
+    恢复是破坏性动作，静默覆盖等于把用户的数据悄悄换掉。
+    """
+    require_scope(identity, contract.SCOPE_MANAGE_OPS)
+    from . import backup as backup_mod
+
+    items = backup_mod.list_backups()
+    hit = next((i for i in items if i.get("name") == req.name), None)
+    if hit is None:
+        # 别的租户的备份在这里也看不见（物理上不在同一个目录里）
+        raise ServiceError(contract.ERROR_NOT_FOUND, f"备份不存在：{req.name}")
+
+    try:
+        result = backup_mod.restore_backup(
+            backup_mod.backups_dir() / req.name,
+            force=bool(req.force),
+        )
+    except backup_mod.BackupError as exc:
+        raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+    _audit(
+        "backup.restored",
+        identity,
+        name=req.name,
+        restored=int(result.get("restored", 0)),
+        forced=bool(req.force),
+        result="ok",
+    )
+    return RestoreResultView(
+        name=req.name,
+        home=str(result.get("home", "")),
+        restored=int(result.get("restored", 0)),
+        files=list(result.get("files", []) or []),
+        verified=True,
+    )

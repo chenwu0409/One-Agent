@@ -104,3 +104,11 @@ limits:
   # 持久化状态保留策略
   checkpoint_keep_per_thread: 0   # 0=不自动清理；>0 时每次任务结束只保留最近 N 个 checkpoint
   snapshot_mode: summary           # summary=自动只留摘要索引；full=自动落完整快照文件
+  # 限流：窗口内累计花费超过上限，就拒绝新的模型调用。
+  # 口径与预算闸门同一把尺子——都按真实成本算，不按调用次数算
+  # （一次调用可能花 0.001 元，也可能花 5 元，按次数限流挡不住真正花钱的那次）。
+  # 账落租户自己的 state/spend_ledger.json，跨租户不串，重启也不清零。
+  # 0 = 不限（关掉这道闸门）。
+  rate_limit:
+    window_hours: 24
+    max_cost_cny: 200

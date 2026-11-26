@@ -84,6 +84,22 @@ def _assemble_payload(state: SubAgentState, role: RoleSpec) -> list[BaseMessage]
     return payload
 
 
+def _rate_limit_blocked(model: Any, trace: TraceWriter) -> str:
+    """限流闸门（第二道）：子 Agent 调模型前再拦一次。
+
+    子 Agent 烧的是同一个租户的预算——主图拦住了、子图没拦，
+    就等于留了一个绕闸的口子。返回空串表示放行。
+    """
+    from .. import ratelimit as rl
+
+    verdict = rl.gate(model)
+    if verdict.get("allowed"):
+        return ""
+    reason = str(verdict.get("reason") or "本租户花费已达上限，本轮不再调用模型。")
+    trace.write("subagent_rate_limited", reason=reason)
+    return reason
+
+
 def _parse_structured(text: str) -> dict[str, Any]:
     """从模型输出里抽取 JSON 对象，容错：找不到就用原文兜底。"""
     if not text:
@@ -186,12 +202,24 @@ def build_subagent_graph(
                 "done": True,
                 "blocked_reason": f"载荷 {tokens} token 超过硬水位 {hard}",
             }
-        ai = model_for(with_tools=True).invoke(payload)
+        model = model_for(with_tools=True)
+        # 限流闸门（第二道）：子 Agent 也要过——它烧的是同一个租户的预算。
+        blocked = _rate_limit_blocked(model, trace)
+        if blocked:
+            return {
+                "done": True,
+                "blocked_reason": blocked,
+            }
+        ai = model.invoke(payload)
         usage = getattr(ai, "usage_metadata", None)
         used = 0
         if usage:
             METER.record(role.model, dict(usage))
             used = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
+            # 限流记账（第三道）：真实调用的花费记到租户账本上
+            from .. import ratelimit as rl
+
+            rl.record_model_call(role.model, ai)
             # 真实用量也拿去校准估算（工具签名一并算进分母）
             actual_in = int(usage.get("input_tokens", 0) or 0)
             # 离线假模型的用量不参与校准（口径同主图）。
@@ -324,10 +352,22 @@ def build_subagent_graph(
                 "不要输出其它文字。"
             )
         )
-        ai = model_for(with_tools=False).invoke(list(payload) + [instruction])
+        model = model_for(with_tools=False)
+        blocked = _rate_limit_blocked(model, trace)
+        if blocked:
+            result["status"] = STATUS_BLOCKED
+            result["summary"] = blocked
+            result["open_issues"] = [blocked]
+            trace.write("subagent_result", role=role.key, status=STATUS_BLOCKED)
+            return {"result": result, "done": True}
+
+        ai = model.invoke(list(payload) + [instruction])
         usage = getattr(ai, "usage_metadata", None)
         if usage:
             METER.record(role.model, dict(usage))
+            from .. import ratelimit as rl
+
+            rl.record_model_call(role.model, ai)
             result["tokens_used"] = int(result["tokens_used"]) + int(usage.get("input_tokens", 0)) + int(
                 usage.get("output_tokens", 0)
             )

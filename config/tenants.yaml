@@ -19,9 +19,10 @@
 #   manage_tokens        签发/吊销访问令牌、看令牌台账
 #   manage_constitution  提议/确认写入 L0 宪法条款（最高层动作）
 #   manage_tenants      新建/停用/启用租户、绑预算档案
+#   manage_ops          备份/恢复数据目录、重置限流账本（运维级动作）
 
 defaults:
-  scopes: [run, read, approve, manage_credentials, manage_tokens, manage_constitution, manage_tenants]
+  scopes: [run, read, approve, manage_credentials, manage_tokens, manage_constitution, manage_tenants, manage_ops]
 
 tenants:
   default:

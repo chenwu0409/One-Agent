@@ -80,6 +80,12 @@ class UpstreamError(ApcoreError):
     code = contract.ERROR_UPSTREAM
 
 
+class RateLimitedError(ApcoreError):
+    """花费超上限，本轮不再调用模型（稍后再来，或调高上限）。"""
+
+    code = contract.ERROR_RATE_LIMITED
+
+
 _CODE_TO_ERROR: dict[str, type[ApcoreError]] = {
     contract.ERROR_UNAUTHENTICATED: UnauthenticatedError,
     contract.ERROR_FORBIDDEN: PermissionDeniedError,
@@ -88,6 +94,7 @@ _CODE_TO_ERROR: dict[str, type[ApcoreError]] = {
     contract.ERROR_NEEDS_APPROVAL: NeedsApprovalError,
     contract.ERROR_INVALID: InvalidRequestError,
     contract.ERROR_UPSTREAM: UpstreamError,
+    contract.ERROR_RATE_LIMITED: RateLimitedError,
 }
 
 
@@ -106,6 +113,7 @@ def error_from_response(status: int, body: Any) -> ApcoreError:
             404: contract.ERROR_NOT_FOUND,
             409: contract.ERROR_CONFLICT,
             400: contract.ERROR_INVALID,
+            429: contract.ERROR_RATE_LIMITED,
             502: contract.ERROR_UPSTREAM,
         }.get(status, contract.ERROR_UPSTREAM)
     if not message:

@@ -53,6 +53,7 @@ SCOPE_MANAGE_CREDENTIALS = "manage_credentials"  # 登记/清除接入信息（A
 SCOPE_MANAGE_TOKENS = "manage_tokens"  # 签发/吊销访问令牌、看令牌台账
 SCOPE_MANAGE_CONSTITUTION = "manage_constitution"  # 提议/确认写入 L0 宪法条款
 SCOPE_MANAGE_TENANTS = "manage_tenants"  # 新建/停用/启用租户、绑预算档案
+SCOPE_MANAGE_OPS = "manage_ops"  # 备份/恢复、限流账本重置（运维级动作）
 
 SCOPES = (
     SCOPE_RUN,
@@ -62,6 +63,7 @@ SCOPES = (
     SCOPE_MANAGE_TOKENS,
     SCOPE_MANAGE_CONSTITUTION,
     SCOPE_MANAGE_TENANTS,
+    SCOPE_MANAGE_OPS,
 )
 
 # --------------------------------------------------------------------------
@@ -75,6 +77,7 @@ ERROR_CONFLICT = "conflict"  # 状态冲突（比如任务已在运行）
 ERROR_NEEDS_APPROVAL = "needs_approval"  # 还有事项等着人批
 ERROR_INVALID = "invalid_request"  # 参数不对
 ERROR_UPSTREAM = "upstream_error"  # 模型或外部服务出错
+ERROR_RATE_LIMITED = "rate_limited"  # 花费超上限，本轮不再调用模型
 
 # 错误码 → HTTP 状态码
 ERROR_STATUS = {
@@ -85,6 +88,7 @@ ERROR_STATUS = {
     ERROR_NEEDS_APPROVAL: 409,
     ERROR_INVALID: 400,
     ERROR_UPSTREAM: 502,
+    ERROR_RATE_LIMITED: 429,
 }
 
 # --------------------------------------------------------------------------
@@ -403,6 +407,83 @@ class Event(BaseModel):
     type: str
     ts: str = ""
     data: dict[str, Any] = Field(default_factory=dict)
+
+
+# --------------------------------------------------------------------------
+# 生产化运维：健康检查 / 限流 / 备份恢复
+# --------------------------------------------------------------------------
+
+
+class HealthView(BaseModel):
+    """健康检查结果。
+
+    两种口径分开报，别混成一个 `ok`：
+    - **存活**（live）：进程还在不在——不碰任何外部依赖，挂了就是挂了；
+    - **就绪**（ready）：能不能接活——依赖是不是都可用。
+
+    不含任何租户信息：这是给负载均衡看的，不是给某个租户看的。
+    """
+
+    live: bool = True
+    ready: bool = True
+    contract_version: str = CONTRACT_VERSION
+    uptime_seconds: float = 0.0
+    checks: dict[str, Any] = Field(default_factory=dict)
+    reason: str = ""
+
+
+class RateLimitView(BaseModel):
+    """限流状态：窗口内花了多少、上限多少、还剩多少。"""
+
+    enabled: bool = False
+    window_hours: float = 24.0
+    max_cost_cny: float = 0.0
+    cost_cny: float = 0.0
+    calls: int = 0
+    remaining_cny: float | None = None
+    exceeded: bool = False
+    reason: str = ""
+
+
+class BackupView(BaseModel):
+    """一份备份的对外视图。"""
+
+    name: str
+    created_at: str = ""
+    file_count: int = 0
+    size: int = 0
+    path: str = ""
+
+
+class BackupManifestView(BaseModel):
+    """备份清单：文件路径、大小、sha256。"""
+
+    backup_version: int = 1
+    created_at: str = ""
+    file_count: int = 0
+    total_bytes: int = 0
+    files: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class RestoreRequest(BaseModel):
+    """恢复一份备份。
+
+    `force` = 确认覆盖目标目录里已有的数据。不给就不覆盖——
+    恢复是破坏性动作，静默覆盖等于把用户的数据悄悄换掉。
+    """
+
+    name: str = Field(min_length=1)
+    force: bool = False
+
+
+class RestoreResultView(BaseModel):
+    """恢复结果：恢复了哪些文件、校验过没有。"""
+
+    name: str
+    home: str = ""
+    restored: int = 0
+    files: list[str] = Field(default_factory=list)
+    verified: bool = True
 
 
 class ErrorResponse(BaseModel):

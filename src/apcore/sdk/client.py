@@ -29,6 +29,8 @@ from ..contract import (
     ApprovalView,
     AuditEntry,
     AuditSummary,
+    BackupManifestView,
+    BackupView,
     ConstraintView,
     ConstitutionProposalRequest,
     ConstitutionProposalView,
@@ -36,7 +38,11 @@ from ..contract import (
     CredentialRequest,
     CredentialState,
     Event,
+    HealthView,
     ModelTestRequest,
+    RateLimitView,
+    RestoreRequest,
+    RestoreResultView,
     RunRequest,
     RunResponse,
     SecretScanReport,
@@ -434,6 +440,41 @@ class ApcoreClient(BaseClient):
     def scan_secrets(self) -> SecretScanReport:
         """脱敏体检：日志与 trace 里有没有明文密钥漏进去。"""
         return SecretScanReport(**self._request("POST", "/v1/audit/scan"))
+
+    # --- 生产化运维 ----------------------------------------------------------
+
+    def health(self) -> HealthView:
+        """健康检查（存活 + 就绪）。"""
+        return HealthView(**self._request("GET", "/health"))
+
+    def rate_limit_status(self) -> RateLimitView:
+        """本租户的限流状态。"""
+        return RateLimitView(**self._request("GET", "/v1/rate-limit"))
+
+    def reset_rate_limit(self) -> RateLimitView:
+        """把限流账本清零（窗口重开）。"""
+        return RateLimitView(**self._request("POST", "/v1/rate-limit/reset"))
+
+    def list_backups(self) -> list[BackupView]:
+        """本租户的备份清单。"""
+        body = self._request("GET", "/v1/backups")
+        return [BackupView(**x) for x in body.get("items", [])]
+
+    def create_backup(self, name: str = "") -> BackupManifestView:
+        """给本租户的数据目录打一个备份包。"""
+        params = {"name": name} if name else None
+        return BackupManifestView(**self._request("POST", "/v1/backups", params=params))
+
+    def restore_backup(self, name: str, *, force: bool = False) -> RestoreResultView:
+        """把一份备份恢复回本租户的数据目录。
+
+        force=False 时目标目录非空会被拒——恢复是破坏性动作，
+        静默覆盖等于把用户的数据悄悄换掉。
+        """
+        path = f"/v1/backups/{name}/restore"
+        if force:
+            path += "/force"
+        return RestoreResultView(**self._request("POST", path))
 
     def events(self, run_id: str) -> Iterator[Event]:
         """订阅事件流（SSE）。"""
@@ -845,6 +886,59 @@ class LocalClient(BaseClient):
         with self._scope():
             try:
                 return service.scan_secrets(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    # --- 生产化运维 ----------------------------------------------------------
+
+    def health(self) -> HealthView:
+        from .. import service
+
+        return service.health()
+
+    def rate_limit_status(self) -> RateLimitView:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.rate_limit_status(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def reset_rate_limit(self) -> RateLimitView:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.reset_rate_limit(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def list_backups(self) -> list[BackupView]:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.list_backups(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def create_backup(self, name: str = "") -> BackupManifestView:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.create_backup(self._identity, name=name)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def restore_backup(self, name: str, *, force: bool = False) -> RestoreResultView:
+        from .. import service
+
+        req = RestoreRequest(name=name, force=force)
+        with self._scope():
+            try:
+                return service.restore_backup(req, self._identity)
             except service.ServiceError as exc:
                 raise self._to_error(exc) from exc
 

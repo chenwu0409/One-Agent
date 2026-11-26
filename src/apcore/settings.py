@@ -91,9 +91,61 @@ class Settings(BaseSettings):
         return bool(self.ap_trace)
 
 
-@lru_cache
-def get_settings() -> Settings:
-    return Settings()
+# 影响 Settings 的环境变量（键 → 字段名）。
+# 缓存按这些变量的当前取值分档：换了数据目录（AP_HOME）就该换一份配置，
+# 不能继续用上一份——否则后台线程会把东西写到别人的目录里。
+_SETTINGS_ENV_KEYS = (
+    "AP_HOME",
+    "AP_STATE_DB",
+    "AP_STATE_BACKEND",
+    "AP_TRACE",
+    "AP_DEFAULT_MODEL",
+    "AP_BUDGET_PROFILE",
+    "MINIMAX_API_KEY",
+    "MINIMAX_BASE_URL",
+    "DASHSCOPE_API_KEY",
+    "DASHSCOPE_BASE_URL",
+    "OLLAMA_API_KEY",
+    "OLLAMA_BASE_URL",
+    "AP_CUSTOM_API_KEY",
+    "AP_CUSTOM_BASE_URL",
+)
+
+
+class _SettingsProvider:
+    """全局配置提供者（按环境变量分档缓存）。
+
+    为什么不用简单的 `lru_cache`：
+    进程里不只有主线程——后台跑的图、CLI 的自检子进程都会读配置。
+    如果配置只缓存一份，而数据目录（AP_HOME）在运行期间被换掉
+    （测试换临时目录、运维临时切目录），后来者就会拿到**上一份**配置，
+    把本该写进临时目录的东西写进真实目录。
+    按环境变量分档后，换目录就一定换配置，写错地方这件事就不再发生。
+    """
+
+    def __init__(self) -> None:
+        self._cache: dict[tuple[str, ...], Settings] = {}
+
+    def _key(self) -> tuple[str, ...]:
+        return tuple(os.environ.get(name, "") for name in _SETTINGS_ENV_KEYS)
+
+    def __call__(self) -> Settings:
+        key = self._key()
+        found = self._cache.get(key)
+        if found is None:
+            found = Settings()
+            self._cache[key] = found
+        return found
+
+    def cache_clear(self) -> None:
+        """清掉全部缓存（改了环境变量后可以强制重来一次）。"""
+        self._cache.clear()
+
+    def cache_info(self) -> dict[str, int]:
+        return {"currsize": len(self._cache)}
+
+
+get_settings = _SettingsProvider()
 
 
 def _load_yaml(rel: str) -> dict[str, Any]:

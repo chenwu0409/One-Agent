@@ -66,6 +66,7 @@ def test_scopes_are_declared():
         "manage_tokens",
         "manage_constitution",
         "manage_tenants",
+        "manage_ops",
     }
 
 

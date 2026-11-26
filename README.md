@@ -907,8 +907,86 @@ $env:AP_HOME = "<临时目录>"
 `doctor` 第 25 项会把这四个面板背后的接口真跑一遍（签发→吊销、建租户→停用→启用、
 审计查/导/体检），并确认令牌明文只出现一次。
 
+## 生产化运维（备份恢复、健康检查、按花费上限的限流）
+
+上一轮补的是"能管住"，这一轮补的是"上线以后出事能救回来"：数据能原样搬回来、
+服务能告诉部署它还能不能接活、钱花超了能被拦住。
+
+三件事各自独立：
+
+```
+① 备份恢复（src/apcore/backup.py）
+   数据目录 ──打包──> <租户目录>/backups/<名字>.zip + manifest.json
+                       清单记着每个文件的大小与 sha256
+   恢复：先校验 sha256，再落地；对不上就整体拒绝（不落地半份数据）
+        目标目录非空时必须显式确认（--force / restore/force）
+
+② 健康检查（src/apcore/health.py）
+   /health/live   进程还在不在 —— 不碰外部依赖，永远快、永远不误报
+   /health/ready  能不能接活     —— 数据目录可写、配置能加载、限流账本可读
+   /health        两份合起来的完整视图
+
+③ 限流（src/apcore/ratelimit.py）
+   按**花费上限**卡（与预算闸门同一把尺子，不按调用次数卡）
+   窗口内累计花费超上限 → 新的模型调用被拒（HTTP 429）
+   账本落在租户自己的 <租户目录>/state/spend_ledger.json
+```
+
+```powershell
+ap health                    # 看健康（活着 / 能干活 / 各项检查）
+ap ratelimit                 # 看限流：上限、已用、还剩多少
+ap ratelimit --reset         # 清零账本（窗口重开）
+ap backup                    # 打一个备份包（默认动作）
+ap backup --list             # 看有哪些备份
+ap backup --restore <名字>   # 恢复一份备份（目标目录非空时要加 --force）
+```
+
+对外接口：`GET /health`、`GET /health/live`、`GET /health/ready`、
+`GET /v1/rate-limit`、`POST /v1/rate-limit/reset`、`GET/POST /v1/backups`、
+`POST /v1/backups/{name}/restore`（与 `/restore/force`）；SDK `health()` /
+`rate_limit_status()` / `reset_rate_limit()` / `list_backups()` /
+`create_backup()` / `restore_backup()`，限流错误码 `rate_limited`（HTTP 429），
+SDK 抛 `RateLimitedError`。
+
+口径：
+
+| 口径 | 做法 | 为什么 |
+|---|---|---|
+| **限流按花费上限** | 与预算闸门同一把尺子（钱，不是次数） | 按次数卡挡不住"一次调用特别贵"，也挡不住"很多次小调用" |
+| **闸门设三道** | 提交前拒（429）／调模型前再拦／每次调用后记账 | 提交时才没超限，跑起来也可能超；不记账就等于没限 |
+| **记账跨进程跨重启** | 落在租户自己的 `state/spend_ledger.json` | 进程内的计数一重启就归零，等于没限 |
+| **演练不受限流约束** | 离线假模型不花钱，不计入也不拦 | 演练不该被自己的额度拦下 |
+| **恢复先校验再落地** | sha256 对不上就整体拒绝 | 搬回一份坏数据，比不搬更糟 |
+| **恢复不静默覆盖** | 目录非空必须显式确认 | 恢复是破坏性动作，静默覆盖等于把用户的数据悄悄换掉 |
+| **备份只打自己租户** | 只打包当前租户目录 | 跨租户物理上就拿不到别人的数据 |
+| **健康检查分存活与就绪** | 两个探针分开报 | 混成一个 "ok" 时依赖抖一下会被当成进程挂了，流量全被摘掉 |
+| **健康检查不泄露路径** | 不回数据目录绝对路径 | 它是给部署与负载均衡看的，不该顺着它摸到租户数据在哪 |
+| **限流上限配在预算里** | `config/budgets.yaml` 的 `limits.rate_limit`（上限为 0 = 不限） | 预算数字不写死在代码里 |
+
+配置：
+
+```yaml
+# config/budgets.yaml
+limits:
+  rate_limit:
+    window_hours: 24      # 窗口长度（小时）
+    max_cost_cny: 200     # 窗口内花费上限（元）；0 = 不限
+```
+
+运维动作要一档新权限 `manage_ops`（备份/恢复、重置限流账本），默认租户已包含。
+
+`doctor` 第 27 项会端到端自检：备份可打可校验、恢复不静默覆盖、健康检查不泄露路径、
+超限提交被拒（429）、离线演练不被限流拦。
+
+真服务端到端实测：
+
+```powershell
+$env:AP_HOME = "<临时目录>"
+.\.venv\Scripts\python.exe -m uvicorn apcore.api:app --host 127.0.0.1 --port 8024
+.\.venv\Scripts\python.exe scripts\verify_ops_live.py --home "<同一个临时目录>"
+```
+
 ## 现在还不具备的能力（按顺序补）
 
 - 审计与脱敏体检（跨租户汇总视图）
 - 评测扩容（样本已从 14 条扩到 17 条；再扩需要脱敏后的真实对话样本）
-- 生产化运维（备份恢复、健康检查、按花费上限的限流）

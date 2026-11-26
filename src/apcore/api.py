@@ -25,6 +25,7 @@ from .contract import (
     CredentialRequest,
     ErrorResponse,
     ModelTestRequest,
+    RestoreRequest,
     RunRequest,
     RunResponse,
     TenantCreateRequest,
@@ -511,22 +512,129 @@ def v1_revoke_token(token_id: str, request: Request) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------
-# 健康检查（不认身份：只报"服务活着"，不泄露任何租户信息）
+# 健康检查（不认身份：不泄露任何租户信息）
 # --------------------------------------------------------------------------
+#
+# 两个口径分开报，别混成一个 ok：
+#   /health/live  —— 进程还在不在。不碰任何外部依赖，永远快、永远不误报。
+#   /health/ready —— 能不能接活。数据目录写不进去、配置读不出来，就别往这儿发流量。
+#
+# 分开的理由：把两者混成一个"ok"时，依赖抖一下会被当成进程挂了，
+# 于是所有流量被摘掉、进程被重启——重启又治不好依赖抖动，只把还在排队
+# 等它恢复的请求也一起弄死。
+#
+# 都不回数据目录的绝对路径：健康检查是给部署与负载均衡看的，
+# 不该顺着它摸到某个租户的数据在哪。
 
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    from .models import METER, budget_summary
-    from .settings import ensure_home
+    """完整健康视图（存活 + 就绪 + 各项检查）。"""
+    from .models import budget_summary
 
-    return {
-        "ok": True,
-        "contract_version": CONTRACT_VERSION,
-        "budget": budget_summary(),
-        "home": str(ensure_home()),
-        "usage": METER.snapshot(),
-    }
+    view = service.health()
+    data = view.model_dump()
+    # ok 是老接口留下的字段，等价于"就绪"。
+    data["ok"] = view.ready
+    # 预算档案是全局配置，不含租户信息，可以带出去。
+    data["budget"] = budget_summary()
+    return data
+
+
+@app.get("/health/live")
+def health_live() -> JSONResponse:
+    """存活探针：只回答"进程还在不在"，不碰外部依赖。"""
+    view = service.health()
+    return JSONResponse(
+        status_code=200 if view.live else 503,
+        content={
+            "live": view.live,
+            "contract_version": view.contract_version,
+            "uptime_seconds": view.uptime_seconds,
+        },
+    )
+
+
+@app.get("/health/ready")
+def health_ready() -> JSONResponse:
+    """就绪探针：回答"现在能不能接活"。"""
+    view = service.health()
+    return JSONResponse(
+        status_code=200 if view.ready else 503,
+        content=view.model_dump(),
+    )
+
+
+# --------------------------------------------------------------------------
+# 生产化运维：限流 / 备份恢复
+# --------------------------------------------------------------------------
+
+
+@app.get("/v1/rate-limit")
+def v1_rate_limit(request: Request) -> dict[str, Any]:
+    """本租户的限流状态（窗口内花了多少、上限多少、还剩多少）。"""
+    identity = current_identity(request)
+    try:
+        return service.rate_limit_status(identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/rate-limit/reset")
+def v1_reset_rate_limit(request: Request) -> dict[str, Any]:
+    """把限流账本清零（窗口重开）。"""
+    identity = current_identity(request)
+    try:
+        return service.reset_rate_limit(identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.get("/v1/backups")
+def v1_list_backups(request: Request) -> dict[str, Any]:
+    """本租户的备份清单（新的在前）。"""
+    identity = current_identity(request)
+    try:
+        items = service.list_backups(identity)
+        return {"items": [i.model_dump() for i in items]}
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/backups")
+def v1_create_backup(request: Request, name: str = "") -> dict[str, Any]:
+    """给本租户的数据目录打一个备份包（返回清单）。"""
+    identity = current_identity(request)
+    try:
+        return service.create_backup(identity, name=name).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/backups/{backup_name}/restore")
+def v1_restore_backup(backup_name: str, request: Request) -> dict[str, Any]:
+    """把一份备份恢复回本租户的数据目录。
+
+    目标目录非空时必须带 force=true——恢复是破坏性动作，
+    静默覆盖等于把用户的数据悄悄换掉。
+    """
+    identity = current_identity(request)
+    req = RestoreRequest(name=backup_name, force=False)
+    try:
+        return service.restore_backup(req, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/backups/{backup_name}/restore/force")
+def v1_restore_backup_force(backup_name: str, request: Request) -> dict[str, Any]:
+    """确认覆盖：把一份备份恢复回本租户的数据目录。"""
+    identity = current_identity(request)
+    req = RestoreRequest(name=backup_name, force=True)
+    try:
+        return service.restore_backup(req, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
 
 
 # --------------------------------------------------------------------------
