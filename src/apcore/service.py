@@ -1,0 +1,537 @@
+"""业务门面：HTTP 层与对外 SDK 共用的那一层。
+
+为什么要有这一层：
+以前 HTTP 接口自己直接调图、自己管运行记录、自己拼审批清单，
+命令行又各写一套。现在要同时提供对外 SDK 与 Web 控制台，
+如果每一处都自己拼，语义一定会漂移——"怎么等结果""挂起怎么办"
+这种流程尤其容易各写各的。
+
+所以把业务动作收进这一层：
+- 提交任务、查状态、从断点继续；
+- 审批清单、给结论；
+- 线程列表、线程状态、对话内容；
+- 用量与成本、模型目录、接入信息。
+
+上层只做两件事：HTTP 把它暴露成接口，SDK 把它包成客户端。
+两边说的是同一套话。
+
+租户隔离在这一层生效：每个动作都在**调用方的租户作用域**里执行——
+状态库、记忆四层、审批清单、凭证、用量账都落到该租户自己的目录，
+别的租户看不见。
+"""
+from __future__ import annotations
+
+import threading
+import uuid
+from typing import Any, Callable, Iterator
+
+from . import contract
+from .contract import (
+    ApprovalDecisionRequest,
+    ApprovalItemView,
+    ApprovalView,
+    CredentialRequest,
+    CredentialState,
+    ErrorResponse,
+    Event,
+    ModelTestRequest,
+    RunRequest,
+    RunResponse,
+    ThreadState,
+    ThreadSummary,
+    UsageView,
+)
+from .tenancy import Identity, TenantError, require_scope, tenant_scope
+
+
+class ServiceError(RuntimeError):
+    """业务错误（带契约错误码，HTTP 层直接转状态码，SDK 直接转异常类型）。"""
+
+    def __init__(self, code: str, message: str = ""):
+        self.code = code
+        super().__init__(message or code)
+
+    def body(self) -> dict[str, Any]:
+        return contract.error_body(self.code, str(self))
+
+
+# --------------------------------------------------------------------------
+# 运行记录（按租户分开）
+# --------------------------------------------------------------------------
+
+# (租户, run_id) → 运行状态
+_RUNS: dict[tuple[str, str], dict[str, Any]] = {}
+_LOCK = threading.Lock()
+
+
+def _run_key(run_id: str) -> tuple[str, str]:
+    from .tenancy import current_tenant_id
+
+    return (current_tenant_id(), run_id)
+
+
+def _set_run(run_id: str, **fields: Any) -> dict[str, Any]:
+    key = _run_key(run_id)
+    with _LOCK:
+        rec = _RUNS.setdefault(key, {"status": contract.STATUS_RUNNING, "answer": None})
+        rec.update(fields)
+        return dict(rec)
+
+
+def _get_run(run_id: str) -> dict[str, Any] | None:
+    with _LOCK:
+        rec = _RUNS.get(_run_key(run_id))
+        return dict(rec) if rec else None
+
+
+def run_status(run_id: str) -> str:
+    """这个 run 现在什么状态。
+
+    挂在等人审批上也算"没结束"：工具还没跑过，任务还在等。
+    """
+    from .approvals import pending
+
+    if pending(run_id):
+        return contract.STATUS_WAITING_APPROVAL
+    rec = _get_run(run_id)
+    if rec:
+        return str(rec.get("status", contract.STATUS_RUNNING))
+    # 没有活跃记录（老对话或命令行跑的）：看状态库里有没有已完成的标记
+    from .webui import thread_view
+
+    view = thread_view(run_id)
+    return contract.STATUS_DONE if view.get("done") else contract.STATUS_RUNNING
+
+
+# --------------------------------------------------------------------------
+# 提交任务
+# --------------------------------------------------------------------------
+
+
+def _invoke(run_id: str, req: RunRequest, tenant_id: str) -> None:
+    """后台跑一次任务（跑在调用方的租户作用域里）。"""
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from .approvals import pending
+    from .graph import build_graph
+
+    try:
+        factory = None
+        if req.dry:
+            from .fake import fake_factory
+
+            factory = fake_factory()
+        graph = build_graph(
+            thread_id=run_id,
+            profile=req.profile or None,
+            model_factory=factory,
+            force_model=req.model,
+            tools_enabled=req.tools,
+        )
+        cfg = {"configurable": {"thread_id": run_id}, "recursion_limit": 60}
+        state = graph.invoke(
+            {"messages": [HumanMessage(content=req.task)], "task": req.task}, config=cfg
+        )
+        if state.get("__interrupt__"):
+            items = pending(run_id)
+            _set_run(
+                run_id,
+                status=contract.STATUS_WAITING_APPROVAL,
+                answer=None,
+                approvals=[
+                    {
+                        "id": r.id,
+                        "thread_id": r.thread_id,
+                        "items": [
+                            {
+                                "call_id": i.call_id,
+                                "tool": i.tool,
+                                "summary": i.summary,
+                                "reason": i.reason,
+                            }
+                            for i in r.items
+                        ],
+                    }
+                    for r in items
+                ],
+            )
+            return
+        messages = state.get("messages", [])
+        text = [
+            m.content
+            for m in messages
+            if isinstance(m, AIMessage) and not getattr(m, "tool_calls", None)
+        ]
+        _set_run(run_id, status=contract.STATUS_DONE, answer=text[-1] if text else None)
+    except Exception as exc:  # noqa: BLE001
+        _set_run(run_id, status=contract.STATUS_FAILED, answer=str(exc))
+
+
+def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
+    """提交一个任务，立即返回句柄（不阻塞等结果）。"""
+    require_scope(identity, contract.SCOPE_RUN)
+    run_id = req.thread_id or f"api-{uuid.uuid4().hex[:10]}"
+    _set_run(run_id, status=contract.STATUS_RUNNING, answer=None)
+
+    # 后台线程不会自动继承上下文（租户作用域在里面），所以显式复制一份
+    import contextvars
+
+    ctx = contextvars.copy_context()
+    tenant_id = identity.tenant_id
+
+    def _target() -> None:
+        with tenant_scope(tenant_id):
+            ctx.run(_invoke, run_id, req, tenant_id)
+
+    threading.Thread(target=_target, daemon=True).start()
+    return RunResponse(run_id=run_id, thread_id=run_id, status=contract.STATUS_RUNNING)
+
+
+def get_run(run_id: str, identity: Identity) -> RunResponse:
+    """查一次运行的当前状态。"""
+    require_scope(identity, contract.SCOPE_READ)
+    rec = _get_run(run_id)
+    if rec is None:
+        # 状态库里没有 → 这个 run 不属于本租户（或不存在）
+        from .webui import thread_view
+
+        view = thread_view(run_id)
+        if not view.get("exists"):
+            raise ServiceError(contract.ERROR_NOT_FOUND, f"run 不存在：{run_id}")
+        rec = {"status": contract.STATUS_DONE, "answer": None}
+    return RunResponse(
+        run_id=run_id,
+        thread_id=run_id,
+        status=str(rec.get("status", contract.STATUS_RUNNING)),
+        answer=rec.get("answer"),
+        error=rec.get("answer") if rec.get("status") == contract.STATUS_FAILED else None,
+    )
+
+
+def resume_run(run_id: str, identity: Identity) -> RunResponse:
+    """审批结论给出后，从断点继续跑。"""
+    require_scope(identity, contract.SCOPE_RUN)
+    from .approvals import PendingApprovalError
+    from .graph import resume_task
+
+    try:
+        state = resume_task(run_id)
+    except PendingApprovalError as exc:
+        raise ServiceError(contract.ERROR_NEEDS_APPROVAL, str(exc)) from exc
+    from langchain_core.messages import AIMessage
+
+    messages = state.get("messages", [])
+    text = [
+        m.content
+        for m in messages
+        if isinstance(m, AIMessage) and not getattr(m, "tool_calls", None)
+    ]
+    status = (
+        contract.STATUS_WAITING_APPROVAL if state.get("__interrupt__") else contract.STATUS_DONE
+    )
+    _set_run(run_id, status=status, answer=text[-1] if text else None)
+    return RunResponse(
+        run_id=run_id, thread_id=run_id, status=status, answer=text[-1] if text else None
+    )
+
+
+# --------------------------------------------------------------------------
+# 人工审批
+# --------------------------------------------------------------------------
+
+
+def list_approvals(thread_id: str | None, identity: Identity) -> list[ApprovalView]:
+    """本租户的待批清单。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from .approvals import pending
+
+    out: list[ApprovalView] = []
+    for r in pending(thread_id):
+        out.append(
+            ApprovalView(
+                id=r.id,
+                thread_id=r.thread_id,
+                created_at=r.created_at,
+                decided_at=r.decided_at,
+                consumed=r.consumed,
+                items=[
+                    ApprovalItemView(
+                        call_id=i.call_id,
+                        tool=i.tool,
+                        summary=i.summary,
+                        reason=i.reason,
+                        grant=i.grant,
+                        decision=i.decision,
+                    )
+                    for i in r.items
+                ],
+            )
+        )
+    return out
+
+
+def decide_approval(
+    approval_id: str, req: ApprovalDecisionRequest, identity: Identity
+) -> ApprovalView:
+    """给一条申请下结论。"""
+    require_scope(identity, contract.SCOPE_APPROVE)
+    from .approvals import decide, find
+
+    if find(approval_id) is None:
+        raise ServiceError(contract.ERROR_NOT_FOUND, "申请不存在")
+    updated = decide(approval_id, req.decision, only=req.call_ids)
+    if updated is None:
+        raise ServiceError(contract.ERROR_NOT_FOUND, "申请不存在")
+    return ApprovalView(
+        id=updated.id,
+        thread_id=updated.thread_id,
+        created_at=updated.created_at,
+        decided_at=updated.decided_at,
+        consumed=updated.consumed,
+        items=[
+            ApprovalItemView(
+                call_id=i.call_id,
+                tool=i.tool,
+                summary=i.summary,
+                reason=i.reason,
+                grant=i.grant,
+                decision=i.decision,
+            )
+            for i in updated.items
+        ],
+    )
+
+
+# --------------------------------------------------------------------------
+# 线程与对话
+# --------------------------------------------------------------------------
+
+
+def list_threads(identity: Identity) -> list[ThreadSummary]:
+    """本租户的线程列表。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from .checkpoint.store import get_store
+
+    store = get_store()
+    return [
+        ThreadSummary(
+            thread_id=t["thread_id"],
+            checkpoints=int(t.get("checkpoints", 0)),
+            last_ts=str(t.get("last_ts", "")),
+            last_checkpoint_id=str(t.get("last_checkpoint_id", "")),
+        )
+        for t in store.list_threads()
+    ]
+
+
+def thread_state(thread_id: str, identity: Identity) -> ThreadState:
+    """一个线程的当前状态快照。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from .webui import thread_view
+
+    view = thread_view(thread_id)
+    if not view.get("exists"):
+        raise ServiceError(contract.ERROR_NOT_FOUND, f"线程不存在：{thread_id}")
+    return ThreadState(
+        thread_id=thread_id,
+        exists=True,
+        task=str(view.get("task", "")),
+        step=int(view.get("step", 0)),
+        tool_rounds=int(view.get("tool_rounds", 0)),
+        done=bool(view.get("done", False)),
+        checkpoint_id=str(view.get("checkpoint_id", "")),
+        updated_at=str(view.get("updated_at", "")),
+        payload_report=dict(view.get("payload_report", {}) or {}),
+        node_usage=dict(view.get("node_usage", {}) or {}),
+        messages=view.get("messages", []) or [],
+    )
+
+
+def thread_messages(thread_id: str, identity: Identity) -> list[dict[str, Any]]:
+    """一个线程的对话内容。"""
+    state = thread_state(thread_id, identity)
+    return [m.model_dump() for m in state.messages]
+
+
+def replay_thread(thread_id: str, identity: Identity) -> dict[str, Any]:
+    """回放时间线。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from .checkpoint.replay import replay_timeline
+
+    return replay_timeline(thread_id)
+
+
+# --------------------------------------------------------------------------
+# 用量与成本
+# --------------------------------------------------------------------------
+
+
+def usage(identity: Identity, *, include_global: bool = False) -> UsageView:
+    """本租户的用量与成本。
+
+    include_global=True 时附带进程总量（只有带管理权限的调用方才给）。
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from .models import METER
+
+    snap = METER.snapshot(identity.tenant_id)
+    view = UsageView(
+        tenant=identity.tenant_id,
+        calls=int(snap.get("calls", 0)),
+        input_tokens=int(snap.get("input_tokens", 0)),
+        output_tokens=int(snap.get("output_tokens", 0)),
+        cached_tokens=int(snap.get("cached_tokens", 0)),
+        cache_write_tokens=int(snap.get("cache_write_tokens", 0)),
+        cache_hit_rate=float(snap.get("cache_hit_rate", 0.0)),
+        cost_cny=float(snap.get("cost_cny", 0.0)),
+        by_node=dict(snap.get("by_node", {}) or {}),
+    )
+    if include_global and identity.can(contract.SCOPE_MANAGE_CREDENTIALS):
+        view.global_totals = METER.snapshot()
+    return view
+
+
+# --------------------------------------------------------------------------
+# 模型与接入信息
+# --------------------------------------------------------------------------
+
+
+def model_catalog(identity: Identity) -> dict[str, Any]:
+    """模型目录（服务来源 + 可选模型）。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from .catalog import catalog
+
+    return catalog()
+
+
+def set_credential(req: CredentialRequest, identity: Identity) -> CredentialState:
+    """登记接入信息（API Key / base_url）。
+
+    默认只存内存：进程重启即失效，不落盘、不进日志、不进状态库。
+    勾了 persist 才写进 .env。
+    """
+    require_scope(identity, contract.SCOPE_MANAGE_CREDENTIALS)
+    from .credentials import persist_to_env, set_credential as _set
+
+    try:
+        _set(req.provider, api_key=req.api_key, base_url=req.base_url)
+    except ValueError as exc:
+        raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+
+    persisted = ""
+    if req.persist:
+        if not req.api_key:
+            raise ServiceError(contract.ERROR_INVALID, "勾了记住，但没有填 API Key")
+        persisted = persist_to_env(req.provider, api_key=req.api_key, base_url=req.base_url)
+
+    from .credentials import credential_state
+
+    state = credential_state(req.provider)
+    state["persisted_to"] = persisted
+    return CredentialState(**state)
+
+
+def clear_credential(provider: str, identity: Identity) -> CredentialState:
+    """忘掉网页上填的接入信息（只清内存态）。"""
+    require_scope(identity, contract.SCOPE_MANAGE_CREDENTIALS)
+    from .credentials import clear_credential as _clear, credential_state
+
+    _clear(provider)
+    return CredentialState(**credential_state(provider))
+
+
+def test_model(req: ModelTestRequest, identity: Identity) -> dict[str, Any]:
+    """连通性测试：验证"地址 + 密钥 + 模型名"三件事是否真的通。
+
+    不经过主图、不写记忆、不烧预算；不保存任何东西。
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from .credentials import effective_credential
+    from .models import test_connection
+    from .settings import providers_config
+
+    provider_cfg = providers_config().get(req.provider, {})
+    cred = effective_credential(req.provider)
+    base_url = (req.base_url or cred.base_url or provider_cfg.get("default_base_url") or "").strip()
+    api_key = (req.api_key if req.api_key is not None else cred.api_key) or ""
+
+    if not base_url:
+        return {"ok": False, "latency_ms": 0, "reply": "", "error": "缺少服务地址（base_url）"}
+    if provider_cfg.get("needs_key", True) and not api_key:
+        return {"ok": False, "latency_ms": 0, "reply": "", "error": "缺少 API Key"}
+
+    result = test_connection(model=req.model, base_url=base_url, api_key=api_key)
+    result["base_url"] = base_url
+    result["model"] = req.model
+    return result
+
+
+def register_custom_model(req: ModelTestRequest, identity: Identity) -> dict[str, Any]:
+    """登记一个临时自定义模型（走 OpenAI 兼容协议）。"""
+    require_scope(identity, contract.SCOPE_MANAGE_CREDENTIALS)
+    from .catalog import CUSTOM_PROVIDER
+    from .credentials import effective_credential, set_credential as _set
+    from .models import register_runtime_model
+
+    provider = req.provider or CUSTOM_PROVIDER
+    cred = effective_credential(provider)
+    base_url = (req.base_url or cred.base_url or "").strip()
+    api_key = (req.api_key if req.api_key is not None else cred.api_key) or ""
+    if not base_url:
+        raise ServiceError(contract.ERROR_INVALID, "缺少服务地址（base_url）")
+    if not req.model:
+        raise ServiceError(contract.ERROR_INVALID, "缺少模型名")
+
+    if req.api_key is not None or req.base_url is not None:
+        _set(provider, api_key=req.api_key, base_url=req.base_url)
+
+    spec = register_runtime_model(
+        model=req.model,
+        base_url=base_url,
+        api_key=api_key,
+        provider_key=provider,
+    )
+    return {
+        "key": spec.key,
+        "model": spec.model,
+        "base_url": spec.base_url,
+        "provider": provider,
+        "runtime": True,
+    }
+
+
+# --------------------------------------------------------------------------
+# 事件流
+# --------------------------------------------------------------------------
+
+
+def stream_events(
+    run_id: str,
+    identity: Identity,
+    *,
+    interval: float = 0.6,
+    max_seconds: int = 1800,
+) -> Iterator[Event]:
+    """统一事件流：状态变化 + trace 事件。
+
+    事件类型见 contract.EVENT_TYPES：
+    run.started / run.state / run.approval / run.done / run.failed / run.idle / trace
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from .webui import stream_thread
+
+    yield Event(type=contract.EVENT_RUN_STARTED, data={"run_id": run_id})
+    for raw in stream_thread(run_id, interval=interval, max_seconds=max_seconds,
+                             run_status=lambda: run_status(run_id)):
+        kind = str(raw.get("event", "")) if isinstance(raw, dict) else ""
+        if kind == "state":
+            yield Event(type=contract.EVENT_RUN_STATE, data=raw.get("data", {}))
+        elif kind == "trace":
+            yield Event(type=contract.EVENT_TRACE, data=raw.get("data", {}))
+        elif kind == "approval":
+            yield Event(type=contract.EVENT_RUN_APPROVAL, data=raw.get("data", {}))
+        elif kind == "done":
+            yield Event(type=contract.EVENT_RUN_DONE, data=raw.get("data", {}))
+            return
+        elif kind == "idle":
+            yield Event(type=contract.EVENT_RUN_IDLE, data=raw.get("data", {}))
