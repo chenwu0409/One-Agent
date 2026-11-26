@@ -4,18 +4,23 @@
 1. 一个 OpenAI 兼容适配器覆盖 MiniMax / 通义 / 本地 Ollama，不引入多套 SDK。
 2. 路由只看"预计载荷"和"历史深度"，不看任务听起来难不难。
 3. 成本按 usage 实际回传记账，不按估算记账。
+4. 网页上临时填的接入信息（base_url / API Key）与自定义模型走运行时注册表，
+   不污染 YAML，也不落盘（除非用户明确勾选写进 .env）。
 """
 from __future__ import annotations
 
 import threading
+import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 from langchain_openai import ChatOpenAI
 
+from .credentials import effective_credential
 from .settings import (
     budget_for,
     load_models_config,
+    providers_config,
     resolve_api_key,
     resolve_base_url,
     routing,
@@ -36,25 +41,114 @@ class ModelSpec:
     local: bool
     disable_thinking: bool
     hard_price_tier: int | None = None
+    display_name: str = ""
+    provider_key: str = ""
+    runtime: bool = False  # True = 网页上临时加的模型
 
+
+# ---------------------------------------------------------------- 运行时模型
+
+_RUNTIME: dict[str, ModelSpec] = {}
+_RUNTIME_LOCK = threading.Lock()
+
+
+def register_runtime_model(
+    *,
+    model: str,
+    base_url: str,
+    api_key: str,
+    provider_key: str = "custom",
+    display_name: str = "",
+    context_window: int = 131072,
+    max_output: int = 8192,
+) -> ModelSpec:
+    """登记一个网页上临时添加的模型。
+
+    键按 `provider:model` 生成，重复添加会覆盖（同模型换地址/换 Key）。
+    """
+    key = f"{provider_key}:{model}"
+    spec = ModelSpec(
+        key=key,
+        model=model,
+        base_url=base_url,
+        api_key=api_key,
+        context_window=context_window,
+        max_output=max_output,
+        price_in=0.0,
+        price_out=0.0,
+        price_cache_in=0.0,
+        local=provider_key == "ollama",
+        disable_thinking=False,
+        display_name=display_name or model,
+        provider_key=provider_key,
+        runtime=True,
+    )
+    with _RUNTIME_LOCK:
+        _RUNTIME[key] = spec
+    return spec
+
+
+def list_runtime_models() -> list[ModelSpec]:
+    with _RUNTIME_LOCK:
+        return list(_RUNTIME.values())
+
+
+def clear_runtime_models() -> None:
+    with _RUNTIME_LOCK:
+        _RUNTIME.clear()
+
+
+# ---------------------------------------------------------------- 注册表读取
 
 def list_models() -> list[str]:
-    return list(load_models_config().get("models", {}).keys())
+    keys = list(load_models_config().get("models", {}).keys())
+    keys += [s.key for s in list_runtime_models()]
+    return keys
+
+
+def _provider_of(cfg: dict[str, Any]) -> dict[str, Any]:
+    """模型的 base_url / key 变量优先取模型自己的，没写就落到它所属的服务来源上。"""
+    provider_key = str(cfg.get("provider_key", ""))
+    provider = providers_config().get(provider_key, {}) if provider_key else {}
+    return {
+        "provider_key": provider_key,
+        "base_url_env": cfg.get("base_url_env") or provider.get("base_url_env", ""),
+        "default_base_url": cfg.get("default_base_url") or provider.get("default_base_url", ""),
+        "api_key_env": cfg.get("api_key_env") or provider.get("api_key_env", ""),
+    }
 
 
 def get_spec(key: str) -> ModelSpec:
+    """取一个模型的接入规格。运行时模型优先。"""
+    with _RUNTIME_LOCK:
+        runtime = _RUNTIME.get(key)
+    if runtime is not None:
+        return runtime
+
     models = load_models_config().get("models", {})
     if key not in models:
         raise KeyError(f"未注册的模型: {key}，可选: {', '.join(models)}")
     cfg = models[key]
+    resolved = _provider_of(cfg)
+    provider_key = resolved["provider_key"]
+
+    # 网页上填过的接入信息优先，其次环境变量 / .env
+    api_key = ""
+    base_url = resolve_base_url(resolved["base_url_env"], resolved["default_base_url"])
+    if provider_key:
+        cred = effective_credential(provider_key)
+        api_key = cred.api_key
+        if cred.base_url:
+            base_url = cred.base_url
+    if not api_key:
+        api_key = resolve_api_key(resolved["api_key_env"]) or "sk-placeholder"
+
     tier = cfg.get("hard_price_tier")
     return ModelSpec(
         key=key,
         model=cfg.get("model", key),
-        base_url=resolve_base_url(
-            cfg.get("base_url_env", ""), cfg.get("default_base_url", "")
-        ),
-        api_key=resolve_api_key(cfg.get("api_key_env", "")) or "sk-placeholder",
+        base_url=base_url,
+        api_key=api_key,
         context_window=int(cfg.get("context_window", 131072)),
         max_output=int(cfg.get("max_output", 8192)),
         price_in=float(cfg.get("price_in", 0)),
@@ -63,14 +157,21 @@ def get_spec(key: str) -> ModelSpec:
         local=bool(cfg.get("local", False)),
         disable_thinking=bool(cfg.get("disable_thinking", False)),
         hard_price_tier=int(tier) if tier else None,
+        display_name=str(cfg.get("display_name", "") or key),
+        provider_key=provider_key,
     )
 
+
+# ---------------------------------------------------------------- 模型构造
 
 def build_chat_model(
     key: str,
     *,
     temperature: float = 0.2,
     streaming: bool = False,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    max_tokens: int | None = None,
 ) -> ChatOpenAI:
     spec = get_spec(key)
     extra_body: dict[str, Any] = {}
@@ -79,10 +180,10 @@ def build_chat_model(
         extra_body["thinking"] = {"type": "disabled"}
     kwargs: dict[str, Any] = dict(
         model=spec.model,
-        base_url=spec.base_url,
-        api_key=spec.api_key,
+        base_url=base_url or spec.base_url,
+        api_key=api_key or spec.api_key,
         temperature=temperature,
-        max_tokens=min(spec.max_output, 8192),
+        max_tokens=max_tokens if max_tokens is not None else min(spec.max_output, 8192),
         streaming=streaming,
         timeout=120,
         max_retries=2,
@@ -91,6 +192,75 @@ def build_chat_model(
         kwargs["extra_body"] = extra_body
     return ChatOpenAI(**kwargs)
 
+
+def make_model_factory(
+    key: str,
+    *,
+    api_key: str | None = None,
+    base_url: str | None = None,
+) -> Callable[[str, bool], Any]:
+    """做一个"钉死某个模型"的工厂。
+
+    图运行时按 (模型键, 是否带工具) 取模型；钉死之后无论路由怎么算，
+    实际用的都是这一个模型——这正是网页上"我选了哪个模型就用哪个"的保证。
+    """
+    spec = get_spec(key)
+    final_key = api_key or spec.api_key
+    final_url = base_url or spec.base_url
+
+    def factory(_key: str, with_tools: bool):
+        model = build_chat_model(
+            key,
+            api_key=final_key,
+            base_url=final_url,
+        )
+        return model
+
+    return factory
+
+
+# ---------------------------------------------------------------- 连通性测试
+
+def test_connection(
+    *,
+    model: str,
+    base_url: str,
+    api_key: str,
+    timeout: int = 30,
+) -> dict[str, Any]:
+    """发一个极小的请求，验证"地址 + 密钥 + 模型名"三件事是否真的通。
+
+    不经过主图、不写记忆、不烧预算，纯粹是连通性检查。
+    """
+    started = time.time()
+    try:
+        client = ChatOpenAI(
+            model=model,
+            base_url=base_url,
+            api_key=api_key or "not-needed",
+            temperature=0,
+            max_tokens=16,
+            timeout=timeout,
+            max_retries=0,
+        )
+        reply = client.invoke("ping")
+        text = str(getattr(reply, "content", ""))
+        return {
+            "ok": True,
+            "latency_ms": int((time.time() - started) * 1000),
+            "reply": text[:200],
+            "error": "",
+        }
+    except Exception as exc:  # noqa: BLE001  连通性检查要把任何失败原样报给用户
+        return {
+            "ok": False,
+            "latency_ms": int((time.time() - started) * 1000),
+            "reply": "",
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+
+
+# ---------------------------------------------------------------- 路由与计价
 
 def route(estimated_tokens: int, history_depth: int = 0) -> str:
     """返回模型键。规则简单可解释，便于后期替换成学习型路由。"""
@@ -127,7 +297,10 @@ class UsageMeter:
     def record(self, key: str, usage: dict[str, Any] | None) -> None:
         if not usage:
             return
-        spec = get_spec(key)
+        try:
+            spec = get_spec(key)
+        except KeyError:
+            return
         inp = int(usage.get("input_tokens") or 0)
         out = int(usage.get("output_tokens") or 0)
         cached = int((usage.get("input_token_details") or {}).get("cache_read") or 0)

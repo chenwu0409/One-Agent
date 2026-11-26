@@ -189,6 +189,31 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("依赖版本基线", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 11. 模型目录与凭证 ==")
+    try:
+        from .catalog import catalog
+        from .credentials import mask_secret
+
+        cat = catalog()
+        providers = cat["providers"]
+        total_models = sum(len(p["models"]) for p in providers)
+        if total_models <= 0:
+            ok_all = _fail("模型目录", "没有任何可选模型") and ok_all
+        else:
+            summary = "；".join(
+                f"{p['label']}({len(p['models'])}个"
+                + (f", Key={p['credential']['masked_key']}" if p["credential"]["has_key"] else ", 无Key")
+                + ")"
+                for p in providers
+            )
+            ok_all = _ok("模型目录", f"{len(providers)} 个来源 / {total_models} 个模型：{summary}") and ok_all
+        # 凭证只以掩码出现，绝不能把明文 Key 漏到任何输出里
+        probe = mask_secret("sk-1234567890abcdef")
+        assert "1234567890" not in probe, "密钥脱敏失效"
+        ok_all = _ok("密钥脱敏", probe) and ok_all
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("模型目录与凭证", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1

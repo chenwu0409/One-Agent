@@ -45,6 +45,7 @@
 - **依赖基线**：`requirements.lock.txt` 锁死 59 个包的精确版本，doctor 第 10 项核对环境漂移
 - **子 Agent 委派子图**（`src/apcore/subagents/`）：编码 / 评审 / 测试三种角色，各自独立预算、独立状态、独立模型路由，结构化交接与回执
 - **Web 控制台**（`src/apcore/webui.py` + `static/console.html`）：`ap console` 起服务，浏览器看对话、线程与回放
+- **可选模型 + 网页闭环聊天**（`src/apcore/catalog.py`、`src/apcore/credentials.py`）：网页上选服务来源与模型、填 API Key、测试连通性、多轮对话；密钥默认只存内存，落盘需显式勾选
 - **Git 版本管理**：`main` 分支，基线提交 `ec4e12b`，工作区与运行产物已分离
 
 已知缺口（属于后续迭代，不是 bug）：
@@ -90,7 +91,7 @@
 Set-Location F:\projects\oneagent
 .\.venv\Scripts\Activate.ps1
 
-# 离线全链路自检（10 项，无需 API Key）
+# 离线全链路自检（11 项，无需 API Key）
 python -m apcore.cli doctor
 
 # 端到端干跑（假模型）
@@ -154,12 +155,15 @@ git add -A && git commit -m "..."
 | 持久化 | SQLite checkpointer 落 `.agent/state/checkpoints.db`，doctor 第 9 项自检通过 |
 | 留痕策略 | 自动只留摘要（`.agent/state/snapshots/<thread>.index.jsonl`），完整快照按需 `ap snapshot` 生成 |
 | 清理策略 | `limits.checkpoint_keep_per_thread` 默认 0（不自动清理），`ap prune --keep N` 手动清理，保留最近 N 个 + 1 个父节点 |
-| 离线自检 | 10 项全 PASS（新增第 9 项：持久化 checkpoint；第 10 项：依赖版本基线） |
+| 离线自检 | 11 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏） |
 | 依赖基线 | 锁文件 59 个包；langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / checkpoint-sqlite 3.1.3 / pydantic 2.14.4 |
 | 子 Agent | 三角色（coder/reviewer/tester），独立预算档案 + 独立 thread + 独立模型，深度封顶 1 |
 | 控制台 | `ap console --port 8000`，单文件页面，SSE 实时推送，离线假模型可演示 |
-| pytest | 31 passed（checkpoint 7 / deps 4 / subagents 11 / webui 4 / memory 5） |
+| pytest | 49 passed（checkpoint 7 / deps 4 / subagents 11 / webui 4 / memory 5 / models 18） |
 | 版本管理 | Git 仓库，分支 `main`，基线提交 `ec4e12b`，51 个文件入版本管理，运行产物已忽略 |
+| 模型目录 | 4 个来源（MiniMax / 百炼 / 本地 Ollama / 自定义）、4 个正式模型；网页上可现填自定义模型 |
+| 密钥存放 | 默认只存内存（进程重启失效）；勾「记住」才写 `.env`；接口回显只给掩码 |
+| 强制模型 | 网页上选定后钉死该模型，跳过按载荷的自动路由 |
 
 ---
 
@@ -175,8 +179,8 @@ git add -A && git commit -m "..."
 
 先确认三件事，再动下一项：
 
-1. `python -m apcore.cli doctor` 10 项全 PASS
-2. `python -m pytest -q` 31 passed
+1. `python -m apcore.cli doctor` 11 项全 PASS
+2. `python -m pytest -q` 49 passed
 3. 阅读 `SOP.md` 的 P3–P6 与「七个最常见的返工点」
 
 下一步是 P1 第 1 项：压缩保真回归评测集。开工前先出方案说明（样本来源、

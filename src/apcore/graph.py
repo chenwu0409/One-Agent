@@ -58,8 +58,10 @@ def make_nodes(
     trace: TraceWriter,
     profile: str | None = None,
     model_factory=None,
+    force_model: str | None = None,
+    tools_enabled: bool = True,
 ) -> dict[str, Any]:
-    tools = all_tools()
+    tools = all_tools() if tools_enabled else []
     model_cache: dict[str, Any] = {}
 
     def model_for(key: str, *, with_tools: bool):
@@ -113,7 +115,7 @@ def make_nodes(
             profile=profile,
             mask_before=state.get("mask_before"),
         )
-        key = route(report.total_tokens, history_depth=len(messages))
+        key = force_model or route(report.total_tokens, history_depth=len(messages))
         try:
             guard_price_tier(key, report.total_tokens)
         except ValueError as exc:
@@ -126,7 +128,7 @@ def make_nodes(
                 "payload_report": report.as_dict(),
             }
 
-        ai = model_for(key, with_tools=True).invoke(payload)
+        ai = model_for(key, with_tools=tools_enabled).invoke(payload)
         _record_usage(key, ai, trace)
         trace.write(
             "model_call",
@@ -144,6 +146,9 @@ def make_nodes(
         }
 
     def after_agent(state: AgentState) -> str:
+        if not tools_enabled:
+            # 纯聊天模式：不挂工具，模型这一轮给什么就是什么
+            return END
         ai = _last_ai(state.get("messages", []))
         if ai is not None and getattr(ai, "tool_calls", None):
             return "tools"
@@ -171,7 +176,9 @@ def make_nodes(
             profile=profile,
             mask_before=state.get("mask_before"),
         )
-        key = route(report.total_tokens, history_depth=len(state.get("messages", [])))
+        key = force_model or route(
+            report.total_tokens, history_depth=len(state.get("messages", []))
+        )
         ai = model_for(key, with_tools=False).invoke(
             list(payload)
             + [
@@ -202,13 +209,20 @@ def build_graph(
     profile: str | None = None,
     model_factory=None,
     checkpointer=None,
+    force_model: str | None = None,
+    tools_enabled: bool = True,
 ):
     """编译主图。
 
     checkpointer 切换点只有这一处：默认走 SQLite 持久化后端，
     传入 checkpointer=None 且 settings.ap_state_backend=memory 时退回内存态。
+
+    force_model：钉死一个模型键，跳过自动路由——网页上用户选了哪个模型就用哪个。
+    tools_enabled=False：纯聊天模式，不挂工具。
     """
-    nodes = make_nodes(TraceWriter(thread_id), profile, model_factory)
+    nodes = make_nodes(
+        TraceWriter(thread_id), profile, model_factory, force_model, tools_enabled
+    )
     graph = StateGraph(AgentState)
 
     graph.add_node("compress", nodes["compress"])
@@ -239,6 +253,8 @@ def run_task(
     checkpointer=None,
     resume: bool = False,
     snapshot: bool = True,
+    force_model: str | None = None,
+    tools_enabled: bool = True,
 ):
     """跑一个任务。
 
@@ -250,6 +266,8 @@ def run_task(
         profile=profile,
         model_factory=model_factory,
         checkpointer=checkpointer,
+        force_model=force_model,
+        tools_enabled=tools_enabled,
     )
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 60}
 

@@ -21,11 +21,11 @@
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font: 14px/1.6 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
-    height: 100vh; display: flex; flex-direction: column;
+    height: 100vh; display: flex; flex-direction: column; overflow: hidden;
   }
   header {
     display: flex; align-items: center; gap: 14px; padding: 10px 18px;
-    background: var(--panel); border-bottom: 1px solid var(--line);
+    background: var(--panel); border-bottom: 1px solid var(--line); flex: none;
   }
   header h1 { font-size: 15px; margin: 0; letter-spacing: .5px; }
   .chip {
@@ -38,23 +38,26 @@
     background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
     border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 13px;
   }
-  button:hover { border-color: var(--accent); }
+  button:hover:not(:disabled) { border-color: var(--accent); }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button:disabled { opacity: .5; cursor: not-allowed; }
+  input[type=text], input[type=password], select {
+    background: var(--bg); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 8px; font-family: inherit; font-size: 13px; width: 100%;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
   main { flex: 1; display: flex; min-height: 0; }
   aside {
-    width: 330px; border-right: 1px solid var(--line); background: var(--panel);
+    width: 340px; border-right: 1px solid var(--line); background: var(--panel);
     display: flex; flex-direction: column; min-height: 0;
   }
   .section { padding: 12px 14px; border-bottom: 1px solid var(--line); }
   .section h2 { font-size: 12px; margin: 0 0 8px; color: var(--muted); font-weight: 600; letter-spacing: 1px; }
-  textarea {
-    width: 100%; min-height: 74px; resize: vertical; background: var(--bg);
-    color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px;
-    font-family: inherit; font-size: 13px;
-  }
-  .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
-  .row label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+  .field { margin-bottom: 8px; }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+  .row label.chk { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
   #threads { flex: 1; overflow-y: auto; padding: 6px; }
   .thread {
     padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 13px;
@@ -64,7 +67,7 @@
   .thread.active { background: var(--panel-2); border-color: var(--accent); }
   .thread span:last-child { color: var(--muted); font-size: 11px; white-space: nowrap; }
   section.content { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-  .tabs { display: flex; gap: 4px; padding: 10px 16px 0; border-bottom: 1px solid var(--line); }
+  .tabs { display: flex; gap: 4px; padding: 10px 16px 0; border-bottom: 1px solid var(--line); flex: none; }
   .tab {
     padding: 7px 14px; border: 1px solid transparent; border-bottom: none;
     border-radius: 6px 6px 0 0; color: var(--muted); cursor: pointer; font-size: 13px;
@@ -85,40 +88,75 @@
     margin-top: 6px; font-size: 12px; color: var(--warn);
     border-left: 2px solid var(--warn); padding-left: 8px; font-family: Consolas, monospace;
   }
+  .composer {
+    border-top: 1px solid var(--line); background: var(--panel);
+    padding: 10px 16px 12px; flex: none;
+  }
+  .composer textarea {
+    width: 100%; min-height: 62px; max-height: 200px; resize: vertical; background: var(--bg);
+    color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px;
+    font-family: inherit; font-size: 13px;
+  }
+  .composer textarea:focus { outline: none; border-color: var(--accent); }
   footer {
     border-top: 1px solid var(--line); background: var(--panel);
-    padding: 7px 16px; font-size: 12px; color: var(--muted); display: flex; gap: 18px;
+    padding: 7px 16px; font-size: 12px; color: var(--muted); display: flex; gap: 18px; flex: none;
   }
   .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--danger); }
   table { border-collapse: collapse; width: 100%; }
   td, th { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left; }
   th { color: var(--muted); font-weight: 600; }
   .empty { color: var(--muted); text-align: center; margin-top: 40px; }
+  .testline { font-size: 11px; margin-top: 6px; white-space: pre-wrap; word-break: break-all; }
 </style>
 </head>
 <body>
 <header>
   <h1>apcore 控制台</h1>
+  <span class="chip">模型 <b id="active-model">-</b></span>
   <span class="chip">后端 <b id="backend">-</b></span>
   <span class="chip">状态库 <b id="dbpath">-</b></span>
   <span class="chip">线程 <b id="threadcount">0</b></span>
   <span class="grow"></span>
+  <button onclick="newChat()">新建对话</button>
   <button onclick="loadThreads()">刷新</button>
 </header>
 
 <main>
   <aside>
     <div class="section">
-      <h2>新建任务</h2>
-      <textarea id="task" placeholder="描述一个任务，例如：梳理 src 下的模块依赖并给出证据指针"></textarea>
-      <div class="row">
-        <label><input type="checkbox" id="dry" checked /> 离线假模型</label>
-        <label>线程 <input id="tid" size="10" placeholder="自动" /></label>
-        <span class="grow"></span>
-        <button class="primary" onclick="startRun()">运行</button>
+      <h2>模型与接入</h2>
+      <div class="field">
+        <label>服务来源</label>
+        <select id="provider" onchange="onProviderChange()"></select>
       </div>
+      <div class="field" id="model-field">
+        <label>模型</label>
+        <select id="model" onchange="onModelChange()"></select>
+      </div>
+      <div class="field" id="custom-model-field" style="display:none">
+        <label>模型名（自定义）</label>
+        <input type="text" id="custom-model" placeholder="例如 MiniMax-M2.7 / gpt-4o" />
+      </div>
+      <div class="field">
+        <label>服务地址 base_url</label>
+        <input type="text" id="base-url" placeholder="https://api.minimax.chat/v1" />
+      </div>
+      <div class="field">
+        <label>API Key</label>
+        <input type="password" id="api-key" placeholder="留空则用环境变量里已配的" />
+      </div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="persist" /> 记住这个 Key</label>
+      </div>
+      <div class="row">
+        <button id="btn-test" onclick="testModel()">测试连接</button>
+        <button id="btn-save" class="primary" onclick="saveCredential()">保存</button>
+      </div>
+      <div class="testline" id="model-status"></div>
+      <div class="hint" id="key-hint"></div>
     </div>
-    <div class="section" style="padding-bottom:6px"><h2>线程</h2></div>
+    <div class="section" style="padding-bottom:6px"><h2>对话</h2></div>
     <div id="threads"></div>
   </aside>
 
@@ -127,8 +165,18 @@
       <div class="tab active" onclick="switchTab('stream')" id="tab-stream">对话</div>
       <div class="tab" onclick="switchTab('replay')" id="tab-replay">回放</div>
     </div>
-    <div id="stream"><div class="empty">左侧发起一个任务，或点选已有线程查看状态。</div></div>
+    <div id="stream"><div class="empty">左侧选择模型后，直接在下面发消息。</div></div>
     <div id="replay"></div>
+    <div class="composer">
+      <textarea id="task" placeholder="说点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
+      <div class="row" style="align-items:center">
+        <label class="chk"><input type="checkbox" id="tools" /> 允许 Agent 调工具</label>
+        <label class="chk"><input type="checkbox" id="dry" /> 离线假模型</label>
+        <span class="grow"></span>
+        <span class="hint" id="composer-hint" style="margin:0"></span>
+        <button class="primary" id="btn-send" onclick="send()">发送</button>
+      </div>
+    </div>
     <footer>
       <span id="status">就绪</span>
       <span id="step"></span>
@@ -141,48 +189,269 @@
 <script>
 let current = null;
 let es = null;
+let catalog = null;
+let selectedModelKey = '';
+let autoOpened = false;
 
 function fmt(t) { return t ? String(t).replace('T', ' ').slice(0, 19) : ''; }
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function setStatus(text, cls) {
+  const el = document.getElementById('status');
+  el.textContent = text;
+  el.className = cls || '';
+}
+function setModelStatus(text, cls) {
+  const el = document.getElementById('model-status');
+  el.textContent = text || '';
+  el.className = 'testline ' + (cls || '');
+}
 
+// ------------------------------------------------------------ 模型目录
+async function loadCatalog() {
+  const r = await fetch('/api/models');
+  catalog = await r.json();
+  const sel = document.getElementById('provider');
+  const cur = sel.value || catalog.default_provider;
+  sel.innerHTML = '';
+  catalog.providers.forEach(p => {
+    const o = document.createElement('option');
+    o.value = p.key;
+    o.textContent = p.label + (p.local ? '（本地）' : '');
+    sel.appendChild(o);
+  });
+  sel.value = catalog.providers.some(p => p.key === cur) ? cur : catalog.default_provider;
+  onProviderChange();
+}
+
+function currentProvider() {
+  const key = document.getElementById('provider').value;
+  return (catalog.providers || []).find(p => p.key === key);
+}
+
+function onProviderChange() {
+  const p = currentProvider();
+  if (!p) return;
+  const isCustom = !!p.custom;
+  document.getElementById('model-field').style.display = isCustom ? 'none' : '';
+  document.getElementById('custom-model-field').style.display = isCustom ? '' : 'none';
+
+  const sel = document.getElementById('model');
+  sel.innerHTML = '';
+  (p.models || []).forEach(m => {
+    const o = document.createElement('option');
+    o.value = m.key;
+    o.textContent = m.name + (m.runtime ? '（本次会话）' : '');
+    sel.appendChild(o);
+  });
+  if (isCustom) {
+    selectedModelKey = '';
+    document.getElementById('base-url').value = p.credential.base_url || '';
+  } else {
+    const first = (p.models || [])[0];
+    selectedModelKey = first ? first.key : '';
+    document.getElementById('base-url').value = p.credential.base_url || p.default_base_url || '';
+    sel.value = selectedModelKey;
+  }
+  document.getElementById('key-hint').textContent =
+    p.credential.has_key
+      ? ('已配置 Key：' + p.credential.masked_key + '（来源：' + p.credential.source + '）')
+      : '尚未配置 Key。留空则使用环境变量里已配的。';
+  updateActiveModel();
+}
+
+function onModelChange() {
+  selectedModelKey = document.getElementById('model').value;
+  updateActiveModel();
+}
+
+function updateActiveModel() {
+  const p = currentProvider();
+  const isCustom = p && p.custom;
+  if (isCustom) {
+    const typed = document.getElementById('custom-model').value.trim();
+    const match = (p.models || []).find(m => m.model === typed);
+    selectedModelKey = match ? match.key : '';
+    document.getElementById('active-model').textContent = typed || '自定义';
+    document.getElementById('composer-hint').textContent = match
+      ? ''
+      : '自定义模型需先点「保存」注册，再发送';
+    return;
+  }
+  document.getElementById('active-model').textContent = selectedModelKey || '-';
+  document.getElementById('composer-hint').textContent = '';
+}
+
+async function saveCredential() {
+  const p = currentProvider();
+  if (!p) return;
+  const isCustom = !!p.custom;
+  const modelName = isCustom ? document.getElementById('custom-model').value.trim() : '';
+  const apiKey = document.getElementById('api-key').value.trim();
+  const baseUrl = document.getElementById('base-url').value.trim();
+  const persist = document.getElementById('persist').checked;
+  const keepProvider = p.key;
+
+  try {
+    if (isCustom) {
+      if (!modelName) { setModelStatus('自定义模型要填模型名', 'err'); return; }
+      if (!baseUrl) { setModelStatus('自定义模型要填服务地址', 'err'); return; }
+      const r = await fetch('/api/models/custom', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: keepProvider, model: modelName, api_key: apiKey || null, base_url: baseUrl })
+      });
+      const d = await r.json();
+      if (!r.ok) { setModelStatus(d.detail || '注册失败', 'err'); return; }
+      await loadCatalog();
+      restoreSelection(keepProvider, d.key);
+      setModelStatus('已注册：' + d.key + '（只存在本次进程内存）', 'ok');
+      return;
+    }
+
+    const body = { provider: keepProvider, api_key: apiKey || null, base_url: baseUrl || null, persist: persist };
+    const r = await fetch('/api/credentials', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    const d = await r.json();
+    if (!r.ok) { setModelStatus(d.detail || '保存失败', 'err'); return; }
+    setModelStatus(
+      '已保存到内存' + (d.persisted_to ? '，并写入 ' + d.persisted_to : '') + '（' + d.masked_key + '）', 'ok');
+    document.getElementById('api-key').value = '';
+    await loadCatalog();
+    restoreSelection(keepProvider, selectedModelKey);
+  } catch (e) {
+    setModelStatus('保存失败: ' + e, 'err');
+  }
+}
+
+// 目录刷新后把用户原来的选择放回去，别让下拉框跳回第一项
+function restoreSelection(providerKey, modelKey) {
+  const sel = document.getElementById('provider');
+  if ([...sel.options].some(o => o.value === providerKey)) sel.value = providerKey;
+  onProviderChange();
+  const msel = document.getElementById('model');
+  if (modelKey && [...msel.options].some(o => o.value === modelKey)) {
+    msel.value = modelKey;
+    selectedModelKey = modelKey;
+  }
+  updateActiveModel();
+}
+
+async function testModel() {
+  const p = currentProvider();
+  if (!p) return;
+  const isCustom = !!p.custom;
+  const modelName = isCustom
+    ? document.getElementById('custom-model').value.trim()
+    : (selectedModelKey || '');
+  if (!modelName) { setModelStatus('先选模型', 'err'); return; }
+  const body = {
+    provider: p.key,
+    model: isCustom ? modelName : (findModelName(modelName) || modelName),
+    api_key: document.getElementById('api-key').value.trim() || null,
+    base_url: document.getElementById('base-url').value.trim() || null
+  };
+  setModelStatus('测试中…', 'warn');
+  try {
+    const r = await fetch('/api/models/test', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    const d = await r.json();
+    if (d.ok) setModelStatus('连通 OK（' + d.latency_ms + ' ms）：' + (d.reply || '').slice(0, 80), 'ok');
+    else setModelStatus('不通：' + (d.error || '未知错误'), 'err');
+  } catch (e) {
+    setModelStatus('测试失败: ' + e, 'err');
+  }
+}
+
+function findModelName(key) {
+  const p = currentProvider();
+  if (!p) return key;
+  const m = (p.models || []).find(x => x.key === key);
+  return m ? m.model : key;
+}
+
+// ------------------------------------------------------------ 对话
 async function loadThreads() {
   try {
     const r = await fetch('/api/console/threads');
     const d = await r.json();
     document.getElementById('backend').textContent = d.backend;
-    document.getElementById('dbpath').textContent = (d.db || '').split(/[\\/]/).pop();
+    document.getElementById('dbpath').textContent = (d.db || '').split(/[\\\/]/).pop();
     document.getElementById('threadcount').textContent = d.threads.length;
     const box = document.getElementById('threads');
     box.innerHTML = '';
     d.threads.forEach(t => {
       const el = document.createElement('div');
       el.className = 'thread' + (t.thread_id === current ? ' active' : '');
-      el.innerHTML = '<span>' + t.thread_id + '</span><span>' + t.checkpoints + ' ckpt</span>';
+      el.innerHTML = '<span>' + esc(t.thread_id) + '</span><span>' + t.checkpoints + ' ckpt</span>';
       el.onclick = () => openThread(t.thread_id);
       box.appendChild(el);
     });
+    // 打开页面时自动接上最近一次对话，不用手动点
+    if (!current && !autoOpened && d.threads.length) {
+      autoOpened = true;
+      openThread(d.threads[0].thread_id);
+    }
   } catch (e) { setStatus('读取线程失败: ' + e, 'err'); }
 }
 
-async function startRun() {
+function newChat() {
+  current = null;
+  // 标记成"用户主动开新对话"，别让页面加载时的自动接续把它顶掉
+  autoOpened = true;
+  if (es) { es.close(); es = null; }
+  document.getElementById('stream').innerHTML = '<div class="empty">新对话已开始，直接发消息。</div>';
+  document.getElementById('step').textContent = '';
+  document.getElementById('tokens').textContent = '';
+  loadThreads();
+}
+
+async function send() {
   const task = document.getElementById('task').value.trim();
-  if (!task) { setStatus('请先输入任务', 'warn'); return; }
-  const body = { task: task, thread_id: document.getElementById('tid').value.trim() || null, dry: document.getElementById('dry').checked };
+  if (!task) { setStatus('请先输入内容', 'warn'); return; }
+  const p = currentProvider();
+  const isCustom = p && p.custom;
+  const modelKey = selectedModelKey;
+  if (!modelKey) {
+    setStatus(isCustom ? '自定义模型要先点「保存」注册，再发送' : '先在左侧选一个模型', 'warn');
+    return;
+  }
+
+  document.getElementById('btn-send').disabled = true;
   setStatus('提交中…');
   try {
     const r = await fetch('/runs', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        task: task,
+        thread_id: current,
+        model: modelKey,
+        tools: document.getElementById('tools').checked,
+        dry: document.getElementById('dry').checked
+      })
     });
     const d = await r.json();
     if (!r.ok) { setStatus('提交失败: ' + (d.detail || r.status), 'err'); return; }
+    document.getElementById('task').value = '';
     openThread(d.thread_id);
     loadThreads();
-  } catch (e) { setStatus('提交失败: ' + e, 'err'); }
+  } catch (e) {
+    setStatus('提交失败: ' + e, 'err');
+  } finally {
+    document.getElementById('btn-send').disabled = false;
+  }
 }
 
 function openThread(tid) {
   current = tid;
-  document.getElementById('stream').innerHTML = '';
   switchTab('stream');
+  // 换对话必须先清空，否则上一个对话的内容会和新内容混在一起
+  document.getElementById('stream').innerHTML = '';
+  document.getElementById('step').textContent = '';
+  document.getElementById('tokens').textContent = '';
   loadThreads();
   loadReplay(tid);
   if (es) { es.close(); es = null; }
@@ -194,27 +463,29 @@ function openThread(tid) {
     document.getElementById('last').textContent = fmt(t.ts);
   });
   es.addEventListener('done', () => {
-    setStatus('任务结束', 'ok');
+    setStatus('已回复', 'ok');
     if (es) { es.close(); es = null; }
     if (current) loadReplay(current);
     loadThreads();
   });
   es.addEventListener('idle', () => setStatus('等待中…'));
-  es.onerror = () => { if (es) { setStatus('连接中断', 'err'); } };
+  es.onerror = () => { if (es) setStatus('连接中断', 'err'); };
 }
 
 function renderState(v) {
+  // 迟到的旧对话事件不许污染当前视图
+  if (v.thread_id && current && v.thread_id !== current) return;
   const box = document.getElementById('stream');
-  if (!v.exists) { box.innerHTML = '<div class="empty">该线程还没有状态。</div>'; return; }
+  if (!v.exists) { box.innerHTML = '<div class="empty">该对话还没有内容。</div>'; return; }
   const msgs = v.messages || [];
   let html = '';
   msgs.forEach(m => {
     const kind = m.type === 'human' ? 'human' : (m.type === 'tool' ? 'tool' : 'ai');
-    const who = m.type === 'human' ? '用户' : (m.type === 'tool' ? ('工具 · ' + (m.name || '')) : 'Agent');
-    html += '<div class="msg ' + kind + '"><div class="who">' + who + '</div><div class="bubble">'
-      + escapeHtml(m.content) + (m.truncated ? '\n…（内容已截断）' : '') + '</div>';
+    const who = m.type === 'human' ? '我' : (m.type === 'tool' ? ('工具 · ' + (m.name || '')) : 'Agent');
+    html += '<div class="msg ' + kind + '"><div class="who">' + esc(who) + '</div><div class="bubble">'
+      + esc(m.content) + (m.truncated ? '\n…（内容已截断）' : '') + '</div>';
     (m.tool_calls || []).forEach(tc => {
-      html += '<div class="toolcall">→ ' + escapeHtml(tc.name) + ' ' + escapeHtml(JSON.stringify(tc.args || {})) + '</div>';
+      html += '<div class="toolcall">→ ' + esc(tc.name) + ' ' + esc(JSON.stringify(tc.args || {})) + '</div>';
     });
     html += '</div>';
   });
@@ -243,7 +514,7 @@ async function loadReplay(tid) {
       ev.forEach(e => {
         const detail = Object.keys(e).filter(k => !['ts', 'thread_id', 'event'].includes(k))
           .map(k => k + '=' + JSON.stringify(e[k])).join(' ');
-        html += '<tr><td>' + fmt(e.ts) + '</td><td>' + e.event + '</td><td>' + escapeHtml(detail).slice(0, 220) + '</td></tr>';
+        html += '<tr><td>' + fmt(e.ts) + '</td><td>' + e.event + '</td><td>' + esc(detail).slice(0, 220) + '</td></tr>';
       });
       html += '</table>';
     }
@@ -260,17 +531,12 @@ function switchTab(name) {
   document.getElementById('tab-replay').classList.toggle('active', name === 'replay');
 }
 
-function setStatus(text, cls) {
-  const el = document.getElementById('status');
-  el.textContent = text;
-  el.className = cls || '';
-}
+document.getElementById('task').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+document.getElementById('custom-model').addEventListener('input', updateActiveModel);
 
-function escapeHtml(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
+loadCatalog();
 loadThreads();
 setInterval(loadThreads, 8000);
 </script>

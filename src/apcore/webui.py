@@ -82,6 +82,7 @@ def stream_thread(
     interval: float = 0.6,
     max_seconds: int = 1800,
     store=None,
+    run_status=None,
 ) -> Iterator[str]:
     """SSE 事件流：持续推送状态变化与 trace 事件。
 
@@ -89,12 +90,18 @@ def stream_thread(
     - state   ：完整状态快照（首次连接与每次有变化时）
     - trace   ：新增的 trace 事件
     - done    ：任务结束
+
+    run_status：一个可选的回调，返回该 thread 当前任务的真实状态
+    （running / done / failed）。它存在的意义是——状态库里 `done` 标记是**上一轮**
+    留下的，同一个对话发第二条消息时会先读到旧标记，导致流提前收尾、回复不显示。
+    有这个回调时以它为准；没有时退回"状态稳定一帧后判定结束"。
     """
     store = store or get_store()
     sent_messages = -1
     trace_index = 0
     deadline = time.time() + max_seconds
     idle_since = time.time()
+    stable_polls = 0
 
     while time.time() < deadline:
         latest = store.latest(thread_id)
@@ -107,16 +114,24 @@ def stream_thread(
         messages = values.get("messages", []) or []
         if len(messages) != sent_messages:
             sent_messages = len(messages)
+            stable_polls = 0
             idle_since = time.time()
-            view = thread_view(thread_id)
+            view = thread_view(thread_id, store)
             yield _sse("state", view)
+        else:
+            stable_polls += 1
 
         new_events, trace_index = _trace_tail(thread_id, trace_index)
         for ev in new_events:
             yield _sse("trace", ev)
 
-        if values.get("done"):
-            yield _sse("done", {"thread_id": thread_id})
+        status = run_status(thread_id) if run_status is not None else None
+        if status in ("done", "failed"):
+            yield _sse("done", {"thread_id": thread_id, "status": status})
+            return
+        if status is None and values.get("done") and stable_polls >= 1:
+            # 没有活跃任务记录（老对话或命令行跑的），状态稳定一帧后判定结束
+            yield _sse("done", {"thread_id": thread_id, "status": "done"})
             return
 
         if time.time() - idle_since > 30:

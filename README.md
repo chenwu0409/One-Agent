@@ -15,15 +15,19 @@
 src/apcore/
   settings.py        配置与路径（YAML 管预算，环境变量管凭证）
   models.py          模型注册表、OpenAI 兼容适配、路由、成本核算、计价护栏
+  catalog.py         服务来源 / 模型目录（网页下拉框的数据源）
+  credentials.py     运行时凭证：内存态默认、脱敏回显、按需落 .env
   memory/layers.py   四层记忆读写、决策/证伪追加、产物登记、L3 归档
   memory/assemble.py 上下文装配 + 工具结果遮蔽 + token 估算
   memory/compress.py 五级压缩阶梯 + 结构化摘要卡 + 摘要验收
   graph.py           LangGraph 主图（compress → agent → tools）
   checkpoint/        SQLite 持久化 checkpointer、审计快照、任务回放
-  tools.py           受控文件读写、受控 shell、账本写入
+  subagents/         子 Agent 委派子图（编码 / 评审 / 测试）
+  tools.py           受控文件读写、受控 shell、账本写入、子 Agent 委派工具
   trace.py           JSONL 追踪
+  webui.py + static/console.html  Web 控制台（对话 / 模型接入 / 回放）
   api.py             FastAPI 最小可用面
-  cli.py             init / doctor / run / status / threads / snapshot / replay / resume
+  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console
 ```
 
 ## 快速开始
@@ -40,6 +44,7 @@ Copy-Item .env.example .env                          # 填凭证
 - `pyproject.toml`：下界 = 实测通过的版本，上界 = 下个大版本之前（例如 `langgraph>=1.2.24,<2`）。
 - `requirements.lock.txt`：精确锁定 59 个包的实际版本，新机器照此安装即可复现同一环境。
 - `doctor` 第 10 项逐项比对"锁文件 vs 当前环境"，**版本漂移即 FAIL**，并给出刷新命令。
+- `doctor` 第 11 项核对模型目录与密钥脱敏，**目录为空或脱敏失效即 FAIL**。
 - 升级流程：`pip install -U <包名>` → `python scripts\make_lock.py` → 跑 `doctor` 与 `pytest`。
 
 当前基线：langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / langgraph-checkpoint 4.3.2 / langgraph-checkpoint-sqlite 3.1.3 / pydantic 2.14.4 / fastapi 0.165.0 / pytest 9.2.0（均为 PyPI 当前最新稳定版）。
@@ -57,13 +62,36 @@ API：
 # 浏览器打开 http://127.0.0.1:8000/
 ```
 
-页面能做的事：新建任务（可勾"离线假模型"，不需要任何 API Key）、看对话与工具调用、
-看线程列表、切换"回放"页查看 checkpoint 时间线与 trace 事件。
+页面能做的事：
+
+- **选服务来源和模型**：下拉里是 `config/models.yaml` 配好的来源（MiniMax / 阿里云百炼 / 本地 Ollama），
+  外加一个「自定义」入口——任意 OpenAI 兼容服务，填地址 + 模型名就能用，不用改配置文件；
+- **填 API Key 并测试**：填完点「测试连接」，会真发一个最小请求验证"地址 + 密钥 + 模型名"三件事，
+  通不通几毫秒内就返回，错误原样透出（比如 401 说清是密钥问题还是地址问题）；
+- **聊天**：底部输入框直接对话，支持多轮（同一个对话会一直累积上下文）；
+- **看过程**：对话与工具调用按轮次铺开，底部实时显示步数、工具轮数、本轮载荷 token；
+- **回放**：切到「回放」页看整个任务的 checkpoint 时间线与埋点事件。
+
+两个开关：
+
+- 「允许 Agent 调工具」——关掉是纯聊天（模型不挂工具），打开是 Agent 模式（能读写文件、跑命令）；
+- 「离线假模型」——用假模型跑，不联网不花钱，用于演示与自检。
 
 实现要点：单文件 HTML + 原生 JS，不引任何 CDN，内网/离线可用；页面读的是 checkpoint 里的
 真实状态（磁盘是真相），不另存一份对话；实时性靠 SSE 推送。
 
 ![控制台](docs/console.jpg)
+
+### API Key 怎么存（安全边界）
+
+- **默认只存内存**：进程重启即失效，不落盘、不进状态库、不进日志；
+- **回显只给掩码**：任何接口都不会把明文 Key 返给前端；
+- **落盘必须显式勾选**：只有你在页面上勾了「记住这个 Key」，才会写进 `.env`（`.env` 已被版本管理忽略，永远不会被提交）。
+
+### 网页上选了就一定用这个模型
+
+选了模型之后，这条对话会被**钉死**在该模型上，不会被按载荷大小的自动路由换掉——
+路由只在"你没指定模型"时才生效。
 
 ## 子 Agent 委派
 
@@ -122,7 +150,7 @@ git commit -m "说明这次交付了什么"
 
 约定：
 
-- 提交前跑一遍 `python -m apcore.cli doctor`（10 项 PASS）与 `python -m pytest -q`（全绿）。
+- 提交前跑一遍 `python -m apcore.cli doctor`（11 项 PASS）与 `python -m pytest -q`（全绿）。
 - 一次提交一件事，提交信息写清交付内容和自检结果。
 - 运行产物不入库：`.agent/state/`、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env`。
 - 但 L0 宪法与 L1 账本（`.agent/constitution.md`、`goal/decisions/progress/refuted.md`）**要入库**——它们是项目资产，改动必须留痕。

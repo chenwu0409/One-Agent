@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434/v1"
     ollama_api_key: str = "ollama"
 
+    # 网页上自定义的 OpenAI 兼容来源
+    ap_custom_api_key: str = ""
+    ap_custom_base_url: str = ""
+
     # 运行参数
     ap_default_model: str = "m27"
     ap_budget_profile: str = "m27"
@@ -91,6 +95,14 @@ def load_budgets_config() -> dict[str, Any]:
     return _load_yaml("budgets.yaml")
 
 
+def providers_config() -> dict[str, Any]:
+    """服务来源目录：provider_key -> {label, base_url, api_key_env, ...}。
+
+    模型条目自己不写 base_url / key 变量时，就到这里取。
+    """
+    return load_models_config().get("providers", {})
+
+
 def budget_for(profile: str | None = None) -> dict[str, Any]:
     cfg = load_budgets_config()
     name = profile or get_settings().ap_budget_profile
@@ -142,6 +154,7 @@ def resolve_api_key(env_name: str) -> str:
         "MINIMAX_API_KEY": get_settings().minimax_api_key,
         "DASHSCOPE_API_KEY": get_settings().dashscope_api_key,
         "OLLAMA_API_KEY": get_settings().ollama_api_key,
+        "AP_CUSTOM_API_KEY": get_settings().ap_custom_api_key,
     }
     return mapping.get(env_name, "")
 
@@ -154,5 +167,6 @@ def resolve_base_url(env_name: str, fallback: str) -> str:
         "MINIMAX_BASE_URL": get_settings().minimax_base_url,
         "DASHSCOPE_BASE_URL": get_settings().dashscope_base_url,
         "OLLAMA_BASE_URL": get_settings().ollama_base_url,
+        "AP_CUSTOM_BASE_URL": get_settings().ap_custom_base_url,
     }
     return mapping.get(env_name, fallback)

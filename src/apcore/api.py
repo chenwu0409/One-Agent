@@ -28,12 +28,28 @@ class RunRequest(BaseModel):
     thread_id: str | None = None
     profile: str | None = None
     dry: bool = False  # 用离线假模型跑，不联网不花钱，用于演示与自检
+    model: str | None = None  # 钉死模型键（网页上选的），不给就按载荷自动路由
+    tools: bool = True  # 是否允许 Agent 调工具；纯聊天关掉
 
 
 class RunResponse(BaseModel):
     thread_id: str
     status: str
     answer: str | None = None
+
+
+class CredentialRequest(BaseModel):
+    provider: str = Field(min_length=1)
+    api_key: str | None = None
+    base_url: str | None = None
+    persist: bool = False  # 勾了才写进 .env，默认只存内存
+
+
+class ModelTestRequest(BaseModel):
+    provider: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    api_key: str | None = None
+    base_url: str | None = None
 
 
 def _invoke(thread_id: str, req: RunRequest) -> None:
@@ -43,7 +59,13 @@ def _invoke(thread_id: str, req: RunRequest) -> None:
             from .fake import fake_factory
 
             factory = fake_factory()
-        graph = build_graph(thread_id=thread_id, profile=req.profile, model_factory=factory)
+        graph = build_graph(
+            thread_id=thread_id,
+            profile=req.profile,
+            model_factory=factory,
+            force_model=req.model,
+            tools_enabled=req.tools,
+        )
         cfg = {"configurable": {"thread_id": thread_id}, "recursion_limit": 60}
         from langchain_core.messages import HumanMessage
 
@@ -145,8 +167,128 @@ def console_stream(thread_id: str) -> StreamingResponse:
     """SSE：持续推送状态变化与 trace 事件。"""
     from .webui import stream_thread
 
+    def run_status(tid: str) -> str | None:
+        """这个对话当前有没有正在跑的任务。"""
+        with _LOCK:
+            rec = _RUNS.get(tid)
+        return rec["status"] if rec else None
+
     return StreamingResponse(
-        stream_thread(thread_id),
+        stream_thread(thread_id, run_status=run_status),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# ---------------------------------------------------------------- 模型与凭证
+
+@app.get("/api/models")
+def api_models() -> dict[str, Any]:
+    """服务来源 / 模型目录，供网页渲染下拉框。"""
+    from .catalog import catalog
+
+    return catalog()
+
+
+@app.post("/api/credentials")
+def api_set_credential(req: CredentialRequest) -> dict[str, Any]:
+    """登记接入信息（API Key / base_url）。
+
+    默认只存内存：进程重启即失效，不落盘、不进日志、不进状态库。
+    勾了 persist 才写进 .env（.env 已被版本管理忽略）。
+    """
+    from .credentials import persist_to_env, set_credential
+
+    try:
+        set_credential(req.provider, api_key=req.api_key, base_url=req.base_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    persisted = ""
+    if req.persist:
+        if not req.api_key:
+            raise HTTPException(status_code=400, detail="勾了记住，但没有填 API Key")
+        persisted = persist_to_env(
+            req.provider, api_key=req.api_key, base_url=req.base_url
+        )
+
+    from .credentials import credential_state
+
+    state = credential_state(req.provider)
+    state["persisted_to"] = persisted
+    return state
+
+
+@app.delete("/api/credentials/{provider}")
+def api_clear_credential(provider: str) -> dict[str, Any]:
+    """忘掉网页上填的接入信息（只清内存态）。"""
+    from .credentials import clear_credential, credential_state
+
+    clear_credential(provider)
+    return credential_state(provider)
+
+
+@app.post("/api/models/custom")
+def api_register_custom_model(req: ModelTestRequest) -> dict[str, Any]:
+    """登记一个网页上临时添加的自定义模型。
+
+    走 OpenAI 兼容协议：填服务地址 + 模型名 + 密钥即可，不必改配置文件。
+    模型只活在本次进程内存里，进程重启就没了（配置文件里的正式模型不受影响）。
+    """
+    from .catalog import CUSTOM_PROVIDER
+    from .credentials import effective_credential, set_credential
+    from .models import register_runtime_model
+
+    provider = req.provider or CUSTOM_PROVIDER
+    cred = effective_credential(provider)
+    base_url = (req.base_url or cred.base_url or "").strip()
+    api_key = (req.api_key if req.api_key is not None else cred.api_key) or ""
+    if not base_url:
+        raise HTTPException(status_code=400, detail="缺少服务地址（base_url）")
+    if not req.model:
+        raise HTTPException(status_code=400, detail="缺少模型名")
+
+    if req.api_key is not None or req.base_url is not None:
+        set_credential(provider, api_key=req.api_key, base_url=req.base_url)
+
+    spec = register_runtime_model(
+        model=req.model,
+        base_url=base_url,
+        api_key=api_key,
+        provider_key=provider,
+    )
+    return {
+        "key": spec.key,
+        "model": spec.model,
+        "base_url": spec.base_url,
+        "provider": provider,
+        "runtime": True,
+    }
+
+
+@app.post("/api/models/test")
+def api_test_model(req: ModelTestRequest) -> dict[str, Any]:
+    """连通性测试：验证"地址 + 密钥 + 模型名"三件事是否真的通。
+
+    不经过主图、不写记忆、不烧预算；不保存任何东西（保存走 /api/credentials）。
+    """
+    from .credentials import effective_credential
+    from .models import test_connection
+    from .settings import providers_config
+
+    provider_cfg = providers_config().get(req.provider, {})
+    cred = effective_credential(req.provider)
+    base_url = (req.base_url or cred.base_url or provider_cfg.get("default_base_url") or "").strip()
+    api_key = (req.api_key if req.api_key is not None else cred.api_key) or ""
+
+    if not base_url:
+        return {"ok": False, "latency_ms": 0, "reply": "", "error": "缺少服务地址（base_url）"}
+    if provider_cfg.get("needs_key", True) and not api_key:
+        return {"ok": False, "latency_ms": 0, "reply": "", "error": "缺少 API Key"}
+
+    result = test_connection(
+        model=req.model, base_url=base_url, api_key=api_key
+    )
+    result["base_url"] = base_url
+    result["model"] = req.model
+    return result
