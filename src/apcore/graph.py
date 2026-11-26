@@ -27,6 +27,7 @@ from .checkpoint.store import get_store
 from .memory import compress as comp
 from .memory import calibration
 from .memory import layers
+from .memory import promote as promote_mod
 from .memory import quality as quality_mod
 from .memory.assemble import (
     build_payload,
@@ -53,6 +54,8 @@ class AgentState(TypedDict, total=False):
     done: bool
     # 可观测：按节点记账（随 checkpoint 落盘，换进程也还在）
     node_usage: dict[str, Any]
+    # 约束台账的扫描进度：已经扫到第几条消息（下一轮从这儿往后扫）
+    promoted_upto: int
     # 熔断计数：工具连续失败、模型连续报错、压缩连续没收益
     tool_failures: dict[str, int]
     model_errors: int
@@ -279,6 +282,23 @@ def make_nodes(
                 "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_COMPRESS, patch),
             }
 
+        # 压缩前兜底：这次真要摘掉这一段了，先把里面用户说过的硬约束接进台账。
+        # 为什么要有这道兜底：压缩跑在调模型之前，历史里那些还没被扫过的约束
+        # 可能在这一步就被摘掉了。摘掉之后它们只剩归档里的一份副本。
+        # 指纹去重让重复扫一遍没有副作用。
+        try:
+            backstop = promote_mod.promote(
+                dropped,
+                since=0,
+                max_entries=int(limits().get("constraint_max_entries", 30) or 30),
+            )
+        except Exception as exc:  # noqa: BLE001  兜底写不进去也不能让压缩停摆
+            backstop = promote_mod.PromoteResult(failed=True, error=str(exc))
+        if backstop.promoted:
+            trace.write("constraints_promoted", items=backstop.promoted, stage="compress")
+        if backstop.failed:
+            trace.write("promote_failed", error=backstop.error, stage="compress")
+
         trace.write(
             "compress",
             level=result.level,
@@ -321,8 +341,45 @@ def make_nodes(
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_COMPRESS, patch),
         }
 
+    def _promote_constraints(state: AgentState) -> dict[str, Any]:
+        """把用户当面说过的硬约束接进 L1 约束台账。
+
+        什么时候做：每次进模型之前扫一遍新增的人话。
+        这样"说过一次"当场生效，不必等到下一次压缩才想起来。
+
+        扫哪一段：只扫上次扫完之后新来的消息（用消息条数记进度），
+        所以开销是常数级的，不随对话变长。
+        压缩摘掉的旧消息仍然留在状态里（压缩只是不进载荷），
+        因此这里看到的是全量历史，不会漏。
+
+        失败不阻断：写台账是辅助动作，写不进去记一笔痕迹，任务照跑。
+        """
+        messages = state.get("messages", [])
+        cursor = int(state.get("promoted_upto", 0) or 0)
+        patch: dict[str, Any] = {}
+        if cursor >= len(messages):
+            return {"promoted_upto": cursor}
+        try:
+            result = promote_mod.promote(
+                messages,
+                since=cursor,
+                max_entries=int(limits().get("constraint_max_entries", 30) or 30),
+            )
+        except Exception as exc:  # noqa: BLE001  台账写不进去也不能让任务停摆
+            trace.write("promote_failed", error=f"{type(exc).__name__}: {exc}")
+            return {"promoted_upto": cursor}
+        if result.promoted:
+            trace.write("constraints_promoted", items=result.promoted)
+        if result.preferences:
+            trace.write("constraints_preference", items=result.preferences)
+        if result.failed:
+            trace.write("promote_failed", error=result.error)
+        patch["promoted_upto"] = len(messages)
+        return patch
+
     def agent_node(state: AgentState) -> dict[str, Any]:
         messages = state.get("messages", [])
+        promote_patch = _promote_constraints(state)
         payload, report = build_payload(
             messages,
             digest=state.get("digest", ""),
@@ -341,6 +398,7 @@ def make_nodes(
                 ],
                 "done": True,
                 "payload_report": report.as_dict(),
+                **promote_patch,
             }
 
         try:
@@ -365,6 +423,7 @@ def make_nodes(
                 "done": True,
                 "model_errors": errors,
                 "payload_report": report.as_dict(),
+                **promote_patch,
             }
 
         _record_usage(key, ai, trace)
@@ -393,6 +452,7 @@ def make_nodes(
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_AGENT, patch),
             # 没有工具调用 = 本轮给出最终答复，任务结束（控制台据此显示"已完成"）
             "done": not getattr(ai, "tool_calls", None),
+            **promote_patch,
         }
 
     def after_agent(state: AgentState) -> str:

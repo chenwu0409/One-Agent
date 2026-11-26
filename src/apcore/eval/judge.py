@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import json
 import re
-import unicodedata
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -34,6 +33,7 @@ from langchain_core.messages import BaseMessage
 
 from ..memory import layers
 from ..memory.assemble import build_payload, estimate_tokens
+from ..textnorm import contains, normalize, strip_decor
 from .spec import (
     KIND_EVIDENCE,
     KIND_INTENT,
@@ -43,34 +43,8 @@ from .spec import (
     KeyFact,
 )
 
-# 摘要卡里对证据指针的呈现形式是 `- `路径``，归一化时要剥掉这些装饰
-_DECOR = re.compile(r"^[\s\-*>|`]+|[\s`*]+$")
-
 # 判定"逐字保留"的严格模式：证据指针必须一模一样
 _STRICT_KINDS = (KIND_EVIDENCE,)
-
-
-def normalize(text: str) -> str:
-    """归一化：全角转半角、去空白、统一小写。"""
-    if not text:
-        return ""
-    out = unicodedata.normalize("NFKC", text)
-    out = out.replace(" ", " ")
-    out = re.sub(r"\s+", " ", out)
-    return out.strip().lower()
-
-
-def strip_decor(text: str) -> str:
-    """剥掉摘要卡给证据指针加的装饰符号。"""
-    return _DECOR.sub("", text or "").strip()
-
-
-def contains(haystack_norm: str, needle: str) -> bool:
-    """归一化包含判断。"""
-    n = normalize(needle)
-    if not n:
-        return False
-    return n in haystack_norm
 
 
 def _read_archive(archive_ref: str, archive_home: Path | None) -> str:
@@ -292,6 +266,13 @@ def judge_case(
         if ledger_now != case.ledger_before:
             ledger_intact = False
         if normalize(case.ledger_before) not in visible_norm:
+            ledger_intact = False
+    if case.constraints_before:
+        # 约束台账也是 L1：用户说过的硬约束必须逐字出现在载荷里。
+        # 台账被改动或没进载荷，都是"用户白说了"。
+        if layers.constraints_card() != case.constraints_before:
+            ledger_intact = False
+        if normalize(case.constraints_before) not in visible_norm:
             ledger_intact = False
 
     # ---- 逐条核对关键事实

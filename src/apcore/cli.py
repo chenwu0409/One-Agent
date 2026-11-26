@@ -338,9 +338,94 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("多租户隔离", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 19. 用户约束提升到 L1 台账 ==")
+    try:
+        ok_all = _doctor_constraints(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("约束提升", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
+
+
+def _doctor_constraints(ok_all: bool) -> bool:
+    """约束提升自检：说过的约束，压缩之后还在不在模型眼前。
+
+    这条能力有没有用，取决于一件事：用户当面说过的硬约束，
+    在被压缩掉之前有没有落进 L1 台账、并且每轮都进载荷。
+    所以这里端到端验四件事：
+    - 检测：人话里的硬约束能被认出来，模型自己的复述不算；
+    - 写入与去重：同一条约束说两遍，账本里只有一条；
+    - 可见：台账内容逐字出现在这一轮的载荷里；
+    - 隔离：A 租户说的话不进 B 租户的账本。
+
+    全程在临时目录里跑，不碰真实的 .agent/。
+    """
+    import os
+    import tempfile
+
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from .memory import promote as promote_mod
+    from .settings import get_settings
+    from .tenancy import tenant_scope
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-constraints-") as tmp:
+        os.environ["AP_HOME"] = tmp
+        get_settings.cache_clear()
+        try:
+            with tenant_scope("default"):
+                msgs = [
+                    HumanMessage(content="任务：修一个登录缺陷。以后改动前必须先跑回归测试。"),
+                    AIMessage(content="收到，我会先跑回归。"),
+                ]
+                result = promote_mod.promote(msgs, since=0)
+                assert result.promoted, f"没识别出用户说过的硬约束：{result.as_dict()}"
+                assert not result.preferences, f"偏好类不该入账：{result.preferences}"
+
+                # 去重：同一条再说一遍，账本里不能多出一条
+                again = promote_mod.promote(msgs, since=0)
+                assert not again.promoted, f"重复的约束被写了两遍：{again.promoted}"
+                assert len(layers.active_constraints()) == 1, "台账里不止一条"
+
+                # 可见：台账逐字进载荷
+                payload, report = build_payload(msgs)
+                visible = "\n".join(
+                    m.content if isinstance(m.content, str) else str(m.content)
+                    for m in payload
+                )
+                card = layers.constraints_card()
+                assert card and card.strip() in visible, "约束台账没进载荷"
+                assert report.constraints_tokens > 0, "约束台账的 token 没计量"
+
+                # 模型自己的复述不算约束（否则系统会把自己的猜测当用户授权）
+                only_ai = [AIMessage(content="以后改动前必须先跑回归测试。")]
+                assert not promote_mod.promote(only_ai, since=0).promoted, "把模型的话当成了用户约束"
+
+                # 偏好类只报告，不入账
+                soft = [HumanMessage(content="以后优先用中文回答问题，这样更清楚。")]
+                soft_result = promote_mod.promote(soft, since=0)
+                assert soft_result.preferences, "偏好类没有被识别出来"
+                assert not soft_result.promoted, "偏好类被写进了台账"
+
+                # 隔离：另一个租户的账本不该有这些约束
+                with tenant_scope("doctor-b"):
+                    assert not layers.active_constraints(), "约束串到了别的租户"
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "约束提升",
+        "实测：硬约束被识别并写入 L1 台账、重复说只记一条、台账逐字进载荷、"
+        "模型自己的话不算约束、偏好类只报告、跨租户不串",
+    )
+    return ok_all
 
 
 def _doctor_tenancy(ok_all: bool) -> bool:
@@ -764,13 +849,21 @@ def _doctor_compress_quality(ok_all: bool) -> bool:
     """压缩质量自检：收益要乘上质量系数，红线级压缩不许采用。
 
     全离线：不联网、不花钱。
+
+    注意：这一项会真的走一遍图的压缩节点，而压缩节点会把用户说过的硬约束
+    提升进 L1 台账。所以整段跑在**临时目录**里——自检用的假消息
+    不许写进真实台账（自检污染项目资产比自检失败更糟）。
     """
+    import os
+    import tempfile
+
     from langchain_core.messages import AIMessage, HumanMessage
 
     from .fake import ScriptedChatModel
     from .graph import make_nodes
     from .memory import compress as comp
     from .memory import quality as quality_mod
+    from .settings import get_settings
     from .trace import TraceWriter
 
     digest = (
@@ -788,71 +881,94 @@ def _doctor_compress_quality(ok_all: bool) -> bool:
     )
     original_text = "见 src/apcore/graph.py:42 的内容"
 
-    # 1) 合格摘要卡：系数 1
-    good = quality_mod.assess(
-        digest, original_text=original_text, constitution_text=layers.constitution()
-    )
-    assert good.factor == quality_mod.FACTOR_OK, f"合格摘要卡被判成 {good}"
+    # 临时目录当数据根：自检的假消息不许写进真实台账
+    old_home = os.environ.get("AP_HOME", "")
+    ledger_before = [
+        (c.id, c.fingerprint, c.status) for c in layers.all_constraints()
+    ]
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-quality-") as tmp:
+        os.environ["AP_HOME"] = tmp
+        get_settings.cache_clear()
+        try:
+            layers.bootstrap_in(Path(tmp))
 
-    # 2) 证据指针被改写：红线级，系数 0
-    tampered = digest.replace("src/apcore/graph.py:42", "src/apcore/graph.py:99")
-    bad = quality_mod.assess(tampered, original_text=original_text)
-    assert bad.rejected, f"被改写的指针没被判红线：{bad}"
-    assert bad.factor == quality_mod.FACTOR_REJECTED, bad
+            # 1) 合格摘要卡：系数 1
+            good = quality_mod.assess(
+                digest, original_text=original_text, constitution_text=layers.constitution()
+            )
+            assert good.factor == quality_mod.FACTOR_OK, f"合格摘要卡被判成 {good}"
 
-    # 3) 图里怎么用：红线压缩不采用；一般级打折后仍采用，但收益减半
-    model = ScriptedChatModel(model_key="fake", script=[AIMessage(content="好。")])
+            # 2) 证据指针被改写：红线级，系数 0
+            tampered = digest.replace("src/apcore/graph.py:42", "src/apcore/graph.py:99")
+            bad = quality_mod.assess(tampered, original_text=original_text)
+            assert bad.rejected, f"被改写的指针没被判红线：{bad}"
+            assert bad.factor == quality_mod.FACTOR_REJECTED, bad
 
-    def factory(key: str, with_tools: bool):
-        return model
+            # 3) 图里怎么用：红线压缩不采用；一般级打折后仍采用，但收益减半
+            model = ScriptedChatModel(model_key="fake", script=[AIMessage(content="好。")])
 
-    original_compress = comp.compress
+            def factory(key: str, with_tools: bool):
+                return model
 
-    def _fake_compress(messages, *, profile=None, stage="", force_level=None, archive_home=None):
-        return comp.CompressionResult(
-            level="L3",
-            before_tokens=51000,
-            after_tokens=1000,
-            mask_before=max(1, len(messages) // 2),
-            digest=current_digest[0],
-            archive_path="fake#1",
-            kept=list(messages),
-        )
+            original_compress = comp.compress
 
-    current_digest = [tampered]
-    comp.compress = _fake_compress  # noqa: SLF001
-    try:
-        nodes = make_nodes(TraceWriter("doctor-quality"), None, factory, None, True, "doctor-quality")
-        messages = [
-            HumanMessage(content="先做一件事，不得改动 L0 宪法。"),
-            HumanMessage(content="做完了。"),
-        ]
+            def _fake_compress(messages, *, profile=None, stage="", force_level=None, archive_home=None):
+                return comp.CompressionResult(
+                    level="L3",
+                    before_tokens=51000,
+                    after_tokens=1000,
+                    mask_before=max(1, len(messages) // 2),
+                    digest=current_digest[0],
+                    archive_path="fake#1",
+                    kept=list(messages),
+                )
 
-        rejected_out = nodes["compress"]({"messages": messages})
-        assert "digest" not in rejected_out, "红线级压缩不该被采用"
-        assert "mask_before" not in rejected_out, "红线级压缩不该截断历史"
-        assert rejected_out.get("compress_quality_misses") == 1, rejected_out
+            current_digest = [tampered]
+            comp.compress = _fake_compress  # noqa: SLF001
+            try:
+                nodes = make_nodes(
+                    TraceWriter("doctor-quality"), None, factory, None, True, "doctor-quality"
+                )
+                messages = [
+                    HumanMessage(content="先做一件事，不得改动 L0 宪法。"),
+                    HumanMessage(content="做完了。"),
+                ]
 
-        # 结构缺项 → 一般级：约束还在，但摘要卡不完整
-        current_digest[0] = (
-            "## 阶段摘要卡\n"
-            "- 覆盖消息数：1\n"
-            "- 用户明确约束（必须遵守，不得省略）：\n"
-            "  - 先做一件事，不得改动 L0 宪法\n"
-        )
-        degraded_out = nodes["compress"]({"messages": messages})
-        assert "digest" in degraded_out, "一般级问题不该把压缩整个否掉"
-        stat = (degraded_out.get("node_usage") or {}).get("compress") or {}
-        assert stat.get("quality") == quality_mod.VERDICT_DEGRADED, stat
-        assert stat.get("effective_gain") == int(stat.get("gain") * 0.5), stat
+                rejected_out = nodes["compress"]({"messages": messages})
+                assert "digest" not in rejected_out, "红线级压缩不该被采用"
+                assert "mask_before" not in rejected_out, "红线级压缩不该截断历史"
+                assert rejected_out.get("compress_quality_misses") == 1, rejected_out
 
-        # 4) 连续压出红线 → 压缩熔断
-        breaker_out = nodes["compress"](
-            {"messages": messages, "compress_quality_misses": 99}
-        )
-        assert "digest" not in breaker_out, "质量熔断没生效"
-    finally:
-        comp.compress = original_compress  # noqa: SLF001
+                # 结构缺项 → 一般级：约束还在，但摘要卡不完整
+                current_digest[0] = (
+                    "## 阶段摘要卡\n"
+                    "- 覆盖消息数：1\n"
+                    "- 用户明确约束（必须遵守，不得省略）：\n"
+                    "  - 先做一件事，不得改动 L0 宪法\n"
+                )
+                degraded_out = nodes["compress"]({"messages": messages})
+                assert "digest" in degraded_out, "一般级问题不该把压缩整个否掉"
+                stat = (degraded_out.get("node_usage") or {}).get("compress") or {}
+                assert stat.get("quality") == quality_mod.VERDICT_DEGRADED, stat
+                assert stat.get("effective_gain") == int(stat.get("gain") * 0.5), stat
+
+                # 4) 连续压出红线 → 压缩熔断
+                breaker_out = nodes["compress"](
+                    {"messages": messages, "compress_quality_misses": 99}
+                )
+                assert "digest" not in breaker_out, "质量熔断没生效"
+            finally:
+                comp.compress = original_compress  # noqa: SLF001
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    # 自检跑完了，真实台账必须一点没变——自检污染项目资产比自检失败更糟
+    ledger_after = [(c.id, c.fingerprint, c.status) for c in layers.all_constraints()]
+    assert ledger_after == ledger_before, "自检把假消息写进了真实约束台账"
 
     _ok(
         "压缩质量与收益",
@@ -1090,6 +1206,37 @@ def cmd_run(args: argparse.Namespace) -> int:
     print("\n[最终答复]\n" + (final[-1].content if final else "（无文本答复）"))
     print("\n[用量]" + json.dumps(METER.snapshot(), ensure_ascii=False))
     print(f"[trace] {ensure_home() / 'trace' / (thread_id + '.jsonl')}")
+    return 0
+
+
+def cmd_constraints(args: argparse.Namespace) -> int:
+    """查看/撤销用户约束台账。
+
+    台账里装的是用户在对话里当面说过的硬约束——
+    运行时自动接住的，每轮都注入模型视野。
+    """
+    if args.revoke:
+        try:
+            new_id = layers.revoke_constraint(args.revoke)
+        except ValueError as exc:
+            print(f"[撤销失败] {exc}")
+            return 1
+        print(f"[已撤销] {args.revoke} → 撤销记录 {new_id}")
+        return 0
+    items = layers.active_constraints()
+    if args.all:
+        items = layers.all_constraints()
+    if not items:
+        print("（台账里没有约束）")
+        return 0
+    for item in items:
+        mark = "生效" if item.active else "已撤销"
+        print(f"{item.id}  [{mark}]  {item.text}")
+        meta = [x for x in (item.source, item.fingerprint) if x]
+        if meta:
+            print(f"      来源：{' · '.join(meta)}")
+    if not args.all:
+        print("\n撤销某条：ap constraints --revoke K-01")
     return 0
 
 
@@ -1469,6 +1616,11 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--reject", action="store_true", help="拒绝")
     p_ap.add_argument("--call", action="append", default=[], help="只针对某一笔调用（可重复）")
     p_ap.set_defaults(func=cmd_approve)
+
+    p_cons = sub.add_parser("constraints", help="查看用户约束台账（对话里说过的硬约束）")
+    p_cons.add_argument("--all", action="store_true", help="连已撤销的一起列")
+    p_cons.add_argument("--revoke", default="", help="撤销某条（如 K-01）")
+    p_cons.set_defaults(func=cmd_constraints)
 
     p_mcp = sub.add_parser("mcp", help="列出 MCP 服务器、工具与管控口径")
     p_mcp.set_defaults(func=cmd_mcp)

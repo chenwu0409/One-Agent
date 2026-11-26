@@ -37,6 +37,7 @@ def run_case(case: EvalCase, *, archive_home: Path) -> CaseResult:
     """跑一个样本并判定。"""
     case.constitution_before = layers.constitution()
     case.ledger_before = layers.task_card()
+    case.constraints_before = layers.constraints_card()
 
     compression = comp.compress(
         case.messages,

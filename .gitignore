@@ -17,5 +17,5 @@ __pycache__/
 .idea/
 .vscode/
 
-# 注意：.agent/ 下的 L0 宪法与 L1 账本（constitution/goal/decisions/progress/refuted）
+# 注意：.agent/ 下的 L0 宪法与 L1 账本（constitution/goal/decisions/progress/refuted/constraints）
 # 是项目资产，必须纳入版本管理——它们是最高层约束，改动应留痕。

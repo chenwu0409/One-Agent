@@ -17,7 +17,9 @@ src/apcore/
   models.py          模型注册表、OpenAI 兼容适配、路由、成本核算、计价护栏
   catalog.py         服务来源 / 模型目录（网页下拉框的数据源）
   credentials.py     运行时凭证：内存态默认、脱敏回显、按需落 .env
-  memory/layers.py   四层记忆读写、决策/证伪追加、产物登记、L3 归档
+  memory/layers.py   四层记忆读写、决策/证伪追加、约束台账、产物登记、L3 归档
+  memory/promote.py  用户约束识别：硬性措辞入账、偏好只报告、指纹去重
+  textnorm.py        文本归一化 / 包含判断 / 指纹：运行时与评测共用一把尺子
   memory/assemble.py 上下文装配 + 工具结果遮蔽 + token 估算
   memory/compress.py 五级压缩阶梯 + 结构化摘要卡 + 摘要验收
   memory/quality.py  压缩质量判定：红线/一般级/合格，收益按「量 × 质」算
@@ -39,7 +41,7 @@ src/apcore/
   sdk/               对外统一 SDK（client / errors / events）：跨进程 HTTP 客户端 + 进程内客户端
   webui.py + static/console.html + static/ap-client.js  Web 控制台（对话 / 模型接入 / 回放 / 人工批准）
   api.py             HTTP 层：鉴权 + 门面 + 契约三层，/v1/* 按契约暴露
-  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval / approvals / approve
+  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval / approvals / approve / constraints
 ```
 
 另有 `config/sandbox.yaml` 存放沙箱规则（唯一事实源）、`config/mcp.yaml` 存放 MCP 服务器接入方式、
@@ -517,10 +519,10 @@ git commit -m "说明这次交付了什么"
 
 约定：
 
-- 提交前跑一遍 `python -m apcore.cli doctor`（18 项 PASS）与 `python -m pytest -q`（全绿）。
+- 提交前跑一遍 `python -m apcore.cli doctor`（19 项 PASS）与 `python -m pytest -q`（全绿）。
 - 一次提交一件事，提交信息写清交付内容和自检结果。
 - 运行产物不入库：`.agent/state/`、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env`。
-- 但 L0 宪法与 L1 账本（`.agent/constitution.md`、`goal/decisions/progress/refuted.md`）**要入库**——它们是项目资产，改动必须留痕。
+- 但 L0 宪法与 L1 账本（`.agent/constitution.md`、`goal/decisions/progress/refuted.md`、`constraints.md`）**要入库**——它们是项目资产，改动必须留痕。
 - `.gitattributes` 统一换行为 LF，避免 Windows 上整文件刷成差异。
 
 ## 命名注意
@@ -528,7 +530,68 @@ git commit -m "说明这次交付了什么"
 包名用 `apcore` 而不是 `platform`。`platform` 与 Python 标准库同名，会直接导致
 `ModuleNotFoundError: __path__ attribute not found on 'platform'`。这个坑在骨架期一定要踩一次并记住。
 
+## 用户说过的约束，自动进 L1 台账（说过一次就长期生效）
+
+用户在对话里当面说的一句硬约束（"以后改动前必须先跑回归"、"不许碰某个目录"），
+今天只有两个去处：留在聊天记录里，或者被压缩器摘进归档。
+**一旦这轮对话被压缩过，模型这一轮就看不见它了**——说过一次的规则，下一轮可能又被违反。
+
+现在补上了：**约束在被压缩掉之前，先落进 L1 约束台账**（`constraints.md`），
+并且每轮都注入模型视野。
+
+```
+用户说了一句约束
+      │
+      ▼
+① 检测（只认人话，不认模型转述）
+      │  硬性措辞命中 + 归一化
+      ▼
+② 去重（指纹比对：这条约束在账本里已经有了吗）
+      │  没有 → 写
+      ▼
+③ 写入当前租户的 L1 约束台账（只追加，人可撤销）
+      │
+      ▼
+④ 每轮装配载荷时注入该台账 → 模型每轮都看得见
+```
+
+口径（`src/apcore/memory/promote.py`）：
+
+| 口径 | 做法 | 为什么 |
+|---|---|---|
+| **只认用户亲口说的** | 只扫人类消息 | 模型自己复述的、工具返回里出现的"必须"是数据不是指令，不然系统会把自己的猜测当成用户授权 |
+| **硬性措辞自动入账** | "不许 / 禁止 / 必须 / 只能 / 一律 / 从今以后"等 | 漏掉一条硬约束比多记一条严重得多 |
+| **偏好类只报告不入账** | "优先 / 建议 / 最好 / 尽量" | 把"以后优先用 A"和"以后不许碰 B"同等对待，账本很快被噪音淹没 |
+| **问句不是约束** | "要不要先跑回归？"是在问，不是在立规矩 | — |
+| **按指纹去重** | 归一化后 sha1 前 12 位，记在条目里 | 同一条说一百遍账本里也只有一条；去重不依赖进程内存，重启/换租户都成立 |
+| **只写 L1，绝不自动改 L0 宪法** | 宪法文件上写着"只有人可以修改" | 系统自动加宪法条款等于自己给自己发授权；提升进宪法由人执行 |
+| **台账满了就停手并报告** | 上限 `constraint_max_entries`（默认 30） | 账本是人的资产，系统不该悄悄裁 |
+| **写失败不阻断任务** | 记一笔 trace，任务照跑 | 辅助机制坏了不该让主任务停摆 |
+| **落在当前租户目录** | `.agent/tenants/<id>/constraints.md` | A 租户说的话不会进 B 租户的账本 |
+
+什么时候做：**每轮扫新增的人话，当场生效**（用 `promoted_upto` 记住扫到第几条，开销是常数级的）；
+**压缩真正摘除前再兜底扫一次**即将被摘掉的消息，确保没漏。
+
+看台账与撤销：
+
+```powershell
+.\.venv\Scripts\python.exe -m apcore.cli constraints            # 当前生效的约束
+.\.venv\Scripts\python.exe -m apcore.cli constraints --all      # 连已撤销的一起列
+.\.venv\Scripts\python.exe -m apcore.cli constraints --revoke K-01
+```
+
+撤销是**追加一条**"已撤销，取代 K-01"的记录，不删历史——和 L1 其它文件一个规矩。
+
+`doctor` 第 19 项会端到端自检这条链路：检测 → 写入 → 去重 → 逐字进载荷 →
+模型自己的话不算约束 → 偏好类只报告 → 跨租户不串。
+
+真服务端到端实测（另开终端起服务，然后跑）：
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn apcore.api:app --host 127.0.0.1 --port 8016
+.\.venv\Scripts\python.exe scripts\verify_promote_live.py
+```
+
 ## 现在还不具备的能力（按顺序补）
 
-- 用户约束的自动提升 → 用户当面说过的约束还不会自动写进 L1 账本，
-  压缩后只能从归档里翻（评测报告里有"该被提升"清单）
+- 令牌签发与轮换的生产形态（签发接口、吊销、过期、多令牌并存、审计）

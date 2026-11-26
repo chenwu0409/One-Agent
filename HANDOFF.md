@@ -87,10 +87,19 @@
   整个状态机封在客户端里；默认审批口径只读免审、改动必审
 - **Web 控制台改走契约**（`static/ap-client.js`）：页面不再自己拼 URL，
   12 处请求收进薄客户端，路径统一 `/v1/*`；命令行也走同一门面，并支持 `--tenant`
+- **用户约束自动提升到 L1 台账**（`src/apcore/memory/promote.py` + `layers.py`）：
+  用户当面说过的硬约束自动落进 L1「约束台账」`constraints.md`，每轮注入模型视野；
+  只认人话（模型复述不算）、硬性措辞入账、偏好类只报告、按指纹去重（跨进程成立）；
+  只写 L1、**绝不自动改 L0 宪法**；台账满 30 条停止自动提升并报告；
+  写失败只记 trace 不阻断任务；落在当前租户目录；`ap constraints` 可查可撤销
+  （撤销是追加一条记录，不删历史）；doctor 第 19 项自检
 
 已知缺口（属于后续迭代，不是 bug）：
 
-- 用户当面说过的约束还不会自动提升到 L1 账本（评测报告里有"该被提升"清单）
+- 令牌签发与轮换还没有生产形态（只有"令牌从环境变量读"这一档，
+  没有签发接口、吊销、过期、多令牌并存与审计）
+- 约束台账目前只走命令行与文件，HTTP / SDK 还没暴露查询接口
+- L0 宪法的人工提升命令尚未实现（系统自动提升只到 L1）
 - 未接远程仓库（只有本地仓库，无 origin）
 
 ---
@@ -137,6 +146,19 @@
    说同一套话；`run_and_wait` 封装挂起→批→恢复；类型化错误与事件；
    Web 控制台改走 `/v1/*`；命令行走同一门面并支持 `--tenant`。
 
+### P3
+
+1. ~~用户当面说过的约束，自动提升到 L1 账本。~~ **已交付**
+   （`src/apcore/memory/promote.py` + `layers.py` + `assemble.py` + `graph.py`）：
+   硬性措辞入账、偏好类只报告、问句不算、模型复述不算；按指纹去重（去重靠台账本身，
+   跨进程/重启/换租户都成立）；每轮注入模型视野并计量 `constraints_tokens`；
+   压缩摘除前兜底提升；只写 L1、**绝不自动改 L0 宪法**；台账上限 30 条、满了停手并报告；
+   写失败只记 trace 不阻断任务；落在当前租户目录；
+   `ap constraints` 可查可撤销（撤销追加记录不删历史）；
+   归一化与包含判断抽到 `src/apcore/textnorm.py`，运行时与评测共用一把尺子
+   （压缩摘要卡的约束词表也改为引用同一份）；doctor 第 19 项自检，
+   `scripts/verify_promote_live.py` 真服务端到端实测。
+
 ---
 
 ## 五、编码规范
@@ -155,7 +177,7 @@
 Set-Location F:\projects\oneagent
 .\.venv\Scripts\Activate.ps1
 
-# 离线全链路自检（18 项，无需 API Key）
+# 离线全链路自检（19 项，无需 API Key）
 python -m apcore.cli doctor
 
 # 压缩保真度评测（只测量，不改策略）
@@ -184,6 +206,11 @@ python -m apcore.cli resume <thread>
 # MCP：看接了哪些服务器、每个工具什么口径
 python -m apcore.cli mcp
 
+# 用户约束台账：看当前生效的约束 / 撤销某条
+python -m apcore.cli constraints
+python -m apcore.cli constraints --all
+python -m apcore.cli constraints --revoke K-01
+
 # 成本：按节点看 token 与钱花在哪
 python -m apcore.cli usage
 python -m apcore.cli usage --thread <thread>
@@ -203,10 +230,10 @@ python -m apcore.cli run "你的任务"
 
 仓库已 `git init`（分支 `main`），基线提交 `ec4e12b`。改动按下面几条走：
 
-- **提交前必须跑自检**：`python -m apcore.cli doctor` 18 项 PASS + `python -m pytest -q` 全绿，再提交。
+- **提交前必须跑自检**：`python -m apcore.cli doctor` 19 项 PASS + `python -m pytest -q` 全绿，再提交。
 - **一次提交一件事**：一个能力一个提交，提交信息首行写清楚交付了什么，body 写实现要点和自检结果。
 - **运行产物不入库**：`.agent/state/`（checkpoint、快照）、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env` 已在 `.gitignore`。
-- **但 L0/L1 记忆文件必须入库**：`.agent/constitution.md`、`.agent/goal.md`、`.agent/decisions.md`、`.agent/progress.md`、`.agent/refuted.md` 是项目资产，改动要留痕（宪法是最高层约束，更不能悄悄改）。
+- **但 L0/L1 记忆文件必须入库**：`.agent/constitution.md`、`.agent/goal.md`、`.agent/decisions.md`、`.agent/progress.md`、`.agent/refuted.md`、`.agent/constraints.md` 是项目资产，改动要留痕（宪法是最高层约束，更不能悄悄改）。
 - **换行统一**：`.gitattributes` 规定文本文件 LF 存储，避免 Windows 上整文件刷成差异。
 - **回滚**：`git log --oneline` 看历史，`git revert <sha>` 安全回滚单个提交。不要用 `reset --hard` 丢未提交的工作。
 
@@ -236,7 +263,7 @@ git add -A && git commit -m "..."
 | 持久化 | SQLite checkpointer 落 `.agent/state/checkpoints.db`，doctor 第 9 项自检通过 |
 | 留痕策略 | 自动只留摘要（`.agent/state/snapshots/<thread>.index.jsonl`），完整快照按需 `ap snapshot` 生成 |
 | 清理策略 | `limits.checkpoint_keep_per_thread` 默认 0（不自动清理），`ap prune --keep N` 手动清理，保留最近 N 个 + 1 个父节点 |
-| 离线自检 | 18 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准；第 14 项工具沙箱与人工审批；第 15 项 MCP 工具接入；第 16 项可观测与熔断；第 17 项压缩质量与收益；第 18 项多租户隔离与统一 SDK） |
+| 离线自检 | 19 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准；第 14 项工具沙箱与人工审批；第 15 项 MCP 工具接入；第 16 项可观测与熔断；第 17 项压缩质量与收益；第 18 项多租户隔离与统一 SDK；第 19 项用户约束提升到 L1 台账） |
 | 沙箱口径 | 只读免审 / 改动必审 / 高危直拒 / 未登记工具按最严；规则唯一事实源 `config/sandbox.yaml` |
 | 人工审批 | 动手之前用 `interrupt()` 挂起；待批清单 `.agent/state/approvals.json`；授权一次就作废；人没批不默认拒绝 |
 | MCP 接入 | 外部工具带命名空间 `mcp__<服务器>__<工具>`，从同一道沙箱口进；接入方式在 `config/mcp.yaml`，口径在 `sandbox.yaml` 的 `mcp:` 段；`ap mcp` 可查 |
@@ -245,7 +272,7 @@ git add -A && git commit -m "..."
 | 依赖基线 | 锁文件 74 个包；langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / checkpoint-sqlite 3.1.3 / mcp 1.30.0 / langchain-mcp-adapters 0.3.2 / pydantic 2.14.4 |
 | 子 Agent | 三角色（coder/reviewer/tester），独立预算档案 + 独立 thread + 独立模型，深度封顶 1 |
 | 控制台 | `ap console --port 8000`，单文件页面，SSE 实时推送，离线假模型可演示 |
-| pytest | 196 passed（新增：接口契约 8 / 对外 SDK 与多租户隔离 11；webui 5） |
+| pytest | 213 passed（新增：接口契约 8 / 对外 SDK 与多租户隔离 11 / 用户约束提升 11；webui 5） |
 | 成本可见性 | 按节点记账（压缩/模型/工具/收尾），账随 checkpoint 落盘 + 进程级累计；缓存写入按写入价单独计价；`ap usage` 打印，控制台有成本面板 |
 | 版本管理 | Git 仓库，分支 `main`，基线提交 `ec4e12b`，运行产物已忽略 |
 | 多租户隔离 | 单进程多租户 + 每租户独立数据目录；默认租户沿用 `.agent/`（旧数据不迁移不丢）；令牌只从环境变量读；默认租户免鉴权但只允许本机访问；跨租户访问一律 404；凭证按 (租户, 来源)、用量按租户分账；doctor 第 18 项真实起两个租户实测 |
@@ -253,6 +280,7 @@ git add -A && git commit -m "..."
 | 模型目录 | 4 个来源（MiniMax / 百炼 / 本地 Ollama / 自定义）、4 个正式模型；网页上可现填自定义模型 |
 | 密钥存放 | 默认只存内存（进程重启失效）；勾「记住」才写 `.env`；接口回显只给掩码 |
 | 强制模型 | 网页上选定后钉死该模型，跳过按载荷的自动路由 |
+| 用户约束台账 | L1 `constraints.md`（当前租户目录）；只认用户亲口说的硬性措辞、偏好类只报告、问句与模型复述都不算；按指纹去重；每轮注入模型视野并计量 `constraints_tokens`；只写 L1 不自动改 L0 宪法；上限 30 条满了停手并报告；写失败不阻断任务；`ap constraints` 可查可撤销 |
 
 ---
 
@@ -268,12 +296,13 @@ git add -A && git commit -m "..."
 
 先确认三件事，再动下一项：
 
-1. `python -m apcore.cli doctor` 18 项全 PASS
-2. `python -m pytest -q` 196 passed
+1. `python -m apcore.cli doctor` 19 项全 PASS
+2. `python -m pytest -q` 213 passed
 3. 阅读 `SOP.md` 的 P3–P6 与「七个最常见的返工点」
 
 P2 全部完成：多租户与权限隔离基础层、对外统一 SDK 均已交付。
-沙箱层、人工审批、MCP 接入、可观测与熔断、压缩保真评测、压缩器修复、token 估算校准、多租户隔离、对外统一 SDK 均已完成并提交，基线 14 样本全通过。
+P3 第一项（用户约束自动提升到 L1 台账）已交付并提交，基线 14 样本全通过。
+沙箱层、人工审批、MCP 接入、可观测与熔断、压缩保真评测、压缩器修复、token 估算校准、多租户隔离、对外统一 SDK、用户约束提升均已完成并提交。
 
 每完成一项能力：跑一遍自检，然后按第七节的 Git 约定提交。
 

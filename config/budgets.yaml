@@ -98,6 +98,9 @@ limits:
   tool_failure_threshold: 2     # 同一个工具连续失败 2 次 → 不再重复调它
   model_error_threshold: 3      # 模型接口连续报错 3 次 → 停止本轮
   subagent_return_tokens: 1500
+  # 用户约束台账最多留多少条。超了就停止自动提升并报告，由人来裁剪——
+  # 账本是人的资产，系统不该悄悄裁。
+  constraint_max_entries: 30
   # 持久化状态保留策略
   checkpoint_keep_per_thread: 0   # 0=不自动清理；>0 时每次任务结束只保留最近 N 个 checkpoint
   snapshot_mode: summary           # summary=自动只留摘要索引；full=自动落完整快照文件

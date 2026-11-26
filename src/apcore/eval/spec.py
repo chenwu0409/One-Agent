@@ -68,9 +68,10 @@ class EvalCase:
     # 深度评测用：只可能从被压掉的内容里得到答案的问题
     probe_question: str = ""
     probe_answer: str = ""
-    # 压缩前的原始上下文快照（宪法/账本原文），用于逐字比对
+    # 压缩前的原始上下文快照（宪法/账本/约束台账原文），用于逐字比对
     constitution_before: str = ""
     ledger_before: str = ""
+    constraints_before: str = ""
     # 深度探测的期望答案（原文里的关键词）
     probe_expect: str = ""
 

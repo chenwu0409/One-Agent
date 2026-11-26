@@ -70,6 +70,15 @@ REFUTED = """# L1 已证伪清单
 <!-- 格式：## R-01 · 日期 · 尝试 / 失败原因 / 证据指针 -->
 """
 
+CONSTRAINTS = """# L1 约束台账
+
+> 用户在对话里当面说过的硬约束，由运行时自动提升到这里。
+> 每轮无条件注入模型视野——说过一次就长期生效。
+> 只追加，不修改历史。撤销一条 = 新增一条并注明取代了哪一条。
+
+<!-- 格式：## K-01 · 日期 · 标题 / 约束 / 来源 / 指纹 / 状态 -->
+"""
+
 PROGRESS = """# L1 进度与断点
 
 ## 当前状态
@@ -95,6 +104,7 @@ _FILES = {
     "decisions.md": DECISIONS,
     "refuted.md": REFUTED,
     "progress.md": PROGRESS,
+    "constraints.md": CONSTRAINTS,
 }
 
 
@@ -146,6 +156,153 @@ def recent_refuted(k: int = 6) -> str:
     text = read_layer("refuted.md", 20000)
     blocks = re.split(r"\n(?=## )", text)
     return "\n".join(blocks[-k:]) if blocks else text
+
+
+# --------------------------------------------------------------------------
+# L1 约束台账
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class Constraint:
+    """台账里的一条约束。"""
+
+    id: str
+    text: str
+    source: str = ""
+    fingerprint: str = ""
+    status: str = "生效"
+    created: str = ""
+    replaces: str = ""  # 这条取代了哪一条（撤销记录用）
+
+    @property
+    def active(self) -> bool:
+        return self.status == "生效"
+
+
+def _parse_constraints(text: str) -> list[Constraint]:
+    """解析约束台账。
+
+    条目格式：
+        ## K-01 · 2026-11-27 10:00 · 标题
+        - 约束：正文
+        - 来源：msg12
+        - 指纹：a1b2c3
+        - 状态：生效
+
+    撤销一条 = 新增一条状态为"已撤销"并注明取代了哪条，
+    历史条目一律不改（和 L1 其它文件一个规矩）。
+    """
+    out: list[Constraint] = []
+    blocks = re.split(r"\n(?=## K-)", text or "")
+    for block in blocks:
+        block = block.strip()
+        if not block.startswith("## K-"):
+            continue
+        head = block.splitlines()[0]
+        m = re.match(r"## (K-\d+)\s*·\s*([^·]*)·\s*(.*)", head)
+        if not m:
+            continue
+        item = Constraint(id=m.group(1), text="", created=m.group(2).strip())
+        item.text = m.group(3).strip()
+        for line in block.splitlines()[1:]:
+            line = line.strip()
+            if not line.startswith("-"):
+                continue
+            if line.startswith("- 约束："):
+                item.text = line[len("- 约束：") :].strip()
+            elif line.startswith("- 来源："):
+                item.source = line[len("- 来源：") :].strip()
+            elif line.startswith("- 指纹："):
+                item.fingerprint = line[len("- 指纹：") :].strip()
+            elif line.startswith("- 状态："):
+                item.status = line[len("- 状态：") :].strip()
+            elif line.startswith("- 取代："):
+                item.replaces = line[len("- 取代：") :].strip()
+        out.append(item)
+    return out
+
+
+def all_constraints() -> list[Constraint]:
+    """台账里的全部条目（含已撤销的）。"""
+    return _parse_constraints(read_layer("constraints.md", 40000))
+
+
+def active_constraints() -> list[Constraint]:
+    """当前生效的约束。
+
+    被撤销的条目不算生效——撤销是新增一条"已撤销，取代 K-xx"，
+    这里按"谁取代了谁"把被指掉的条目剔除。
+    """
+    items = all_constraints()
+    revoked = {
+        item.replaces
+        for item in items
+        if item.status.startswith("已撤销") and item.replaces
+    }
+    return [item for item in items if item.active and item.id not in revoked]
+
+
+def constraints_card() -> str:
+    """给模型看的那一段：当前生效的约束清单。"""
+    items = active_constraints()
+    if not items:
+        return ""
+    lines = ["## 当前生效的用户约束", ""]
+    for item in items:
+        lines.append(f"- {item.text}")
+    return "\n".join(lines) + "\n"
+
+
+def append_constraint(
+    text: str,
+    *,
+    source: str = "",
+    fp: str = "",
+    status: str = "生效",
+    replaces: str = "",
+) -> str:
+    """往约束台账追加一条，返回条目号。
+
+    只追加，不改历史。撤销某条就追加一条 status="已撤销"、
+    replaces 指向被撤销的条目号。
+    """
+    home = ensure_home()
+    path = home / "constraints.md"
+    if not path.exists():
+        bootstrap_in(home)
+    seq = len(re.findall(r"^## K-", path.read_text(encoding="utf-8"), re.M)) + 1
+    entry_id = f"K-{seq:02d}"
+    title = text.strip()[:60]
+    body = (
+        f"\n## {entry_id} · {datetime.now():%Y-%m-%d %H:%M} · {title}\n\n"
+        f"- 约束：{text.strip()}\n"
+        f"- 来源：{source or '对话'}\n"
+        f"- 指纹：{fp}\n"
+        f"- 状态：{status}\n"
+    )
+    if replaces:
+        body += f"- 取代：{replaces}\n"
+    with path.open("a", encoding="utf-8") as f:
+        f.write(body)
+    return entry_id
+
+
+def revoke_constraint(entry_id: str) -> str:
+    """撤销一条约束（追加一条撤销记录，不删历史）。
+
+    返回撤销记录的条目号；原条目不存在时抛 ValueError。
+    """
+    items = {item.id: item for item in all_constraints()}
+    target = items.get(entry_id)
+    if target is None:
+        raise ValueError(f"约束条目不存在：{entry_id}")
+    return append_constraint(
+        f"撤销：{target.text}",
+        source="人工撤销",
+        status="已撤销",
+        replaces=entry_id,
+    )
 
 
 def append_decision(title: str, conclusion: str, reason: str, rejected: str = "无") -> str:

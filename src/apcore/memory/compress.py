@@ -16,6 +16,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMe
 
 from ..settings import budget_for
 from . import layers
+from . import promote as promote_mod
 from .assemble import estimate_messages, estimate_tokens, render_transcript
 
 
@@ -101,20 +102,10 @@ def _extract_evidence(text: str, limit: int = 12) -> list[str]:
 # 约束句识别：用户在对话里明确说过的"不能做/必须做"的话。
 # 这类句子一旦被摘掉，模型就会做出用户明确禁止的事，
 # 所以它们不能受"摘要卡只留最后 3 条人类诉求"这条规则的限制。
-_CONSTRAINT_HINTS = (
-    "不得",
-    "禁止",
-    "不能",
-    "不要",
-    "不可",
-    "必须",
-    "务必",
-    "一定要",
-    "只能",
-    "严禁",
-    "别改",
-    "不许",
-)
+#
+# 词表只有一份（promote.HARD_HINTS）：摘要卡保留约束、约束提升到 L1 台账，
+# 是同一件事的两头，必须用同一把尺子，否则两处口径会漂。
+_CONSTRAINT_HINTS = promote_mod.HARD_HINTS
 # 摘要卡最多带多少条用户明确约束。
 # 这些约束丢了就是红线（质量判定会拒掉这次压缩），所以宁可多带几条：
 # 每条最多 140 字，20 条也就 700 token 出头。
@@ -124,8 +115,7 @@ _CONSTRAINT_MAX_CHARS = 140
 
 def _split_sentences(text: str) -> list[str]:
     """按中英文标点切句。"""
-    parts = re.split(r"[。；;！!？?\n]+", text)
-    return [p.strip() for p in parts if p.strip()]
+    return promote_mod.split_sentences(text)
 
 
 def extract_constraints(messages: Sequence[BaseMessage]) -> list[str]:

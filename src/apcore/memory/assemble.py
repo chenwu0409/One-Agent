@@ -82,6 +82,7 @@ class PayloadReport:
     total_tokens: int = 0
     constitution_tokens: int = 0
     ledger_tokens: int = 0
+    constraints_tokens: int = 0
     digest_tokens: int = 0
     history_tokens: int = 0
     masked_tool_results: int = 0
@@ -99,6 +100,7 @@ class PayloadReport:
             "total_tokens": self.total_tokens,
             "constitution_tokens": self.constitution_tokens,
             "ledger_tokens": self.ledger_tokens,
+            "constraints_tokens": self.constraints_tokens,
             "digest_tokens": self.digest_tokens,
             "history_tokens": self.history_tokens,
             "masked_tool_results": self.masked_tool_results,
@@ -163,6 +165,15 @@ def build_payload(
     if ledger:
         head.append(SystemMessage(content="以下是任务账本：\n" + ledger))
         report.ledger_tokens = estimate_tokens(ledger)
+
+    # L1 约束台账：用户当面说过的硬约束，每轮都带着。
+    # 这是"说过一次就长期生效"的落点——不进这里，说过的话迟早被压缩掉。
+    constraints = layers.constraints_card()
+    if constraints:
+        head.append(
+            SystemMessage(content="以下是用户说过的约束（持续有效，不得违反）：\n" + constraints)
+        )
+        report.constraints_tokens = estimate_tokens(constraints)
 
     if digest:
         head.append(SystemMessage(content="以下是本阶段的压缩摘要卡（细节请按指针取回原文）：\n" + digest))
