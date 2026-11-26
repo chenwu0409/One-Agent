@@ -125,6 +125,26 @@ def test_sse_lines_are_parsed_into_events():
     assert events[0].data["run_id"] == "r1"
 
 
+def test_event_stream_reaches_done(home):
+    """事件流要真的能走到"任务结束"——状态回调的参数口径错了就会中途断流。"""
+    client = LocalClient()
+    run = client.run("读一下项目说明", dry=True)
+    import time
+
+    for _ in range(200):
+        if client.get_run(run.run_id).status == contract.STATUS_DONE:
+            break
+        time.sleep(0.05)
+
+    types = []
+    for ev in client.events(run.run_id):
+        types.append(ev.type)
+        if ev.type in (contract.EVENT_RUN_DONE, contract.EVENT_RUN_FAILED):
+            break
+    assert contract.EVENT_RUN_STARTED in types
+    assert contract.EVENT_RUN_DONE in types
+
+
 # --------------------------------------------------------------------------
 # 多租户隔离
 # --------------------------------------------------------------------------

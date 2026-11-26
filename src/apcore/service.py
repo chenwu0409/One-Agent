@@ -522,7 +522,7 @@ def stream_events(
 
     yield Event(type=contract.EVENT_RUN_STARTED, data={"run_id": run_id})
     for raw in stream_thread(run_id, interval=interval, max_seconds=max_seconds,
-                             run_status=lambda: run_status(run_id)):
+                             run_status=lambda _thread_id: run_status(run_id)):
         kind = str(raw.get("event", "")) if isinstance(raw, dict) else ""
         if kind == "state":
             yield Event(type=contract.EVENT_RUN_STATE, data=raw.get("data", {}))

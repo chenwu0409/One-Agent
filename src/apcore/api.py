@@ -52,19 +52,54 @@ def current_identity(request: Request) -> Identity:
 
     没解析出来就抛 401（不泄露"租户存在但令牌不对"这类细节）。
     """
-    host = request.client.host if request.client else ""
+    identity = getattr(request.state, "identity", None)
+    if identity is not None:
+        return identity
     try:
-        identity = authenticate(
-            token=_bearer(request),
-            tenant_hint=request.headers.get("x-ap-tenant", ""),
-            remote_host=host,
-        )
+        identity = _resolve_identity(request)
     except TenantError as exc:
         # 鉴权失败也按契约的错误体返回：接入方只需要认一种错误格式
         raise service.ServiceError(exc.code, str(exc)) from exc
-    # 请求作用域内把当前租户切过去：状态、记忆、审批、凭证都落到该租户目录
     request.state.identity = identity
     return identity
+
+
+def _resolve_identity(request: Request) -> Identity:
+    """把请求解析成身份（解析不出来就是没身份）。"""
+    host = request.client.host if request.client else ""
+    return authenticate(
+        token=_bearer(request),
+        tenant_hint=request.headers.get("x-ap-tenant", ""),
+        remote_host=host,
+    )
+
+
+@app.middleware("http")
+async def _tenant_scope(request: Request, call_next):
+    """把整个请求放进调用方的租户作用域。
+
+    隔离是在这一层生效的：状态库、记忆四层、待批清单、trace、归档、
+    接入信息、用量账，全都落到**这个请求所属租户**自己的目录里，
+    别的租户看不见、也用不上。
+
+    鉴权本身由各路由的 current_identity 负责（失败时按契约错误体返回），
+    这里只负责把作用域切过去。
+    """
+    from . import tenancy
+
+    try:
+        identity = _resolve_identity(request)
+    except TenantError:
+        identity = None
+    if identity is None:
+        # 没有身份 → 让路由自己拒（/health 这类不认身份的接口照常放行）
+        return await call_next(request)
+    request.state.identity = identity
+    token = tenancy.set_current_tenant(identity.tenant_id)
+    try:
+        return await call_next(request)
+    finally:
+        tenancy.reset_current_tenant(token)
 
 
 def _service_error(exc: service.ServiceError) -> service.ServiceError:
