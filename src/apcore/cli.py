@@ -356,6 +356,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("约束台账接口", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 22. 宪法的人工提升通道 ==")
+    try:
+        ok_all = _doctor_constitution(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("宪法提升通道", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -598,6 +604,104 @@ def _doctor_constraints_api(ok_all: bool) -> bool:
     _ok(
         "约束台账接口",
         "实测：HTTP 能查到台账、接口能撤销、撤销是追加记录不删历史、跨租户看不见",
+    )
+    return ok_all
+
+
+def _doctor_constitution(ok_all: bool) -> bool:
+    """宪法的人工提升通道自检：提议 → 确认 → 写进宪法 → 留旧版快照。
+
+    这一层要守住三件事：
+    - **提议不等于写入**：提议只进台账，宪法一个字不动；
+    - **写入前留旧版快照**：宪法是最高层资产，改错了要能还原；
+    - **自动流程永远不碰宪法**：约束自动提升跑一遍，宪法逐字不变。
+
+    全程在临时目录里跑，不碰真实的 .agent/。
+    """
+    import hashlib
+    import os
+    import tempfile
+    from pathlib import Path
+
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from . import constitution as constitution_mod
+    from .memory import layers
+    from .memory import promote as promote_mod
+    from .settings import get_settings
+    from .tenancy import tenant_scope
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-constitution-") as tmp:
+        os.environ["AP_HOME"] = tmp
+        get_settings.cache_clear()
+        try:
+            with tenant_scope("default"):
+                from .settings import ensure_home
+
+                home = ensure_home()
+                layers.bootstrap_in(home)
+                before = (home / "constitution.md").read_text(encoding="utf-8")
+
+                # ① 提议：只记台账，宪法不动
+                pid = constitution_mod.propose(
+                    "以后所有对外发布必须先问人。", source="doctor", by="doctor"
+                )
+                after_propose = (home / "constitution.md").read_text(encoding="utf-8")
+                assert after_propose == before, "提议就把宪法改了"
+                assert constitution_mod.pending_proposals(), "提议没进台账"
+
+                # ② 确认：写进宪法，并留旧版快照
+                result = constitution_mod.apply(pid, by="doctor")
+                after_apply = (home / "constitution.md").read_text(encoding="utf-8")
+                assert after_apply != before, "确认后宪法没变"
+                assert "以后所有对外发布必须先问人。" in after_apply, "条款没写进宪法"
+                assert result["clause"] in after_apply, "条款号没写进去"
+                snapshot = Path(result["snapshot"])
+                assert snapshot.exists(), "改动前的旧版快照没留"
+                assert snapshot.read_text(encoding="utf-8") == before, "快照内容不对"
+
+                # 已有条款一个字不动
+                for line in before.splitlines():
+                    if line.strip().startswith("- C1") or line.strip().startswith("- C2"):
+                        assert line in after_apply, f"原有条款被改了：{line}"
+
+                # ③ 自动流程永远不碰宪法
+                digest_before = hashlib.sha256(after_apply.encode("utf-8")).hexdigest()
+                promote_mod.promote(
+                    [
+                        HumanMessage(content="以后改动前必须先跑回归测试。"),
+                        AIMessage(content="收到。"),
+                    ],
+                    since=0,
+                )
+                digest_after = hashlib.sha256(
+                    (home / "constitution.md").read_text(encoding="utf-8").encode("utf-8")
+                ).hexdigest()
+                assert digest_before == digest_after, "自动提升把宪法改了"
+
+                # 自动流程只写 L1 约束台账
+                assert layers.active_constraints(), "约束没进 L1 台账"
+
+                # 没确认人就不许写宪法
+                try:
+                    constitution_mod.apply(
+                        constitution_mod.propose("没有确认人的条款。", by="doctor"), by=""
+                    )
+                    raise AssertionError("没有确认人也写进了宪法")
+                except ValueError:
+                    pass
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "宪法提升通道",
+        "实测：提议不写宪法、确认才写、写前留旧版快照、原条款不动、自动流程不碰宪法、"
+        "无确认人写不进去",
     )
     return ok_all
 
@@ -1476,6 +1580,72 @@ def cmd_tokens(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_constitution(args: argparse.Namespace) -> int:
+    """查看宪法 / 提议条款 / 确认写入（只有人能改 L0）。
+
+    流程是"先提议、再确认"：提议只是记一条候选，不会直接写进宪法；
+    确认那一步才会写入，并把改动前的旧版整份留一份快照。
+    """
+    from . import constitution as constitution_mod
+    from . import service
+
+    identity = _cli_identity()
+
+    if args.propose:
+        try:
+            proposal = service.propose_constitution(
+                _proposal_request(args.propose, args.source, args.title), identity
+            )
+        except service.ServiceError as exc:
+            print(f"[提议失败] {exc}")
+            return 1
+        print(f"[已提议] {proposal.id}  {proposal.text}")
+        print(f"         状态：{proposal.status}（确认后才会写进宪法）")
+        print(f"确认：ap constitution --apply {proposal.id}")
+        return 0
+
+    if args.apply:
+        try:
+            proposal = service.apply_constitution_proposal(args.apply, identity)
+        except service.ServiceError as exc:
+            print(f"[写入失败] {exc}")
+            return 1
+        print(f"[已写入宪法] {proposal.id} → {proposal.applied_clause}")
+        print(f"             生效时间 {proposal.applied_at}")
+        print(f"             改动前旧版快照：{proposal.snapshot}")
+        return 0
+
+    if args.proposals:
+        items = constitution_mod.proposals()
+        if not items:
+            print("（还没有人提议过宪法条款）")
+            return 0
+        for item in items:
+            mark = "待确认" if item.pending else item.status
+            print(f"{item.id}  [{mark}]  {item.text}")
+            meta = [x for x in (item.source, item.by, item.created) if x]
+            if meta:
+                print("      " + " · ".join(meta))
+            if item.applied_clause:
+                print(f"      已写入 {item.applied_clause}（{item.applied_at}）")
+        print()
+        print("提议一条：ap constitution --propose \"以后所有对外发布必须先问我\"")
+        print("确认一条：ap constitution --apply P-01")
+        return 0
+
+    # 默认：看当前宪法
+    from .memory import layers
+
+    print(layers.constitution())
+    return 0
+
+
+def _proposal_request(text: str, source: str, title: str):
+    from .contract import ConstitutionProposalRequest
+
+    return ConstitutionProposalRequest(text=text, source=source or "人工提议", title=title or "")
+
+
 def cmd_approvals(args: argparse.Namespace) -> int:
     """列出等待人工批准的清单（走业务门面，与 HTTP/SDK 同一套语义）。"""
     from . import service
@@ -1866,6 +2036,14 @@ def main(argv: list[str] | None = None) -> int:
     p_tok.add_argument("--ttl-days", type=int, default=30, help="有效期（天）；0 = 不过期")
     p_tok.add_argument("--revoke", default="", help="吊销某把令牌（令牌号）")
     p_tok.set_defaults(func=cmd_tokens)
+
+    p_const = sub.add_parser("constitution", help="查看宪法 / 提议条款 / 确认写入（L0 只有人能改）")
+    p_const.add_argument("--propose", default="", help="提议一条宪法条款（只提议，不直接写入）")
+    p_const.add_argument("--source", default="人工提议", help="提议来源（如 对话反馈）")
+    p_const.add_argument("--title", default="", help="条款标题（留空取条款前 60 字）")
+    p_const.add_argument("--proposals", action="store_true", help="列出全部条款提议")
+    p_const.add_argument("--apply", default="", help="确认某条提议，写进宪法（如 P-01）")
+    p_const.set_defaults(func=cmd_constitution)
 
     p_mcp = sub.add_parser("mcp", help="列出 MCP 服务器、工具与管控口径")
     p_mcp.set_defaults(func=cmd_mcp)

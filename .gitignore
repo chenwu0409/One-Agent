@@ -10,6 +10,8 @@ __pycache__/
 # 令牌台账（只有哈希，但也不该入库；每个租户目录里都有一份）
 .agent/tokens.json
 .agent/tenants/tokens.json
+# 宪法改动前的旧版快照（运行产物；真正的留痕在 git 历史里）
+.agent/history/
 # 多租户的数据目录（每个租户一份，属于运行产物）
 .agent/tenants/
 .scratch/
@@ -22,3 +24,4 @@ __pycache__/
 
 # 注意：.agent/ 下的 L0 宪法与 L1 账本（constitution/goal/decisions/progress/refuted/constraints）
 # 是项目资产，必须纳入版本管理——它们是最高层约束，改动应留痕。
+# 宪法条款提议台账（constitution_proposals.md）同样是资产：提议与确认都留痕。

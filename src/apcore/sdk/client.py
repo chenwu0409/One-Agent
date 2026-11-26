@@ -28,6 +28,9 @@ from ..contract import (
     ApprovalDecisionRequest,
     ApprovalView,
     ConstraintView,
+    ConstitutionProposalRequest,
+    ConstitutionProposalView,
+    ConstitutionView,
     CredentialRequest,
     CredentialState,
     Event,
@@ -323,6 +326,32 @@ class ApcoreClient(BaseClient):
         """撤销一条约束（追加一条撤销记录，不删历史）。"""
         return ConstraintView(**self._request("POST", f"/v1/constraints/{entry_id}/revoke"))
 
+    # --- 宪法（只有人能改） --------------------------------------------------
+
+    def constitution(self) -> ConstitutionView:
+        """看当前宪法全文。"""
+        return ConstitutionView(**self._request("GET", "/v1/constitution"))
+
+    def list_constitution_proposals(self) -> list[ConstitutionProposalView]:
+        """看宪法条款提议。"""
+        body = self._request("GET", "/v1/constitution/proposals")
+        return [ConstitutionProposalView(**x) for x in body.get("items", [])]
+
+    def propose_constitution(
+        self, text: str, *, source: str = "人工提议", title: str = ""
+    ) -> ConstitutionProposalView:
+        """提议一条宪法条款（不直接写进宪法）。"""
+        req = ConstitutionProposalRequest(text=text, source=source, title=title)
+        return ConstitutionProposalView(
+            **self._request("POST", "/v1/constitution/proposals", json_body=req.model_dump())
+        )
+
+    def apply_constitution_proposal(self, proposal_id: str) -> ConstitutionProposalView:
+        """确认一条提议，写进宪法（改动前先留旧版快照）。"""
+        return ConstitutionProposalView(
+            **self._request("POST", f"/v1/constitution/proposals/{proposal_id}/apply")
+        )
+
     def events(self, run_id: str) -> Iterator[Event]:
         """订阅事件流（SSE）。"""
         with self._client.stream(
@@ -578,6 +607,47 @@ class LocalClient(BaseClient):
         with self._scope():
             try:
                 return service.revoke_constraint(entry_id, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    # --- 宪法（只有人能改） --------------------------------------------------
+
+    def constitution(self) -> ConstitutionView:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.constitution_text(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def list_constitution_proposals(self) -> list[ConstitutionProposalView]:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.list_constitution_proposals(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def propose_constitution(
+        self, text: str, *, source: str = "人工提议", title: str = ""
+    ) -> ConstitutionProposalView:
+        from .. import service
+
+        req = ConstitutionProposalRequest(text=text, source=source, title=title)
+        with self._scope():
+            try:
+                return service.propose_constitution(req, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def apply_constitution_proposal(self, proposal_id: str) -> ConstitutionProposalView:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.apply_constitution_proposal(proposal_id, self._identity)
             except service.ServiceError as exc:
                 raise self._to_error(exc) from exc
 

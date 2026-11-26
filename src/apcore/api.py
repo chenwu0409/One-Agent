@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from . import contract, service
 from .contract import (
     ApprovalDecisionRequest,
+    ConstitutionProposalRequest,
     CredentialRequest,
     ErrorResponse,
     ModelTestRequest,
@@ -329,6 +330,49 @@ def v1_revoke_constraint(entry_id: str, request: Request) -> dict[str, Any]:
     identity = current_identity(request)
     try:
         return service.revoke_constraint(entry_id, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.get("/v1/constitution")
+def v1_constitution(request: Request) -> dict[str, Any]:
+    """看当前宪法全文。"""
+    identity = current_identity(request)
+    try:
+        return service.constitution_text(identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.get("/v1/constitution/proposals")
+def v1_list_constitution_proposals(request: Request) -> dict[str, Any]:
+    """看宪法条款提议。"""
+    identity = current_identity(request)
+    try:
+        items = service.list_constitution_proposals(identity)
+        return {"items": [i.model_dump() for i in items]}
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/constitution/proposals")
+def v1_propose_constitution(
+    req: ConstitutionProposalRequest, request: Request
+) -> dict[str, Any]:
+    """提议一条宪法条款（不直接写进宪法，要再确认一次）。"""
+    identity = current_identity(request)
+    try:
+        return service.propose_constitution(req, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/constitution/proposals/{proposal_id}/apply")
+def v1_apply_constitution_proposal(proposal_id: str, request: Request) -> dict[str, Any]:
+    """确认一条提议，写进宪法（改动前先留旧版快照）。"""
+    identity = current_identity(request)
+    try:
+        return service.apply_constitution_proposal(proposal_id, identity).model_dump()
     except service.ServiceError as exc:
         raise exc
 

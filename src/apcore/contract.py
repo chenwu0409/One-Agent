@@ -51,6 +51,7 @@ SCOPE_READ = "read"  # 看线程、对话、用量、事件
 SCOPE_APPROVE = "approve"  # 给审批结论
 SCOPE_MANAGE_CREDENTIALS = "manage_credentials"  # 登记/清除接入信息（API Key）
 SCOPE_MANAGE_TOKENS = "manage_tokens"  # 签发/吊销访问令牌、看令牌台账
+SCOPE_MANAGE_CONSTITUTION = "manage_constitution"  # 提议/确认写入 L0 宪法条款
 
 SCOPES = (
     SCOPE_RUN,
@@ -58,6 +59,7 @@ SCOPES = (
     SCOPE_APPROVE,
     SCOPE_MANAGE_CREDENTIALS,
     SCOPE_MANAGE_TOKENS,
+    SCOPE_MANAGE_CONSTITUTION,
 )
 
 # --------------------------------------------------------------------------
@@ -295,6 +297,36 @@ class ConstraintView(BaseModel):
     active: bool = True
     created: str = ""
     replaces: str = ""  # 这条是撤销哪一条的记录
+
+
+class ConstitutionProposalRequest(BaseModel):
+    """提议一条宪法条款（只是提议，不会直接写进宪法）。"""
+
+    text: str = Field(min_length=1)
+    source: str = "人工提议"
+    title: str = ""
+
+
+class ConstitutionProposalView(BaseModel):
+    """一条宪法条款提议。"""
+
+    id: str
+    title: str = ""
+    text: str = ""
+    source: str = ""
+    by: str = ""
+    status: str = "待确认"
+    created: str = ""
+    applied_clause: str = ""  # 写进宪法后的条款号
+    snapshot: str = ""  # 改动前旧版快照路径
+    applied_at: str = ""
+
+
+class ConstitutionView(BaseModel):
+    """当前宪法全文 + 生效中的提议状态。"""
+
+    text: str = ""
+    clauses: int = 0
 
 
 class Event(BaseModel):

@@ -31,6 +31,9 @@ from .contract import (
     ApprovalItemView,
     ApprovalView,
     ConstraintView,
+    ConstitutionProposalRequest,
+    ConstitutionProposalView,
+    ConstitutionView,
     CredentialRequest,
     CredentialState,
     ErrorResponse,
@@ -444,6 +447,77 @@ def _constraint_view(item: Any) -> ConstraintView:
         created=item.created,
         replaces=item.replaces,
     )
+
+
+# --------------------------------------------------------------------------
+# 宪法（只有人能改）
+# --------------------------------------------------------------------------
+
+
+def constitution_text(identity: Identity) -> ConstitutionView:
+    """看当前宪法全文（只读，跟读对话同一档权限）。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from .memory import layers
+
+    text = layers.constitution()
+    return ConstitutionView(text=text, clauses=text.count("\n- C"))
+
+
+def list_constitution_proposals(identity: Identity) -> list[ConstitutionProposalView]:
+    """看宪法条款提议（待确认的、已生效的都在里头）。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from . import constitution as constitution_mod
+
+    return [
+        ConstitutionProposalView(**p.as_dict())
+        for p in constitution_mod.proposals()
+    ]
+
+
+def propose_constitution(
+    req: ConstitutionProposalRequest, identity: Identity
+) -> ConstitutionProposalView:
+    """提议一条宪法条款（只记提议，不写宪法）。"""
+    require_scope(identity, contract.SCOPE_MANAGE_CONSTITUTION)
+    from . import constitution as constitution_mod
+
+    try:
+        pid = constitution_mod.propose(
+            req.text,
+            source=req.source,
+            by=identity.principal,
+            title=req.title,
+        )
+    except ValueError as exc:
+        raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+
+    items = {p.id: p for p in constitution_mod.proposals()}
+    target = items.get(pid)
+    if target is None:
+        raise ServiceError(contract.ERROR_UPSTREAM, "提议没写成功")
+    return ConstitutionProposalView(**target.as_dict())
+
+
+def apply_constitution_proposal(
+    proposal_id: str, identity: Identity
+) -> ConstitutionProposalView:
+    """确认一条提议，写进宪法（改动前先留旧版快照）。
+
+    这是人能做的最高层动作：宪法每轮无条件注入模型视野，写错了影响每一轮。
+    """
+    require_scope(identity, contract.SCOPE_MANAGE_CONSTITUTION)
+    from . import constitution as constitution_mod
+
+    try:
+        constitution_mod.apply(proposal_id, by=identity.principal)
+    except ValueError as exc:
+        raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+
+    items = {p.id: p for p in constitution_mod.proposals()}
+    target = items.get(proposal_id)
+    if target is None:
+        raise ServiceError(contract.ERROR_NOT_FOUND, "提议不存在")
+    return ConstitutionProposalView(**target.as_dict())
 
 
 # --------------------------------------------------------------------------

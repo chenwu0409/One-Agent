@@ -17,9 +17,10 @@
 #   approve              给审批结论
 #   manage_credentials   登记/清除接入信息（API Key）
 #   manage_tokens        签发/吊销访问令牌、看令牌台账
+#   manage_constitution  提议/确认写入 L0 宪法条款（最高层动作）
 
 defaults:
-  scopes: [run, read, approve, manage_credentials, manage_tokens]
+  scopes: [run, read, approve, manage_credentials, manage_tokens, manage_constitution]
 
 tenants:
   default:

@@ -681,9 +681,51 @@ $env:AP_HOME = "<临时目录>"    # 别污染真实 .agent/
 .\.venv\Scripts\python.exe scripts\verify_tokens_live.py --home "<同一个临时目录>"
 ```
 
+## 把约束升级成宪法条款（人能做的最高层动作）
+
+系统的自动提升只到 L1 约束台账为止，**永远不碰 L0 宪法**——
+宪法文件上写着"只有人可以修改"，系统自动加条款等于自己给自己发授权。
+
+但反过来说：人想把一条已经反复生效的约束固化成宪法条款时，
+今天只能手工编辑文件——没有提议、没有确认、没有快照、没有留痕。
+
+现在补上了**人**的那一段流程（`src/apcore/constitution.py`）：
+
+```powershell
+ap constitution --propose "以后所有对外发布必须先问人"   # 记进提议台账（宪法不动）
+ap constitution --proposals                              # 看谁提了什么
+ap constitution --apply P-01                             # 写入宪法 + 留改动前旧版快照
+```
+
+口径：
+
+| 口径 | 做法 | 为什么 |
+|---|---|---|
+| **提议不等于写入** | 提议只进台账，宪法一个字不动 | 提议是"我想让这条进宪法"，与"已经进了"是两件事 |
+| **确认才写，且要有人** | 写入函数必须带确认人，没有就拒绝 | 自动流程没有"确认人"，也就走不到这一步 |
+| **写前留完整旧版快照** | 快照落在 `<租户目录>/history/constitution/` | 宪法是最高层资产，改错了要能还原 |
+| **只追加，不改历史** | 新条款追加在硬约束段末尾，已有条款一个字不动 | 宪法逐字保留是它的核心性质 |
+| **权限单列一档** | `manage_constitution`：提议与确认 | 改宪法是最高层动作，不该和普通读取同档 |
+| **系统自动流程不碰宪法** | 自动提升只写 L1 约束台账 | 自动给自己发授权 = 授权失效 |
+
+对外接口：`GET /v1/constitution`、`GET /v1/constitution/proposals`、
+`POST /v1/constitution/proposals`、`POST /v1/constitution/proposals/{id}/apply`；
+SDK `constitution()` / `list_constitution_proposals()` / `propose_constitution()` /
+`apply_constitution_proposal()`。
+
+`doctor` 第 22 项会端到端自检：提议不写宪法、确认才写、写前留快照、原条款不动、
+自动流程不碰宪法、没有确认人写不进去。
+
+真服务端到端实测：
+
+```powershell
+$env:AP_HOME = "<临时目录>"
+.\.venv\Scripts\python.exe -m uvicorn apcore.api:app --host 127.0.0.1 --port 8021
+.\.venv\Scripts\python.exe scripts\verify_constitution_live.py --home "<同一个临时目录>"
+```
+
 ## 现在还不具备的能力（按顺序补）
 
-- 宪法的人工提升通道（系统永远不自动改宪法，但人想固化条款时缺正式入口）
 - 租户治理（增删改租户、停用后令牌立即失效、租户与预算档案绑定）
 - 审计与脱敏体检（跨租户汇总视图、日志里有没有漏密钥的自查）
 - Web 控制台补齐（约束、令牌、审计、租户四个面板）
