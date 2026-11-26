@@ -12,11 +12,15 @@ from typing import Any, Sequence
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 
 from ..settings import budget_for
+from . import calibration
 from . import layers
 
 
-def estimate_tokens(text: str) -> int:
-    """混合中英与代码的粗略估算。只用于预算决策，不用于计费。"""
+def raw_estimate_tokens(text: str) -> int:
+    """未校准的字符估算：中文约 1.2 字/token，其余约 3.5 字符/token。
+
+    这是"猜"出来的数字，只用来做预算决策。校准后的版本见 estimate_tokens。
+    """
     if not text:
         return 0
     cjk = sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
@@ -24,11 +28,38 @@ def estimate_tokens(text: str) -> int:
     return int(cjk * 1.2 + other / 3.5) + 1
 
 
-def estimate_messages(messages: Sequence[BaseMessage]) -> int:
+def estimate_tokens(text: str) -> int:
+    """字符估算 × 校准斜率。
+
+    斜率来自模型接口报回来的真实 input_tokens（见 calibration 模块）。
+    没有样本时斜率是 1.0，等于不校准。
+    """
+    base = raw_estimate_tokens(text)
+    if base <= 0:
+        return 0
+    factor = calibration.slope()
+    if factor == 1.0:
+        return base
+    return max(1, int(round(base * factor)))
+
+
+def raw_estimate_messages(messages: Sequence[BaseMessage]) -> int:
+    """未校准的消息序列估算（校准时用来跟真实用量比）。"""
     total = 0
     for m in messages:
-        total += estimate_tokens(_content_text(m)) + 6
+        total += raw_estimate_tokens(_content_text(m)) + 6
     return total
+
+
+def estimate_messages(messages: Sequence[BaseMessage]) -> int:
+    """消息序列的校准后估算（不含每次请求的固定开销）。"""
+    raw = raw_estimate_messages(messages)
+    if raw <= 0:
+        return 0
+    factor = calibration.slope()
+    if factor == 1.0:
+        return raw
+    return max(0, int(round(raw * factor)))
 
 
 def _content_text(message: BaseMessage) -> str:
@@ -58,6 +89,10 @@ class PayloadReport:
     over_soft: bool = False
     over_hard: bool = False
     notes: list[str] = field(default_factory=list)
+    # 未校准的估算值：跟模型报回来的真实 input_tokens 对比时用这个当分母。
+    raw_total_tokens: int = 0
+    # 工具签名的成本（跟着请求一起发、一起计费）。
+    tools_tokens: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -70,6 +105,8 @@ class PayloadReport:
             "dropped_messages": self.dropped_messages,
             "over_soft": self.over_soft,
             "over_hard": self.over_hard,
+            "raw_total_tokens": self.raw_total_tokens,
+            "tools_tokens": self.tools_tokens,
             "notes": list(self.notes),
         }
 
@@ -105,8 +142,14 @@ def build_payload(
     digest: str = "",
     profile: str | None = None,
     mask_before: int | None = None,
+    tools_tokens: int = 0,
 ) -> tuple[list[BaseMessage], PayloadReport]:
-    """装配最终送进模型的消息序列。顺序固定，前缀稳定，便于命中缓存。"""
+    """装配最终送进模型的消息序列。顺序固定，前缀稳定，便于命中缓存。
+
+    tools_tokens：工具签名的 token 成本。工具签名是**跟着请求一起发出去、
+    也要计费**的一部分，不算进来就会低估载荷（实测 6 个工具约 900 token，
+    能把一次调用的真实成本低估一半）。由调用方（主图）算好传进来。
+    """
     budget = budget_for(profile)
     report = PayloadReport()
 
@@ -133,7 +176,9 @@ def build_payload(
 
     body = head + tail
     report.history_tokens = estimate_messages(tail)
-    report.total_tokens = estimate_tokens_of(body)
+    report.total_tokens = estimate_tokens_of(body) + tools_tokens
+    report.tools_tokens = tools_tokens
+    report.raw_total_tokens = raw_estimate_messages(body)
 
     if report.total_tokens > int(budget["hard"]):
         report.over_hard = True
@@ -145,7 +190,16 @@ def build_payload(
 
 
 def estimate_tokens_of(messages: Sequence[BaseMessage]) -> int:
-    return estimate_messages(messages)
+    """整份载荷的估算：固定开销 + 斜率 × 未校准估算。
+
+    固定开销是接口自己带的那部分（模型的内置提示词与消息框架），
+    我们没发这些内容，但计费里算它——漏掉会让预算闸门偏松。
+    """
+    raw = raw_estimate_messages(messages)
+    if raw <= 0:
+        return 0
+    total = calibration.offset() + calibration.slope() * raw
+    return max(0, int(round(total)))
 
 
 def render_transcript(messages: Sequence[BaseMessage], limit_chars: int = 6000) -> str:

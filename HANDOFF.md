@@ -51,6 +51,8 @@
   三层口径（红线 100% 硬门槛 / 可见性只报告 / 预警单列），doctor 第 12 项自检"尺子准不准"
 - **压缩器三处缺陷已修**（`src/apcore/memory/compress.py`）：归档漏写、尾部裁剪切出孤儿工具调用、
   摘要卡证据指针被截断；另加"摘要卡固定保留用户明确约束"与摘要验收的保真检查
+- **token 估算校准**（`src/apcore/memory/calibration.py`）：从模型报回来的真实 input_tokens
+  拟合"真实 ≈ 固定开销 + 斜率 × 估算"，按模型分别记；预算闸门不再靠猜
 
 已知缺口（属于后续迭代，不是 bug）：
 
@@ -165,12 +167,13 @@ git add -A && git commit -m "..."
 | 持久化 | SQLite checkpointer 落 `.agent/state/checkpoints.db`，doctor 第 9 项自检通过 |
 | 留痕策略 | 自动只留摘要（`.agent/state/snapshots/<thread>.index.jsonl`），完整快照按需 `ap snapshot` 生成 |
 | 清理策略 | `limits.checkpoint_keep_per_thread` 默认 0（不自动清理），`ap prune --keep N` 手动清理，保留最近 N 个 + 1 个父节点 |
-| 离线自检 | 12 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检） |
+| 离线自检 | 13 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准） |
 | 压缩保真评测 | 14 样本（5 合成 + 9 真实），红线存活率 100%，关键诉求可见率 100%，**14 样本全通过**，压缩后真实模型仍能答对被压掉的内容 |
+| token 估算 | 从真实用量拟合"真实 ≈ 固定开销 + 斜率 × 估算"，按模型分别记，落 `.agent/state/token_calibration.json`（运行产物）；无样本时不校准；**工具签名（约 730 token）已计入主图与子 Agent 的预算闸门** |
 | 依赖基线 | 锁文件 59 个包；langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / checkpoint-sqlite 3.1.3 / pydantic 2.14.4 |
 | 子 Agent | 三角色（coder/reviewer/tester），独立预算档案 + 独立 thread + 独立模型，深度封顶 1 |
 | 控制台 | `ap console --port 8000`，单文件页面，SSE 实时推送，离线假模型可演示 |
-| pytest | 87 passed（checkpoint 7 / deps 4 / subagents 11 / webui 4 / memory 5 / models 18 / eval 23 / 压缩修复 15） |
+| pytest | 107 passed（checkpoint 7 / deps 4 / subagents 11 / webui 4 / memory 5 / models 18 / eval 23 / 压缩修复 15 / 估算校准 20） |
 | 版本管理 | Git 仓库，分支 `main`，基线提交 `ec4e12b`，51 个文件入版本管理，运行产物已忽略 |
 | 模型目录 | 4 个来源（MiniMax / 百炼 / 本地 Ollama / 自定义）、4 个正式模型；网页上可现填自定义模型 |
 | 密钥存放 | 默认只存内存（进程重启失效）；勾「记住」才写 `.env`；接口回显只给掩码 |
@@ -190,12 +193,12 @@ git add -A && git commit -m "..."
 
 先确认三件事，再动下一项：
 
-1. `python -m apcore.cli doctor` 12 项全 PASS
-2. `python -m pytest -q` 87 passed
+1. `python -m apcore.cli doctor` 13 项全 PASS
+2. `python -m pytest -q` 107 passed
 3. 阅读 `SOP.md` 的 P3–P6 与「七个最常见的返工点」
 
 下一步是 P1 第 2 项：接 MCP 工具协议 + 安全沙箱层。
-压缩保真评测与压缩器修复已全部完成并提交，基线 14 样本全通过。
+压缩保真评测、压缩器修复、token 估算校准均已完成并提交，基线 14 样本全通过。
 
 每完成一项能力：跑一遍自检，然后按第七节的 Git 约定提交。
 

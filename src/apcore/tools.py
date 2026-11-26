@@ -178,3 +178,23 @@ def delegate_task(
 
 def all_tools() -> list[Any]:
     return [read_file, write_file, run_shell, record_decision, record_refuted, delegate_task]
+
+
+def token_cost(tools: list[Any]) -> tuple[int, int]:
+    """工具签名的 token 成本：返回 (校准后估算, 未校准估算)。
+
+    工具签名是跟着请求一起发出去、也要计费的一部分。
+    实测 6 个工具约 900 token——不算进载荷估算，一次调用的真实成本会被低估一半，
+    预算闸门就形同虚设。所以每个绑了工具的调用都要把它算进去。
+    """
+    if not tools:
+        return 0, 0
+    import json
+
+    from langchain_core.utils.function_calling import convert_to_openai_tool
+
+    from .memory.assemble import estimate_tokens, raw_estimate_tokens
+
+    schemas = [convert_to_openai_tool(t) for t in tools]
+    text = json.dumps(schemas, ensure_ascii=False, default=str)
+    return estimate_tokens(text), raw_estimate_tokens(text)

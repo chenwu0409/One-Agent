@@ -238,6 +238,59 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("评测判定自检", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 13. token 估算校准 ==")
+    try:
+        from .memory import calibration
+
+        # 1) 没样本时必须等于不校准
+        probe = calibration.Calibration()
+        assert probe.slope == calibration.DEFAULT_SLOPE, "默认斜率不是 1.0"
+        assert probe.offset == calibration.DEFAULT_OFFSET, "默认固定开销不是 0"
+
+        # 2) 两条样本要能拟合出"固定开销 + 斜率"
+        #    真实 = 200 + 1.0 × 估算
+        probe.observe(1200, 1000)
+        probe.observe(2200, 2000)
+        assert abs(probe.slope - 1.0) < 1e-6, f"斜率没拟合对：{probe.slope}"
+        assert abs(probe.offset - 200.0) < 1e-6, f"固定开销没拟合对：{probe.offset}"
+
+        # 3) 太小的样本不学（误差占比太大，会把系数带偏）
+        small = calibration.Calibration()
+        assert not small.observe(100, 50), "小样本不该被采纳"
+        assert small.samples == 0 and small.slope == calibration.DEFAULT_SLOPE, "小样本改动了校准"
+
+        # 4) 参数有上下限，防止离谱值把预算闸门带歪
+        edge = calibration.Calibration()
+        edge.observe(1_000_000, 1000)
+        edge.observe(1_000_000, 2000)
+        assert edge.slope <= calibration.MAX_SLOPE, "斜率没有上限保护"
+        assert edge.offset <= calibration.MAX_OFFSET, "固定开销没有上限保护"
+
+        # 5) 工具签名必须计入载荷估算（它是跟着请求一起发、一起计费的）
+        from .tools import all_tools, token_cost
+
+        tools_tokens, raw_tools_tokens = token_cost(all_tools())
+        assert tools_tokens > 0, "工具签名成本没有被算出来"
+        assert raw_tools_tokens > 0, "工具签名的未校准估算为 0"
+        from .memory.assemble import build_payload as _build_payload
+
+        _body, _report = _build_payload(
+            [HumanMessage(content="hello")], tools_tokens=tools_tokens
+        )
+        assert _report.tools_tokens == tools_tokens, "载荷报告没有带上工具签名成本"
+
+        # 6) 校准文件位置正确（运行产物目录）
+        path = calibration.state_path()
+        assert path.name == calibration.STATE_FILE and path.parent.exists(), "校准文件位置不对"
+
+        _ok(
+            "估算校准",
+            f"真实≈固定开销+斜率×估算；斜率夹紧[{calibration.MIN_SLOPE}, {calibration.MAX_SLOPE}]；"
+            f"工具签名计入 {tools_tokens} token；文件 {path.name}",
+        )
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("估算校准", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1

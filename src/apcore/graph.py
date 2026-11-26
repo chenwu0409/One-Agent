@@ -20,12 +20,17 @@ from langgraph.prebuilt import ToolNode
 from .checkpoint.audit import snapshot_checkpoint, snapshot_state
 from .checkpoint.store import get_store
 from .memory import compress as comp
+from .memory import calibration
 from .memory import layers
-from .memory.assemble import build_payload, estimate_messages
+from .memory.assemble import (
+    build_payload,
+    estimate_messages,
+    raw_estimate_messages,
+)
 from .models import METER, build_chat_model, guard_price_tier, route
 from .runtime_ctx import register_model_factory
 from .settings import budget_for, checkpoint_keep, limits, snapshot_mode
-from .tools import all_tools
+from .tools import all_tools, token_cost
 from .trace import TraceWriter
 
 
@@ -55,6 +60,44 @@ def _record_usage(key: str, ai: AIMessage, trace: TraceWriter) -> None:
     trace.write("usage", model=key, **dict(usage), total=METER.snapshot())
 
 
+def _tools_cost(tools) -> tuple[int, int]:
+    """工具签名的 token 成本：返回 (校准后估算, 未校准估算)。
+
+    工具签名是跟着请求一起发出去、也要计费的一部分。
+    实测 6 个工具约 900 token——不算进载荷估算，一次调用的真实成本会被低估一半。
+    """
+    return token_cost(tools)
+
+
+def _calibrate_tokens(
+    key: str,
+    ai: AIMessage,
+    sent: Sequence[BaseMessage],
+    trace: TraceWriter,
+    extra_raw: int = 0,
+) -> None:
+    """用模型报回来的真实 input_tokens 校准我们的 token 估算。
+
+    只改"我们认为这段话值多少 token"，不改内容。
+    extra_raw：随请求一起发出去、但不在消息里的其它部分（工具签名）的未校准估算。
+    系数落在 .agent/state/token_calibration.json（运行产物，不入库）。
+    """
+    usage = getattr(ai, "usage_metadata", None) or {}
+    actual = int(usage.get("input_tokens") or 0)
+    if actual <= 0:
+        return
+    estimated = raw_estimate_messages(sent) + extra_raw
+    if calibration.observe(actual, estimated, model=key):
+        trace.write(
+            "token_calibration",
+            model=key,
+            actual=actual,
+            estimated=estimated,
+            slope=round(calibration.slope(key), 4),
+            offset=round(calibration.offset(key), 1),
+        )
+
+
 def make_nodes(
     trace: TraceWriter,
     profile: str | None = None,
@@ -64,6 +107,8 @@ def make_nodes(
 ) -> dict[str, Any]:
     tools = all_tools() if tools_enabled else []
     model_cache: dict[str, Any] = {}
+    # 工具签名的成本：每次带工具的调用都要发出去、都要计费。
+    tools_tokens, raw_tools_tokens = _tools_cost(tools)
 
     def model_for(key: str, *, with_tools: bool):
         ck = f"{key}:{with_tools}"
@@ -126,6 +171,7 @@ def make_nodes(
             digest=state.get("digest", ""),
             profile=profile,
             mask_before=state.get("mask_before"),
+            tools_tokens=tools_tokens,
         )
         key = force_model or route(report.total_tokens, history_depth=len(messages))
         try:
@@ -142,6 +188,7 @@ def make_nodes(
 
         ai = model_for(key, with_tools=tools_enabled).invoke(payload)
         _record_usage(key, ai, trace)
+        _calibrate_tokens(key, ai, payload, trace, extra_raw=raw_tools_tokens)
         trace.write(
             "model_call",
             model=key,
@@ -187,22 +234,22 @@ def make_nodes(
             digest=state.get("digest", ""),
             profile=profile,
             mask_before=state.get("mask_before"),
+            tools_tokens=0,  # 收尾这一轮不绑工具，没有签名成本
         )
         key = force_model or route(
             report.total_tokens, history_depth=len(state.get("messages", []))
         )
-        ai = model_for(key, with_tools=False).invoke(
-            list(payload)
-            + [
-                HumanMessage(
-                    content=(
-                        "已达到单轮工具调用上限。请基于现有信息给出阶段性结论："
-                        "已完成什么、证据指针在哪、未完成什么、下一步做什么。不要再调用工具。"
-                    )
+        final_payload = list(payload) + [
+            HumanMessage(
+                content=(
+                    "已达到单轮工具调用上限。请基于现有信息给出阶段性结论："
+                    "已完成什么、证据指针在哪、未完成什么、下一步做什么。不要再调用工具。"
                 )
-            ]
-        )
+            )
+        ]
+        ai = model_for(key, with_tools=False).invoke(final_payload)
         _record_usage(key, ai, trace)
+        _calibrate_tokens(key, ai, final_payload, trace)
         trace.write("finalize", model=key, tokens=report.total_tokens)
         return {"messages": [ai], "done": True}
 

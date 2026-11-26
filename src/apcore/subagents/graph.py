@@ -20,11 +20,12 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 
+from ..memory import calibration
 from ..memory import layers
-from ..memory.assemble import estimate_messages, estimate_tokens
+from ..memory.assemble import estimate_messages, estimate_tokens, raw_estimate_messages
 from ..models import METER, build_chat_model
 from ..settings import budget_for
-from ..tools import all_tools
+from ..tools import all_tools, token_cost
 from ..trace import TraceWriter
 from .contract import (
     STATUS_BLOCKED,
@@ -120,6 +121,8 @@ def build_subagent_graph(
     hard = int(budget.get("hard", effective + 8000))
     trace = TraceWriter(thread_id)
     model_cache: dict[str, Any] = {}
+    # 工具签名也要发出去、也要计费，闸门必须算上。
+    tools_tokens, raw_tools_tokens = token_cost(tools)
 
     def model_for(with_tools: bool):
         ck = f"{role.model}:{with_tools}"
@@ -134,7 +137,7 @@ def build_subagent_graph(
     def prepare_node(state: SubAgentState) -> dict[str, Any]:
         """预算闸门：在进模型之前算 token，超了就不调模型。"""
         payload = _assemble_payload(state, role)
-        tokens = estimate_messages(payload)
+        tokens = estimate_messages(payload) + tools_tokens
         trace.write(
             "subagent_prepare",
             role=role.key,
@@ -156,7 +159,11 @@ def build_subagent_graph(
 
     def _trim_history(state: SubAgentState, spec: RoleSpec, target: int) -> list[BaseMessage]:
         history = list(state.get("messages", []))
-        while history and estimate_messages(_assemble_payload({**state, "messages": history}, spec)) > target:
+        while history and (
+            estimate_messages(_assemble_payload({**state, "messages": history}, spec))
+            + tools_tokens
+            > target
+        ):
             history.pop(0)
         return history
 
@@ -164,7 +171,7 @@ def build_subagent_graph(
         if state.get("done"):
             return {}
         payload = _assemble_payload(state, role)
-        tokens = estimate_messages(payload)
+        tokens = estimate_messages(payload) + tools_tokens
         if tokens > hard:  # 兜底闸门，任何路径都不允许绕过
             trace.write("subagent_blocked", role=role.key, tokens=tokens, hard=hard)
             return {
@@ -177,6 +184,14 @@ def build_subagent_graph(
         if usage:
             METER.record(role.model, dict(usage))
             used = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
+            # 真实用量也拿去校准估算（工具签名一并算进分母）
+            actual_in = int(usage.get("input_tokens", 0) or 0)
+            if actual_in > 0:
+                calibration.observe(
+                    actual_in,
+                    raw_estimate_messages(payload) + raw_tools_tokens,
+                    model=role.model,
+                )
         trace.write(
             "subagent_model_call",
             role=role.key,
