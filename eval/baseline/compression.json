@@ -1,9 +1,41 @@
 {
-  "total_cases": 17,
+  "total_cases": 11,
   "failed_cases": 0,
   "survived_ratio": 1.0,
-  "visible_ratio": 0.9524,
+  "visible_ratio": 0.9286,
   "archive_ok": true,
+  "excluded": [
+    {
+      "case_id": "real-api-82262e848f",
+      "source": "real",
+      "reason": "消息不足 8 条，且没有可核对的证据指针（冒烟测试对话）"
+    },
+    {
+      "case_id": "real-api-b4436afb3b",
+      "source": "real",
+      "reason": "消息不足 8 条，且没有像样的用户诉求（冒烟测试对话）"
+    },
+    {
+      "case_id": "real-api-f26c1dc88b",
+      "source": "real",
+      "reason": "消息不足 8 条，且没有可核对的证据指针（冒烟测试对话）"
+    },
+    {
+      "case_id": "real-chat-1",
+      "source": "real",
+      "reason": "没有像样的用户诉求，也没有可核对的证据指针（冒烟测试对话）"
+    },
+    {
+      "case_id": "real-demo",
+      "source": "real",
+      "reason": "消息不足 8 条，撑不起一次有意义的压缩"
+    },
+    {
+      "case_id": "real-force-1",
+      "source": "real",
+      "reason": "没有像样的用户诉求，也没有可核对的证据指针（冒烟测试对话）"
+    }
+  ],
   "cases": [
     {
       "case_id": "syn-l3-constraint-early",
@@ -54,43 +86,7 @@
       "visible_ratio": 1.0
     },
     {
-      "case_id": "real-api-82262e848f",
-      "passed": true,
-      "survived_ratio": 1.0,
-      "visible_ratio": 1.0
-    },
-    {
       "case_id": "real-api-959e93bbfe",
-      "passed": true,
-      "survived_ratio": 1.0,
-      "visible_ratio": 1.0
-    },
-    {
-      "case_id": "real-api-b4436afb3b",
-      "passed": true,
-      "survived_ratio": 1.0,
-      "visible_ratio": 1.0
-    },
-    {
-      "case_id": "real-api-f26c1dc88b",
-      "passed": true,
-      "survived_ratio": 1.0,
-      "visible_ratio": 1.0
-    },
-    {
-      "case_id": "real-chat-1",
-      "passed": true,
-      "survived_ratio": 1.0,
-      "visible_ratio": 1.0
-    },
-    {
-      "case_id": "real-demo",
-      "passed": true,
-      "survived_ratio": 1.0,
-      "visible_ratio": 1.0
-    },
-    {
-      "case_id": "real-force-1",
       "passed": true,
       "survived_ratio": 1.0,
       "visible_ratio": 1.0

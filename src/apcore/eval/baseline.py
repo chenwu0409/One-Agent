@@ -59,6 +59,15 @@ def save_baseline(report: dict[str, Any], path: Path | None = None) -> Path:
         "survived_ratio": report.get("survived_ratio", 1.0),
         "visible_ratio": report.get("visible_ratio", 1.0),
         "archive_ok": report.get("archive_ok", True),
+        # 被排除的样本也记下来：基线样本数变少时，要能说清是"口径收紧"还是"样本丢了"
+        "excluded": [
+            {
+                "case_id": e.get("case_id", ""),
+                "source": e.get("source", ""),
+                "reason": e.get("reason", ""),
+            }
+            for e in report.get("excluded", [])
+        ],
         "cases": [
             {
                 "case_id": c.get("case_id", ""),
@@ -102,11 +111,32 @@ def compare(
     if not baseline:
         return regressions, ["没有基线可比（先跑一次 --update-baseline 生成）"]
 
-    # 样本数：变少说明有样本丢了，不该悄悄发生
+    # 样本数：变少说明有样本丢了，不该悄悄发生。
+    # 但"人工降级"是有意为之的口径收紧，不算丢失——只要能对上是被降级的那几条。
     base_total = int(baseline.get("total_cases", 0) or 0)
     cur_total = int(current.get("total_cases", 0) or 0)
+    cur_excluded = {
+        str(e.get("case_id", "")) for e in current.get("excluded", []) if e.get("case_id")
+    }
+    base_case_ids = {str(c.get("case_id", "")) for c in baseline.get("cases", [])}
     if cur_total < base_total:
-        regressions.append(f"样本数从 {base_total} 降到 {cur_total}（有样本丢了）")
+        cur_case_ids = {str(c.get("case_id", "")) for c in current.get("cases", [])}
+        if not base_case_ids:
+            # 基线里没有逐样本清单，无从判断是"降级"还是"丢失"——保守判退化
+            regressions.append(f"样本数从 {base_total} 降到 {cur_total}（有样本丢了）")
+        else:
+            # 逐样本对照：基线里的样本既不在本轮结果里，也不在被降级名单里 → 真丢了
+            lost = (base_case_ids - cur_case_ids) - cur_excluded
+            if lost:
+                regressions.append(
+                    f"样本数从 {base_total} 降到 {cur_total}，其中 {len(lost)} 条既不在结果里"
+                    f"也不在降级名单里（真的丢了）：{', '.join(sorted(lost))}"
+                )
+            else:
+                notes.append(
+                    f"样本数从 {base_total} 降到 {cur_total}："
+                    f"{len(cur_excluded)} 条被人工降级（口径收紧，非丢失）"
+                )
 
     # 未通过样本：只允许变少
     base_failed = int(baseline.get("failed_cases", 0) or 0)

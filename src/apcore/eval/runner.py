@@ -23,8 +23,9 @@ from ..memory import compress as comp
 from ..memory import layers
 from ..memory.assemble import build_payload
 from .cases import load_all_cases, synthetic_cases
+from .intake import assess_case
 from .judge import judge_case
-from .spec import CaseResult, EvalCase, EvalReport
+from .spec import CaseResult, EvalCase, EvalReport, ExcludedCase
 
 
 def _default_cases() -> list[EvalCase]:
@@ -88,6 +89,19 @@ def run_eval(
     with tempfile.TemporaryDirectory(prefix="apcore-eval-") as tmp:
         archive_home = Path(tmp)
         for case in cases:
+            # 够格判据：不够格的样本不计入统计，但留在报告里并说明原因。
+            # 这样"样本数变少"是看得见的口径收紧，不是悄悄丢样本。
+            verdict = assess_case(case)
+            if not verdict.ok:
+                report.excluded.append(
+                    ExcludedCase(
+                        case_id=case.case_id,
+                        title=case.title,
+                        source=case.source,
+                        reason="；".join(verdict.reasons),
+                    )
+                )
+                continue
             result = run_case(case, archive_home=archive_home)
             if deep and case.probe_question and probe_model is not None:
                 result.probe_answer_hit = _probe(case, probe_model, archive_home)

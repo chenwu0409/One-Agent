@@ -21,6 +21,8 @@ from typing import Any, Sequence
 
 from langchain_core.messages import BaseMessage, HumanMessage
 
+from .spec import EvalCase
+
 
 @dataclass(frozen=True)
 class IntakeThresholds:
@@ -151,3 +153,36 @@ def assess_intake(
             "evidence": len(evidence),
         },
     )
+
+
+# 样本状态：active = 正常计入统计；retired = 已降级，不计入统计但文件保留。
+STATUS_ACTIVE = "active"
+STATUS_RETIRED = "retired"
+
+
+def assess_case(case: Any, thresholds: IntakeThresholds | None = None) -> IntakeVerdict:
+    """给**一条已入库的样本**做体检。
+
+    与 `assess_intake` 的区别：这条判据不只管"新来的对话能不能收"，
+    还要回头看"已经入库的样本还该不该算数"——人工入库那侧也可能有冒烟对话。
+
+    三条规则：
+    - **合成样本**永远算够格。它们是手工设计的，本来就是拿来测压缩路径的，
+      用"真实对话够不够格"去卡它们是拿错尺子。
+    - **人工豁免优先**：样本文件里写了 `status: active` 就是"人认定它够格"，
+      判据不许推翻人的决定（写了 `status: retired` 同理）。
+    - 其余按判据自动判定。
+    """
+    override = str(getattr(case, "status", "") or "").strip().lower()
+    if override == STATUS_ACTIVE:
+        return IntakeVerdict(ok=True, reasons=["人工认定够格"], stats={})
+    if override == STATUS_RETIRED:
+        reason = str(getattr(case, "status_reason", "") or "").strip()
+        return IntakeVerdict(
+            ok=False,
+            reasons=[reason or "人工认定不够格"],
+            stats={},
+        )
+    if str(getattr(case, "source", "")) == "synthetic":
+        return IntakeVerdict(ok=True, reasons=[], stats={})
+    return assess_intake(getattr(case, "messages", []) or [], thresholds)

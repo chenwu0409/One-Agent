@@ -336,3 +336,129 @@ def test_export_report_summarizes():
     report.skipped.append(("t-x", ["消息太少"]))
     assert "收 1 条" in report.summary
     assert "未收 1 条" in report.summary
+
+
+# ------------------------------------------------- 存量体检与清退（第 1 项）
+
+def _sample(case_id: str, messages, *, source: str = "real") -> EvalCase:
+    return EvalCase(
+        case_id=case_id,
+        title=case_id,
+        profile="m27",
+        messages=list(messages),
+        facts=case_mod._facts_from_messages(messages),
+        source=source,
+    )
+
+
+def test_audit_reports_qualified_and_unqualified(tmp_path, monkeypatch):
+    """体检要把每条样本过一遍，说清够格还是不够格、为什么。"""
+    samples = tmp_path / "samples"
+    real_dir = samples / "real"
+    real_dir.mkdir(parents=True)
+    case_mod.save_real_case(_sample("real-good", _good_messages()), real_dir)
+    case_mod.save_real_case(_sample("real-smoke", _smoke_messages()), real_dir)
+
+    monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
+    get_settings.cache_clear()
+    try:
+        rows = case_mod.audit_cases()
+        verdicts = {case.case_id: v for case, v in rows}
+        assert set(verdicts) == {"real-good", "real-smoke"}
+        assert verdicts["real-good"].ok
+        assert not verdicts["real-smoke"].ok
+        assert verdicts["real-smoke"].reasons, "不够格要说清为什么"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_unqualified_sample_is_excluded_from_stats_but_kept_in_report(
+    tmp_path, monkeypatch
+):
+    """不够格的样本不计入统计，但仍要在报告里出现并标注原因。"""
+    from apcore.eval import runner
+
+    samples = tmp_path / "samples"
+    real_dir = samples / "real"
+    real_dir.mkdir(parents=True)
+    case_mod.save_real_case(_sample("real-good", _good_messages()), real_dir)
+    case_mod.save_real_case(_sample("real-smoke", _smoke_messages()), real_dir)
+
+    monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
+    get_settings.cache_clear()
+    try:
+        report = runner.run_eval(cases=case_mod.load_all_cases())
+        counted = {r.case.case_id for r in report.results}
+        assert "real-good" in counted
+        assert "real-smoke" not in counted, "不够格的样本还在撑样本数"
+
+        excluded = {e.case_id: e for e in report.excluded}
+        assert "real-smoke" in excluded, "不够格的样本从报告里消失了"
+        assert excluded["real-smoke"].reason
+
+        # 降级不是删除：文件还在
+        assert (real_dir / "real-smoke.json").exists()
+    finally:
+        get_settings.cache_clear()
+
+
+def test_manual_retire_overrides_criteria(tmp_path, monkeypatch):
+    """人工降级要生效，并且写回样本文件（下次评测照它走）。"""
+    from apcore.eval.intake import STATUS_RETIRED, assess_case
+
+    samples = tmp_path / "samples"
+    real_dir = samples / "real"
+    real_dir.mkdir(parents=True)
+    case_mod.save_real_case(_sample("real-good", _good_messages()), real_dir)
+
+    monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
+    get_settings.cache_clear()
+    try:
+        case_mod.set_case_status("real-good", STATUS_RETIRED, reason="人工降级")
+        loaded = case_mod.load_real_cases(real_dir)
+        assert loaded[0].status == STATUS_RETIRED
+        assert loaded[0].status_reason == "人工降级"
+        assert not assess_case(loaded[0]).ok, "人工降级没有生效"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_manual_activate_is_not_overridden_by_criteria(tmp_path, monkeypatch):
+    """人工认定够格时，判据不许推翻人的决定。"""
+    from apcore.eval.intake import assess_case
+
+    samples = tmp_path / "samples"
+    real_dir = samples / "real"
+    real_dir.mkdir(parents=True)
+    case_mod.save_real_case(_sample("real-smoke", _smoke_messages()), real_dir)
+
+    monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
+    get_settings.cache_clear()
+    try:
+        case_mod.set_case_status("real-smoke", "active", reason="人工认定够格")
+        loaded = case_mod.load_real_cases(real_dir)
+        assert assess_case(loaded[0]).ok, "人工认定够格被判据推翻了"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_synthetic_samples_are_always_qualified():
+    """合成样本永远算够格——用"真实对话够不够格"去卡它们是拿错尺子。"""
+    from apcore.eval.intake import assess_case
+
+    for case in case_mod.synthetic_cases():
+        assert assess_case(case).ok, case.case_id
+
+
+def test_intent_threshold_is_shared_between_judgement_and_facts():
+    """判据与事实抽取用同一把尺子（口径写在配置里，不各写一份）。"""
+    from apcore.eval.intake import IntakeThresholds
+
+    th = IntakeThresholds.from_config()
+    # 一条比门槛短一点的诉求：判据不算它，事实抽取也不该记它
+    short = "帮我看看 graph.py"  # 13 字，够门槛；改用更短的
+    short = "看 graph.py"  # 10 字，低于 12
+    messages = [HumanMessage(content=short)]
+    assert not case_mod._facts_from_messages(messages, min_intent_chars=th.min_intent_chars)
+    long_msg = [HumanMessage(content="帮我看看 src/apcore/graph.py:42 的上下文装配")]
+    assert case_mod._facts_from_messages(long_msg, min_intent_chars=th.min_intent_chars)

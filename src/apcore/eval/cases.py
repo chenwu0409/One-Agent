@@ -28,7 +28,7 @@ from typing import Any, Sequence
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
 from ..settings import get_settings
-from .intake import IntakeThresholds, assess_intake
+from .intake import STATUS_ACTIVE, STATUS_RETIRED, IntakeThresholds, assess_case, assess_intake
 from .redact import redact_messages, redact_text
 from .spec import (
     KIND_EVIDENCE,
@@ -571,6 +571,8 @@ def load_real_cases(directory: Path | None = None) -> list[EvalCase]:
                 facts=[_fact_from_dict(f) for f in data.get("facts", [])],
                 force_level=data.get("force_level"),
                 source=str(data.get("source", "real")),
+                status=str(data.get("status", "") or ""),
+                status_reason=str(data.get("status_reason", "") or ""),
                 notes=str(data.get("notes", "")),
                 probe_question=str(data.get("probe_question", "")),
                 probe_answer=str(data.get("probe_answer", "")),
@@ -595,6 +597,72 @@ def load_all_cases() -> list[EvalCase]:
     return cases
 
 
+def find_case(case_id: str, directory: Path | None = None) -> tuple[EvalCase, Path] | None:
+    """按 case_id 找到一条样本和它的文件路径（人工入库目录优先）。"""
+    for folder in (directory, real_samples_dir(), auto_samples_dir()):
+        if folder is None:
+            continue
+        path = folder / f"{case_id}.json"
+        if not path.exists():
+            continue
+        for case in load_real_cases(folder):
+            if case.case_id == case_id:
+                return case, path
+    return None
+
+
+def set_case_status(
+    case_id: str,
+    status: str,
+    *,
+    reason: str = "",
+    directory: Path | None = None,
+) -> Path:
+    """给一条样本写上人工判定（够格 / 不够格），文件本身保留。
+
+    这是"降级而不是删除"的人工入口：写进样本文件里，
+    以后每次评测都按这个判定走，不需要每次重新判。
+    """
+    if status not in (STATUS_ACTIVE, STATUS_RETIRED):
+        raise ValueError(f"status 只能是 {STATUS_ACTIVE!r} 或 {STATUS_RETIRED!r}：{status!r}")
+    found = find_case(case_id, directory)
+    if found is None:
+        raise FileNotFoundError(f"样本库里没有这条样本：{case_id}")
+    case, path = found
+    case.status = status
+    case.status_reason = reason.strip()
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["status"] = case.status
+    payload["status_reason"] = case.status_reason
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return path
+
+
+def audit_cases(
+    thresholds: IntakeThresholds | None = None,
+    directories: Sequence[Path] | None = None,
+) -> list[tuple[EvalCase, object]]:
+    """把样本库里每一条样本都过一遍够格判据。
+
+    返回 [(样本, 判定)]，判定里带"够格 / 不够格 + 为什么"。
+    人工入库与自动收录两个目录都查。
+    """
+    from .intake import IntakeVerdict
+
+    folders = list(directories) if directories else [real_samples_dir(), auto_samples_dir()]
+    out: list[tuple[EvalCase, IntakeVerdict]] = []
+    seen: set[str] = set()
+    for folder in folders:
+        for case in load_real_cases(folder):
+            if case.case_id in seen:
+                continue
+            seen.add(case.case_id)
+            out.append((case, assess_case(case, thresholds)))
+    return out
+
+
 def save_real_case(case: EvalCase, directory: Path | None = None) -> Path:
     """把一个真实轨迹样本脱敏后存盘。"""
     folder = directory or real_samples_dir()
@@ -604,6 +672,8 @@ def save_real_case(case: EvalCase, directory: Path | None = None) -> Path:
         "title": case.title,
         "profile": case.profile,
         "source": case.source,
+        "status": case.status,
+        "status_reason": case.status_reason,
         "force_level": case.force_level,
         "notes": case.notes,
         "probe_question": case.probe_question,
@@ -638,13 +708,22 @@ def _is_human(message: Any) -> bool:
     return isinstance(message, HumanMessage)
 
 
-def _facts_from_messages(messages: Sequence[Any]) -> list[KeyFact]:
+def _facts_from_messages(
+    messages: Sequence[Any], *, min_intent_chars: int | None = None
+) -> list[KeyFact]:
     """从消息里抽关键事实。
 
     - 证据指针（路径/行号/sha/错误码）→ 红线，压缩后必须还在；
     - 像样的用户诉求 → 可见性指标，"模型这一轮看不看得见"。
+
+    "像样"的长度门槛与够格判据用的是**同一个**配置值（`min_intent_chars`），
+    不写死在这里：否则一条消息在判据那边不算诉求、在事实这边却被记成诉求，
+    两把尺子不一样，报告里的"关键诉求可见率"就名不副实了。
     """
     from ..memory.compress import _extract_evidence
+
+    if min_intent_chars is None:
+        min_intent_chars = IntakeThresholds.from_config().min_intent_chars
 
     facts: list[KeyFact] = []
     seen: set[str] = set()
@@ -665,12 +744,13 @@ def _facts_from_messages(messages: Sequence[Any]) -> list[KeyFact]:
                 )
             )
         if _is_human(m):
-            intent = text.strip().splitlines()[0][:120] if text.strip() else ""
-            if intent and len(intent) >= 8:
+            stripped = text.strip()
+            first_line = stripped.splitlines()[0] if stripped else ""
+            if first_line and len(stripped) >= min_intent_chars:
                 facts.append(
                     KeyFact(
                         kind=KIND_INTENT,
-                        text=intent,
+                        text=first_line[:120],
                         must_keep=False,
                         origin=f"msg{i}",
                     )

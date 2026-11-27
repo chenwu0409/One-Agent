@@ -386,6 +386,36 @@ def test_checked_in_baseline_matches_current_run():
     assert not regressions, "当前评测比入库基线差：" + "；".join(regressions)
 
 
+def test_baseline_treats_retirement_as_tightening_not_loss():
+    """人工降级让样本数变少，是口径收紧，不该判成"样本丢了"。
+
+    但真的丢了（既不在结果里也不在降级名单里）仍然要判退化。
+    """
+    from apcore.eval import baseline as base_mod
+
+    baseline = {
+        "total_cases": 3,
+        "failed_cases": 0,
+        "survived_ratio": 1.0,
+        "cases": [
+            {"case_id": "a", "passed": True},
+            {"case_id": "b", "passed": True},
+            {"case_id": "c", "passed": True},
+        ],
+    }
+    # b 是被人工降级的；c 真的丢了
+    current = {
+        "total_cases": 1,
+        "failed_cases": 0,
+        "survived_ratio": 1.0,
+        "cases": [{"case_id": "a", "passed": True}],
+        "excluded": [{"case_id": "b", "source": "real", "reason": "人工降级"}],
+    }
+    regressions, notes = base_mod.compare(current, baseline)
+    assert any("c" in r for r in regressions), "真丢的样本没被判退化"
+    assert not any("b" in r for r in regressions), "被降级的样本被判成丢失"
+
+
 def test_baseline_excludes_auto_collected_samples(tmp_path):
     """自动收录的样本不进基线——它们每台机器捞到的对话不一样。
 

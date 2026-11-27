@@ -25,6 +25,10 @@ def render_markdown(report: EvalReport) -> str:
     lines.append(
         f"- 样本数：{report.total_cases}（未通过 {report.failed_cases}）"
     )
+    if report.excluded:
+        lines.append(
+            f"- 另有 {len(report.excluded)} 条样本未计入统计（不够格或已降级，文件仍保留）"
+        )
     lines.append(f"- 红线存活率（可回取即算活）：{report.survived_ratio:.0%}")
     lines.append(f"- 关键诉求可见率（这一轮看得见）：{report.visible_ratio:.0%}")
     lines.append(f"- 可回取性检查：{'通过' if report.archive_ok else '未通过'}")
@@ -47,6 +51,20 @@ def render_markdown(report: EvalReport) -> str:
             f"{r.ratio:.0%} | {r.visible_ratio:.0%} | {r.survived_ratio:.0%} | {mark} |"
         )
     lines.append("")
+
+    if report.excluded:
+        lines.append("## 未计入统计的样本")
+        lines.append("")
+        lines.append(
+            "这些样本没有参与本轮统计（不够格，或已人工降级）。"
+            "文件仍保留在样本库里，删不删由人决定。"
+        )
+        lines.append("")
+        lines.append("| 样本 | 来源 | 原因 |")
+        lines.append("|---|---|---|")
+        for e in report.excluded:
+            lines.append(f"| {e.title} | {e.source} | {e.reason} |")
+        lines.append("")
 
     failed = [r for r in report.results if not r.passed]
     if failed:

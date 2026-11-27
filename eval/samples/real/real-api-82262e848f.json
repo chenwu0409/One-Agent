@@ -63,5 +63,7 @@
       "must_keep": false,
       "origin": "msg4"
     }
-  ]
+  ],
+  "status": "retired",
+  "status_reason": "消息不足 8 条，且没有可核对的证据指针（冒烟测试对话）"
 }

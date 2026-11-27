@@ -78,5 +78,7 @@
       "tool_calls": null
     }
   ],
-  "facts": []
+  "facts": [],
+  "status": "retired",
+  "status_reason": "没有像样的用户诉求，也没有可核对的证据指针（冒烟测试对话）"
 }

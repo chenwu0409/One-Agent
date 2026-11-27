@@ -398,6 +398,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("评测样本自动收录", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 29. 评测样本体检与清退 ==")
+    try:
+        ok_all = _doctor_eval_audit(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("评测样本体检与清退", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -2703,6 +2709,79 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return exit_code
 
 
+def cmd_eval_audit(args: argparse.Namespace) -> int:
+    """样本体检：把样本库里每一条都过一遍够格判据。
+
+    两件事：
+    - **体检**：输出每条样本"够格 / 不够格 + 为什么"，
+      让人一眼看出评测集里有多少是真样本、有多少是凑数的。
+    - **人工标注**：`--retire` 把某条标成不够格（移出统计，文件保留），
+      `--activate` 把某条标成够格（判据不再推翻人的决定）。
+
+    人工标注写进样本文件，所以是一次性决定，以后每次评测都按它走。
+    """
+    import json as _json
+
+    from .eval import cases as case_mod
+    from .eval.intake import STATUS_ACTIVE, STATUS_RETIRED
+
+    if getattr(args, "retire", "") or getattr(args, "activate", ""):
+        target = getattr(args, "retire", "") or getattr(args, "activate", "")
+        status = STATUS_RETIRED if getattr(args, "retire", "") else STATUS_ACTIVE
+        reason = getattr(args, "reason", "") or ""
+        try:
+            path = case_mod.set_case_status(target, status, reason=reason)
+        except FileNotFoundError:
+            print(f"样本库里没有这条样本：{target}")
+            return 1
+        except ValueError as exc:
+            print(str(exc))
+            return 1
+        label = "降级（移出统计，文件保留）" if status == STATUS_RETIRED else "认定够格"
+        print(f"已{label}: {path}")
+        return 0
+
+    rows = case_mod.audit_cases()
+    if getattr(args, "json", ""):
+        print(
+            _json.dumps(
+                [
+                    {
+                        "case_id": case.case_id,
+                        "title": case.title,
+                        "source": case.source,
+                        "status": case.status,
+                        "ok": verdict.ok,
+                        "reasons": verdict.reasons,
+                        "stats": verdict.stats,
+                    }
+                    for case, verdict in rows
+                ],
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    if not rows:
+        print("样本库还是空的。")
+        return 0
+
+    print("| 样本 | 来源 | 人工标注 | 结论 | 原因 |")
+    print("|---|---|---|---|---|")
+    ok_count = 0
+    for case, verdict in rows:
+        if verdict.ok:
+            ok_count += 1
+        mark = "够格" if verdict.ok else "**不够格**"
+        override = case.status or "（按判据自动）"
+        reason = "；".join(verdict.reasons) if not verdict.ok else ""
+        print(f"| {case.case_id} | {case.source} | {override} | {mark} | {reason} |")
+    print(f"\n共 {len(rows)} 条，够格 {ok_count} 条，不够格 {len(rows) - ok_count} 条。")
+    print("不够格的样本不计入评测统计，文件仍保留在样本库里。")
+    return 0
+
+
 def cmd_eval_export(args: argparse.Namespace) -> int:
     """把状态库里的真实对话脱敏后收进评测集。
 
@@ -2883,6 +2962,159 @@ def _doctor_eval_export(ok_all: bool) -> bool:
         "评测样本自动收录",
         "实测：够格的对话落盘并跑通评测；冒烟对话被拒且说明理由；"
         "真实样本库与 .agent/ 未被触碰",
+    )
+    return ok_all
+
+
+def _doctor_eval_audit(ok_all: bool) -> bool:
+    """评测样本体检与清退自检：不够格的样本不计入统计，但仍留在报告里。
+
+    这条链路要防两类错：
+    - **该清的没清**：不够格的样本照样撑样本数，评测集被稀释；
+    - **清过头**：样本被删了、或者从报告里消失了——降级是移出统计，
+      不是删除，文件必须在、原因必须写出来。
+
+    全程在临时样本库里跑，不碰真实的 `eval/samples/`。
+    """
+    import os
+    import tempfile
+
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+    from .eval import cases as case_mod
+    from .eval import report as rep
+    from .eval import runner
+    from .eval.intake import STATUS_RETIRED, assess_case
+
+    # 一条够格的：消息够多、有诉求、有证据指针
+    good_msgs = [
+        HumanMessage(content="帮我看看 src/apcore/graph.py:42 的上下文装配逻辑有没有漏"),
+        AIMessage(
+            content="先读文件。",
+            tool_calls=[
+                {"name": "read_file", "args": {"path": "src/apcore/graph.py"}, "id": "c1"}
+            ],
+        ),
+        ToolMessage(
+            content="def build_payload(...):\n    # 见 src/apcore/graph.py:42\n",
+            tool_call_id="c1",
+            name="read_file",
+        ),
+        AIMessage(content="装配逻辑在 src/apcore/graph.py:42，已读到。"),
+        HumanMessage(content="那把 src/apcore/memory/compress.py:120 的摘要卡也看一下"),
+        AIMessage(
+            content="好。",
+            tool_calls=[
+                {
+                    "name": "read_file",
+                    "args": {"path": "src/apcore/memory/compress.py"},
+                    "id": "c2",
+                }
+            ],
+        ),
+        ToolMessage(
+            content="def make_digest(...):\n    # 见 src/apcore/memory/compress.py:120\n",
+            tool_call_id="c2",
+            name="read_file",
+        ),
+        AIMessage(content="摘要卡逻辑在 src/apcore/memory/compress.py:120。"),
+    ]
+    # 一条不够格的：冒烟对话
+    smoke_msgs = [
+        HumanMessage(content="说句话"),
+        AIMessage(content="在。"),
+        HumanMessage(content="说句话"),
+        AIMessage(content="在。"),
+    ]
+
+    old_samples = os.environ.get("AP_EVAL_SAMPLES_DIR", "")
+    real_samples_before = _sample_dir_signature()
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-audit-") as tmp:
+        os.environ["AP_EVAL_SAMPLES_DIR"] = str(Path(tmp) / "samples")
+        get_settings.cache_clear()
+        try:
+            good = case_mod.EvalCase(
+                case_id="real-audit-good",
+                title="够格样本",
+                profile="m27",
+                messages=list(good_msgs),
+                facts=case_mod._facts_from_messages(good_msgs),
+                source="real",
+            )
+            smoke = case_mod.EvalCase(
+                case_id="real-audit-smoke",
+                title="冒烟样本",
+                profile="m27",
+                messages=list(smoke_msgs),
+                facts=case_mod._facts_from_messages(smoke_msgs),
+                source="real",
+            )
+            case_mod.save_real_case(good)
+            case_mod.save_real_case(smoke)
+
+            # ① 体检能看出哪条不够格，并说清为什么
+            rows = case_mod.audit_cases()
+            verdicts = {case.case_id: verdict for case, verdict in rows}
+            assert "real-audit-good" in verdicts, "体检漏掉了够格的样本"
+            assert verdicts["real-audit-good"].ok, "够格的样本被判不够格"
+            assert not verdicts["real-audit-smoke"].ok, "冒烟样本被判够格"
+            smoke_reasons = "；".join(verdicts["real-audit-smoke"].reasons)
+            assert smoke_reasons, "拒了却没说明为什么"
+
+            # ② 不够格的样本不计入统计，但仍出现在报告里并标注原因
+            report = runner.run_eval(cases=case_mod.load_all_cases())
+            counted = {r.case.case_id for r in report.results}
+            assert "real-audit-good" in counted, "够格的样本没参与统计"
+            assert "real-audit-smoke" not in counted, "不够格的样本还在撑样本数"
+            excluded = {e.case_id: e for e in report.excluded}
+            assert "real-audit-smoke" in excluded, "不够格的样本从报告里消失了"
+            assert excluded["real-audit-smoke"].reason, "排除原因没写出来"
+
+            # ③ 降级是移出统计，不是删除：文件还在
+            smoke_path = case_mod.real_samples_dir() / "real-audit-smoke.json"
+            assert smoke_path.exists(), "不够格的样本被删了——降级不该删文件"
+
+            # ④ 人工标注有效，且写回样本文件
+            case_mod.set_case_status(
+                "real-audit-good", STATUS_RETIRED, reason="人工降级自检"
+            )
+            after = case_mod.audit_cases()
+            after_map = {case.case_id: verdict for case, verdict in after}
+            assert not after_map["real-audit-good"].ok, "人工降级没有生效"
+            saved = case_mod.load_real_cases(case_mod.real_samples_dir())
+            saved_good = next(c for c in saved if c.case_id == "real-audit-good")
+            assert saved_good.status == STATUS_RETIRED, "人工标注没写进样本文件"
+            assert saved_good.status_reason == "人工降级自检", "标注理由没写进去"
+
+            # ⑤ 人工认定够格时，判据不许推翻人的决定
+            case_mod.set_case_status("real-audit-smoke", "active", reason="人工认定够格")
+            forced = assess_case(
+                next(
+                    c
+                    for c in case_mod.load_real_cases(case_mod.real_samples_dir())
+                    if c.case_id == "real-audit-smoke"
+                )
+            )
+            assert forced.ok, "人工认定够格被判据推翻了"
+
+            # ⑥ 报告里能看到被排除的样本
+            md = rep.render_markdown(report)
+            assert "未计入统计的样本" in md, "报告里没有「未计入统计的样本」这一节"
+
+        finally:
+            if old_samples:
+                os.environ["AP_EVAL_SAMPLES_DIR"] = old_samples
+            else:
+                os.environ.pop("AP_EVAL_SAMPLES_DIR", None)
+            get_settings.cache_clear()
+
+    # ⑦ 真实样本库一个字节都没动
+    assert _sample_dir_signature() == real_samples_before, "真实样本库被自检改了"
+
+    _ok(
+        "评测样本体检与清退",
+        "实测：不够格的样本不计入统计但在报告里标注原因；"
+        "降级保留文件；人工标注生效并写回文件；真实样本库未被触碰",
     )
     return ok_all
 
@@ -3095,6 +3327,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_ee.add_argument("--thread", action="append", default=[], help="只处理指定线程，可重复")
     p_ee.set_defaults(func=cmd_eval_export)
+
+    p_ea = p_eval_sub.add_parser(
+        "audit", help="样本体检：每条样本够不够格，以及人工标注够格/降级"
+    )
+    p_ea.add_argument("--json", default="", help="输出 JSON 而不是表格")
+    p_ea.add_argument("--retire", default="", help="把某条样本标成不够格（移出统计，文件保留）")
+    p_ea.add_argument("--activate", default="", help="把某条样本标成够格（判据不再推翻）")
+    p_ea.add_argument("--reason", default="", help="标注理由（写进样本文件）")
+    p_ea.set_defaults(func=cmd_eval_audit)
 
     args = parser.parse_args(argv)
     # 命令行也在租户作用域里跑：默认租户 = 本机自用，其它租户数据互不可见

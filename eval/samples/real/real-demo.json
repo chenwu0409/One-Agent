@@ -88,5 +88,7 @@
       "must_keep": true,
       "origin": "msg2"
     }
-  ]
+  ],
+  "status": "retired",
+  "status_reason": "消息不足 8 条，撑不起一次有意义的压缩"
 }

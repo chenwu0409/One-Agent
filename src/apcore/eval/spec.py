@@ -63,8 +63,13 @@ class EvalCase:
     messages: list[BaseMessage] = field(default_factory=list)
     facts: list[KeyFact] = field(default_factory=list)
     force_level: str | None = None
-    source: str = "synthetic"  # synthetic / real
+    source: str = "synthetic"  # synthetic / real / auto
     notes: str = ""
+    # 样本状态：空 = 未定，按够格判据自动判定；
+    # "active" = 人工认定够格（判据不许推翻）；"retired" = 人工认定不合格。
+    # 降级不是删除——文件保留，删不删由人决定，误删的代价太大。
+    status: str = ""
+    status_reason: str = ""
     # 深度评测用：只可能从被压掉的内容里得到答案的问题
     probe_question: str = ""
     probe_answer: str = ""
@@ -146,10 +151,28 @@ class CaseResult:
 
 
 @dataclass
+class ExcludedCase:
+    """一条没计入统计的样本。
+
+    为什么要单独记一份，而不是直接丢掉：
+    - **降级不是删除**。文件保留在库里，删不删由人决定——误删的代价太大。
+    - **报告要说得清**。样本数从多少变成多少、哪几条被排除、为什么被排除，
+      都要写出来。否则"样本数少了"看起来像样本丢了，其实是口径收紧。
+    """
+
+    case_id: str
+    title: str
+    source: str
+    reason: str
+
+
+@dataclass
 class EvalReport:
     results: list[CaseResult] = field(default_factory=list)
     profile: str = ""
     deep: bool = False
+    # 没计入统计的样本（不够格或已人工降级）
+    excluded: list[ExcludedCase] = field(default_factory=list)
 
     @property
     def passed(self) -> bool:
@@ -157,6 +180,7 @@ class EvalReport:
 
     @property
     def total_cases(self) -> int:
+        """计入统计的样本数（被排除的不算）。"""
         return len(self.results)
 
     @property
@@ -192,6 +216,7 @@ class EvalReport:
         kept = [r for r in self.results if r.case.source in sources]
         out = EvalReport(profile=self.profile, deep=self.deep)
         out.results = kept
+        out.excluded = [e for e in self.excluded if e.source in sources]
         return out
 
     @property
@@ -219,6 +244,15 @@ class EvalReport:
             "visible_ratio": self.visible_ratio,
             "survived_ratio": self.survived_ratio,
             "archive_ok": self.archive_ok,
+            "excluded": [
+                {
+                    "case_id": e.case_id,
+                    "title": e.title,
+                    "source": e.source,
+                    "reason": e.reason,
+                }
+                for e in self.excluded
+            ],
             "promote_items": [
                 {"case": cid, "kind": f.kind, "text": f.text} for cid, f in self.promote_items
             ],

@@ -88,5 +88,7 @@
       "must_keep": true,
       "origin": "msg2"
     }
-  ]
+  ],
+  "status": "retired",
+  "status_reason": "消息不足 8 条，且没有像样的用户诉求（冒烟测试对话）"
 }
