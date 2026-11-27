@@ -1690,11 +1690,16 @@ $env:AP_HOME = "<临时目录>"
 
 ```powershell
 # 隔离环境端到端（登记项目 → 项目里对话 → 工具落在项目目录 → 导出排障材料 → 注销不动磁盘）
-.\.venv\Scripts\python.exe .scratch\verify_projects_e2e.py
+.\.venv\Scripts\python.exe scripts\verify_projects_e2e.py
 
 # 起一个隔离的控制台实例，用浏览器走一遍界面
-.\.venv\Scripts\python.exe .scratch\serve_ui.py "<临时目录>" 41431
+.\.venv\Scripts\python.exe scripts\serve_ui.py "<临时目录>" 41431
 # 浏览器打开 http://127.0.0.1:41431/
+
+# 真服务实测（另开终端起服务，再跑这个）
+$env:AP_HOME = "<临时目录>"
+.\.venv\Scripts\python.exe -m uvicorn apcore.api:app --host 127.0.0.1 --port 8026
+.\.venv\Scripts\python.exe scripts\verify_projects_live.py --home "<临时目录>" --project-dir "<临时目录>\demo"
 ```
 
 `doctor` 第 45 项会把这件事端到端验一遍（含跑一次真实图，

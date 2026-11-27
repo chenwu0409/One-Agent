@@ -887,7 +887,10 @@ P4（数字分身接 MAEF）阶段 0–11 已完成并提交：适配层、入�
 - `python -m apcore.cli doctor`：**45 项全 PASS**（第 45 项是"项目（本地目录）"）。
 - `python -m pytest -q`：**638 passed**（新增 `tests/test_projects.py` 18 例，
   `tests/test_sdk.py` 事件信封回归 1 例，`tests/test_webui.py` 控制台回归 1 例）。
-- 隔离环境端到端（`.scratch/verify_projects_e2e.py`）：13 项全通过
+- 隔离环境端到端（`scripts/verify_projects_e2e.py`）：13 项全通过
+- **真服务实测**（`scripts/verify_projects_live.py`，对着真的 HTTP 服务跑）：21 项全通过
+  （页面与薄客户端、目录不存在当场拒、登记、浏览目录、项目内开对话且 Agent 读到的是
+  项目里的文件、排障材料含项目与对话原文、注销不动磁盘）
   （登记项目 → 目录不存在当场拒 → 浏览子目录 → 项目内发起对话 → 对话绑定项目 →
   Agent 读的是项目里的文件、没读到仓库根 → 导出排障材料 → 注销不动磁盘）。
 - **浏览器实测**（隔离控制台实例 + 真实 Chromium）：控制台「项目」面板登记项目、
