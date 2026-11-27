@@ -19,3 +19,42 @@ maef:
   # 离线模式：true 时用**离线替身**（不装 MAEF、不花钱也能把面板与接口跑通）。
   # 假 MAEF 与真身共用同一份入口契约，不会比真身宽松。
   offline: false
+
+  # 一轮真实运行需要的宿主输入（2026-11-27 源码核对 ＋ 实跑确认）。
+  #
+  # 这些**不是 One Agent 能编出来的**：常设授权档、任务卡、原生运行时、
+  # 指令文件、模型路线都是主人那边的事实。缺一项就得如实说缺，
+  # 不能拿占位值凑——凑出来的轮次跑的是另一个目标。
+  #
+  # 每一项都可以在发起请求时逐项覆盖（`MaefSubmitRequest` 的同名字段）。
+  # 留空 = 没配 = 如实报"缺这一轮运行的输入：xxx"。
+  round:
+    # 常设授权档（MAEF 自己的 templates/rounds/standing-grants-*.json）
+    profile: ""
+    # 轮次号：留空时按材料摘要自动生成（同一份材料永远是同一个轮次号）
+    run_id: ""
+    # 这一轮要动的项目目录
+    project_dir: ""
+    # 这一轮绑定的任务卡（MAEF 那边**没有默认卡**，默认卡是别的目标的卡）
+    task_ref: ""
+    # 模型路线
+    provider: ""
+    model: ""
+    # 两个端口必须不同，且不能是别人占着的端口
+    instance_port: 0
+    core_port: 0
+    # 原生运行时与指令文件
+    native_binary: ""
+    instruction_file: ""
+    # 运行数据根：留空时落在**租户自己的目录**里，不去动主人真实的 MAEF 数据根
+    runtime_root: ""
+    # 安装根（框架仓本身）：留空时由 MAEF 按项目目录推导
+    install_root: ""
+    # 项目标识（留空时由 MAEF 从授权档推导）
+    project_ref: ""
+    # 本轮的预算次数
+    budget: 16
+    # 模型选择的来源（MAEF 要求它非空：没有来源的模型选择等于没选）
+    choice_source: ""
+    # 本轮接受的依赖例外。契约要求它**非空**；"none"＝本轮不接受任何依赖例外。
+    accepted_dependency_exception: "none"
