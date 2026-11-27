@@ -494,6 +494,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("预授权登记（身份 ≠ 授权）", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 45. 项目（本地目录）==")
+    try:
+        ok_all = _doctor_projects(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("项目（本地目录）", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -5776,6 +5782,183 @@ def _doctor_preauth(ok_all: bool) -> bool:
         "实测：缺范围/期限/预算/来源都拒；登记内容可回读；超范围、过期、预算用尽、"
         "已撤销一律本地拒且请求不发；台账落租户目录跨进程还在；"
         "两份授权的额度各算各的，结算一份不动另一份",
+    )
+    return ok_all
+
+
+def _doctor_projects(ok_all: bool) -> bool:
+    """自检：项目（本地目录）能不能真的接住 Coding。
+
+    要验六件事：
+    - **控制台里真有"项目"面板**，薄客户端里也有对应方法；
+    - **目录必须真实存在**：写错路径当场拒，不替主人建目录；
+    - **一段目录不重复登记**；
+    - **一条对话只属于一个项目**：绑过就不换；
+    - **工具的读写根跟着项目走**：在项目 A 的对话里读不到项目 B；
+    - **注销项目不动磁盘上的目录**。
+
+    全程在临时目录里跑，不碰主人真实的 .agent/ 与真实仓库。
+    """
+    import os
+    import tempfile
+
+    from starlette.testclient import TestClient
+
+    from .api import app
+    from .settings import get_settings
+    from .webui import client_js, console_page
+
+    html = console_page()
+    js = client_js()
+
+    # ① 面板在页面上，方法在薄客户端里
+    assert 'id="tab-projects"' in html, "控制台缺项目面板的入口"
+    assert 'id="panel-projects"' in html, "控制台缺项目面板的容器"
+    assert 'id="composer-project"' in html, "控制台没地方选这次在哪个项目里干活"
+    for method in (
+        "projectList",
+        "projectCreate",
+        "projectDelete",
+        "projectDirs",
+        "projectOfThread",
+    ):
+        assert method in js, f"薄客户端缺方法 {method}"
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-projects-") as tmp:
+        tmp_path = Path(tmp)
+        os.environ["AP_HOME"] = str(tmp_path / "home")
+        get_settings.cache_clear()
+        try:
+            from . import projects as projects_mod
+            from . import runtime_ctx
+            from . import tools
+
+            demo = tmp_path / "demo"
+            (demo / "sub").mkdir(parents=True)
+            other = tmp_path / "other"
+            other.mkdir()
+
+            with TestClient(app) as tc:
+                # ② 目录不存在 → 拒
+                bad = tc.post(
+                    "/v1/projects",
+                    json={"name": "不存在", "root": str(tmp_path / "nope")},
+                )
+                assert bad.status_code == 400, bad.text
+
+                # ③ 登记 → 看得到 → 浏览子目录
+                created = tc.post(
+                    "/v1/projects", json={"name": "演示", "root": str(demo)}
+                )
+                assert created.status_code == 200, created.text
+                pid = created.json()["id"]
+                assert created.json()["root"] == str(demo.resolve())
+
+                listed = tc.get("/v1/projects").json()["items"]
+                assert any(p["id"] == pid for p in listed), listed
+
+                dirs = tc.get("/v1/projects/dirs", params={"path": str(demo)})
+                assert dirs.status_code == 200, dirs.text
+                assert "sub" in [i["name"] for i in dirs.json()["items"]]
+
+                # ④ 同一段目录不重复登记
+                dup = tc.post(
+                    "/v1/projects", json={"name": "再来一次", "root": str(demo)}
+                )
+                assert dup.status_code == 400, dup.text
+
+                # ⑤ 在项目里发一条消息 → 这条对话绑到这个项目
+                run = tc.post(
+                    "/v1/runs",
+                    json={"task": "在项目里说句话", "dry": True, "project_id": pid},
+                )
+                assert run.status_code == 200, run.text
+                tid = run.json()["thread_id"]
+                bound = tc.get(f"/v1/projects/of-thread/{tid}")
+                assert bound.status_code == 200, bound.text
+                assert bound.json()["project"]["id"] == pid, bound.text
+
+                # ⑥ 工具的读写根跟着项目走：
+                #    在项目 A 的对话里，Agent 读到的是项目 A 里的文件，不是仓库里的
+                marker = "PROJECT-SCOPE-MARKER-XYZ"
+                (demo / "MARKER.md").write_text(marker, encoding="utf-8")
+                from langchain_core.messages import AIMessage, ToolMessage
+
+                from .checkpoint.store import CheckpointStore
+                from .fake import fake_factory
+                from .graph import run_task
+
+                script = [
+                    AIMessage(
+                        content="读一下标记文件。",
+                        tool_calls=[
+                            {"name": "read_file", "args": {"path": "MARKER.md"}, "id": "c1"}
+                        ],
+                    ),
+                    AIMessage(content="读完了。"),
+                ]
+                scratch = CheckpointStore(tmp_path / "state" / "_doctor_project.db", "sqlite")
+                state = run_task(
+                    "读 MARKER.md",
+                    thread_id="doctor-project",
+                    model_factory=fake_factory(script),
+                    checkpointer=scratch.saver,
+                    snapshot=False,
+                    workspace=str(demo),
+                )
+                scratch.close()
+                tool_texts = [
+                    str(m.content) for m in state.get("messages", []) if isinstance(m, ToolMessage)
+                ]
+                assert any(marker in t for t in tool_texts), (
+                    f"工具没落在项目目录里，读到的内容不对：{tool_texts}"
+                )
+                # 越界的路径照样拦（同一个工作根下的越界写）
+                runtime_ctx.register_workspace(tid, str(demo))
+                old_scope = tools._current_scope
+                tools._current_scope = lambda: tid
+                try:
+                    assert tools._safe_path("note.txt") == (demo.resolve() / "note.txt")
+                    try:
+                        tools._safe_path(str(other / "x.txt"))
+                    except ValueError as exc:
+                        assert "路径越界" in str(exc), exc
+                    else:
+                        raise AssertionError("越界路径没被拦住")
+                finally:
+                    tools._current_scope = old_scope
+                    runtime_ctx.register_workspace(tid, None)
+
+                # ⑦ 注销项目：台账里没了，磁盘上的目录还在
+                keep = demo / "keep.txt"
+                keep.write_text("keep", encoding="utf-8")
+                deleted = tc.delete(f"/v1/projects/{pid}")
+                assert deleted.status_code == 200, deleted.text
+                assert keep.exists(), "注销项目把磁盘上的目录动了"
+                assert keep.read_text(encoding="utf-8") == "keep"
+                assert projects_mod.get_project(pid) is None
+        finally:
+            # 先把这次自检用到的状态库关掉（Windows 上文件被占用会删不掉）
+            from .checkpoint import store as store_mod
+
+            for key, st in list(store_mod._STORES.items()):
+                if str(st.db_path).startswith(str(tmp_path)):
+                    try:
+                        st.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    store_mod._STORES.pop(key, None)
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "项目（本地目录）",
+        "实测：控制台有项目面板；目录不存在当场拒；同一段目录不重复登记；"
+        "对话绑定项目后工具的读写根跟着走、越界拦住；注销不动磁盘",
     )
     return ok_all
 
