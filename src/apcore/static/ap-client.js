@@ -85,6 +85,7 @@ const ApClient = (() => {
     threadState: id => request('GET', '/v1/threads/' + encodeURIComponent(id)),
     threadMessages: id => request('GET', '/v1/threads/' + encodeURIComponent(id) + '/messages'),
     replay: id => request('GET', '/v1/threads/' + encodeURIComponent(id) + '/replay'),
+    diagnostics: id => request('GET', '/v1/threads/' + encodeURIComponent(id) + '/diagnostics'),
     usage: () => request('GET', '/v1/usage'),
     models: () => request('GET', '/v1/models'),
     setCredential: payload => request('POST', '/v1/credentials', { body: payload }),
@@ -159,6 +160,14 @@ const ApClient = (() => {
     preauthRegister: payload => request('POST', '/v1/preauths', { body: payload }),
     preauthRevoke: (id, reason) => request('POST', '/v1/preauths/' + encodeURIComponent(id) + '/revoke', { params: { reason: reason || '' } }),
     preauthCheck: (action, preauthId) => request('POST', '/v1/preauths/check', { params: { action: action, preauth_id: preauthId || '' } }),
+
+    // --- 项目（本地目录）------------------------------------------------
+    // 项目 = 一段本地目录 + 一个名字。对话绑在项目上，工具的读写根就是它。
+    projectList: () => request('GET', '/v1/projects'),
+    projectCreate: payload => request('POST', '/v1/projects', { body: payload }),
+    projectDelete: id => request('DELETE', '/v1/projects/' + encodeURIComponent(id)),
+    projectDirs: path => request('GET', '/v1/projects/dirs', { params: { path: path || '' } }),
+    projectOfThread: tid => request('GET', '/v1/projects/of-thread/' + encodeURIComponent(tid)),
   };
 
   /* 事件流（SSE）。
@@ -176,7 +185,7 @@ const ApClient = (() => {
         const queue = [];
         let notify = null;
         const push = ev => { queue.push(ev); if (notify) notify(); };
-        types.forEach(t => es.addEventListener(t, e => push({ type: t, data: safeJson(e.data) })));
+        types.forEach(t => es.addEventListener(t, e => push({ type: t, data: unwrapEvent(safeJson(e.data)) })));
         es.addEventListener('error', () => push({ type: 'error', data: {} }));
         while (true) {
           if (!queue.length) {
@@ -214,6 +223,15 @@ const ApClient = (() => {
     try { return JSON.parse(text); } catch (e) { return { raw: text }; }
   }
 
+  // 事件线上发的是信封：{"type","ts","data"}。
+  // 这里把信封拆开，交给调用方的就是事件内容本身。
+  function unwrapEvent(payload) {
+    if (payload && typeof payload === 'object' && payload.data && typeof payload.data === 'object') {
+      return payload.data;
+    }
+    return payload;
+  }
+
   function parseFrame(frame) {
     let name = '';
     const chunks = [];
@@ -229,7 +247,7 @@ const ApClient = (() => {
     });
     if (!name && !chunks.length) return null;
     const data = safeJson(chunks.join('\n'));
-    return { type: name || (data && data.type) || '', data: data };
+    return { type: name || (data && data.type) || '', data: unwrapEvent(data) };
   }
 
   return api;

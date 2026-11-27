@@ -216,6 +216,7 @@
       <div class="tab" onclick="switchTab('eval')" id="tab-eval">评测</div>
       <div class="tab" onclick="switchTab('twin')" id="tab-twin">数字分身</div>
       <div class="tab" onclick="switchTab('preauth')" id="tab-preauth">预授权</div>
+      <div class="tab" onclick="switchTab('projects')" id="tab-projects">项目</div>
     </div>
     <div id="stream"><div class="empty">左侧选择模型后，直接在下面发消息。</div></div>
     <div id="replay"></div>
@@ -267,6 +268,7 @@
         <button onclick="loadAudit()">刷新</button>
         <button onclick="exportAudit('jsonl')">导出 jsonl</button>
         <button onclick="exportAudit('csv')">导出 csv</button>
+        <button onclick="exportDiagnostics()">导出这一轮的排障材料</button>
         <button onclick="scanSecrets()">脱敏体检</button>
         <span class="grow"></span>
         <span class="note" id="audit-status"></span>
@@ -418,11 +420,44 @@
       </div>
       <div id="preauth-list"></div>
     </div>
+    <div class="panel" id="panel-projects">
+      <div class="toolbar">
+        <button onclick="loadProjects()">刷新</button>
+        <span class="grow"></span>
+        <span class="note" id="project-status"></span>
+      </div>
+      <div class="card">
+        <h3>新建项目</h3>
+        <div class="body">
+          <div class="note" style="margin-bottom:8px">
+            一个项目 = 一段本地目录。在项目里开的对话，读写都发生在那段目录里。
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label>项目名</label>
+              <input type="text" id="project-name" placeholder="例如 结算服务" />
+            </div>
+            <div class="field">
+              <label>本地目录</label>
+              <input type="text" id="project-root" placeholder="例如 F:\projects\demo" />
+            </div>
+          </div>
+          <div class="row">
+            <button onclick="browseDirs()">浏览目录</button>
+            <button class="primary" onclick="createProject()">登记</button>
+            <span class="note">目录必须真实存在；写错了当场拒，不替你建目录。</span>
+          </div>
+          <div id="project-browser"></div>
+        </div>
+      </div>
+      <div id="project-list"></div>
+    </div>
     <div class="composer">
       <textarea id="task" placeholder="说点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
       <div class="row" style="align-items:center">
         <label class="chk"><input type="checkbox" id="tools" /> 允许 Agent 调工具</label>
         <label class="chk"><input type="checkbox" id="dry" /> 离线假模型</label>
+        <select id="composer-project" style="width:220px" onchange="onComposerProjectChange()"></select>
         <span class="grow"></span>
         <span class="hint" id="composer-hint" style="margin:0"></span>
         <button class="primary" id="btn-send" onclick="send()">发送</button>
@@ -719,7 +754,8 @@ async function send() {
       thread_id: current,
       model: modelKey,
       tools: document.getElementById('tools').checked,
-      dry: document.getElementById('dry').checked
+      dry: document.getElementById('dry').checked,
+      project_id: document.getElementById('composer-project').value || ''
     });
     document.getElementById('task').value = '';
     openThread(d.thread_id);
@@ -731,9 +767,26 @@ async function send() {
   }
 }
 
+// 事件线上发的是信封：{"type","ts","data"}。
+// 界面要的是信封里那份内容——拆开再渲染，不然对话区会一直是空的。
+function evPayload(ev) {
+  let p = {};
+  try { p = JSON.parse(ev.data); } catch (e) { return {}; }
+  if (p && typeof p === 'object' && p.data && typeof p.data === 'object') return p.data;
+  return p || {};
+}
+
 function openThread(tid) {
   current = tid;
   switchTab('stream');
+  // 这条对话属于哪个项目（续跑时目录不能变，界面上要看得出来）
+  ApClient.projectOfThread(tid).then(d => {
+    const p = d && d.project;
+    if (p) {
+      currentProjectId = p.id;
+      projectOptions('composer-project', p.id);
+    }
+  }).catch(() => {});
   // 换对话必须先清空，否则上一个对话的内容会和新内容混在一起
   document.getElementById('stream').innerHTML = '';
   document.getElementById('step').textContent = '';
@@ -745,10 +798,10 @@ function openThread(tid) {
   // 事件流按契约的事件名走（run.state / run.done / run.approval / trace …）
   es = new EventSource(ApClient.eventsUrl(tid));
   es.addEventListener('run.started', () => setStatus('任务已提交…'));
-  es.addEventListener('run.state', ev => renderState(JSON.parse(ev.data)));
+  es.addEventListener('run.state', ev => renderState(evPayload(ev)));
   es.addEventListener('trace', ev => {
-    const t = JSON.parse(ev.data);
-    setStatus('事件 ' + t.event, 'warn');
+    const t = evPayload(ev);
+    setStatus('事件 ' + (t.event || ''), 'warn');
     document.getElementById('last').textContent = fmt(t.ts);
   });
   es.addEventListener('run.done', () => {
@@ -758,7 +811,7 @@ function openThread(tid) {
     loadThreads();
   });
   es.addEventListener('run.failed', ev => {
-    setStatus('任务失败: ' + (JSON.parse(ev.data).error || ''), 'err');
+    setStatus('任务失败: ' + (evPayload(ev).error || ''), 'err');
     if (es) { es.close(); es = null; }
   });
   es.addEventListener('run.approval', () => {
@@ -849,13 +902,13 @@ async function loadReplay(tid) {
 
 function switchTab(name) {
   // 对话 / 回放是两个大视图；治理类面板走 .panel 容器
-  const panels = ['stream', 'replay', 'constraints', 'tokens', 'audit', 'tenants', 'eval', 'twin', 'preauth'];
+  const panels = ['stream', 'replay', 'constraints', 'tokens', 'audit', 'tenants', 'eval', 'twin', 'preauth', 'projects'];
   panels.forEach(p => {
     const el = document.getElementById(p === 'stream' ? 'stream' : (p === 'replay' ? 'replay' : 'panel-' + p));
     if (!el) return;
     el.style.display = p === name ? (p === 'stream' || p === 'replay' ? 'block' : 'block') : 'none';
   });
-  ['stream', 'replay', 'constraints', 'tokens', 'audit', 'tenants', 'eval', 'twin', 'preauth'].forEach(p => {
+  ['stream', 'replay', 'constraints', 'tokens', 'audit', 'tenants', 'eval', 'twin', 'preauth', 'projects'].forEach(p => {
     const tab = document.getElementById('tab-' + p);
     if (tab) tab.classList.toggle('active', p === name);
   });
@@ -868,6 +921,7 @@ function switchTab(name) {
   if (name === 'eval') { loadEvalSamples(); loadEvalCycle(); }
   if (name === 'twin') { loadTwin(); loadTwinPreauth(); }
   if (name === 'preauth') loadPreauth();
+  if (name === 'projects') loadProjects();
 }
 
 // ------------------------------------------------------------ 约束台账
@@ -1035,6 +1089,27 @@ async function exportAudit(fmt) {
   }
 }
 
+async function exportDiagnostics() {
+  // 把这一轮的现场原样搬出来：对话原文、每一步回放、工具轨迹、审计流水。
+  // 自测完把这份文件贴回来，就能照着定位问题。
+  if (!current) { setStatus('先选一条对话', 'warn'); return; }
+  try {
+    const d = await ApClient.diagnostics(current);
+    const blob = new Blob([d.content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'diagnostics-' + current + '.txt';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setStatus('已导出这一轮的排障材料', 'ok');
+  } catch (e) {
+    setStatus('导出失败: ' + (e.message || e), 'err');
+  }
+}
+
 async function scanSecrets() {
   const box = document.getElementById('audit-scan');
   try {
@@ -1133,6 +1208,114 @@ async function enableTenant(id) {
   } catch (e) {
     setStatus('启用失败: ' + (e.message || e), 'err');
   }
+}
+
+// ------------------------------------------------------------ 项目（本地目录）
+// 一个项目 = 一段本地目录。在项目里开的对话，读写都落在那段目录里。
+let projectList = [];
+let currentProjectId = '';
+
+function projectOptions(selectId, selected) {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  let html = '<option value="">（不选项目：默认目录）</option>';
+  projectList.forEach(p => {
+    html += '<option value="' + jesc(p.id) + '">' + esc(p.name) + '</option>';
+  });
+  sel.innerHTML = html;
+  sel.value = selected || '';
+}
+
+async function loadProjects() {
+  const box = document.getElementById('project-list');
+  const status = document.getElementById('project-status');
+  try {
+    const d = await ApClient.projectList();
+    projectList = d.items || [];
+    status.textContent = projectList.length + ' 个项目';
+    let html = '';
+    projectList.forEach(p => {
+      html += '<div class="card"><div class="head">'
+        + '<span>' + esc(p.name) + '</span>'
+        + '<span class="badge">' + esc(p.id) + '</span>'
+        + '<span class="grow"></span>'
+        + '<button onclick="selectProject(\'' + jesc(p.id) + '\')">用它开新对话</button>'
+        + '<button onclick="deleteProject(\'' + jesc(p.id) + '\')">注销</button>'
+        + '</div><div class="meta">' + esc(p.root)
+        + ' · ' + (p.threads || 0) + ' 条对话'
+        + (p.created_at ? ' · 登记于 ' + esc(p.created_at) : '')
+        + '</div></div>';
+    });
+    box.innerHTML = html || '<div class="empty">还没有项目。先在上面新建一个。</div>';
+    projectOptions('composer-project', currentProjectId);
+  } catch (e) {
+    status.textContent = '';
+    box.innerHTML = '<div class="empty">读取失败：' + esc(e.message || e) + '</div>';
+  }
+}
+
+function selectProject(id) {
+  currentProjectId = id;
+  projectOptions('composer-project', id);
+  newChat();
+  switchTab('stream');
+  const p = projectList.find(x => x.id === id);
+  setStatus('新对话已就绪，工作目录：' + (p ? p.root : id), 'ok');
+}
+
+async function createProject() {
+  const name = document.getElementById('project-name').value.trim();
+  const root = document.getElementById('project-root').value.trim();
+  if (!name) { setStatus('先填项目名', 'warn'); return; }
+  if (!root) { setStatus('先填本地目录', 'warn'); return; }
+  try {
+    const p = await ApClient.projectCreate({ name: name, root: root, note: '' });
+    setStatus('已登记项目 ' + p.name + '（' + p.id + '）', 'ok');
+    document.getElementById('project-name').value = '';
+    loadProjects();
+  } catch (e) {
+    setStatus('登记失败: ' + (e.message || e), 'err');
+  }
+}
+
+async function deleteProject(id) {
+  try {
+    await ApClient.projectDelete(id);
+    if (currentProjectId === id) { currentProjectId = ''; }
+    setStatus('已注销 ' + id + '（磁盘上的目录没动）', 'ok');
+    loadProjects();
+  } catch (e) {
+    setStatus('注销失败: ' + (e.message || e), 'err');
+  }
+}
+
+// 浏览目录：把当前填的路径当起点，往下逐层挑
+async function browseDirs() {
+  const box = document.getElementById('project-browser');
+  const path = document.getElementById('project-root').value.trim();
+  if (!path) { setStatus('先填一个起始目录', 'warn'); return; }
+  try {
+    const d = await ApClient.projectDirs(path);
+    const items = d.items || [];
+    let html = '<div class="meta">下面是 ' + esc(path) + ' 里的子目录，点一个就选它：</div>';
+    if (!items.length) html += '<div class="note">这个目录下面没有子目录。</div>';
+    items.forEach(it => {
+      html += '<div class="row"><button onclick="pickDir(\'' + jesc(it.path) + '\')">'
+        + esc(it.name) + '</button></div>';
+    });
+    box.innerHTML = html;
+  } catch (e) {
+    box.innerHTML = '<div class="note">读不出来：' + esc(e.message || e) + '</div>';
+  }
+}
+
+function pickDir(path) {
+  document.getElementById('project-root').value = path;
+  browseDirs();
+}
+
+function onComposerProjectChange() {
+  currentProjectId = document.getElementById('composer-project').value || '';
 }
 
 // ------------------------------------------------------------ 评测
@@ -1662,6 +1845,7 @@ document.getElementById('custom-model').addEventListener('input', updateActiveMo
 
 loadCatalog();
 loadThreads();
+loadProjects();
 switchTab('stream');
 setInterval(loadThreads, 8000);
 setInterval(loadApprovals, 5000);
