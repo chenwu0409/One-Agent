@@ -471,13 +471,15 @@ def test_auto_sample_can_be_promoted_to_curated(tmp_path, monkeypatch):
     from apcore.eval.baseline import PINNED_SOURCES
 
     samples = tmp_path / "samples"
-    auto_dir = samples / "auto"
-    auto_dir.mkdir(parents=True)
-    case_mod.save_real_case(_sample("real-t1", _good_messages(), source="auto"), auto_dir)
-
     monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
     get_settings.cache_clear()
     try:
+        auto_dir = case_mod.auto_samples_dir()
+        auto_dir.mkdir(parents=True, exist_ok=True)
+        case_mod.save_real_case(
+            _sample("real-t1", _good_messages(), source="auto"), auto_dir
+        )
+
         report = case_mod.promote_case("real-t1", note="值得钉进基线")
         assert report.ok, report.summary
         target = report.promoted
@@ -499,13 +501,15 @@ def test_auto_sample_can_be_promoted_to_curated(tmp_path, monkeypatch):
 def test_unqualified_auto_sample_cannot_be_promoted(tmp_path, monkeypatch):
     """不够格的样本不许晋级——钉进基线只会稀释指标。"""
     samples = tmp_path / "samples"
-    auto_dir = samples / "auto"
-    auto_dir.mkdir(parents=True)
-    case_mod.save_real_case(_sample("real-t2", _smoke_messages(), source="auto"), auto_dir)
-
     monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
     get_settings.cache_clear()
     try:
+        auto_dir = case_mod.auto_samples_dir()
+        auto_dir.mkdir(parents=True, exist_ok=True)
+        case_mod.save_real_case(
+            _sample("real-t2", _smoke_messages(), source="auto"), auto_dir
+        )
+
         report = case_mod.promote_case("real-t2")
         assert not report.ok
         assert report.skipped, "拒绝了却没说明为什么"
@@ -517,27 +521,137 @@ def test_unqualified_auto_sample_cannot_be_promoted(tmp_path, monkeypatch):
 def test_promotion_redacts_again(tmp_path, monkeypatch):
     """晋级时再脱敏一次：人手工改过文件，手滑贴进密钥是常事。"""
     samples = tmp_path / "samples"
-    auto_dir = samples / "auto"
-    auto_dir.mkdir(parents=True)
-    path = case_mod.save_real_case(
-        _sample("real-t3", _good_messages(), source="auto"), auto_dir
-    )
-
-    # 模拟"人手工改过文件，手滑贴进一个密钥"
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    payload["messages"].append(
-        {"type": "human", "content": "密钥是 sk-plaintext-secret-999"}
-    )
-    path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-
     monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
     get_settings.cache_clear()
     try:
+        auto_dir = case_mod.auto_samples_dir()
+        auto_dir.mkdir(parents=True, exist_ok=True)
+        path = case_mod.save_real_case(
+            _sample("real-t3", _good_messages(), source="auto"), auto_dir
+        )
+
+        # 模拟"人手工改过文件，手滑贴进一个密钥"
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload["messages"].append(
+            {"type": "human", "content": "密钥是 sk-plaintext-secret-999"}
+        )
+        path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+
         report = case_mod.promote_case("real-t3")
         assert report.ok, report.summary
         blob = report.promoted.read_text(encoding="utf-8")
         assert "sk-plaintext-secret-999" not in blob, "晋级时没重新脱敏"
+    finally:
+        get_settings.cache_clear()
+
+
+# ------------------------------------------- 自动收录的租户隔离（第 3 项）
+
+def test_auto_samples_are_stored_per_tenant(tmp_path, monkeypatch):
+    """自动收录的产物按租户分目录：租户之间不串对话。"""
+    from apcore.tenancy import tenant_scope
+
+    samples = tmp_path / "samples"
+    monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
+    get_settings.cache_clear()
+    try:
+        with tenant_scope("tenant-a"):
+            a_dir = case_mod.auto_samples_dir()
+            a_dir.mkdir(parents=True, exist_ok=True)
+            case_mod.save_real_case(
+                _sample("real-a", _good_messages(), source="auto"), a_dir
+            )
+        with tenant_scope("tenant-b"):
+            b_dir = case_mod.auto_samples_dir()
+            b_dir.mkdir(parents=True, exist_ok=True)
+            case_mod.save_real_case(
+                _sample("real-b", _good_messages(), source="auto"), b_dir
+            )
+
+        assert a_dir != b_dir, "两个租户共用同一个目录"
+        assert a_dir.name == "tenant-a"
+        assert b_dir.name == "tenant-b"
+        assert (a_dir / "real-a.json").exists()
+        assert (b_dir / "real-b.json").exists()
+    finally:
+        get_settings.cache_clear()
+
+
+def test_tenants_cannot_read_each_others_auto_samples(tmp_path, monkeypatch):
+    """租户 B 跑评测时读不到租户 A 的对话。"""
+    from apcore.tenancy import tenant_scope
+
+    samples = tmp_path / "samples"
+    monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
+    get_settings.cache_clear()
+    try:
+        with tenant_scope("tenant-a"):
+            a_dir = case_mod.auto_samples_dir()
+            a_dir.mkdir(parents=True, exist_ok=True)
+            case_mod.save_real_case(
+                _sample("real-a", _good_messages(), source="auto"), a_dir
+            )
+        with tenant_scope("tenant-b"):
+            b_dir = case_mod.auto_samples_dir()
+            b_dir.mkdir(parents=True, exist_ok=True)
+            case_mod.save_real_case(
+                _sample("real-b", _good_messages(), source="auto"), b_dir
+            )
+
+            b_ids = {c.case_id for c in case_mod.load_all_cases()}
+            assert "real-b" in b_ids, "租户 B 读不到自己的样本"
+            assert "real-a" not in b_ids, "租户 B 读到了租户 A 的对话"
+
+        with tenant_scope("tenant-a"):
+            a_ids = {c.case_id for c in case_mod.load_all_cases()}
+            assert "real-a" in a_ids
+            assert "real-b" not in a_ids, "租户 A 读到了租户 B 的对话"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_curated_samples_are_shared_across_tenants(tmp_path, monkeypatch):
+    """人工入库的样本是项目资产，两个租户都读得到。"""
+    from apcore.tenancy import tenant_scope
+
+    samples = tmp_path / "samples"
+    monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
+    get_settings.cache_clear()
+    try:
+        with tenant_scope("tenant-a"):
+            real_dir = case_mod.real_samples_dir()
+            real_dir.mkdir(parents=True, exist_ok=True)
+            case_mod.save_real_case(
+                _sample("real-shared", _good_messages(), source="real"), real_dir
+            )
+        with tenant_scope("tenant-b"):
+            ids = {c.case_id for c in case_mod.load_all_cases()}
+            assert "real-shared" in ids, "人工入库的样本另一个租户读不到"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_legacy_shared_auto_samples_are_migrated(tmp_path, monkeypatch):
+    """旧版"不分租户"的自动样本要挪进默认租户目录，不能静默消失。"""
+    from apcore.tenancy import tenant_scope
+
+    samples = tmp_path / "samples"
+    monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
+    get_settings.cache_clear()
+    try:
+        # 旧版布局：样本直接放在 auto/ 下
+        legacy_dir = samples / "auto"
+        legacy_dir.mkdir(parents=True)
+        case_mod.save_real_case(
+            _sample("real-legacy", _good_messages(), source="auto"), legacy_dir
+        )
+
+        with tenant_scope("default"):
+            target = case_mod.auto_samples_dir()
+            assert (target / "real-legacy.json").exists(), "旧样本没被挪过来"
+            ids = {c.case_id for c in case_mod.load_all_cases()}
+            assert "real-legacy" in ids, "旧样本静默消失了"
     finally:
         get_settings.cache_clear()

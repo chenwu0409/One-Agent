@@ -410,6 +410,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("人工样本晋级通道", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 31. 自动收录样本的租户隔离 ==")
+    try:
+        ok_all = _doctor_eval_tenant_isolation(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("自动收录样本的租户隔离", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -2939,9 +2945,12 @@ def _doctor_eval_export(ok_all: bool) -> bool:
             )
             written = report.written[0]
             assert written.exists(), f"样本没落盘：{written}"
-            assert written.parent.name == "auto", (
+            assert written.parent == case_mod.auto_samples_dir(), (
                 f"自动收录的样本落错目录了：{written.parent}"
             )
+            assert written.parent.name == case_mod._safe_tenant_dir(
+                "default"
+            ), "自动收录的样本没按租户分目录"
 
             # ② 冒烟的被拒，且理由说得清（要能让人看懂为什么没收）
             skipped_ids = [tid for tid, _ in report.skipped]
@@ -3301,6 +3310,144 @@ def _doctor_eval_promote(ok_all: bool) -> bool:
         "人工样本晋级通道",
         "实测：不够格的样本拒绝晋级；够格的晋级后落进人工目录、来源改人工、"
         "重新脱敏过、自动目录不留副本、进基线集合；真实样本库未被触碰",
+    )
+    return ok_all
+
+
+def _doctor_eval_tenant_isolation(ok_all: bool) -> bool:
+    """自动收录样本的租户隔离自检：租户 B 看不到租户 A 的对话。
+
+    其它所有数据目录都分租户了（状态库、记忆四层、审批、trace、归档），
+    唯独自动收录的产物目录原来漏了——全局一份。后果是租户 B 跑一次收录，
+    租户 A 的对话就落进了同一个目录，另一个租户跑评测时会把这些对话
+    当自己的样本读进来。
+
+    这里实测三件事：
+    - 两个租户各收各的，落在各自的目录里；
+    - 租户 B 读样本时读不到租户 A 的；
+    - 人工入库的样本是项目资产，两个租户都读得到（那是主人签字留下的）。
+    """
+    import os
+    import tempfile
+
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+    from .eval import cases as case_mod
+    from .tenancy import tenant_scope
+
+    good_msgs = [
+        HumanMessage(content="帮我看看 src/apcore/graph.py:42 的上下文装配逻辑有没有漏"),
+        AIMessage(
+            content="先读文件。",
+            tool_calls=[
+                {"name": "read_file", "args": {"path": "src/apcore/graph.py"}, "id": "c1"}
+            ],
+        ),
+        ToolMessage(
+            content="def build_payload(...):\n    # 见 src/apcore/graph.py:42\n",
+            tool_call_id="c1",
+            name="read_file",
+        ),
+        AIMessage(content="装配逻辑在 src/apcore/graph.py:42，已读到。"),
+        HumanMessage(content="那把 src/apcore/memory/compress.py:120 的摘要卡也看一下"),
+        AIMessage(
+            content="好。",
+            tool_calls=[
+                {
+                    "name": "read_file",
+                    "args": {"path": "src/apcore/memory/compress.py"},
+                    "id": "c2",
+                }
+            ],
+        ),
+        ToolMessage(
+            content="def make_digest(...):\n    # 见 src/apcore/memory/compress.py:120\n",
+            tool_call_id="c2",
+            name="read_file",
+        ),
+        AIMessage(content="摘要卡逻辑在 src/apcore/memory/compress.py:120。"),
+    ]
+
+    old_samples = os.environ.get("AP_EVAL_SAMPLES_DIR", "")
+    real_samples_before = _sample_dir_signature()
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-tenant-") as tmp:
+        os.environ["AP_EVAL_SAMPLES_DIR"] = str(Path(tmp) / "samples")
+        get_settings.cache_clear()
+        try:
+            # 租户 A 收一条
+            with tenant_scope("tenant-a"):
+                a_dir = case_mod.auto_samples_dir()
+                a_case = case_mod.EvalCase(
+                    case_id="real-tenant-a",
+                    title="租户 A 的对话",
+                    profile="m27",
+                    messages=list(good_msgs),
+                    facts=case_mod._facts_from_messages(good_msgs),
+                    source="auto",
+                )
+                case_mod.save_real_case(a_case, a_dir)
+                a_ids = {c.case_id for c in case_mod.load_all_cases()}
+
+            # 租户 B 收另一条
+            with tenant_scope("tenant-b"):
+                b_dir = case_mod.auto_samples_dir()
+                b_case = case_mod.EvalCase(
+                    case_id="real-tenant-b",
+                    title="租户 B 的对话",
+                    profile="m27",
+                    messages=list(good_msgs),
+                    facts=case_mod._facts_from_messages(good_msgs),
+                    source="auto",
+                )
+                case_mod.save_real_case(b_case, b_dir)
+                b_ids = {c.case_id for c in case_mod.load_all_cases()}
+
+            # ① 各收各的，落在各自的目录里
+            assert a_dir != b_dir, "两个租户共用同一个自动收录目录"
+            assert a_dir.name == "tenant-a", f"目录名不对：{a_dir.name}"
+            assert b_dir.name == "tenant-b", f"目录名不对：{b_dir.name}"
+            assert (a_dir / "real-tenant-a.json").exists(), "租户 A 的样本没落在自己目录"
+            assert (b_dir / "real-tenant-b.json").exists(), "租户 B 的样本没落在自己目录"
+
+            # ② 租户 B 读不到租户 A 的对话
+            with tenant_scope("tenant-a"):
+                assert "real-tenant-a" in a_ids, "租户 A 读不到自己的样本"
+                assert "real-tenant-b" not in a_ids, "租户 A 读到了租户 B 的对话"
+            with tenant_scope("tenant-b"):
+                assert "real-tenant-b" in b_ids, "租户 B 读不到自己的样本"
+                assert "real-tenant-a" not in b_ids, "租户 B 读到了租户 A 的对话"
+
+            # ③ 人工入库的样本是项目资产，两个租户都读得到
+            with tenant_scope("tenant-a"):
+                case_mod.save_real_case(
+                    case_mod.EvalCase(
+                        case_id="real-shared",
+                        title="主人签过字的人工样本",
+                        profile="m27",
+                        messages=list(good_msgs),
+                        facts=[],
+                        source="real",
+                    ),
+                    case_mod.real_samples_dir(),
+                )
+            with tenant_scope("tenant-b"):
+                b_shared = {c.case_id for c in case_mod.load_all_cases()}
+            assert "real-shared" in b_shared, "人工入库的样本另一个租户读不到"
+
+        finally:
+            if old_samples:
+                os.environ["AP_EVAL_SAMPLES_DIR"] = old_samples
+            else:
+                os.environ.pop("AP_EVAL_SAMPLES_DIR", None)
+            get_settings.cache_clear()
+
+    # ④ 真实样本库一个字节都没动
+    assert _sample_dir_signature() == real_samples_before, "真实样本库被自检改了"
+
+    _ok(
+        "自动收录样本的租户隔离",
+        "实测：两个租户各收各的、落在各自目录；互相读不到对方的对话；"
+        "人工入库的样本两边都读得到；真实样本库未被触碰",
     )
     return ok_all
 

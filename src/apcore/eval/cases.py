@@ -45,14 +45,74 @@ REAL_SAMPLES_DIR = SAMPLES_DIR / "real"
 AUTO_SAMPLES_DIR = SAMPLES_DIR / "auto"
 
 
+def _safe_tenant_dir(tenant_id: str) -> str:
+    """把租户号变成能当目录名的样子。"""
+    out = "".join(ch if (ch.isalnum() or ch in "._-") else "-" for ch in tenant_id)
+    return out.strip("-") or "default"
+
+
 def real_samples_dir() -> Path:
-    """人工入库样本目录（进版本管理）。"""
+    """人工入库样本目录（进版本管理）。
+
+    人工入库的样本是**项目资产**：主人亲手挑过、改过、签了字要留下，
+    所以放在项目根下共享一份，跟宪法、账本一个性质。
+    """
     return get_settings().eval_samples_dir / "real"
 
 
-def auto_samples_dir() -> Path:
-    """自动收录样本目录（运行产物，不进版本管理）。"""
+def auto_samples_root() -> Path:
+    """自动收录样本的总目录（每个租户一个子目录）。"""
     return get_settings().eval_samples_dir / "auto"
+
+
+def auto_samples_dir() -> Path:
+    """当前租户的自动收录样本目录（运行产物，不进版本管理）。
+
+    **按租户分目录**：状态库是分租户的，产物目录原来却是全局一份——
+    租户 B 跑一次收录，租户 A 的对话就落进了同一个目录，
+    另一个租户跑评测时会把这些对话当自己的样本读进来。
+    其它所有数据目录都分租户了，唯独这里漏了，这里补上。
+
+    人工入库的样本（`real/`）不分租户：那是主人签字留下的项目资产。
+    """
+    from ..tenancy import current_tenant_id
+
+    folder = auto_samples_root() / _safe_tenant_dir(current_tenant_id())
+    _migrate_legacy_auto_samples(folder)
+    return folder
+
+
+def _migrate_legacy_auto_samples(target: Path) -> None:
+    """把旧版"不分租户"的自动样本挪进默认租户目录。
+
+    旧版把样本直接放在 `auto/` 下。改成按租户分目录后，
+    那些文件仍在旧位置——不挪走的话它们会静默消失（评测集样本数悄悄变少）。
+    挪进默认租户目录，并留下一个标记文件说明挪过。
+    """
+    root = auto_samples_root()
+    if not root.exists():
+        return
+    legacy = [p for p in root.glob("*.json") if p.is_file()]
+    if not legacy:
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    moved = 0
+    for path in legacy:
+        dest = target / path.name
+        if dest.exists():
+            continue  # 同名：新版的已经在了，旧的不覆盖
+        try:
+            path.replace(dest)
+            moved += 1
+        except OSError:
+            continue
+    if moved:
+        (target / ".migrated-from-shared.txt").write_text(
+            "这些样本原先放在不分租户的 auto/ 目录下，"
+            "已挪进默认租户目录（eval/samples/auto/default/）。\n"
+            f"共挪动 {moved} 条。\n",
+            encoding="utf-8",
+        )
 
 
 # ---------------------------------------------------------------- 工具函数

@@ -70,6 +70,15 @@
   钉进基线只会稀释指标）、自动目录不留副本。
   自动收录负责"广撒网捞真样本"，晋级负责"精挑细选钉基线"，两条路合成一条流水线。
   晋级后重新生成基线即进回归基线。doctor 第 30 项自检
+- **自动收录样本的租户隔离**（`src/apcore/eval/cases.py` 的 `auto_samples_dir`）：
+  状态库是分租户的，但自动收录的**产物目录原来是全局一份**——租户 B 跑一次收录，
+  租户 A 的对话就落进了同一个目录，另一个租户跑评测时会把这些对话当自己的样本
+  读进来（跨租户看到别人的对话）。其它所有数据目录都分租户了，唯独这里漏了。
+  现在自动收录按租户分目录（`eval/samples/auto/<租户号>/`）；
+  人工入库的样本**不分租户**——那是主人签字留下的项目资产，与宪法、账本同一性质。
+  旧版不分租户的样本自动挪进默认租户目录（不留死角，也不静默消失）。
+  doctor 第 31 项自检：两个租户各收各的、互相读不到对方的对话、
+  人工样本两边都读得到。
 - **压缩器三处缺陷已修**（`src/apcore/memory/compress.py`）：归档漏写、尾部裁剪切出孤儿工具调用、
   摘要卡证据指针被截断；另加"摘要卡固定保留用户明确约束"与摘要验收的保真检查
 - **token 估算校准**（`src/apcore/memory/calibration.py`）：从模型报回来的真实 input_tokens
@@ -291,6 +300,14 @@
     复核够不够格（不够格的拒绝晋级——钉进基线只会稀释指标）、自动目录不留副本。
     自动收录负责广撒网捞真样本，晋级负责精挑细选钉基线，两条路合成一条流水线。
     回归：`tests/test_eval_intake.py` 增 3 例。doctor 第 30 项自检。
+14. ~~自动收录样本的租户隔离。~~ **已交付**
+    状态库是分租户的，但自动收录的**产物目录原来是全局一份**——租户 B 跑一次收录，
+    租户 A 的对话就落进了同一个目录，另一个租户跑评测时会把这些对话当自己的样本读进来
+    （跨租户看到别人的对话）。其它所有数据目录都分租户了，唯独这里漏了。
+    现在自动收录按租户分目录（`eval/samples/auto/<租户号>/`）；
+    人工入库的样本**不分租户**——那是主人签字留下的项目资产，与宪法、账本同一性质。
+    旧版不分租户的样本自动挪进默认租户目录（不留死角，也不静默消失）。
+    回归：`tests/test_eval_intake.py` 增 4 例。doctor 第 31 项自检。
 
 ---
 
@@ -310,7 +327,7 @@
 Set-Location F:\projects\oneagent
 .\.venv\Scripts\Activate.ps1
 
-# 离线全链路自检（30 项，无需 API Key）
+# 离线全链路自检（31 项，无需 API Key）
 python -m apcore.cli doctor
 
 # 压缩保真度评测（只测量，不改策略）
@@ -404,7 +421,7 @@ python -m apcore.cli run "你的任务"
 
 仓库已 `git init`（分支 `main`），基线提交 `ec4e12b`。改动按下面几条走：
 
-- **提交前必须跑自检**：`python -m apcore.cli doctor` 30 项 PASS + `python -m pytest -q` 全绿 + `python -m apcore.cli eval compress --baseline eval\baseline\compression.json` 不比基线差，再提交。
+- **提交前必须跑自检**：`python -m apcore.cli doctor` 31 项 PASS + `python -m pytest -q` 全绿 + `python -m apcore.cli eval compress --baseline eval\baseline\compression.json` 不比基线差，再提交。
 - **一次提交一件事**：一个能力一个提交，提交信息首行写清楚交付了什么，body 写实现要点和自检结果。
 - **运行产物不入库**：`.agent/state/`（checkpoint、快照）、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env` 已在 `.gitignore`。
 - **但 L0/L1 记忆文件必须入库**：`.agent/constitution.md`、`.agent/goal.md`、`.agent/decisions.md`、`.agent/progress.md`、`.agent/refuted.md`、`.agent/constraints.md` 是项目资产，改动要留痕（宪法是最高层约束，更不能悄悄改）。
@@ -437,7 +454,7 @@ git add -A && git commit -m "..."
 | 持久化 | SQLite checkpointer 落 `.agent/state/checkpoints.db`，doctor 第 9 项自检通过 |
 | 留痕策略 | 自动只留摘要（`.agent/state/snapshots/<thread>.index.jsonl`），完整快照按需 `ap snapshot` 生成 |
 | 清理策略 | `limits.checkpoint_keep_per_thread` 默认 0（不自动清理），`ap prune --keep N` 手动清理，保留最近 N 个 + 1 个父节点 |
-| 离线自检 | 30 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准；第 14 项工具沙箱与人工审批；第 15 项 MCP 工具接入；第 16 项可观测与熔断；第 17 项压缩质量与收益；第 18 项多租户隔离与统一 SDK；第 19 项用户约束提升到 L1 台账；第 20 项访问令牌签发与吊销；第 21 项约束台账对外可查可撤；第 22 项宪法的人工提升通道；第 23 项租户治理；第 24 项审计流水与脱敏体检；第 25 项 Web 控制台补齐；第 26 项评测回归基线；第 27 项生产化运维；第 28 项评测样本自动收录；第 29 项评测样本体检与清退；第 30 项人工样本晋级通道） |
+| 离线自检 | 31 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准；第 14 项工具沙箱与人工审批；第 15 项 MCP 工具接入；第 16 项可观测与熔断；第 17 项压缩质量与收益；第 18 项多租户隔离与统一 SDK；第 19 项用户约束提升到 L1 台账；第 20 项访问令牌签发与吊销；第 21 项约束台账对外可查可撤；第 22 项宪法的人工提升通道；第 23 项租户治理；第 24 项审计流水与脱敏体检；第 25 项 Web 控制台补齐；第 26 项评测回归基线；第 27 项生产化运维；第 28 项评测样本自动收录；第 29 项评测样本体检与清退；第 30 项人工样本晋级通道；第 31 项自动收录样本的租户隔离） |
 | 沙箱口径 | 只读免审 / 改动必审 / 高危直拒 / 未登记工具按最严；规则唯一事实源 `config/sandbox.yaml` |
 | 人工审批 | 动手之前用 `interrupt()` 挂起；待批清单 `.agent/state/approvals.json`；授权一次就作废；人没批不默认拒绝 |
 | MCP 接入 | 外部工具带命名空间 `mcp__<服务器>__<工具>`，从同一道沙箱口进；接入方式在 `config/mcp.yaml`，口径在 `sandbox.yaml` 的 `mcp:` 段；`ap mcp` 可查 |
@@ -445,6 +462,7 @@ git add -A && git commit -m "..."
 | 评测样本自动收录 | `ap eval export-real` 从状态库捞真干过活的对话，脱敏后收进 `eval/samples/auto/`（运行产物，不入库）；**够格判据**配在 `config/eval.yaml`（消息 ≥ 8、有效诉求 ≥ 1 且单条 ≥ 12 字、证据指针 ≥ 1），冒烟测试被拒并说明理由；人工入库的 `eval/samples/real/` 优先，撞名不覆盖；自动样本参与评测但**不进回归基线**；doctor 第 28 项自检 |
 | 评测样本体检与清退 | `ap eval audit` 把已入库样本也过一遍同一把够格判据，输出"够格 / 不够格 + 为什么"；不够格的**移出统计但保留文件**（报告里有一节「未计入统计的样本」写明原因）；人可 `--activate` / `--retire` 手工标注，写进样本文件的 `status` / `status_reason`；合成样本永远算够格；doctor 第 29 项自检 |
 | 人工样本晋级通道 | `ap eval promote <case_id>` 把自动收录的样本晋级为人工入库样本：落进 `eval/samples/real/`（进版本管理）、来源标人工、**重新脱敏一次**（人手工改过文件容易手滑贴进密钥）、复核够不够格、自动目录不留副本；晋级后重新生成基线即进回归基线；doctor 第 30 项自检 |
+| 自动收录样本的租户隔离 | 自动收录产物**按租户分目录**（`eval/samples/auto/<租户号>/`）：状态库分租户、产物目录原来全局一份，租户之间会串对话；人工入库样本不分租户（项目资产）；旧版不分租户的样本自动挪进默认租户目录，不静默消失；doctor 第 31 项自检 |
 | 回归基线 | 基线文件 `eval/baseline/compression.json`（进版本管理）；`eval compress --baseline <文件>` 比对（红线存活率 / 样本通过数 / 样本数不得比基线差，硬门槛；可见性只报告），`--update-baseline <文件>` 更新；doctor 第 26 项自检 |
 | token 估算 | 从真实用量拟合"真实 ≈ 固定开销 + 斜率 × 估算"，按模型分别记，落 `.agent/state/token_calibration.json`（运行产物）；无样本时不校准；**工具签名（约 730 token）已计入主图与子 Agent 的预算闸门**；**离线假模型的用量不参与校准**（假模型带 `apcore_offline` 标记，运行时拒收） |
 | 依赖基线 | 锁文件 74 个包；langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / checkpoint-sqlite 3.1.3 / mcp 1.30.0 / langchain-mcp-adapters 0.3.2 / pydantic 2.14.4 |
@@ -479,8 +497,8 @@ git add -A && git commit -m "..."
 
 先确认三件事，再动下一项：
 
-1. `python -m apcore.cli doctor` 30 项全 PASS
-2. `python -m pytest -q` 334 passed
+1. `python -m apcore.cli doctor` 31 项全 PASS
+2. `python -m pytest -q` 338 passed
 3. 阅读 `SOP.md` 的 P3–P6 与「七个最常见的返工点」
 
 P2 全部完成：多租户与权限隔离基础层、对外统一 SDK 均已交付。
@@ -491,7 +509,7 @@ P3 第一项（用户约束自动提升到 L1 台账）已交付并提交，基�
 捞本平台真干过活的对话，过够格判据后收进评测集（冒烟测试进不来）；
 `ap eval audit` 则回头体检已入库的样本，不够格的移出统计但保留文件；
 `ap eval promote` 把自动捞到的样本晋级为人工入库样本，钉进回归基线。
-沙箱层、人工审批、MCP 接入、可观测与熔断、压缩保真评测、压缩器修复、token 估算校准、多租户隔离、对外统一 SDK、用户约束提升、评测样本自动收录、评测样本体检与清退、人工样本晋级通道均已完成并提交。
+沙箱层、人工审批、MCP 接入、可观测与熔断、压缩保真评测、压缩器修复、token 估算校准、多租户隔离、对外统一 SDK、用户约束提升、评测样本自动收录、评测样本体检与清退、人工样本晋级通道、自动收录样本的租户隔离均已完成并提交。
 
 每完成一项能力：跑一遍自检，然后按第七节的 Git 约定提交。
 
