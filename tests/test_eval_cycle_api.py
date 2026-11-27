@@ -17,10 +17,55 @@ from apcore.sdk.client import ApcoreClient, LocalClient
 from apcore.tenancy import Identity
 
 
+@pytest.fixture(autouse=True)
+def eval_env(tmp_path, monkeypatch):
+    """临时目录隔离：这份测试会真的跑一轮评测，不能写进真实的 .agent/。
+
+    评测周期跑完会把进度记到「当前租户的 state/eval_cycle.json」——
+    不隔离的话，测试就会往主人真实的 `.agent/state/` 里写一份，
+    那是运行产物，污染了还得手动删。
+    """
+    monkeypatch.setenv("AP_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(tmp_path / "samples"))
+    monkeypatch.setenv("AP_STATE_DB", str(tmp_path / "cp.db"))
+    from apcore.settings import get_settings
+
+    get_settings.cache_clear()
+
+    from apcore.checkpoint import store as store_mod
+    from apcore.checkpoint.store import get_store
+
+    store = get_store()
+    try:
+        yield store
+    finally:
+        for key, st in list(store_mod._STORES.items()):
+            if str(st.db_path).startswith(str(tmp_path)):
+                try:
+                    st.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                store_mod._STORES.pop(key, None)
+        get_settings.cache_clear()
+
+
 @pytest.fixture()
 def client() -> TestClient:
     with TestClient(app) as tc:
         yield tc
+
+
+def test_跑一轮只写进临时目录不碰真实的_dot_agent(eval_env, tmp_path) -> None:
+    """跑一轮评测，进度必须落在临时目录里，不能写进主人真实的 .agent/。"""
+    from apcore.eval import cycle as cycle_mod
+
+    with TestClient(app) as tc:
+        resp = tc.post("/v1/eval/cycle/run", json={"force": True})
+        assert resp.status_code == 200, resp.text
+
+    path = cycle_mod.state_path()
+    assert str(tmp_path) in str(path), f"评测进度写到了临时目录外面：{path}"
+    assert path.exists(), "跑完一轮却没记下进度"
 
 
 def test_能问出该跑不该跑(client: TestClient) -> None:

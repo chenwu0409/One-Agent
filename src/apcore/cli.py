@@ -3949,6 +3949,10 @@ def _doctor_eval_cycle(ok_all: bool) -> bool:
             assert marked.ever_ran, "跑完一轮却没记下"
             path = cycle_mod.save_state(marked)
             assert path.exists(), "评测周期状态没落盘"
+            # 进度必须落在临时目录里，不能写进主人真实的 .agent/state/
+            assert str(tmp_path) in str(path), (
+                f"评测进度写到了临时目录外面：{path}"
+            )
 
             reloaded = cycle_mod.load_state(path)
             assert reloaded.last_real_count == policy.trigger_new_samples, (
