@@ -482,6 +482,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("执行句柄与对账（超时先查原轮次）", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 43. 数字分身出口与界面 ==")
+    try:
+        ok_all = _doctor_maef_portal(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("数字分身出口与界面", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -2101,6 +2107,121 @@ def cmd_scenarios(args: argparse.Namespace) -> int:
         if item.get("allow_tools"):
             print(f"  只放行：{'、'.join(item['allow_tools'])}")
     return 0
+
+
+def cmd_twin(args: argparse.Namespace) -> int:
+    """数字分身：发起一次、看轮次、看待决、呈报缺口。
+
+    这一层是**接缝面**（命令行），走的是同一份门面语义——
+    与 HTTP 接口、SDK、控制台看到的东西完全一致，不另起一套协议。
+
+    发起时：
+    - 原话逐字给（`--request` 或 `--request-file`）；
+    - 补齐只许补事实，每条都要写清缺什么、补什么、依据什么
+      （`--gap "类别|缺的是什么|补的是什么|依据是什么"`，可重复）。
+
+    材料不合规（补齐缺依据、类别是方向类）在**提交前**就拒，不进 MAEF。
+    """
+    from .adapters.maef.portal import MaefPortal, MaefSubmitRequest
+
+    sub = getattr(args, "sub", "")
+    portal = MaefPortal.for_tenant()
+
+    if sub == "submit":
+        text = getattr(args, "request", "") or ""
+        file_path = getattr(args, "request_file", "") or ""
+        if file_path:
+            text = Path(file_path).read_text(encoding="utf-8")
+        if not text.strip():
+            print("原话不能空：主人的话要逐字给（--request 或 --request-file）。")
+            return 2
+        gaps: list[dict[str, str]] = []
+        for raw in getattr(args, "gap", []) or []:
+            parts = str(raw).split("|")
+            if len(parts) != 4:
+                print(
+                    f"补齐写法不对：{raw}\n"
+                    '  要写成 "类别|缺的是什么|补的是什么|依据是什么"'
+                )
+                return 2
+            kind, missing, filled, basis = (p.strip() for p in parts)
+            gaps.append(
+                {
+                    "kind": kind,
+                    "missing": missing,
+                    "filled": filled,
+                    "basis": basis,
+                }
+            )
+        try:
+            req = MaefSubmitRequest(
+                request_text=text,
+                gaps=gaps,
+                request_source=getattr(args, "request_source", "") or "",
+            )
+            result = portal.submit(req)
+        except Exception as exc:  # noqa: BLE001 材料不合规 → 报清楚原因
+            print(f"提交前被拒：{exc}")
+            return 2
+        print(f"结果：{result.outcome}（{result.reason or '-'}）")
+        print(f"轮次号：{result.round_key or '-'}")
+        print(f"补齐 {result.gap_count} 条 · 回读核对：{'一致' if result.verified else '对不上'}")
+        for problem in result.problems:
+            print(f"  · {problem}")
+        return 0 if result.outcome == "ok" else 1
+
+    if sub == "rounds":
+        items = portal.rounds()
+        if not items:
+            print("（还没有轮次）")
+            return 0
+        for item in items:
+            print(f"{item.round_key}  {item.run_id or '-'}  {item.last_status}")
+            if item.evidence_path:
+                print(f"  证据：{item.evidence_path}")
+        return 0
+
+    if sub == "round":
+        view = portal.reconcile(getattr(args, "round_key", ""))
+        if view is None:
+            print(f"没有这一轮：{getattr(args, 'round_key', '')}")
+            return 1
+        print(f"{view.round_key}  {view.run_id or '-'}  {view.last_status}")
+        if view.evidence_path:
+            print(f"证据：{view.evidence_path}")
+        return 0
+
+    if sub == "pending":
+        items = portal.pending()
+        if not items:
+            print("（没有待决事项）")
+            return 0
+        for item in items:
+            print(f"{item.round_key}  {item.run_id or '-'}  {item.status}")
+            print(f"  {item.reason}")
+        return 0
+
+    if sub == "gaps":
+        items = portal.gaps()
+        if not items:
+            print("（没有补齐：按原话执行）")
+            return 0
+        for item in items:
+            print(f"[{item.kind or '-'}] 缺的是：{item.missing}")
+            print(f"  补的是：{item.filled}")
+            print(f"  依据：{item.basis}")
+        return 0
+
+    if sub == "entries":
+        for item in MaefPortal.entries():
+            print(f"{item['key']}")
+            print(f"  能传：{item['can_pass']}")
+            print(f"  不能：{item['cannot_do']}")
+            print(f"  失败：{item['failure']}")
+        return 0
+
+    print("未知子命令")
+    return 2
 
 
 def cmd_constraints(args: argparse.Namespace) -> int:
@@ -5014,6 +5135,173 @@ def _doctor_maef_handles(ok_all: bool) -> bool:
     return ok_all
 
 
+def _doctor_maef_portal(ok_all: bool) -> bool:
+    """自检：数字分身出口与界面。
+
+    要验五件事：
+    - **HTTP 六个接口能用**：发起、轮次清单、看一轮、待决事项、缺口、入口清单；
+    - **SDK 两个实现说的是同一套话**：走网络的与进程内的结构一致；
+    - **控制台有"数字分身"面板**（页面不自己拼 URL）；
+    - **权限档沿用既有两档**：发起要 `run`，看要 `read`——不新增权限档；
+    - **沿用既有三处出口**：接口全挂 `/v1/*`，没有另起一套平行协议。
+
+    全程在临时目录里跑（离线替身），不碰主人真实的 .agent/，不花钱。
+    """
+    import os
+    import tempfile
+
+    from .settings import get_settings
+
+    old_home = os.environ.get("AP_HOME", "")
+    old_offline = os.environ.get("AP_MAEF_OFFLINE", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-twin-") as tmp:
+        tmp_path = Path(tmp)
+        os.environ["AP_HOME"] = str(tmp_path / "home")
+        os.environ["AP_MAEF_OFFLINE"] = "1"
+        get_settings.cache_clear()
+        try:
+            from starlette.testclient import TestClient
+
+            from .api import app
+            from .sdk.client import ApcoreClient, LocalClient
+
+            request = "把登录页按钮改成品牌色，并补一条回归测试。"
+            gaps = [
+                {
+                    "kind": "文件路径",
+                    "missing": "登录页在哪个文件",
+                    "filled": "src/web/login.tsx",
+                    "basis": "项目目录结构",
+                }
+            ]
+
+            with TestClient(app) as tc:
+                # ① 发起
+                resp = tc.post(
+                    "/v1/maef/submit",
+                    json={"request_text": request, "gaps": gaps},
+                )
+                assert resp.status_code == 200, resp.text
+                body = resp.json()
+                assert body["outcome"] == "ok", body
+                assert body["verified"] is True, "回读核对没过：原话或补齐被改写了"
+                round_key = body["round_key"]
+                assert round_key, body
+
+                # ② 轮次清单
+                rounds = tc.get("/v1/maef/rounds")
+                assert rounds.status_code == 200, rounds.text
+                items = rounds.json()["items"]
+                assert items, "轮次清单是空的"
+                for banned in ("conclusion", "verdict", "summary"):
+                    assert banned not in items[0], "轮次清单里混进了结论"
+
+                # ③ 看一轮（查原轮次，不新建轮次）
+                one = tc.get(f"/v1/maef/rounds/{round_key}")
+                assert one.status_code == 200, one.text
+                assert one.json()["round_key"] == round_key
+
+                # ④ 待决事项
+                pending = tc.get("/v1/maef/pending")
+                assert pending.status_code == 200, pending.text
+                assert pending.json()["items"], "刚提交的轮次没被算成待决"
+
+                # ⑤ 缺口
+                gap_resp = tc.get("/v1/maef/gaps")
+                assert gap_resp.status_code == 200, gap_resp.text
+                gap_items = gap_resp.json()["items"]
+                assert len(gap_items) == 1, gap_items
+                assert gap_items[0]["basis"] == "项目目录结构", gap_items
+
+                # ⑥ 入口清单
+                entries = tc.get("/v1/maef/entries")
+                assert entries.status_code == 200, entries.text
+                entry_items = entries.json()["items"]
+                assert len(entry_items) >= 9, entry_items
+                for item in entry_items:
+                    assert item["can_pass"] and item["cannot_do"] and item["failure"]
+
+                # 方向类补齐在提交前就拒
+                bad = tc.post(
+                    "/v1/maef/submit",
+                    json={
+                        "request_text": request,
+                        "gaps": [
+                            {
+                                "kind": "技术方案",
+                                "missing": "用什么方案",
+                                "filled": "改成用 CSS 变量",
+                                "basis": "我觉得这样更好",
+                            }
+                        ],
+                    },
+                )
+                assert bad.status_code == 400, bad.text
+
+                # ⑦ SDK：走网络的与进程内的说的是同一套话
+                http_client = ApcoreClient(client=tc)
+                assert http_client.maef_submit(request, gaps=gaps).verified
+                assert http_client.maef_rounds()
+                assert http_client.maef_pending()
+                assert http_client.maef_gaps()
+                assert len(http_client.maef_entries()) >= 9
+
+            local = LocalClient()
+            local_view = local.maef_submit(request, gaps=gaps)
+            assert local_view.outcome == "ok"
+            assert local_view.verified
+            assert local.maef_rounds()
+            assert local.maef_pending()
+            assert local.maef_gaps()
+            assert len(local.maef_entries()) >= 9
+
+            # ⑧ 控制台有"数字分身"面板，页面不自己拼 URL
+            from .webui import client_js, console_page
+
+            html = console_page()
+            js = client_js()
+            assert 'id="tab-twin"' in html and 'id="panel-twin"' in html
+            for method in (
+                "maefSubmit",
+                "maefRounds",
+                "maefRound",
+                "maefPending",
+                "maefGaps",
+                "maefEntries",
+            ):
+                assert method in js, f"薄客户端缺方法 {method}"
+            assert "fetch(" not in html, "页面自己拼 URL 了"
+
+            # ⑨ 权限档沿用既有两档：没有新增
+            from . import contract as contract_mod
+
+            assert len(contract_mod.SCOPES) == 8, contract_mod.SCOPES
+            assert "manage_maef" not in contract_mod.SCOPES
+
+            # ⑩ 接口全挂 /v1/*：没有另起一套平行协议
+            paths = {route.path for route in app.routes if "maef" in route.path}
+            assert paths, "接口没挂上"
+            for path in paths:
+                assert path.startswith("/v1/"), f"另起了平行协议：{path}"
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            if old_offline:
+                os.environ["AP_MAEF_OFFLINE"] = old_offline
+            else:
+                os.environ.pop("AP_MAEF_OFFLINE", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "数字分身出口与界面",
+        "实测：HTTP 六个接口可用、SDK 两个实现结构一致、控制台有数字分身面板、"
+        "权限档仍是 run/read 两档没新增、接口全挂 /v1/* 没另起平行协议",
+    )
+    return ok_all
+
+
 def _seed_thread(store, thread_id: str, messages) -> None:
     """往临时状态库里塞一条对话（自检与回归测试用）。"""
     from langgraph.checkpoint.base import empty_checkpoint
@@ -5115,6 +5403,39 @@ def main(argv: list[str] | None = None) -> int:
 
     p_scen = sub.add_parser("scenarios", help="列出场景（作用域）：每一轮能用哪些能力")
     p_scen.set_defaults(func=cmd_scenarios)
+
+    p_twin = sub.add_parser(
+        "twin", help="数字分身：发起一次 / 看轮次 / 看待决 / 呈报缺口"
+    )
+    p_twin_sub = p_twin.add_subparsers(dest="sub", required=True)
+
+    p_ts = p_twin_sub.add_parser("submit", help="发起一次（原话逐字 + 补齐清单）")
+    p_ts.add_argument("--request", default="", help="主人的原话，逐字")
+    p_ts.add_argument("--request-file", default="", help="从文件读原话（逐字，不改写）")
+    p_ts.add_argument(
+        "--gap",
+        action="append",
+        default=[],
+        help='一条补齐："类别|缺的是什么|补的是什么|依据是什么"（可重复）',
+    )
+    p_ts.add_argument("--request-source", default="", help="原话来源（谁说的、什么时候）")
+    p_ts.set_defaults(func=cmd_twin)
+
+    p_tr = p_twin_sub.add_parser("rounds", help="列出轮次（只有引用与状态，没有结论）")
+    p_tr.set_defaults(func=cmd_twin)
+
+    p_tr1 = p_twin_sub.add_parser("round", help="看一个轮次现在什么状态（查原轮次）")
+    p_tr1.add_argument("round_key", help="轮次号")
+    p_tr1.set_defaults(func=cmd_twin)
+
+    p_tp = p_twin_sub.add_parser("pending", help="待决事项：还没出结论的轮次")
+    p_tp.set_defaults(func=cmd_twin)
+
+    p_tg = p_twin_sub.add_parser("gaps", help="呈报缺口：每条补齐都带依据")
+    p_tg.set_defaults(func=cmd_twin)
+
+    p_te = p_twin_sub.add_parser("entries", help="入口清单（能传什么/不能做什么/失败语义）")
+    p_te.set_defaults(func=cmd_twin)
 
     p_appr = sub.add_parser("approvals", help="列出等待人工批准的清单")
     p_appr.add_argument("--thread", default="", help="只看待某个 thread 的")

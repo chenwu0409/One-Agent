@@ -32,6 +32,8 @@ from .contract import (
     TenantUpdateRequest,
     TokenIssueRequest,
 )
+from .adapters.maef.materials import MaterialError
+from .adapters.maef.portal import MaefSubmitRequest
 from .tenancy import Identity, TenantError, authenticate, require_scope
 
 app = FastAPI(title="Agent Platform", version="0.1.0")
@@ -576,6 +578,91 @@ def v1_eval_cycle_run(
         return service.eval_cycle_run(identity, req).model_dump()
     except service.ServiceError as exc:
         raise exc
+
+
+# --------------------------------------------------------------------------
+# 数字分身 / MAEF（阶段 9：沿用既有三处出口，不新增第四套）
+# --------------------------------------------------------------------------
+#
+# 四件事，面板上就是这四块：
+# - **发起**：原话（逐字）＋ 补齐清单 → 交给 MAEF 冻结；
+# - **看轮次状态**：轮次引用台账 ＋ 对账（先查原轮次，不新建轮次）；
+# - **看待决事项**：还没出结论的轮次；
+# - **呈报缺口**：材料里标出来的每一条补齐。
+#
+# 权限档沿用既有两档：发起要 `run`，看要 `read`。不新增权限档——
+# 数字分身不是新的角色，只是既有权限档上的新动作。
+
+
+def _maef_portal(identity: Identity):
+    """本租户的数字分身门面。"""
+    from .adapters.maef.portal import MaefPortal
+
+    return MaefPortal.for_tenant(identity.tenant_id)
+
+
+@app.post("/v1/maef/submit")
+def v1_maef_submit(request: Request, req: MaefSubmitRequest) -> dict[str, Any]:
+    """发起一次数字分身任务：原话（逐字）＋ 补齐清单。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_RUN)
+    portal = _maef_portal(identity)
+    try:
+        return portal.submit(req).model_dump()
+    except MaterialError as exc:
+        # 材料不合规（补齐缺依据、类别不是事实性缺口）→ 提交前就拒
+        raise service.ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+
+
+@app.get("/v1/maef/rounds")
+def v1_maef_rounds(request: Request) -> dict[str, Any]:
+    """轮次清单（只有引用与状态，没有结论）。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_READ)
+    portal = _maef_portal(identity)
+    return {"items": [r.model_dump() for r in portal.rounds()]}
+
+
+@app.get("/v1/maef/rounds/{round_key}")
+def v1_maef_round(request: Request, round_key: str) -> dict[str, Any]:
+    """看一个轮次现在什么状态（先查原轮次，不新建轮次）。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_READ)
+    portal = _maef_portal(identity)
+    view = portal.reconcile(round_key)
+    if view is None:
+        raise service.ServiceError(
+            contract.ERROR_NOT_FOUND, f"没有这一轮：{round_key}"
+        )
+    return view.model_dump()
+
+
+@app.get("/v1/maef/pending")
+def v1_maef_pending(request: Request) -> dict[str, Any]:
+    """待决事项：还没出结论的轮次。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_READ)
+    portal = _maef_portal(identity)
+    return {"items": [p.model_dump() for p in portal.pending()]}
+
+
+@app.get("/v1/maef/gaps")
+def v1_maef_gaps(request: Request) -> dict[str, Any]:
+    """呈报缺口：材料里标出来的每一条补齐。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_READ)
+    portal = _maef_portal(identity)
+    return {"items": [g.model_dump() for g in portal.gaps()]}
+
+
+@app.get("/v1/maef/entries")
+def v1_maef_entries(request: Request) -> dict[str, Any]:
+    """入口清单（能传什么/不能做什么/失败语义）。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_READ)
+    from .adapters.maef.portal import MaefPortal
+
+    return {"items": MaefPortal.entries()}
 
 
 # --------------------------------------------------------------------------

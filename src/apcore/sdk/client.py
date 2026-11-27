@@ -520,6 +520,63 @@ class ApcoreClient(BaseClient):
             path += "/force"
         return RestoreResultView(**self._request("POST", path))
 
+    # --- 数字分身 / MAEF ---------------------------------------------------
+
+    def maef_submit(
+        self,
+        request_text: str,
+        *,
+        gaps: list[dict[str, str]] | None = None,
+        request_source: str = "",
+    ) -> Any:
+        """发起一次数字分身任务：原话（逐字）＋ 补齐清单。
+
+        补齐每条都要有 `kind` / `missing` / `filled` / `basis`——
+        没有依据的补齐在提交前就会被拒。
+        """
+        from ..adapters.maef.portal import MaefSubmitRequest, MaefSubmitResult
+
+        req = MaefSubmitRequest(
+            request_text=request_text,
+            gaps=list(gaps or []),
+            request_source=request_source,
+        )
+        return MaefSubmitResult(
+            **self._request("POST", "/v1/maef/submit", json_body=req.model_dump())
+        )
+
+    def maef_rounds(self) -> list[Any]:
+        """轮次清单（只有引用与状态，没有结论）。"""
+        from ..adapters.maef.portal import MaefRoundView
+
+        body = self._request("GET", "/v1/maef/rounds")
+        return [MaefRoundView(**x) for x in body.get("items", [])]
+
+    def maef_round(self, round_key: str) -> Any:
+        """看一个轮次现在什么状态（先查原轮次，不新建轮次）。"""
+        from ..adapters.maef.portal import MaefRoundView
+
+        return MaefRoundView(**self._request("GET", f"/v1/maef/rounds/{round_key}"))
+
+    def maef_pending(self) -> list[Any]:
+        """待决事项：还没出结论的轮次。"""
+        from ..adapters.maef.portal import MaefPendingItem
+
+        body = self._request("GET", "/v1/maef/pending")
+        return [MaefPendingItem(**x) for x in body.get("items", [])]
+
+    def maef_gaps(self) -> list[Any]:
+        """呈报缺口：材料里标出来的每一条补齐。"""
+        from ..adapters.maef.portal import MaefGapItem
+
+        body = self._request("GET", "/v1/maef/gaps")
+        return [MaefGapItem(**x) for x in body.get("items", [])]
+
+    def maef_entries(self) -> list[dict[str, Any]]:
+        """入口清单（能传什么/不能做什么/失败语义）。"""
+        body = self._request("GET", "/v1/maef/entries")
+        return list(body.get("items", []))
+
     def events(self, run_id: str) -> Iterator[Event]:
         """订阅事件流（SSE）。"""
         with self._client.stream(
@@ -713,6 +770,66 @@ class LocalClient(BaseClient):
 
         with self._scope():
             yield from service.stream_events(run_id, self._identity)
+
+    # --- 数字分身 / MAEF ---------------------------------------------------
+
+    def maef_submit(
+        self,
+        request_text: str,
+        *,
+        gaps: list[dict[str, str]] | None = None,
+        request_source: str = "",
+    ) -> Any:
+        """发起一次数字分身任务（进程内直调门面，语义与 HTTP 一致）。"""
+        from ..adapters.maef.portal import MaefPortal, MaefSubmitRequest
+
+        req = MaefSubmitRequest(
+            request_text=request_text,
+            gaps=list(gaps or []),
+            request_source=request_source,
+        )
+        with self._scope():
+            portal = MaefPortal.for_tenant(self.tenant)
+            return portal.submit(req)
+
+    def maef_rounds(self) -> list[Any]:
+        """轮次清单（只有引用与状态，没有结论）。"""
+        from ..adapters.maef.portal import MaefPortal
+
+        with self._scope():
+            return MaefPortal.for_tenant(self.tenant).rounds()
+
+    def maef_round(self, round_key: str) -> Any:
+        """看一个轮次现在什么状态（先查原轮次，不新建轮次）。"""
+        from ..adapters.maef.portal import MaefPortal
+
+        with self._scope():
+            view = MaefPortal.for_tenant(self.tenant).reconcile(round_key)
+        if view is None:
+            from .errors import NotFoundError
+
+            raise NotFoundError(f"没有这一轮：{round_key}")
+        return view
+
+    def maef_pending(self) -> list[Any]:
+        """待决事项：还没出结论的轮次。"""
+        from ..adapters.maef.portal import MaefPortal
+
+        with self._scope():
+            return MaefPortal.for_tenant(self.tenant).pending()
+
+    def maef_gaps(self) -> list[Any]:
+        """呈报缺口：材料里标出来的每一条补齐。"""
+        from ..adapters.maef.portal import MaefPortal
+
+        with self._scope():
+            return MaefPortal.for_tenant(self.tenant).gaps()
+
+    def maef_entries(self) -> list[dict[str, Any]]:
+        """入口清单（能传什么/不能做什么/失败语义）。"""
+        from ..adapters.maef.portal import MaefPortal
+
+        return MaefPortal.entries()
 
     # --- 访问令牌 -----------------------------------------------------------
 

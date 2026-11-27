@@ -136,6 +136,15 @@ const ApClient = (() => {
     evalCollect: threadIds => request(
       'POST', '/v1/eval/collect', { body: { thread_ids: threadIds || [] } }
     ),
+
+    // --- 数字分身 / MAEF --------------------------------------------------
+    // 四件事：发起、看轮次状态、看待决事项、呈报缺口。
+    maefSubmit: payload => request('POST', '/v1/maef/submit', { body: payload }),
+    maefRounds: () => request('GET', '/v1/maef/rounds'),
+    maefRound: key => request('GET', '/v1/maef/rounds/' + encodeURIComponent(key)),
+    maefPending: () => request('GET', '/v1/maef/pending'),
+    maefGaps: () => request('GET', '/v1/maef/gaps'),
+    maefEntries: () => request('GET', '/v1/maef/entries'),
   };
 
   /* 事件流（SSE）。

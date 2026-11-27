@@ -538,6 +538,25 @@
   **不判定成功也不判定失败**，等下一次对账；对账结果记回台账；
   句柄落盘、**换进程还在**（重启不丢轮次，也不会误以为要重跑一遍）；
   doctor 第 42 项自检；回归 `tests/test_maef_handles.py`（15 例）。
+- **阶段 9（出口与界面）已交付**：`src/apcore/adapters/maef/portal.py`；
+  把适配层收成**一个门面**（`MaefPortal`），门面做四件事：
+  **发起**（原话与补齐落两个文件 → 交给 MAEF 冻结 → 读回来核对）、
+  **看轮次状态**（引用台账 ＋ 对账，先查原轮次）、
+  **看待决事项**（还没出结论的轮次）、**呈报缺口**（每条补齐都带依据）；
+  待决口径只有一条：**没有结论就算待决**（含状态未知）——
+  读不到不是"没问题"，是"还不知道"，得等人看一眼；
+  **四处出口说的是同一套话**（门面是唯一实现）：
+  ① HTTP 六个接口（`POST /v1/maef/submit`、`GET /v1/maef/rounds`、
+  `GET /v1/maef/rounds/{round_key}`、`GET /v1/maef/pending`、
+  `GET /v1/maef/gaps`、`GET /v1/maef/entries`）；
+  ② SDK（`ApcoreClient` 与 `LocalClient` 各有 `maef_submit`/`maef_rounds`/
+  `maef_round`/`maef_pending`/`maef_gaps`/`maef_entries`，返回结构一致）；
+  ③ 控制台新增"数字分身"标签页（发起/待决/轮次/缺口四块，页面不自己拼 URL）；
+  ④ 命令行 `ap twin submit|rounds|round|pending|gaps|entries`；
+  接口全挂 `/v1/*`，**没另起平行协议**；权限档沿用 `run`/`read` **没新增**；
+  离线替身由 `AP_MAEF_OFFLINE=1` 或 `config/maef.yaml` 的 `maef.offline` 触发
+  （替身与真身共用同一份入口契约，不会比真身宽松）；
+  doctor 第 43 项自检；回归 `tests/test_maef_portal.py`（22 例）。
 
 ---
 

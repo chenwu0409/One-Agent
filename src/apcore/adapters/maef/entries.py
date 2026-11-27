@@ -367,6 +367,11 @@ def build_argv(key: str, values: dict[str, Any]) -> list[str]:
     return argv
 
 
+def describe_all() -> list[dict[str, Any]]:
+    """全部入口的说明（按注册顺序）。"""
+    return [describe(key) for key in ENTRIES]
+
+
 def describe(key: str) -> dict[str, Any]:
     """一句人话的入口说明（给人看：控制台、文档、自检都用它）。"""
     spec = entry(key)

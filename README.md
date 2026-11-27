@@ -391,6 +391,55 @@ Agent 侧的台账只是"指路牌"：指着 MAEF 说"去看这一轮"。
 `doctor` 第 42 项自检：轮次引用落盘、换进程还在；超时之后走原轮次不新建轮次；
 状态读不到就说未知并保留现场；台账里只有引用，没有结论。
 
+### 数字分身：出口与界面（一个门面，四处出口）
+
+到这里 MAEF 适配层的**能力**都齐了，但主人还"看不见"。这一阶段补的是出口：
+把适配层收成**一个门面**（`src/apcore/adapters/maef/portal.py`），门面做四件事：
+
+| 门面动作 | 做什么 | 主人看到什么 |
+|---|---|---|
+| **发起** | 原话与补齐落成两个文件 → 交给 MAEF 冻结 → **读回来核对** | 冻结成功/被拒、回读核对是否一致 |
+| **看轮次状态** | 轮次引用台账 ＋ 对账（先查原轮次） | 这一轮跑到哪了、证据在哪 |
+| **看待决事项** | 还没出结论的轮次 | 一句话说明为什么还没完 |
+| **呈报缺口** | 材料里标出来的每一条补齐 | 缺什么、补什么、依据是什么 |
+
+**待决的口径只有一条：没有结论就算待决**（包括状态未知）——
+读不到不是"没问题"，是"还不知道"，得等人看一眼。
+
+**四处出口说的是同一套话**（门面是唯一实现，谁也不另写一套）：
+
+| 出口 | 怎么用 |
+|---|---|
+| **HTTP** | `POST /v1/maef/submit`、`GET /v1/maef/rounds`、`GET /v1/maef/rounds/{round_key}`、`GET /v1/maef/pending`、`GET /v1/maef/gaps`、`GET /v1/maef/entries` |
+| **SDK** | `ApcoreClient`（走网络）与 `LocalClient`（进程内）各有 `maef_submit` / `maef_rounds` / `maef_round` / `maef_pending` / `maef_gaps` / `maef_entries`，返回结构一致 |
+| **控制台** | "数字分身"标签页：发起、待决事项、轮次、呈报缺口四块 |
+| **命令行** | `ap twin submit / rounds / round / pending / gaps / entries` |
+
+接口全挂 `/v1/*`——**没有另起一套平行协议**，也不新增权限档：
+发起要 `run`，看要 `read`，还是既有那两档。
+
+命令行示例：
+
+```powershell
+# 发起：原话逐字给，补齐写清缺什么/补什么/依据什么
+.\.venv\Scripts\python.exe -m apcore.cli twin submit `
+  --request "把登录页按钮改成品牌色，并补一条回归测试。" `
+  --gap "文件路径|登录页在哪个文件|src/web/login.tsx|项目目录结构"
+
+# 看轮次 / 待决 / 缺口 / 入口清单
+.\.venv\Scripts\python.exe -m apcore.cli twin rounds
+.\.venv\Scripts\python.exe -m apcore.cli twin pending
+.\.venv\Scripts\python.exe -m apcore.cli twin gaps
+.\.venv\Scripts\python.exe -m apcore.cli twin entries
+```
+
+**离线也能跑**：设 `AP_MAEF_OFFLINE=1` 或把 `config/maef.yaml` 的 `maef.offline` 设为 `true`，
+就换成离线替身——不装 MAEF、不花钱也能把面板和接口验完。
+替身与真身**共用同一份入口契约**，不会比真身宽松。
+
+`doctor` 第 43 项自检：HTTP 六个接口可用、SDK 两个实现结构一致、控制台有数字分身面板、
+权限档仍是 run/read 两档没新增、接口全挂 `/v1/*` 没另起平行协议。
+
 ## MCP 工具接入（外部工具从同一个口子进）
 
 外部 MCP 服务器是别人写的，我们不知道它的工具到底会干什么——所以它们**不走后门**，
