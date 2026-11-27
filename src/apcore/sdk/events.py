@@ -29,8 +29,16 @@ def parse_sse_block(event_name: str, data_text: str) -> Event | None:
     data = dict(payload)
     # 服务端把事件类型放在 data 里，这里统一提到 Event.type 上
     kind = event_name or str(data.get("type", "") or "")
+    ts = str(data.get("ts", "") or "")
     data.pop("type", None)
-    return Event(type=kind, ts=str(data.get("ts", "") or ""), data=data)
+    # 服务端发的是 Event 信封：{"type","ts","data"}。
+    # 消费方要的是"事件内容"，所以把信封拆开，只留里面那份 data。
+    # （没有信封的写法——直接就是内容——照旧能用，不破坏老接入方。）
+    inner = data.get("data")
+    if isinstance(inner, dict):
+        data = dict(inner)
+        ts = ts or str(data.get("ts", "") or "")
+    return Event(type=kind, ts=ts, data=data)
 
 
 def iter_sse_events(lines: Iterable[str]) -> Iterator[Event]:

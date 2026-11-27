@@ -48,6 +48,20 @@ def test_thread_view_of_unknown_thread():
     assert view["messages"] == []
 
 
+def test_console_unwraps_the_event_envelope():
+    """控制台要把事件信封拆开再渲染。
+
+    服务端发的是 `{"type","ts","data"}`，界面拿到的必须是信封里那份内容——
+    不拆的话对话区会一直显示"该对话还没有内容。"。
+    """
+    html = console_page()
+    assert "function evPayload(" in html, "控制台没有拆事件信封的函数"
+    assert "renderState(evPayload(ev))" in html, "状态事件没有拆信封就渲染"
+
+    js = client_js()
+    assert "unwrapEvent" in js, "薄客户端没有拆事件信封"
+
+
 def test_api_exposes_console_routes():
     from apcore.api import app
 

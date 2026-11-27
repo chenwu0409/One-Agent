@@ -125,6 +125,29 @@ def test_sse_lines_are_parsed_into_events():
     assert events[0].data["run_id"] == "r1"
 
 
+def test_sse_envelope_is_unwrapped():
+    """服务端发的是 Event 信封，解析后拿到的应该是"事件内容"本身。
+
+    不拆信封的后果：调用方拿到的事件里数据又多套了一层，
+    按约定的字段去读全是空的——界面上就表现为"对话区一片空白"。
+    """
+    lines = [
+        "event: run.state",
+        'data: {"type": "run.state", "ts": "2026-01-01T00:00:00", '
+        '"data": {"thread_id": "t1", "exists": true, "messages": []}}',
+        "",
+        "event: run.done",
+        'data: {"type": "run.done", "ts": "2026-01-01T00:00:01", "data": {"status": "done"}}',
+        "",
+    ]
+    events = list(iter_sse_events(lines))
+    assert [e.type for e in events] == ["run.state", "run.done"]
+    assert events[0].data["thread_id"] == "t1"
+    assert events[0].data["exists"] is True
+    assert events[0].ts == "2026-01-01T00:00:00"
+    assert events[1].data["status"] == "done"
+
+
 def test_event_stream_reaches_done(home):
     """事件流要真的能走到"任务结束"——状态回调的参数口径错了就会中途断流。"""
     client = LocalClient()
