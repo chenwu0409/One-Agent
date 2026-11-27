@@ -71,7 +71,7 @@ def _last_ai(messages: Sequence[BaseMessage]) -> AIMessage | None:
     return None
 
 
-def _record_usage(key: str, ai: AIMessage, trace: TraceWriter) -> None:
+def _record_usage(key: str, ai: AIMessage, trace: TraceWriter, task_id: str = "") -> None:
     usage = getattr(ai, "usage_metadata", None)
     if not usage:
         return
@@ -81,6 +81,19 @@ def _record_usage(key: str, ai: AIMessage, trace: TraceWriter) -> None:
     from . import ratelimit as rl
 
     cost = rl.record_model_call(key, ai)
+    # 任务级预算记账：这一轮任务自己花了多少。子 Agent 的花费记到父任务头上，
+    # 否则从子 Agent 绕过去就绕过了闸门。
+    if task_id:
+        from . import budget as budget_mod
+        from .memory.calibration import is_offline_sample
+
+        if not is_offline_sample(ai):
+            budget_mod.record(
+                task_id,
+                cost_cny=cost,
+                input_tokens=int(usage.get("input_tokens") or 0),
+                output_tokens=int(usage.get("output_tokens") or 0),
+            )
     trace.write("usage", model=key, **dict(usage), total=METER.snapshot(), cost_cny=cost)
 
 
@@ -99,6 +112,25 @@ def _rate_limit_blocked(model: Any, trace: TraceWriter) -> str:
         return ""
     reason = str(verdict.get("reason") or "本租户花费已达上限，本轮不再调用模型。")
     trace.write("rate_limited", reason=reason)
+    return reason
+
+
+def _task_budget_blocked(task_id: str, trace: TraceWriter) -> str:
+    """任务级预算硬闸门：这一轮任务自己花超了就停。
+
+    与限流的分工：限流管"这个租户这段时间还能不能花"，这里管"**这一轮**还能不能花"。
+    长任务（驱动外部工程系统跑几十分钟那种）必须有自己的一把闸，否则一次失控
+    就是几百元的事后才知道。
+
+    返回空串表示放行；返回非空串表示被拦，串就是给用户看的说明。
+    """
+    from . import budget as budget_mod
+
+    verdict = budget_mod.check(task_id)
+    if verdict.get("allowed"):
+        return ""
+    reason = str(verdict.get("reason") or "本轮任务的预算已用尽，本轮不再调用模型。")
+    trace.write("task_budget_blocked", reason=reason, spent=verdict.get("spent"))
     return reason
 
 
@@ -439,6 +471,16 @@ def make_nodes(
                 **promote_patch,
             }
 
+        # 任务级预算硬闸门：这一轮任务自己花超了就停（到线即停，不重试）。
+        budget_blocked = _task_budget_blocked(thread_id, trace)
+        if budget_blocked:
+            return {
+                "messages": [AIMessage(content=f"[系统] {budget_blocked}")],
+                "done": True,
+                "payload_report": report.as_dict(),
+                **promote_patch,
+            }
+
         try:
             ai = model.invoke(payload)
         except Exception as exc:  # noqa: BLE001  模型接口报错要能停下来，而不是整轮崩掉
@@ -464,7 +506,7 @@ def make_nodes(
                 **promote_patch,
             }
 
-        _record_usage(key, ai, trace)
+        _record_usage(key, ai, trace, task_id=thread_id)
         _calibrate_tokens(key, ai, payload, trace, extra_raw=raw_tools_tokens)
         trace.write(
             "model_call",
@@ -722,8 +764,16 @@ def make_nodes(
                 "payload_report": report.as_dict(),
             }
 
+        budget_blocked = _task_budget_blocked(thread_id, trace)
+        if budget_blocked:
+            return {
+                "messages": [AIMessage(content=f"[系统] {budget_blocked}")],
+                "done": True,
+                "payload_report": report.as_dict(),
+            }
+
         ai = model.invoke(final_payload)
-        _record_usage(key, ai, trace)
+        _record_usage(key, ai, trace, task_id=thread_id)
         _calibrate_tokens(key, ai, final_payload, trace)
         trace.write("finalize", model=key, tokens=report.total_tokens)
         # 记账：收尾这一轮同样算钱

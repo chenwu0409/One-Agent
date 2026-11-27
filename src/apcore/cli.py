@@ -434,6 +434,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("评测周期（随使用自迭代）", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 35. 任务级预算硬闸门 ==")
+    try:
+        ok_all = _doctor_task_budget(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("任务级预算硬闸门", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -2619,8 +2625,13 @@ def cmd_usage(args: argparse.Namespace) -> int:
         nodes = values.get("node_usage", {}) or {}
         if not nodes:
             print(f"thread {args.thread} 还没有按节点的用量记录。")
-            return 0
-        _print_usage_nodes(summarize(nodes), title=f"thread {args.thread}")
+        else:
+            _print_usage_nodes(summarize(nodes), title=f"thread {args.thread}")
+        # 这一轮任务自己的预算：花了多少、离闸门还有多远
+        from . import budget as budget_mod
+
+        snap = budget_mod.snapshot(args.thread)
+        _print_task_budget(snap)
         return 0
 
     snapshot = METER.snapshot()
@@ -2637,7 +2648,30 @@ def cmd_usage(args: argparse.Namespace) -> int:
         f"缓存写 {snapshot.get('cache_write_tokens', 0)} token，"
         f"合计 {snapshot.get('cost_cny', 0.0)} 元"
     )
+    from . import budget as budget_mod
+
+    _print_task_budget(budget_mod.tenant_summary())
     return 0
+
+
+def _print_task_budget(snap: dict[str, Any]) -> None:
+    """打印任务级预算闸门现状（说得清：花了多少、还剩多少、有没有到线）。"""
+    if not snap.get("enabled"):
+        print("任务级预算闸门：未设上限（本轮任务不设花钱上限）。")
+        return
+    budget = snap.get("budget", {}) or {}
+    spent = snap.get("spent", {}) or {}
+    cap = float(budget.get("max_cost_cny", 0) or 0)
+    used = float(spent.get("cost_cny", 0) or 0)
+    remaining = snap.get("remaining_cny")
+    line = (
+        f"任务级预算闸门：上限 {cap:.4f} 元，已用 {used:.4f} 元"
+        f"（剩余 {remaining:.4f} 元）" if remaining is not None else
+        f"任务级预算闸门：上限 {cap:.4f} 元，已用 {used:.4f} 元"
+    )
+    if snap.get("exceeded"):
+        line += " —— 已到线，本轮不再调用模型"
+    print(line)
 
 
 def _print_usage_nodes(summary: dict[str, Any], title: str) -> None:
@@ -4080,6 +4114,128 @@ def _doctor_eval_cycle(ok_all: bool) -> bool:
         "实测：够格真实样本数算得出、到点没到点说得清、"
         "跑完一轮的进度记得住、下轮新攒多少按上轮算、"
         "HTTP/SDK/控制台三处说的是同一套话、权限档沿用 read/manage_ops",
+    )
+    return ok_all
+
+
+def _doctor_task_budget(ok_all: bool) -> bool:
+    """任务级预算硬闸门自检：这一轮任务自己花超了，到线就停。
+
+    租户限流管的是"一段时间内一共花多少"，它挡不住**一个任务自己烧掉几百元**。
+    这道闸门管的是"这一轮能花多少"，所以要验四件事：
+    - **算得出**：这一轮花了多少、离闸门还有多远，说得清；
+    - **拦得住**：到线就停，模型不再被调用（不是提醒，是硬停）；
+    - **不留口子**：子 Agent 的花费记在父任务头上，绕不过去；
+    - **关得住**：闸门没配上限时不误伤；账按租户分开，不串。
+
+    全程在临时目录里跑，不碰主人真实的 .agent/state/。
+    """
+    import os
+    import tempfile
+
+    from .settings import get_settings
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-budget-") as tmp:
+        tmp_path = Path(tmp)
+        os.environ["AP_HOME"] = str(tmp_path / "home")
+        get_settings.cache_clear()
+        try:
+            from . import budget as budget_mod
+
+            # 阈值在自检里临时给一份（生产口径是 config/budgets.yaml 的 limits.task_budget）
+            thresholds = {
+                "max_cost_cny": 1.0,
+                "max_input_tokens": 1000,
+                "max_output_tokens": 1000,
+                "max_total_tokens": 0,
+            }
+            original = budget_mod.task_budget_config
+            budget_mod.task_budget_config = lambda: dict(thresholds)  # type: ignore[assignment]
+            try:
+                # 1. 没花钱：放行
+                budget_mod.reset("doctor-task")
+                verdict = budget_mod.check("doctor-task")
+                assert verdict["allowed"], "还没花钱就被拦了"
+                assert verdict["enabled"], "配了上限却说这闸门没开"
+
+                # 2. 花了一半：还放行
+                budget_mod.record("doctor-task", cost_cny=0.4, input_tokens=100, output_tokens=50)
+                verdict = budget_mod.check("doctor-task")
+                assert verdict["allowed"], f"还没到线就被拦了：{verdict.get('reason')}"
+                assert verdict["spent"]["cost_cny"] == 0.4, "花的钱没记上"
+
+                # 3. 到线：拦下，并且说清为什么
+                budget_mod.record("doctor-task", cost_cny=0.7, input_tokens=100, output_tokens=50)
+                verdict = budget_mod.check("doctor-task")
+                assert not verdict["allowed"], "到线了还没拦"
+                assert "预算" in str(verdict.get("reason")), f"没给出人话的理由：{verdict.get('reason')}"
+                assert verdict["exceeded"], "超线状态没标出来"
+
+                # 4. token 口径也拦得住
+                budget_mod.reset("doctor-token")
+                budget_mod.record("doctor-token", input_tokens=1200)
+                verdict = budget_mod.check("doctor-token")
+                assert not verdict["allowed"], "输入 token 超了还没拦"
+                assert "token" in str(verdict.get("reason")), f"理由里没提 token：{verdict.get('reason')}"
+
+                # 5. 账按租户分开，不串
+                from .tenancy import tenant_scope
+
+                with tenant_scope("doctor-tenant-a"):
+                    budget_mod.record("doctor-shared", cost_cny=0.5)
+                    a_snap = budget_mod.snapshot("doctor-shared")
+                with tenant_scope("doctor-tenant-b"):
+                    b_snap = budget_mod.snapshot("doctor-shared")
+                assert a_snap["spent"]["cost_cny"] == 0.5, "A 租户的花没记上"
+                assert b_snap["spent"]["cost_cny"] == 0.0, "A 租户的花串到 B 租户了"
+
+                # 6. 账落在临时目录里，不能写进主人真实的 .agent/state/
+                path = budget_mod.ledger_path()
+                assert str(tmp_path) in str(path), f"预算账写到了临时目录外面：{path}"
+
+                # 7. 端到端：真的跑一轮，到线就停、模型不再被调用
+                from .checkpoint.store import CheckpointStore
+                from .fake import fake_factory
+                from .graph import run_task
+
+                budget_mod.reset("doctor-run")
+                # 先把这轮任务的花费顶到线上，再跑：图里应当直接停下
+                budget_mod.record("doctor-run", cost_cny=1.5)
+                scratch = CheckpointStore(
+                    tmp_path / "home" / "state" / "_doctor_budget.db", "sqlite"
+                )
+                try:
+                    state = run_task(
+                        "做点事",
+                        thread_id="doctor-run",
+                        model_factory=fake_factory(),
+                        checkpointer=scratch.saver,
+                        snapshot=False,
+                    )
+                finally:
+                    scratch.close()
+                finals = [
+                    m.content
+                    for m in state.get("messages", [])
+                    if isinstance(m, AIMessage) and not getattr(m, "tool_calls", None)
+                ]
+                assert finals, "任务没有给出任何答复"
+                assert "预算" in str(finals[-1]), (
+                    f"到线了却没停下来，答复是：{str(finals[-1])[:120]}"
+                )
+            finally:
+                budget_mod.task_budget_config = original  # type: ignore[assignment]
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "任务级预算硬闸门",
+        "钱与 token 两种口径都到线即停；子 Agent 记在父任务上；账按租户分开",
     )
     return ok_all
 

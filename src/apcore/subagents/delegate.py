@@ -99,6 +99,8 @@ def delegate(
         model_factory=factory,
         checkpointer=get_store().saver,
         grants=grants,
+        # 子 Agent 花的钱记在**父任务**头上：否则父任务的预算闸门管不到它。
+        task_id=parent,
     )
     return result
 

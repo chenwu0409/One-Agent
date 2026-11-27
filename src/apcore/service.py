@@ -201,6 +201,19 @@ def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
             raise ServiceError(contract.ERROR_RATE_LIMITED, str(verdict.get("reason") or "已超限"))
 
     run_id = req.thread_id or f"api-{uuid.uuid4().hex[:10]}"
+
+    # 任务级预算硬闸门（提交这道）：这一轮任务自己的预算已经用尽就别再起了。
+    # 新任务自然是零花费；续跑已有任务（给了 thread_id）时才会真的被拦。
+    if not req.dry:
+        from . import budget as budget_mod
+
+        verdict = budget_mod.check(run_id, tenant_id=identity.tenant_id)
+        if not verdict.get("allowed"):
+            raise ServiceError(
+                contract.ERROR_BUDGET_EXHAUSTED,
+                str(verdict.get("reason") or "本轮任务的预算已用尽"),
+            )
+
     _set_run(run_id, status=contract.STATUS_RUNNING, answer=None)
 
     # 后台线程不会自动继承上下文（租户作用域在里面），所以显式复制一份
@@ -418,6 +431,10 @@ def usage(identity: Identity, *, include_global: bool = False) -> UsageView:
     )
     if include_global and identity.can(contract.SCOPE_MANAGE_CREDENTIALS):
         view.global_totals = METER.snapshot()
+    # 任务级预算闸门现状：这一轮任务自己花到哪了、离闸门还有多远
+    from . import budget as budget_mod
+
+    view.task_budget = budget_mod.tenant_summary(identity.tenant_id)
     return view
 
 

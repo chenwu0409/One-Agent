@@ -112,3 +112,18 @@ limits:
   rate_limit:
     window_hours: 24
     max_cost_cny: 200
+
+  # 任务级预算硬闸门：这一轮任务自己最多花多少，超了就停。
+  #
+  # 与上面的租户限流分工：限流管"这个租户这段时间一共能花多少"，
+  # 这里管"**这一轮任务**能花多少"。长任务（驱动外部工程系统跑很久那种）
+  # 必须自己有一把硬闸——到线就停，不是提醒。
+  #
+  # 每一项 0 = 不限（默认关掉这道闸，配了上限才生效）。
+  # 账按任务记在租户自己的 state/task_budget.json，跨进程跨重启都在；
+  # 子 Agent 的花费记到父任务头上，不留绕闸的口子。
+  task_budget:
+    max_cost_cny: 0
+    max_input_tokens: 0
+    max_output_tokens: 0
+    max_total_tokens: 0

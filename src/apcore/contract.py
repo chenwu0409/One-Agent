@@ -78,6 +78,7 @@ ERROR_NEEDS_APPROVAL = "needs_approval"  # 还有事项等着人批
 ERROR_INVALID = "invalid_request"  # 参数不对
 ERROR_UPSTREAM = "upstream_error"  # 模型或外部服务出错
 ERROR_RATE_LIMITED = "rate_limited"  # 花费超上限，本轮不再调用模型
+ERROR_BUDGET_EXHAUSTED = "budget_exhausted"  # 这一轮任务自己的预算用尽，到线即停
 
 # 错误码 → HTTP 状态码
 ERROR_STATUS = {
@@ -221,6 +222,8 @@ class UsageView(BaseModel):
     cache_hit_rate: float = 0.0
     cost_cny: float = 0.0
     by_node: dict[str, Any] = Field(default_factory=dict)
+    # 任务级预算闸门：这一轮任务自己花了多少、离闸门还有多远
+    task_budget: dict[str, Any] | None = None
     # 全局累计（只有带管理权限的调用方才看得到）
     global_totals: dict[str, Any] | None = None
 

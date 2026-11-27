@@ -100,6 +100,22 @@ def _rate_limit_blocked(model: Any, trace: TraceWriter) -> str:
     return reason
 
 
+def _task_budget_blocked(task_id: str, trace: TraceWriter) -> str:
+    """任务级预算硬闸门：子 Agent 也得过这道闸。
+
+    子 Agent 的花费记在**父任务**头上，所以它花的钱一样会把父任务推到线上——
+    子图不拦，就等于留了一个绕闸的口子。返回空串表示放行。
+    """
+    from .. import budget as budget_mod
+
+    verdict = budget_mod.check(task_id)
+    if verdict.get("allowed"):
+        return ""
+    reason = str(verdict.get("reason") or "本轮任务的预算已用尽，子 Agent 不再调用模型。")
+    trace.write("subagent_task_budget_blocked", reason=reason)
+    return reason
+
+
 def _parse_structured(text: str) -> dict[str, Any]:
     """从模型输出里抽取 JSON 对象，容错：找不到就用原文兜底。"""
     if not text:
@@ -130,12 +146,16 @@ def build_subagent_graph(
     model_factory=None,
     checkpointer=None,
     grants: dict[str, Any] | None = None,
+    task_id: str | None = None,
 ):
     """编译子 Agent 子图。
 
     grants：父级给的授权（人工批准过这次委派时才有写权限）。
     子 Agent 拿不到人，所以它自己不做审批：只读直接放行，改动类
     要么凭父级授权放行，要么退回并说明原因，让主 Agent 去问人。
+
+    task_id：这条花费记到**哪个任务**头上（通常是父任务）。
+    不给就记到自己的线程上——那样父任务的闸门就管不到子 Agent 了。
     """
     role = get_role(role_key)
     tools = _tool_subset(role.tools)
@@ -143,6 +163,8 @@ def build_subagent_graph(
     budget = budget_for(role.budget_profile)
     effective = int(budget.get("effective", 24000))
     hard = int(budget.get("hard", effective + 8000))
+    # 这条子图的花费记到父任务头上（闸门与账都跟着父任务走）
+    spend_task = task_id or thread_id
     trace = TraceWriter(thread_id)
     model_cache: dict[str, Any] = {}
     # 工具签名也要发出去、也要计费，闸门必须算上。
@@ -210,6 +232,13 @@ def build_subagent_graph(
                 "done": True,
                 "blocked_reason": blocked,
             }
+        # 任务级预算硬闸门：子 Agent 花的钱记在父任务上，也一样会被拦。
+        budget_blocked = _task_budget_blocked(spend_task, trace)
+        if budget_blocked:
+            return {
+                "done": True,
+                "blocked_reason": budget_blocked,
+            }
         ai = model.invoke(payload)
         usage = getattr(ai, "usage_metadata", None)
         used = 0
@@ -219,7 +248,17 @@ def build_subagent_graph(
             # 限流记账（第三道）：真实调用的花费记到租户账本上
             from .. import ratelimit as rl
 
-            rl.record_model_call(role.model, ai)
+            cost = rl.record_model_call(role.model, ai)
+            # 任务级预算记账：记到父任务头上（离线假模型不计，口径同主图）
+            from .. import budget as budget_mod
+
+            if not calibration.is_offline_sample(ai):
+                budget_mod.record(
+                    spend_task,
+                    cost_cny=cost,
+                    input_tokens=int(usage.get("input_tokens", 0) or 0),
+                    output_tokens=int(usage.get("output_tokens", 0) or 0),
+                )
             # 真实用量也拿去校准估算（工具签名一并算进分母）
             actual_in = int(usage.get("input_tokens", 0) or 0)
             # 离线假模型的用量不参与校准（口径同主图）。
@@ -361,13 +400,30 @@ def build_subagent_graph(
             trace.write("subagent_result", role=role.key, status=STATUS_BLOCKED)
             return {"result": result, "done": True}
 
+        budget_blocked = _task_budget_blocked(spend_task, trace)
+        if budget_blocked:
+            result["status"] = STATUS_BLOCKED
+            result["summary"] = budget_blocked
+            result["open_issues"] = [budget_blocked]
+            trace.write("subagent_result", role=role.key, status=STATUS_BLOCKED)
+            return {"result": result, "done": True}
+
         ai = model.invoke(list(payload) + [instruction])
         usage = getattr(ai, "usage_metadata", None)
         if usage:
             METER.record(role.model, dict(usage))
             from .. import ratelimit as rl
 
-            rl.record_model_call(role.model, ai)
+            cost = rl.record_model_call(role.model, ai)
+            from .. import budget as budget_mod
+
+            if not calibration.is_offline_sample(ai):
+                budget_mod.record(
+                    spend_task,
+                    cost_cny=cost,
+                    input_tokens=int(usage.get("input_tokens", 0) or 0),
+                    output_tokens=int(usage.get("output_tokens", 0) or 0),
+                )
             result["tokens_used"] = int(result["tokens_used"]) + int(usage.get("input_tokens", 0)) + int(
                 usage.get("output_tokens", 0)
             )
@@ -415,8 +471,12 @@ def run_subagent(
     model_factory=None,
     checkpointer=None,
     grants: dict[str, Any] | None = None,
+    task_id: str | None = None,
 ) -> DelegationResult:
-    """跑一次子 Agent，返回结构化回执。"""
+    """跑一次子 Agent，返回结构化回执。
+
+    task_id：这条花费记到哪个任务头上（父任务）。不给就记到自己的线程上。
+    """
     role = get_role(str(request.get("role", "")))
     app = build_subagent_graph(
         role.key,
@@ -425,6 +485,7 @@ def run_subagent(
         model_factory=model_factory,
         checkpointer=checkpointer,
         grants=grants,
+        task_id=task_id,
     )
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 40}
     state = app.invoke(
