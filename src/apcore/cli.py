@@ -488,6 +488,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("数字分身出口与界面", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 44. 预授权登记（身份 ≠ 授权）==")
+    try:
+        ok_all = _doctor_preauth(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("预授权登记（身份 ≠ 授权）", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -2158,6 +2164,7 @@ def cmd_twin(args: argparse.Namespace) -> int:
                 request_text=text,
                 gaps=gaps,
                 request_source=getattr(args, "request_source", "") or "",
+                preauth_id=getattr(args, "preauth", "") or "",
             )
             result = portal.submit(req)
         except Exception as exc:  # noqa: BLE001 材料不合规 → 报清楚原因
@@ -2219,6 +2226,94 @@ def cmd_twin(args: argparse.Namespace) -> int:
             print(f"  不能：{item['cannot_do']}")
             print(f"  失败：{item['failure']}")
         return 0
+
+    print("未知子命令")
+    return 2
+
+
+def cmd_preauth(args: argparse.Namespace) -> int:
+    """预授权台账：登记、看、撤销。
+
+    **身份 ≠ 授权**：登记一份授权跟"看"一份授权不是一回事。
+    这里登记的每一份授权都必须写清四项——范围、期限、预算、来源，
+    缺一项就拒（少记一项，事后就少一样能对账的东西）。
+
+    预算至少要有一项上限（次数或金额）：不限预算的授权等于没有预算。
+    """
+    from . import preauth as preauth_mod
+
+    sub = getattr(args, "sub", "")
+
+    if sub == "list":
+        items = preauth_mod.list_preauths(
+            include_revoked=bool(getattr(args, "all", False))
+        )
+        if not items:
+            print("（没有预授权：每次动作都走当场身份授权）")
+            return 0
+        for item in items:
+            state = "有效" if item.active else ("已撤销" if item.revoked else "已过期")
+            budget = []
+            if item.max_calls > 0:
+                budget.append(f"最多 {item.max_calls} 次（剩 {item.calls_left}）")
+            if item.max_cost_cny > 0:
+                budget.append(f"最多 {item.max_cost_cny} 元")
+            print(f"{item.id}  [{state}]")
+            print(f"  范围：{'、'.join(item.scope)}")
+            print(f"  期限：{item.expires_at}")
+            print(f"  预算：{' · '.join(budget) if budget else '不限'}")
+            print(f"  来源：{item.source}")
+            if item.note:
+                print(f"  备注：{item.note}")
+        return 0
+
+    if sub == "add":
+        scopes = []
+        for raw in getattr(args, "scope", []) or []:
+            scopes.extend(
+                s.strip() for s in str(raw).split(",") if s.strip()
+            )
+        try:
+            item = preauth_mod.register(
+                scope=scopes,
+                expires_at=getattr(args, "expires_at", ""),
+                source=getattr(args, "source", ""),
+                max_calls=getattr(args, "max_calls", 0) or 0,
+                max_cost_cny=getattr(args, "max_cost_cny", 0.0) or 0.0,
+                granted_by=getattr(args, "granted_by", "") or "",
+                note=getattr(args, "note", "") or "",
+            )
+        except preauth_mod.PreAuthError as exc:
+            print(f"登记被拒：{exc}")
+            return 2
+        print(f"已登记：{item.id}")
+        print(f"  范围：{'、'.join(item.scope)}")
+        print(f"  期限：{item.expires_at}")
+        print(f"  来源：{item.source}")
+        return 0
+
+    if sub == "revoke":
+        try:
+            item = preauth_mod.revoke(
+                getattr(args, "preauth_id", ""),
+                reason=getattr(args, "reason", "") or "",
+            )
+        except preauth_mod.PreAuthError as exc:
+            print(f"撤销失败：{exc}")
+            return 1
+        print(f"已撤销：{item.id}（立刻生效）")
+        return 0
+
+    if sub == "check":
+        decision = preauth_mod.check(
+            getattr(args, "action", ""),
+            preauth_id=getattr(args, "preauth_id", "") or "",
+        )
+        if decision.allowed:
+            print(f"在授权范围内（{decision.preauth_id}）")
+            return 0
+        print(f"不在授权范围内：{decision.reason}")
+        return 1
 
     print("未知子命令")
     return 2
@@ -5302,6 +5397,230 @@ def _doctor_maef_portal(ok_all: bool) -> bool:
     return ok_all
 
 
+def _doctor_preauth(ok_all: bool) -> bool:
+    """自检：预授权登记（身份 ≠ 授权）。
+
+    要验六件事：
+    - **四项缺一不可**：范围/期限/预算/来源，少一项就拒；
+    - **预算至少一项上限**：不限预算的授权不给登记；
+    - **超范围本地拒**：请求一个字节都不发出去；
+    - **过期被拒**：到期即失效，不自动续期；
+    - **预算用尽被拒**：次数用完就不给再做；
+    - **撤销立刻生效**：撤销后立刻不认。
+
+    另外还要验：登记内容**可回读**（范围/期限/预算/来源都记得住）。
+
+    全程在临时目录里跑（离线替身），不碰主人真实的 .agent/，不花钱。
+    """
+    import os
+    import tempfile
+    from datetime import datetime, timedelta
+
+    from .settings import get_settings
+
+    old_home = os.environ.get("AP_HOME", "")
+    old_offline = os.environ.get("AP_MAEF_OFFLINE", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-preauth-") as tmp:
+        tmp_path = Path(tmp)
+        os.environ["AP_HOME"] = str(tmp_path / "home")
+        os.environ["AP_MAEF_OFFLINE"] = "1"
+        get_settings.cache_clear()
+        try:
+            from starlette.testclient import TestClient
+
+            from . import preauth as preauth_mod
+            from .api import app
+            from .adapters.maef import guard as guard_mod
+            from .adapters.maef.portal import MaefPortal, MaefSubmitRequest
+
+            tomorrow = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+            yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+
+            with TestClient(app) as tc:
+                # ① 缺来源 → 拒
+                bad = tc.post(
+                    "/v1/preauths",
+                    json={
+                        "scope": ["maef.submit"],
+                        "expires_at": tomorrow,
+                        "source": "",
+                        "max_calls": 3,
+                    },
+                )
+                assert bad.status_code == 400, bad.text
+
+                # ② 缺期限 → 拒
+                bad = tc.post(
+                    "/v1/preauths",
+                    json={
+                        "scope": ["maef.submit"],
+                        "expires_at": "",
+                        "source": "主人原话",
+                        "max_calls": 3,
+                    },
+                )
+                assert bad.status_code == 400, bad.text
+
+                # ③ 缺预算 → 拒（不限预算的授权不给登记）
+                bad = tc.post(
+                    "/v1/preauths",
+                    json={
+                        "scope": ["maef.submit"],
+                        "expires_at": tomorrow,
+                        "source": "主人原话",
+                        "max_calls": 0,
+                        "max_cost_cny": 0,
+                    },
+                )
+                assert bad.status_code == 400, bad.text
+
+                # ④ 缺范围 → 拒
+                bad = tc.post(
+                    "/v1/preauths",
+                    json={
+                        "scope": [],
+                        "expires_at": tomorrow,
+                        "source": "主人原话",
+                        "max_calls": 3,
+                    },
+                )
+                assert bad.status_code == 400, bad.text
+
+                # ⑤ 登记一条正常的，**内容可回读**
+                created = tc.post(
+                    "/v1/preauths",
+                    json={
+                        "scope": ["maef.submit"],
+                        "expires_at": tomorrow,
+                        "source": "主人原话",
+                        "max_calls": 2,
+                        "max_cost_cny": 5.0,
+                        "granted_by": "主人",
+                        "note": "本轮演示",
+                    },
+                )
+                assert created.status_code == 200, created.text
+                item = created.json()
+                assert item["id"], item
+                assert item["scope"] == ["maef.submit"], item
+                assert item["source"] == "主人原话", item
+                assert item["max_calls"] == 2, item
+                assert item["active"] is True, item
+
+                listed = tc.get("/v1/preauths").json()["items"]
+                assert any(x["id"] == item["id"] for x in listed), listed
+
+                # ⑥ 超出范围的动作 → 被拒（本地拒，请求不发）
+                denied = tc.post(
+                    "/v1/preauths/check",
+                    params={"action": "maef.run", "preauth_id": item["id"]},
+                )
+                assert denied.status_code == 200, denied.text
+                assert denied.json()["allowed"] is False, denied.text
+                assert "范围" in denied.json()["reason"], denied.text
+
+                # ⑦ 覆盖范围内的动作 → 放行
+                allowed = tc.post(
+                    "/v1/preauths/check",
+                    params={"action": "maef.submit", "preauth_id": item["id"]},
+                )
+                assert allowed.json()["allowed"] is True, allowed.text
+
+                # ⑧ 过期 → 被拒
+                expired = tc.post(
+                    "/v1/preauths",
+                    json={
+                        "scope": ["maef.submit"],
+                        "expires_at": yesterday,
+                        "source": "主人原话",
+                        "max_calls": 3,
+                    },
+                )
+                assert expired.status_code == 200, expired.text
+                expired_id = expired.json()["id"]
+                assert expired.json()["expired"] is True, expired.text
+                out = tc.post(
+                    "/v1/preauths/check",
+                    params={"action": "maef.submit", "preauth_id": expired_id},
+                )
+                assert out.json()["allowed"] is False, out.text
+
+                # ⑨ 预算用尽 → 被拒
+                once = tc.post(
+                    "/v1/preauths",
+                    json={
+                        "scope": ["maef.submit"],
+                        "expires_at": tomorrow,
+                        "source": "主人原话",
+                        "max_calls": 1,
+                    },
+                )
+                once_id = once.json()["id"]
+                assert guard_mod.require(
+                    guard_mod.ACTION_SUBMIT, preauth_id=once_id
+                ) == once_id
+                guard_mod.record_use(once_id, calls=1)
+                spent = tc.post(
+                    "/v1/preauths/check",
+                    params={"action": "maef.submit", "preauth_id": once_id},
+                )
+                assert spent.json()["allowed"] is False, spent.text
+                assert "次数" in spent.json()["reason"], spent.text
+
+                # ⑩ 撤销 → 立刻生效
+                revoked = tc.post(f"/v1/preauths/{item['id']}/revoke")
+                assert revoked.status_code == 200, revoked.text
+                assert revoked.json()["revoked"] is True, revoked.text
+                after = tc.post(
+                    "/v1/preauths/check",
+                    params={"action": "maef.submit", "preauth_id": item["id"]},
+                )
+                assert after.json()["allowed"] is False, after.text
+
+                # ⑪ 门面上：超范围的动作**请求根本没发出去**
+                portal = MaefPortal.for_tenant()
+                refused = portal.submit(
+                    MaefSubmitRequest(
+                        request_text="把登录页按钮改成品牌色。",
+                        preauth_id=once_id,  # 预算已用尽
+                    )
+                )
+                assert refused.outcome == "refused", refused
+                assert "次数" in refused.reason, refused
+
+                # ⑫ 台账落在租户自己的目录里，跨进程还在
+                path = preauth_mod.ledger_path()
+                assert path.exists(), path
+                assert path.name == "preauth.json", path
+                again = preauth_mod.get(item["id"])
+                assert again is not None and again.revoked, again
+
+                # ⑬ 核心不认识领域名：动作名对核心是不透明字符串
+                from . import preauth as core_preauth
+
+                assert core_preauth.scope_matches("maef.*", "maef.submit")
+                assert not core_preauth.scope_matches("maef.submit", "maef.run")
+                assert core_preauth.scope_matches("*", "anything.at.all")
+                assert not core_preauth.scope_matches("maef.submit", "maef.submit.x")
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            if old_offline:
+                os.environ["AP_MAEF_OFFLINE"] = old_offline
+            else:
+                os.environ.pop("AP_MAEF_OFFLINE", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "预授权登记（身份 ≠ 授权）",
+        "实测：缺范围/期限/预算/来源都拒；登记内容可回读；超范围、过期、预算用尽、"
+        "已撤销一律本地拒且请求不发；台账落租户目录跨进程还在",
+    )
+    return ok_all
+
+
 def _seed_thread(store, thread_id: str, messages) -> None:
     """往临时状态库里塞一条对话（自检与回归测试用）。"""
     from langgraph.checkpoint.base import empty_checkpoint
@@ -5419,6 +5738,11 @@ def main(argv: list[str] | None = None) -> int:
         help='一条补齐："类别|缺的是什么|补的是什么|依据是什么"（可重复）',
     )
     p_ts.add_argument("--request-source", default="", help="原话来源（谁说的、什么时候）")
+    p_ts.add_argument(
+        "--preauth",
+        default="",
+        help="凭哪份预授权发起（如 PA-01）；这份授权必须覆盖 maef.submit",
+    )
     p_ts.set_defaults(func=cmd_twin)
 
     p_tr = p_twin_sub.add_parser("rounds", help="列出轮次（只有引用与状态，没有结论）")
@@ -5436,6 +5760,42 @@ def main(argv: list[str] | None = None) -> int:
 
     p_te = p_twin_sub.add_parser("entries", help="入口清单（能传什么/不能做什么/失败语义）")
     p_te.set_defaults(func=cmd_twin)
+
+    p_pa = sub.add_parser(
+        "preauth", help="预授权台账：登记 / 看 / 撤销（身份 ≠ 授权）"
+    )
+    p_pa_sub = p_pa.add_subparsers(dest="sub", required=True)
+
+    p_pal = p_pa_sub.add_parser("list", help="看预授权（默认只给还有效的）")
+    p_pal.add_argument("--all", action="store_true", help="含已撤销/已过期的")
+    p_pal.set_defaults(func=cmd_preauth)
+
+    p_paa = p_pa_sub.add_parser("add", help="登记一条预授权（四项缺一不可）")
+    p_paa.add_argument(
+        "--scope",
+        action="append",
+        default=[],
+        help="授权范围（可重复，或逗号分隔）；支持 maef.* 这种前缀",
+    )
+    p_paa.add_argument("--expires-at", default="", help="期限：YYYY-MM-DD 或完整时间")
+    p_paa.add_argument("--source", default="", help="来源：这份授权从哪来")
+    p_paa.add_argument("--max-calls", type=int, default=0, help="最多做几次（0 = 不限这一项）")
+    p_paa.add_argument(
+        "--max-cost-cny", type=float, default=0.0, help="最多花多少元（0 = 不限这一项）"
+    )
+    p_paa.add_argument("--granted-by", default="", help="谁给的")
+    p_paa.add_argument("--note", default="", help="备注")
+    p_paa.set_defaults(func=cmd_preauth)
+
+    p_par = p_pa_sub.add_parser("revoke", help="撤销一条预授权（立刻生效）")
+    p_par.add_argument("preauth_id", help="预授权号")
+    p_par.add_argument("--reason", default="", help="撤销原因")
+    p_par.set_defaults(func=cmd_preauth)
+
+    p_pac = p_pa_sub.add_parser("check", help="问一句这个动作在不在授权范围内")
+    p_pac.add_argument("action", help="动作名（如 maef.submit）")
+    p_pac.add_argument("--preauth-id", default="", help="只验这一条（留空 = 找任一条覆盖的）")
+    p_pac.set_defaults(func=cmd_preauth)
 
     p_appr = sub.add_parser("approvals", help="列出等待人工批准的清单")
     p_appr.add_argument("--thread", default="", help="只看待某个 thread 的")

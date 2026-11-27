@@ -577,6 +577,68 @@ class ApcoreClient(BaseClient):
         body = self._request("GET", "/v1/maef/entries")
         return list(body.get("items", []))
 
+    # --- 预授权（身份 ≠ 授权）---------------------------------------------
+
+    def preauth_list(self, *, include_all: bool = False) -> list[Any]:
+        """预授权台账（默认只给还有效的）。"""
+        from ..contract import PreAuthView
+
+        params = {"include_all": "true"} if include_all else None
+        body = self._request("GET", "/v1/preauths", params=params)
+        return [PreAuthView(**x) for x in body.get("items", [])]
+
+    def preauth_register(
+        self,
+        *,
+        scope: list[str],
+        expires_at: str,
+        source: str,
+        max_calls: int = 0,
+        max_cost_cny: float = 0.0,
+        granted_by: str = "",
+        note: str = "",
+    ) -> Any:
+        """登记一条预授权：范围、期限、预算、来源，缺一项就拒。"""
+        from ..contract import PreAuthRequest, PreAuthView
+
+        req = PreAuthRequest(
+            scope=list(scope),
+            expires_at=expires_at,
+            source=source,
+            max_calls=max_calls,
+            max_cost_cny=max_cost_cny,
+            granted_by=granted_by,
+            note=note,
+        )
+        return PreAuthView(
+            **self._request("POST", "/v1/preauths", json_body=req.model_dump())
+        )
+
+    def preauth_revoke(self, preauth_id: str, *, reason: str = "") -> Any:
+        """撤销一条预授权（立刻生效）。"""
+        from ..contract import PreAuthView
+
+        params = {"reason": reason} if reason else None
+        return PreAuthView(
+            **self._request(
+                "POST", f"/v1/preauths/{preauth_id}/revoke", params=params
+            )
+        )
+
+    def preauth_check(
+        self, action: str, *, preauth_id: str = "", cost_cny: float = 0.0
+    ) -> dict[str, Any]:
+        """问一句这个动作在不在授权范围内（只报告，不放行）。"""
+        return self._request(
+            "POST",
+            "/v1/preauths/check",
+            params={
+                "action": action,
+                "preauth_id": preauth_id,
+                "cost_cny": cost_cny,
+            },
+        )
+
     def events(self, run_id: str) -> Iterator[Event]:
         """订阅事件流（SSE）。"""
         with self._client.stream(
@@ -830,6 +892,82 @@ class LocalClient(BaseClient):
         from ..adapters.maef.portal import MaefPortal
 
         return MaefPortal.entries()
+
+    # --- 预授权（身份 ≠ 授权）---------------------------------------------
+
+    def preauth_list(self, *, include_all: bool = False) -> list[Any]:
+        """预授权台账（默认只给还有效的）。"""
+        from .. import service
+        from ..contract import PreAuthView
+
+        with self._scope():
+            try:
+                items = service.list_preauths(self._identity, include_all=include_all)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+            return [PreAuthView(**i.model_dump()) for i in items]
+
+    def preauth_register(
+        self,
+        *,
+        scope: list[str],
+        expires_at: str,
+        source: str,
+        max_calls: int = 0,
+        max_cost_cny: float = 0.0,
+        granted_by: str = "",
+        note: str = "",
+    ) -> Any:
+        """登记一条预授权：范围、期限、预算、来源，缺一项就拒。"""
+        from .. import service
+        from ..contract import PreAuthRequest, PreAuthView
+
+        req = PreAuthRequest(
+            scope=list(scope),
+            expires_at=expires_at,
+            source=source,
+            max_calls=max_calls,
+            max_cost_cny=max_cost_cny,
+            granted_by=granted_by,
+            note=note,
+        )
+        with self._scope():
+            try:
+                item = service.register_preauth(req, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+            return PreAuthView(**item.model_dump())
+
+    def preauth_revoke(self, preauth_id: str, *, reason: str = "") -> Any:
+        """撤销一条预授权（立刻生效）。"""
+        from .. import service
+        from ..contract import PreAuthView
+
+        with self._scope():
+            try:
+                item = service.revoke_preauth(
+                    preauth_id, self._identity, reason=reason
+                )
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+            return PreAuthView(**item.model_dump())
+
+    def preauth_check(
+        self, action: str, *, preauth_id: str = "", cost_cny: float = 0.0
+    ) -> dict[str, Any]:
+        """问一句这个动作在不在授权范围内（只报告，不放行）。"""
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.check_preauth(
+                    action,
+                    self._identity,
+                    preauth_id=preauth_id,
+                    cost_cny=cost_cny,
+                )
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
 
     # --- 访问令牌 -----------------------------------------------------------
 

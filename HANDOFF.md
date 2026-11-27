@@ -557,6 +557,26 @@
   离线替身由 `AP_MAEF_OFFLINE=1` 或 `config/maef.yaml` 的 `maef.offline` 触发
   （替身与真身共用同一份入口契约，不会比真身宽松）；
   doctor 第 43 项自检；回归 `tests/test_maef_portal.py`（22 例）。
+- **阶段 10（预授权登记）已交付**：
+  - **领域无关的核心模块** `src/apcore/preauth.py`（加进 `core_boundary.py` 的核心清单）：
+    只认四个通用字段，**缺一项就不算授权**（不留"默认授权"后门）：
+    范围（动作名不透明，各领域自己定义）／期限（到期即失效，不自动续期）／
+    预算（至少填一项上限：次数或金额；不限预算=没有预算）／来源；
+  - **范围匹配**支持 `*` 与 `x.*`，其它**全等**——不做前缀猜测，避免"看起来像"就放行；
+  - **登记 ≠ 放行**：超范围／过期／超预算／已撤销一律**本地拒**（请求一个字节都不发），
+    理由说人话（主人要能一眼看出哪一项不满足）；
+  - 台账落租户 `state/preauth.json`：跨进程在、撤销立刻生效；
+  - **MAEF 侧对接** `src/apcore/adapters/maef/guard.py`：动作名 `maef.submit` / `maef.run` /
+    `maef.resume` / `maef.report` / `maef.build-*` 由 MAEF 侧定义，核心不认识这些名字；
+    门面 `submit` 凭 `preauth_id` 发起时**先本地校验**，超范围直接拒（请求不发），
+    成功后记一次用量；
+  - **服务层** `service.py`：`list_preauths` / `register_preauth` / `revoke_preauth` /
+    `check_preauth`；权限档沿用 `read`（看）与 `approve`（登记/撤销），**没新增**；
+  - **出口**：HTTP `GET/POST /v1/preauths`、`POST /v1/preauths/{id}/revoke`、
+    `POST /v1/preauths/check`；SDK 两个实现各有 `preauth_list` / `preauth_register` /
+    `preauth_revoke` / `preauth_check`；控制台新增"预授权"标签页（登记/看/撤销）；
+    命令行 `ap preauth list|add|revoke|check`；
+  - doctor 第 44 项自检；回归 `tests/test_preauth.py`（29 例）。
 
 ---
 

@@ -145,6 +145,13 @@ const ApClient = (() => {
     maefPending: () => request('GET', '/v1/maef/pending'),
     maefGaps: () => request('GET', '/v1/maef/gaps'),
     maefEntries: () => request('GET', '/v1/maef/entries'),
+
+    // --- 预授权（身份 ≠ 授权）-------------------------------------------
+    // 登记 = 给权限；查看 = 读。撤销立刻生效。
+    preauthList: opts => request('GET', '/v1/preauths', { params: opts || {} }),
+    preauthRegister: payload => request('POST', '/v1/preauths', { body: payload }),
+    preauthRevoke: (id, reason) => request('POST', '/v1/preauths/' + encodeURIComponent(id) + '/revoke', { params: { reason: reason || '' } }),
+    preauthCheck: (action, preauthId) => request('POST', '/v1/preauths/check', { params: { action: action, preauth_id: preauthId || '' } }),
   };
 
   /* 事件流（SSE）。

@@ -25,6 +25,7 @@ CORE_RUNTIME_MODULES = (
     "runcfg.py",
     "scenario.py",
     "budget.py",
+    "preauth.py",
     "ratelimit.py",
     "tools.py",
     "tool_gate.py",

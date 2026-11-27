@@ -44,6 +44,8 @@ from .contract import (
     Event,
     HealthView,
     ModelTestRequest,
+    PreAuthRequest,
+    PreAuthView,
     RateLimitView,
     RestoreRequest,
     RestoreResultView,
@@ -557,6 +559,124 @@ def revoke_constraint(entry_id: str, identity: Identity) -> ConstraintView:
         result="ok",
     )
     return _constraint_view(target)
+
+
+# --------------------------------------------------------------------------
+# 预授权台账
+# --------------------------------------------------------------------------
+#
+# 口径：**身份 ≠ 授权**。
+# 登记一份授权跟"看"一份授权不是一回事——
+# 看是读（跟读对话同档），登记与撤销是"给权限/收权限"（跟给审批结论同档）。
+# 没有新增权限档。
+
+
+def list_preauths(
+    identity: Identity, *, include_all: bool = False
+) -> list[PreAuthView]:
+    """看当前租户的预授权台账。
+
+    默认只给**还有效**的（没被撤、没过期）；`include_all=True` 才把失效的也列出来
+    ——失效的也要能查：事后对账要看得见"当时有过、现在没了"。
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from . import preauth as preauth_mod
+
+    items = preauth_mod.list_preauths(
+        include_revoked=include_all, tenant_id=identity.tenant_id
+    )
+    return [_preauth_view(item) for item in items]
+
+
+def register_preauth(req: PreAuthRequest, identity: Identity) -> PreAuthView:
+    """登记一条预授权。
+
+    **四项缺一不可**（范围/期限/预算/来源），缺一项就拒——
+    少记一项，事后就少一样能对账的东西。
+    """
+    require_scope(identity, contract.SCOPE_APPROVE)
+    from . import preauth as preauth_mod
+
+    try:
+        item = preauth_mod.register(
+            scope=list(req.scope),
+            expires_at=req.expires_at,
+            source=req.source,
+            max_calls=req.max_calls,
+            max_cost_cny=req.max_cost_cny,
+            granted_by=req.granted_by or identity.principal,
+            note=req.note,
+            tenant_id=identity.tenant_id,
+        )
+    except preauth_mod.PreAuthError as exc:
+        raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+
+    _audit(
+        "preauth.registered",
+        identity,
+        preauth_id=item.id,
+        scope="|".join(item.scope),
+        expires_at=item.expires_at,
+        max_calls=item.max_calls,
+        max_cost_cny=item.max_cost_cny,
+        source=item.source,
+        result="ok",
+    )
+    return _preauth_view(item)
+
+
+def revoke_preauth(
+    preauth_id: str, identity: Identity, *, reason: str = ""
+) -> PreAuthView:
+    """撤销一条预授权。撤销立刻生效。"""
+    require_scope(identity, contract.SCOPE_APPROVE)
+    from . import preauth as preauth_mod
+
+    try:
+        item = preauth_mod.revoke(
+            preauth_id, reason=reason, tenant_id=identity.tenant_id
+        )
+    except preauth_mod.PreAuthError as exc:
+        raise ServiceError(contract.ERROR_NOT_FOUND, str(exc)) from exc
+
+    _audit(
+        "preauth.revoked",
+        identity,
+        preauth_id=item.id,
+        reason=reason,
+        result="ok",
+    )
+    return _preauth_view(item)
+
+
+def check_preauth(
+    action: str,
+    identity: Identity,
+    *,
+    preauth_id: str = "",
+    cost_cny: float = 0.0,
+) -> dict[str, Any]:
+    """问一句：这个动作在不在授权范围内？
+
+    动作名由各领域自己定义（MAEF 那边形如 `maef.submit`），核心不认识这些名字——
+    核心只管"范围匹配 + 期限 + 预算"，不管那个动作是什么意思。
+
+    只报告，不放行：真正的放行发生在动作发生的那一刻（适配层调用前）。
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from . import preauth as preauth_mod
+
+    decision = preauth_mod.check(
+        action,
+        preauth_id=preauth_id,
+        cost_cny=cost_cny,
+        tenant_id=identity.tenant_id,
+    )
+    return decision.as_dict()
+
+
+def _preauth_view(item: Any) -> PreAuthView:
+    return PreAuthView(**item.as_dict())
 
 
 def _constraint_view(item: Any) -> ConstraintView:

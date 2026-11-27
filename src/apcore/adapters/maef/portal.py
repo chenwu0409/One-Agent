@@ -21,6 +21,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from . import entries as entry_specs
+from . import guard as guard_mod
 from . import handles as handle_mod
 from . import ledger as ledger_mod
 from . import materials as mat
@@ -49,6 +50,9 @@ class MaefSubmitRequest(BaseModel):
     request_text: str = Field(min_length=1)
     gaps: list[MaefGapSpec] = Field(default_factory=list)
     request_source: str = ""
+    # 凭哪份预授权发起（留空 = 走当场身份授权那道道）。
+    # 给了就必须覆盖 `maef.submit`，否则本地拒、请求不发。
+    preauth_id: str = ""
 
 
 class MaefRoundView(BaseModel):
@@ -119,11 +123,13 @@ class MaefPortal:
         handles: handle_mod.HandleLedger,
         *,
         home: Path | str,
+        tenant_id: str = "",
     ):
         self.client = client
         self.ledger = ledger
         self.handles = handles
         self.home = Path(home)
+        self.tenant_id = tenant_id
 
     # -- 装配 -------------------------------------------------------------
 
@@ -150,12 +156,33 @@ class MaefPortal:
             ledger=ledger_mod.Ledger.for_tenant(tenant_id),
             handles=handle_mod.HandleLedger.for_tenant(tenant_id),
             home=home,
+            tenant_id=tenant_id or "",
         )
 
     # -- 1. 发起 ----------------------------------------------------------
 
     def submit(self, req: MaefSubmitRequest) -> MaefSubmitResult:
-        """发起一次：原话与补齐 → 两个文件 → MAEF 冻结 → 读回来核对。"""
+        """发起一次：原话与补齐 → 两个文件 → MAEF 冻结 → 读回来核对。
+
+        凭预授权发起时，**先本地校验**：这份授权必须覆盖 `maef.submit`，
+        否则一个字节都不发出去，直接如实呈报理由。
+        """
+        used_preauth = ""
+        if getattr(req, "preauth_id", ""):
+            try:
+                used_preauth = guard_mod.require(
+                    guard_mod.ACTION_SUBMIT,
+                    preauth_id=req.preauth_id,
+                    tenant_id=self.tenant_id or None,
+                )
+            except guard_mod.GuardError as exc:
+                # 超范围 → 本地拒，请求没发出去
+                return MaefSubmitResult(
+                    outcome="refused",
+                    reason=str(exc),
+                    problems=[str(exc)],
+                )
+
         items = mat.build(
             req.request_text,
             [
@@ -186,6 +213,11 @@ class MaefPortal:
                 package_digest=str(result.data.get("package_digest") or ""),
                 note=f"材料已冻结（{len(items.gaps)} 条补齐）",
             )
+            if used_preauth:
+                # 授权用掉一次就记一次（次数/预算随之递减）
+                guard_mod.record_use(
+                    used_preauth, calls=1, tenant_id=self.tenant_id or None
+                )
 
         return MaefSubmitResult(
             outcome=result.outcome,

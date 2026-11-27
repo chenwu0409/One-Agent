@@ -284,6 +284,48 @@ class ModelTestRequest(BaseModel):
     base_url: str | None = None
 
 
+class PreAuthRequest(BaseModel):
+    """登记一条预授权。
+
+    **四项缺一不可**：范围、期限、预算、来源。少记一项，事后就少一样能对账的东西。
+    预算至少要有一项上限（次数或金额）——不限预算的授权等于没有预算。
+
+    这里**不做**长度校验：缺项由业务层拒，并给出说人话的理由
+    （"缺来源：这份授权从哪来，得写清楚"），比框架的字段校验好懂。
+    """
+
+    scope: list[str] = Field(default_factory=list)  # 这次授权管哪些动作（动作名由各领域自己定义）
+    expires_at: str = ""  # 期限：到什么时候为止
+    source: str = ""  # 来源：这份授权从哪来
+    max_calls: int = 0  # 最多做几次（0 = 不限这一项）
+    max_cost_cny: float = 0.0  # 最多花多少（0 = 不限这一项）
+    granted_by: str = ""  # 谁给的
+    note: str = ""
+
+
+class PreAuthView(BaseModel):
+    """一条预授权的对外视图。"""
+
+    id: str
+    scope: list[str] = Field(default_factory=list)
+    expires_at: str = ""
+    max_calls: int = 0
+    max_cost_cny: float = 0.0
+    source: str = ""
+    granted_by: str = ""
+    note: str = ""
+    created_at: str = ""
+    revoked: bool = False
+    revoked_at: str = ""
+    revoked_reason: str = ""
+    calls_used: int = 0
+    cost_used_cny: float = 0.0
+    active: bool = True
+    expired: bool = False
+    calls_left: int = -1
+    cost_left_cny: float = -1.0
+
+
 class TokenIssueRequest(BaseModel):
     """签发一把访问令牌。
 

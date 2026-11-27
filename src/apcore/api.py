@@ -25,6 +25,7 @@ from .contract import (
     CredentialRequest,
     ErrorResponse,
     ModelTestRequest,
+    PreAuthRequest,
     RestoreRequest,
     RunRequest,
     RunResponse,
@@ -335,6 +336,62 @@ def v1_revoke_constraint(entry_id: str, request: Request) -> dict[str, Any]:
     identity = current_identity(request)
     try:
         return service.revoke_constraint(entry_id, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+# --------------------------------------------------------------------------
+# 预授权（阶段 10：身份 ≠ 授权）
+# --------------------------------------------------------------------------
+#
+# 登记一份授权跟看一份授权不是一回事：
+# 看是读（跟读对话同档），登记与撤销是"给权限/收权限"（跟给审批结论同档）。
+# 没有新增权限档。
+
+
+@app.get("/v1/preauths")
+def v1_list_preauths(request: Request, include_all: bool = False) -> dict[str, Any]:
+    """看当前租户的预授权台账（默认只给还有效的）。"""
+    identity = current_identity(request)
+    try:
+        items = service.list_preauths(identity, include_all=include_all)
+        return {"items": [i.model_dump() for i in items]}
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/preauths")
+def v1_register_preauth(request: Request, req: PreAuthRequest) -> dict[str, Any]:
+    """登记一条预授权：范围、期限、预算、来源，缺一项就拒。"""
+    identity = current_identity(request)
+    try:
+        return service.register_preauth(req, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/preauths/{preauth_id}/revoke")
+def v1_revoke_preauth(
+    preauth_id: str, request: Request, reason: str = ""
+) -> dict[str, Any]:
+    """撤销一条预授权（立刻生效）。"""
+    identity = current_identity(request)
+    try:
+        return service.revoke_preauth(preauth_id, identity, reason=reason).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/preauths/check")
+def v1_check_preauth(
+    request: Request, action: str, preauth_id: str = "", cost_cny: float = 0.0
+) -> dict[str, Any]:
+    """问一句这个动作在不在授权范围内（只报告，不放行）。"""
+    identity = current_identity(request)
+    try:
+        return service.check_preauth(
+            action, identity, preauth_id=preauth_id, cost_cny=cost_cny
+        )
     except service.ServiceError as exc:
         raise exc
 
