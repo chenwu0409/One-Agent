@@ -31,6 +31,7 @@ CORE_RUNTIME_MODULES = (
     "tool_gate.py",
     "sandbox.py",
     "runtime_ctx.py",
+    "projects.py",
     "observability.py",
     "settings.py",
     "approvals.py",
