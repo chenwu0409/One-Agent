@@ -120,6 +120,21 @@ EVENT_TYPES = (
 # --------------------------------------------------------------------------
 
 
+class GapSpec(BaseModel):
+    """一条补齐：缺的是什么、补的是什么、依据是什么。
+
+    核心层只守**一条领域无关的纪律**：补齐必须有依据——
+    没有依据的"补"就是替主人做方向决定，提交前就拒。
+    某一领域还要更严（比如只许补事实性缺口、类别有白名单），
+    由那一层自己的契约把关（核心不认识领域）。
+    """
+
+    kind: str = Field(min_length=1)  # 缺口类别（具体允许哪些，由那一层定义）
+    missing: str = Field(min_length=1)  # 缺的是什么
+    filled: str = Field(min_length=1)  # 补的是什么
+    basis: str = Field(min_length=1)  # 依据（来源）
+
+
 class RunRequest(BaseModel):
     """提交一个任务。"""
 
@@ -132,6 +147,13 @@ class RunRequest(BaseModel):
     # 场景（作用域）名：一份配置决定这一轮能用哪些能力。
     # 不给就是默认场景（不额外收放）。场景名会记进运行凭据，续跑不换场景。
     scenario: str | None = None
+    # --- 数字分身的两条通道（阶段 6） --------------------------------
+    # 原话：主人的话，逐字。给了它，任务描述走这条通道，不靠"整理过的需求"。
+    request_text: str = ""
+    # 补齐：只许补事实性缺口，每条都要有依据。
+    gaps: list[GapSpec] = Field(default_factory=list)
+    # 原话来源（谁说的、什么时候说的）——写进口径文件，便于回查。
+    request_source: str = ""
 
 
 class RunResponse(BaseModel):

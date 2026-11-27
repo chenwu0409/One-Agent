@@ -464,6 +464,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("MAEF 入口契约（能传什么/不能做什么/失败语义）", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 40. 需求保真（原话与补齐分开） ==")
+    try:
+        ok_all = _doctor_maef_materials(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("需求保真（原话与补齐分开）", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -4729,6 +4735,118 @@ def _doctor_maef_entries(ok_all: bool) -> bool:
         "MAEF 入口契约（能传什么/不能做什么/失败语义）",
         "每个入口都有三句话；禁的参数与缺的必填本地就拦下、请求不发出去；"
         "命令与参数跟 MAEF CLI 现状一致；读类入口明确要 JSON",
+    )
+    return ok_all
+
+
+def _doctor_maef_materials(ok_all: bool) -> bool:
+    """需求保真自检：原话与补齐分开，prepare 之后仍可分辨。
+
+    要验四件事：
+    - **逐字**：原话落盘一个字都不改；
+    - **标注**：每条补齐都写清缺的是什么、补的是什么、依据是什么；
+    - **只许补事实**：缺依据、或方向类补齐 → 提交前就拒；
+    - **可回读**：冻结之后读回来核对：原话一致、补齐一条不少。
+
+    全程在临时目录里跑，不碰主人真实的 .agent/。
+    """
+    import os
+    import tempfile
+
+    from .settings import get_settings
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-materials-") as tmp:
+        tmp_path = Path(tmp)
+        os.environ["AP_HOME"] = str(tmp_path / "home")
+        get_settings.cache_clear()
+        try:
+            from .adapters.maef import FakeMaef
+            from .adapters.maef import materials as mat
+
+            request = "把登录页的按钮颜色改成品牌色，并补一条回归测试。"
+            gaps = [
+                {
+                    "kind": "文件路径",
+                    "missing": "登录页在哪个文件",
+                    "filled": "src/web/login.tsx",
+                    "basis": "项目目录结构",
+                }
+            ]
+            items = mat.build(request, gaps, request_source="主人 2026-11-27")
+
+            # 1. 两个文件；原话逐字
+            paths = items.write(tmp_path / "round")
+            assert paths["request"].read_text(encoding="utf-8") == request, "原话被改写了"
+            spec_text = paths["spec"].read_text(encoding="utf-8")
+            assert "缺的是：登录页在哪个文件" in spec_text
+            assert "补的是：src/web/login.tsx" in spec_text
+            assert "依据：项目目录结构" in spec_text
+            assert "补齐" not in paths["request"].read_text(encoding="utf-8"), (
+                "原话文件里混进了补齐"
+            )
+
+            # 2. 回读核对
+            verification = items.read_back(tmp_path / "round")
+            assert verification["ok"], verification
+            assert verification["request_verbatim"]
+
+            # 3. 缺依据的补齐被拒
+            try:
+                mat.build(
+                    request,
+                    [
+                        {
+                            "kind": "文件路径",
+                            "missing": "登录页在哪个文件",
+                            "filled": "src/web/login.tsx",
+                            "basis": "",
+                        }
+                    ],
+                )
+            except mat.MaterialError:
+                pass
+            else:
+                raise AssertionError("没有依据的补齐竟然被放过了")
+
+            # 4. 方向类补齐被拒
+            try:
+                mat.build(
+                    request,
+                    [
+                        {
+                            "kind": "技术方案",
+                            "missing": "用什么方案",
+                            "filled": "CSS 变量",
+                            "basis": "我觉得",
+                        }
+                    ],
+                )
+            except mat.MaterialError:
+                pass
+            else:
+                raise AssertionError("方向类补齐竟然被放过了")
+
+            # 5. 提交给替身冻结：仍是两份来源
+            fake = FakeMaef()
+            payload = mat.submit_prepare(fake, items, tmp_path / "round2")
+            assert payload["outcome"] == "ok", payload["reason"]
+            assert payload["verified"], payload
+            frozen = fake.frozen_materials()
+            key = payload["result"].data["package_digest"]
+            assert frozen[key]["request"] == request, "冻结后原话被改写了"
+            assert "补的是：src/web/login.tsx" in frozen[key]["spec"]
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "需求保真（原话与补齐分开）",
+        "原话逐字落盘；每条补齐都标注缺什么/补什么/依据什么；"
+        "缺依据与方向类补齐在提交前就拒；冻结后读回来仍可分辨",
     )
     return ok_all
 

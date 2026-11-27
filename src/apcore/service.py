@@ -128,6 +128,24 @@ def run_status(run_id: str) -> str:
 # --------------------------------------------------------------------------
 
 
+def _task_text(req: RunRequest) -> str:
+    """这一轮给 Agent 看的任务描述。
+
+    给了原话就走**两条通道**：原话逐字一块、补齐一块，标注清楚，
+    Agent 随时能分辨"哪句是主人说的、哪句是我补的"。
+    """
+    if not str(req.request_text or "").strip():
+        return req.task
+    lines = ["【原话（逐字，不得改写）】", req.request_text]
+    if req.gaps:
+        lines += ["", "【补齐（事实性缺口，依据已标注）】"]
+        for index, gap in enumerate(req.gaps, start=1):
+            lines.append(f"{index}. 缺的是：{gap.missing}")
+            lines.append(f"   补的是：{gap.filled}")
+            lines.append(f"   依据：{gap.basis}")
+    return "\n".join(lines)
+
+
 def _invoke(run_id: str, req: RunRequest, tenant_id: str) -> None:
     """后台跑一次任务（跑在调用方的租户作用域里）。"""
     from langchain_core.messages import AIMessage, HumanMessage
@@ -152,10 +170,11 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str) -> None:
         cfg = {"configurable": {"thread_id": run_id}, "recursion_limit": 60}
         from . import runcfg
 
+        task_text = _task_text(req)
         state = graph.invoke(
             {
-                "messages": [HumanMessage(content=req.task)],
-                "task": req.task,
+                "messages": [HumanMessage(content=task_text)],
+                "task": task_text,
                 # 运行凭据随状态落盘：续跑按原来的条件，不换场景
                 "run_credentials": runcfg.build(
                     profile=req.profile or None,
@@ -201,6 +220,23 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str) -> None:
         _set_run(run_id, status=contract.STATUS_FAILED, answer=str(exc))
 
 
+def _check_gaps(req: RunRequest) -> None:
+    """补齐的通用底线：**每条都要有依据**。
+
+    这条是领域无关的纪律，所以放在核心：没有依据的"补"就是替主人做决定，
+    不能混进去。某一领域还要更严（比如只许补事实性缺口），
+    由那一层自己的契约把关（MAEF 那边是 `adapters/maef/materials.py`）。
+
+    核心不认识任何领域，所以这里**不 import 适配层**。
+    """
+    for index, gap in enumerate(req.gaps, start=1):
+        if not str(gap.basis or "").strip():
+            raise ServiceError(
+                contract.ERROR_INVALID,
+                f"第 {index} 条补齐没有依据：没有依据的补齐就是替主人做决定，不许补",
+            )
+
+
 def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
     """提交一个任务，立即返回句柄（不阻塞等结果）。"""
     require_scope(identity, contract.SCOPE_RUN)
@@ -228,7 +264,27 @@ def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
                 str(verdict.get("reason") or "本轮任务的预算已用尽"),
             )
 
-    _set_run(run_id, status=contract.STATUS_RUNNING, answer=None)
+    # 两条通道（阶段 6）：原话与补齐分开传。补齐缺依据 → 提交前就拒。
+    _check_gaps(req)
+    materials = None
+    if str(req.request_text or "").strip():
+        materials = {
+            "request_text": req.request_text,
+            "request_source": req.request_source,
+            "gaps": [
+                {
+                    "kind": g.kind,
+                    "missing": g.missing,
+                    "filled": g.filled,
+                    "basis": g.basis,
+                }
+                for g in req.gaps
+            ],
+            "gap_count": len(req.gaps),
+            "verbatim": True,
+        }
+
+    _set_run(run_id, status=contract.STATUS_RUNNING, answer=None, materials=materials)
 
     # 后台线程不会自动继承上下文（租户作用域在里面），所以显式复制一份
     import contextvars

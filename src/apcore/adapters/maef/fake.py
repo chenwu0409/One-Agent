@@ -126,6 +126,21 @@ class FakeMaef:
         )
         if guard is not None:
             return guard
+        override = self._outcome_override("prepare")
+        if override == "fail":
+            return self._result(
+                "prepare",
+                {"ok": False, "reason": "冻结材料没跑完（演练用）"},
+                exit_code=EXIT_NOT_FINISHED,
+                outcome="not_finished",
+            )
+        if override == "refuse":
+            return self._result(
+                "prepare",
+                {"ok": False, "refused": True, "reason": "材料被拒绝（演练用）"},
+                exit_code=EXIT_REFUSED,
+                outcome="refused",
+            )
         req = Path(request_file)
         spec = Path(spec_file)
         if not req.exists():
