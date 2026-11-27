@@ -69,6 +69,12 @@ def replay_timeline(
         "checkpoints": len(items),
         "timeline": timeline,
     }
+    # 这一轮是用什么条件跑的（运行凭据）：回放时一眼能看出"当时是什么条件"
+    if items:
+        last_values = (items[-1].checkpoint or {}).get("channel_values", {}) or {}
+        creds = last_values.get("run_credentials")
+        if isinstance(creds, dict):
+            report["run_credentials"] = creds
     if include_trace:
         report["trace_events"] = _trace_events(thread_id)
     return report
@@ -77,6 +83,11 @@ def replay_timeline(
 def format_timeline(report: dict[str, Any]) -> str:
     """把回放报告渲染成可读文本（CLI 用）。"""
     lines = [f"thread: {report['thread_id']}  checkpoints: {report['checkpoints']}"]
+    creds = report.get("run_credentials")
+    if isinstance(creds, dict):
+        from ..runcfg import describe
+
+        lines.append(f"  这一轮的条件：{describe(creds)}")
     for item in report.get("timeline", []):
         lines.append(
             f"  {item['ts']}  step={item['step']}  msgs={item['messages']}  "

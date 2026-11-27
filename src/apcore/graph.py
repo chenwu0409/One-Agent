@@ -36,6 +36,7 @@ from .memory.assemble import (
     raw_estimate_messages,
 )
 from .models import METER, build_chat_model, guard_price_tier, route
+from . import runcfg
 from .runtime_ctx import get_grants, register_grants, register_model_factory
 from .settings import budget_for, checkpoint_keep, limits, snapshot_mode
 from .tool_gate import execute_one, plan as gate_plan, rejection_message, tool_map
@@ -54,6 +55,8 @@ class AgentState(TypedDict, total=False):
     done: bool
     # 可观测：按节点记账（随 checkpoint 落盘，换进程也还在）
     node_usage: dict[str, Any]
+    # 运行凭据：这一轮是用什么条件跑的（续跑必须按同样的条件，见 runcfg）
+    run_credentials: dict[str, Any]
     # 约束台账的扫描进度：已经扫到第几条消息（下一轮从这儿往后扫）
     promoted_upto: int
     # 熔断计数：工具连续失败、模型连续报错、压缩连续没收益
@@ -868,7 +871,37 @@ def run_task(
 
     遇到要人工审批的动作时，图会挂起（工具还没跑过），返回的状态里带
     `__interrupt__`；批完用 `ap resume` 从断点继续。
+
+    这一轮的条件（模型、预算档案、工具开关）会记成**运行凭据**放进状态里，
+    续跑时按凭据恢复——同一轮次不换条件（见 `runcfg`）。
     """
+    saver = checkpointer if checkpointer is not None else get_store().saver
+    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 60}
+
+    if resume and saver.get_tuple(config) is None:
+        # 该 thread 没有可续的状态，退化成一次全新运行
+        resume = False
+
+    creds = runcfg.build(
+        profile=profile,
+        model=force_model,
+        tools=tools_enabled,
+        tools_extra=[getattr(t, "name", "") for t in (extra_tools or [])],
+    )
+    if resume:
+        existing = runcfg.from_state(_state_values(saver, config))
+        if existing is not None:
+            # 续跑按原来的条件：调用方没说要改，就不许悄悄换
+            creds = runcfg.reconcile(
+                existing,
+                profile=profile,
+                model=force_model,
+                tools=tools_enabled if tools_enabled is not True else None,
+            )
+            profile = creds[runcfg.FIELD_PROFILE] or None
+            force_model = creds[runcfg.FIELD_MODEL] or None
+            tools_enabled = bool(creds[runcfg.FIELD_TOOLS])
+
     app = build_graph(
         thread_id=thread_id,
         profile=profile,
@@ -878,22 +911,36 @@ def run_task(
         tools_enabled=tools_enabled,
         extra_tools=extra_tools,
     )
-    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 60}
-
-    saver = checkpointer if checkpointer is not None else get_store().saver
-    if resume and saver.get_tuple(config) is None:
-        # 该 thread 没有可续的状态，退化成一次全新运行
-        resume = False
 
     if resume:
         result = app.invoke(None, config=config)
     else:
-        result = app.invoke({"messages": [HumanMessage(content=task)], "task": task}, config=config)
+        result = app.invoke(
+            {
+                "messages": [HumanMessage(content=task)],
+                "task": task,
+                "run_credentials": creds,
+            },
+            config=config,
+        )
 
     if snapshot:
         _write_audit_snapshot(thread_id, result, saver)
     _prune_checkpoints(thread_id)
     return result
+
+
+def _state_values(saver: Any, config: dict[str, Any]) -> dict[str, Any]:
+    """从 checkpoint 里读出状态的值（读不到就当空）。"""
+    try:
+        tup = saver.get_tuple(config)
+    except Exception:  # noqa: BLE001 读不到就当没有
+        return {}
+    if tup is None:
+        return {}
+    checkpoint = getattr(tup, "checkpoint", None) or {}
+    values = checkpoint.get("channel_values") or {}
+    return values if isinstance(values, dict) else {}
 
 
 def suspended(thread_id: str, checkpointer=None) -> bool:
@@ -914,7 +961,7 @@ def resume_task(
     model_factory=None,
     checkpointer=None,
     force_model: str | None = None,
-    tools_enabled: bool = True,
+    tools_enabled: bool | None = None,
     snapshot: bool = True,
     extra_tools: Sequence[Any] | None = None,
 ):
@@ -923,7 +970,34 @@ def resume_task(
     如果上次是挂在等人审批：把待批清单里人已经给出的结论带回图里。
     如果人还没批，抛 PendingApprovalError——继续挂着等答复，
     不默认当成"没批就拒绝"（那会直接把人还没看过的高危动作判死）。
+
+    **按原来的条件续跑**：这一轮用什么模型、什么预算档案、开不开工具，
+    记在运行凭据里（随 checkpoint 落盘）。续跑时按凭据恢复，
+    不看"当下的默认值"——配置早变了，这一轮还是原来那一轮。
+    凭据缺失就明确报错，不悄悄按默认值接着跑；
+    调用方要换条件也明确拒绝（同一轮次不换条件）。
     """
+    saver = checkpointer if checkpointer is not None else get_store().saver
+    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 60}
+
+    creds = runcfg.from_state(_state_values(saver, config))
+    if creds is None:
+        raise runcfg.ResumeCredentialsMissing(
+            f"这条任务没有运行凭据，不能按原条件续跑：{thread_id}。"
+            "请重新发起一轮（新任务会记下凭据），或用 `ap replay` 看它做过什么。"
+        )
+    resolved = runcfg.reconcile(
+        creds,
+        profile=profile,
+        model=force_model,
+        tools=tools_enabled,
+    )
+    profile = resolved[runcfg.FIELD_PROFILE] or None
+    force_model = resolved[runcfg.FIELD_MODEL] or None
+    tools_enabled = bool(resolved[runcfg.FIELD_TOOLS])
+    recursion_limit = int(resolved[runcfg.FIELD_RECURSION_LIMIT] or 60)
+    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": recursion_limit}
+
     app = build_graph(
         thread_id=thread_id,
         profile=profile,
@@ -933,8 +1007,6 @@ def resume_task(
         tools_enabled=tools_enabled,
         extra_tools=extra_tools,
     )
-    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 60}
-    saver = checkpointer if checkpointer is not None else get_store().saver
 
     state = app.get_state(config)
     if not getattr(state, "interrupts", ()):

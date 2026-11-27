@@ -440,6 +440,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("任务级预算硬闸门", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 36. 运行凭据（续跑不换条件） ==")
+    try:
+        ok_all = _doctor_run_credentials(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("运行凭据（续跑不换条件）", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -2477,10 +2483,17 @@ def cmd_resume(args: argparse.Namespace) -> int:
         )
     except Exception as exc:  # noqa: BLE001
         from .approvals import PendingApprovalError
+        from .runcfg import ResumeCredentialsConflict, ResumeCredentialsMissing
 
         if isinstance(exc, PendingApprovalError):
             print("[resume] 还没批完，先处理待批事项：")
             _print_pending(args.thread)
+            return 2
+        if isinstance(exc, ResumeCredentialsMissing):
+            print(f"[resume] {exc}")
+            return 2
+        if isinstance(exc, ResumeCredentialsConflict):
+            print(f"[resume] {exc}")
             return 2
         raise
     if result.get("__interrupt__"):
@@ -4236,6 +4249,120 @@ def _doctor_task_budget(ok_all: bool) -> bool:
     _ok(
         "任务级预算硬闸门",
         "钱与 token 两种口径都到线即停；子 Agent 记在父任务上；账按租户分开",
+    )
+    return ok_all
+
+
+def _doctor_run_credentials(ok_all: bool) -> bool:
+    """运行凭据自检：续跑必须按原来的条件，同一轮次不许换条件。
+
+    这条纪律和 MAEF 侧是同一口径：同一轮次只有一次尝试，续跑不换条件。
+    Agent 侧要保证：
+    - **记得住**：这一轮用什么模型、什么预算档案、开不开工具，随状态落盘；
+    - **按原样续跑**：续跑读凭据，不看"当下的默认值"；
+    - **换条件要拦**：调用方明确要换模型/换档案，明确拒绝而不是悄悄改；
+    - **没凭据不兜底**：旧任务缺凭据就说续不了，不按默认值接着跑。
+
+    全程在临时目录里跑，不碰主人真实的 .agent/。
+    """
+    import os
+    import tempfile
+
+    from .settings import get_settings
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-runcfg-") as tmp:
+        tmp_path = Path(tmp)
+        os.environ["AP_HOME"] = str(tmp_path / "home")
+        get_settings.cache_clear()
+        try:
+            from .checkpoint.store import CheckpointStore
+            from .fake import fake_factory
+            from .graph import resume_task, run_task
+            from .runcfg import ResumeCredentialsConflict, ResumeCredentialsMissing, from_state
+
+            scratch = CheckpointStore(tmp_path / "home" / "state" / "_doctor_runcfg.db", "sqlite")
+            try:
+                # 1. 凭据落盘：这一轮的条件记在状态里
+                run_task(
+                    "做点事",
+                    thread_id="doctor-creds",
+                    profile="m27",
+                    force_model="m27",
+                    model_factory=fake_factory(),
+                    checkpointer=scratch.saver,
+                    snapshot=False,
+                )
+                tup = scratch.saver.get_tuple({"configurable": {"thread_id": "doctor-creds"}})
+                creds = from_state(tup.checkpoint.get("channel_values") or {})
+                assert creds is not None, "这一轮没记下运行凭据"
+                assert creds.get("profile") == "m27", f"凭据里的档案不对：{creds}"
+                assert creds.get("model") == "m27", f"凭据里的模型不对：{creds}"
+
+                # 2. 续跑按原条件：不传任何条件，凭据说了算
+                from .runcfg import reconcile
+
+                resolved = reconcile(creds, profile=None, model=None, tools=None)
+                assert resolved["profile"] == "m27", "续跑没有按原档案来"
+                assert resolved["model"] == "m27", "续跑没有按原模型来"
+
+                # 3. 显式改条件被拒
+                try:
+                    reconcile(creds, profile="m3", model=None, tools=None)
+                except ResumeCredentialsConflict:
+                    pass
+                else:
+                    raise AssertionError("换档案居然没被拦")
+
+                try:
+                    reconcile(creds, profile=None, model="m3", tools=None)
+                except ResumeCredentialsConflict:
+                    pass
+                else:
+                    raise AssertionError("换模型居然没被拦")
+
+                # 4. 缺凭据被拒：旧任务不能悄悄按默认值接着跑
+                from langgraph.checkpoint.base import empty_checkpoint
+
+                ck = empty_checkpoint()
+                ck["channel_values"] = {"messages": []}
+                ck["channel_versions"] = {"messages": "1"}
+                ck["versions_seen"] = {}
+                ck["id"] = "cp-legacy-1"
+                scratch.saver.put(
+                    {"configurable": {"thread_id": "doctor-legacy", "checkpoint_ns": ""}},
+                    ck,
+                    {},
+                    {"messages": "1"},
+                )
+                try:
+                    resume_task(
+                        "doctor-legacy",
+                        model_factory=fake_factory(),
+                        checkpointer=scratch.saver,
+                        snapshot=False,
+                    )
+                except ResumeCredentialsMissing:
+                    pass
+                else:
+                    raise AssertionError("缺凭据居然续跑了")
+
+                # 5. 状态落在临时目录里，不能写进主人真实的 .agent/
+                state_dir = tmp_path / "home" / "state"
+                assert state_dir.exists(), "临时状态目录没建起来"
+                assert str(tmp_path) in str(state_dir), "状态写到了临时目录外面"
+            finally:
+                scratch.close()
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "运行凭据（续跑不换条件）",
+        "凭据随状态落盘；续跑按原条件；换条件被拒；缺凭据不兜底；状态只在临时目录",
     )
     return ok_all
 

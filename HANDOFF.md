@@ -464,6 +464,11 @@
   子 Agent 的花费记在父任务头上；账落租户自己的 `state/task_budget.json`；
   阈值在 `config/budgets.yaml` 的 `limits.task_budget`（默认关着）；
   doctor 第 35 项自检；回归 `tests/test_task_budget.py`（12 例）。
+- **阶段 2（运行凭据）已交付**：`src/apcore/runcfg.py`；
+  每一轮用什么模型/预算档案/工具开关记成凭据随状态落盘，**续跑按原条件**；
+  调用方要换条件明确拒绝（同一轮次不换条件，与 MAEF 侧同一口径）；
+  没有凭据的旧任务不兜底，明确报错请重跑；回放报告带出这一轮当时是什么条件；
+  doctor 第 36 项自检；回归 `tests/test_run_credentials.py`（7 例）。
 
 ---
 

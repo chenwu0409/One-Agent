@@ -256,11 +256,17 @@ def resume_run(run_id: str, identity: Identity) -> RunResponse:
     require_scope(identity, contract.SCOPE_RUN)
     from .approvals import PendingApprovalError
     from .graph import resume_task
+    from .runcfg import ResumeCredentialsConflict, ResumeCredentialsMissing
 
     try:
         state = resume_task(run_id)
     except PendingApprovalError as exc:
         raise ServiceError(contract.ERROR_NEEDS_APPROVAL, str(exc)) from exc
+    except ResumeCredentialsMissing as exc:
+        # 没有运行凭据就续不了：不能悄悄按当前默认条件接着跑
+        raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+    except ResumeCredentialsConflict as exc:
+        raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
     from langchain_core.messages import AIMessage
 
     messages = state.get("messages", [])
