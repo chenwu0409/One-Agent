@@ -5720,7 +5720,40 @@ def _doctor_preauth(ok_all: bool) -> bool:
                 again = preauth_mod.get(item["id"])
                 assert again is not None and again.revoked, again
 
-                # ⑬ 核心不认识领域名：动作名对核心是不透明字符串
+                # ⑬ 两份授权各管各的：结算其中一份，**不能碰另一份**
+                # （预留号原来只在"一份授权内部"唯一，两份都从 RS-0001 起
+                #   就会撞号，结算落到另一份头上，那一份的额度永远占着）
+                first = preauth_mod.register(
+                    scope=["maef.submit"],
+                    expires_at=tomorrow,
+                    source="主人原话",
+                    max_calls=2,
+                )
+                second = preauth_mod.register(
+                    scope=["maef.submit"],
+                    expires_at=tomorrow,
+                    source="主人原话",
+                    max_calls=2,
+                )
+                res_one = preauth_mod.reserve(
+                    "maef.submit", preauth_id=first.id
+                )
+                res_two = preauth_mod.reserve(
+                    "maef.submit", preauth_id=second.id
+                )
+                assert res_one.id != res_two.id, (
+                    f"预留号撞了：{res_one.id} / {res_two.id}"
+                )
+                preauth_mod.settle(
+                    res_one.id, outcome=preauth_mod.OUTCOME_SUCCEEDED
+                )
+                assert preauth_mod.get(first.id).calls_used == 1
+                assert preauth_mod.get(first.id).calls_reserved == 0
+                # 第二份一点没动
+                assert preauth_mod.get(second.id).calls_used == 0
+                assert preauth_mod.get(second.id).calls_reserved == 1
+
+                # ⑭ 核心不认识领域名：动作名对核心是不透明字符串
                 from . import preauth as core_preauth
 
                 assert core_preauth.scope_matches("maef.*", "maef.submit")
@@ -5741,7 +5774,8 @@ def _doctor_preauth(ok_all: bool) -> bool:
     _ok(
         "预授权登记（身份 ≠ 授权）",
         "实测：缺范围/期限/预算/来源都拒；登记内容可回读；超范围、过期、预算用尽、"
-        "已撤销一律本地拒且请求不发；台账落租户目录跨进程还在",
+        "已撤销一律本地拒且请求不发；台账落租户目录跨进程还在；"
+        "两份授权的额度各算各的，结算一份不动另一份",
     )
     return ok_all
 

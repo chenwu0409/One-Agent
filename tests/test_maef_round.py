@@ -313,6 +313,52 @@ def test_a_preauth_covers_the_action_and_is_settled(env):
     assert record.calls_used == 1
 
 
+def test_two_preauths_do_not_interfere_with_each_other(env):
+    """两份授权各管各的：结算其中一份，**不能碰另一份的额度**。
+
+    这条守的是浏览器实测里真的踩到的一个错：预留号原来只在
+    "一份授权内部"递增（两份都是 `RS-0001`），而结算是拿号在整本台账里找，
+    于是结算落到了另一份授权头上——那一份的额度永远占着不放，
+    表现为"额度凭空少了一次"。
+    """
+    from apcore import preauth
+
+    submitter = preauth.register(
+        scope=["maef.submit"],
+        expires_at="2099-01-01",
+        source="主人原话",
+        max_calls=3,
+    )
+    approver = preauth.register(
+        scope=["maef.approval", "maef.plan", "maef.run"],
+        expires_at="2099-01-01",
+        source="主人原话",
+        max_calls=3,
+    )
+
+    portal, submitted = _submit(env, preauth_id=submitter.id)
+    assert submitted.outcome == "ok", submitted
+    assert preauth.get(submitter.id).calls_used == 1
+    assert preauth.get(submitter.id).calls_reserved == 0
+    # 另一份授权**一点没动**
+    assert preauth.get(approver.id).calls_used == 0
+    assert preauth.get(approver.id).calls_reserved == 0
+
+    words = maefenv.owner_words(env)
+    approved = portal.approval(
+        submitted.round_key,
+        owner_words_file=words,
+        answer_source="主人 2026-11-27 的当场批准",
+        preauth_id=approver.id,
+    )
+    assert approved.outcome == "ok", approved
+    # 结算落在**自己那一份**上：发起那份仍然干净，批准那份记了一次
+    assert preauth.get(submitter.id).calls_used == 1
+    assert preauth.get(submitter.id).calls_reserved == 0
+    assert preauth.get(approver.id).calls_used == 1
+    assert preauth.get(approver.id).calls_reserved == 0
+
+
 def test_budget_exhaustion_is_refused(env):
     """额度用尽 → 拒（不是"再挤一次"）。"""
     from apcore import preauth

@@ -516,6 +516,52 @@ def test_concurrent_processes_release_the_quota_only_once(preauth_env):
     assert preauth.get(item.id).calls_reserved == 1
 
 
+def test_settling_one_preauth_does_not_settle_another(preauth_env):
+    """两份授权各有自己的预留号；结算其中一份，**不能碰另一份**。
+
+    这条曾经真的错过：预留号只在**一份授权内部**递增（`RS-0001`），
+    而结算时是拿着号在**整本台账**里找——于是两份授权的 `RS-0001` 撞号，
+    结算落到了另一份授权头上，那一份的额度永远悬着（占着不放）。
+    """
+    from apcore import preauth
+
+    first = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=2
+    )
+    second = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=2
+    )
+    one = preauth.reserve("maef.submit", preauth_id=first.id)
+    two = preauth.reserve("maef.submit", preauth_id=second.id)
+
+    preauth.settle(one.id, outcome=preauth.OUTCOME_SUCCEEDED)
+
+    assert preauth.get(first.id).calls_used == 1
+    assert preauth.get(first.id).calls_reserved == 0
+    # 第二份**没有被动过**：额度还占着（它自己还没结算）
+    assert preauth.get(second.id).calls_used == 0
+    assert preauth.get(second.id).calls_reserved == 1
+
+    preauth.settle(two.id, outcome=preauth.OUTCOME_SUCCEEDED)
+    assert preauth.get(second.id).calls_used == 1
+    assert preauth.get(second.id).calls_reserved == 0
+
+
+def test_reservation_ids_are_unique_across_preauths(preauth_env):
+    """预留号在整个台账里唯一（不只是一份授权内部唯一）。"""
+    from apcore import preauth
+
+    first = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=2
+    )
+    second = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=2
+    )
+    one = preauth.reserve("maef.submit", preauth_id=first.id)
+    two = preauth.reserve("maef.submit", preauth_id=second.id)
+    assert one.id != two.id
+
+
 def test_a_ledger_that_cannot_be_written_does_not_release(preauth_env, monkeypatch):
     """台账写不下去 → 不无记录放行（请求不发出去）。"""
     from apcore import preauth

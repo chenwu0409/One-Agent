@@ -766,6 +766,30 @@ def check(
     return Decision(False, "没有覆盖这个动作的有效预授权", action=act)
 
 
+def _next_reservation_index(entries: list[Any]) -> int:
+    """下一个预留号（**整本台账**范围内递增，不按授权分别算）。
+
+    为什么不能按授权分别算：结算是拿"预留号"在整本台账里找那条预留，
+    两份授权都从 `RS-0001` 起就会撞号——结算落到另一份授权头上，
+    被结算的那份额度永远占着不放（表现为"额度凭空少了一次"）。
+    """
+    highest = 0
+    for raw in entries:
+        if not isinstance(raw, dict):
+            continue
+        for res in raw.get("reservations", []) or []:
+            if not isinstance(res, dict):
+                continue
+            rid = str(res.get("id", ""))
+            if not rid.startswith("RS-"):
+                continue
+            try:
+                highest = max(highest, int(rid[3:]))
+            except ValueError:
+                continue
+    return highest + 1
+
+
 def reserve(
     action: str,
     *,
@@ -812,7 +836,10 @@ def reserve(
             )
             if not decision.allowed:
                 raise PreAuthError(decision.reason)
-            index_res = len(item.reservations) + 1
+            # 预留号要**整本台账唯一**，不能只在"一份授权内部"唯一：
+            # 结算时是拿着号在整本台账里找的，两份授权都从 `RS-0001` 起
+            # 就会撞号——结算落到另一份授权头上，那一份的额度永远悬着。
+            index_res = _next_reservation_index(entries)
             reservation = Reservation(
                 id=f"RS-{index_res:04d}",
                 preauth_id=item.id,
@@ -878,6 +905,8 @@ def settle(
     with _LOCK, _FileLock(_lock_path(path)):
         data = _read(path)
         entries = data.setdefault("entries", [])
+        # 找到过、但已经结算过的那一条（重复结算时原样返回它）
+        already: Reservation | None = None
         for index, raw in enumerate(entries):
             if not isinstance(raw, dict):
                 continue
@@ -886,6 +915,11 @@ def settle(
                 if not isinstance(res_raw, dict):
                     continue
                 if str(res_raw.get("id", "")) != str(reservation_id or "").strip():
+                    continue
+                # 预留号必须**属于**这份授权：老台账里两份授权可能撞号，
+                # 撞号时只结算**号与授权对得上**的那一条，不去动别人的额度。
+                owner = str(res_raw.get("preauth_id", "") or "").strip()
+                if owner and owner != item.id:
                     continue
                 reservation = Reservation(
                     id=str(res_raw.get("id", "")),
@@ -899,8 +933,11 @@ def settle(
                     created_at=str(res_raw.get("created_at", "")),
                 )
                 if reservation.state != RESERVED:
-                    # 只能结算一次：重复结算不重复扣额度
-                    return reservation
+                    # 只能结算一次：重复结算不重复扣额度。
+                    # 这里**不立刻返回**——老台账里可能有撞号，
+                    # 得继续找有没有"号与授权对得上、且还占着"的那一条。
+                    already = reservation
+                    continue
                 released = outcome in (OUTCOME_REFUSED, OUTCOME_CANCELLED)
                 item.calls_reserved = max(0, item.calls_reserved - reservation.calls)
                 if reservation.cost_cny is not None:
@@ -941,7 +978,9 @@ def settle(
                 entries[index] = item.as_dict()
                 _write(path, data)
                 return reservation
-    return None
+    # 没找到还占着的预留：如果找到过同号但已结算的那条，原样返回它
+    #（重复结算不重复扣额度，但调用方要拿到"结算过了"这个事实）。
+    return already
 
 
 def release(
