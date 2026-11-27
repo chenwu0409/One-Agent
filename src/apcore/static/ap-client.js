@@ -129,6 +129,10 @@ const ApClient = (() => {
     // --- 评测 -------------------------------------------------------------
     evalSamples: () => request('GET', '/v1/eval/samples'),
     evalReport: profile => request('GET', '/v1/eval/report', { params: { profile: profile || '' } }),
+    evalCycleStatus: () => request('GET', '/v1/eval/cycle'),
+    evalCycleRun: (force, baseline) => request(
+      'POST', '/v1/eval/cycle/run', { body: { force: !!force, baseline: baseline || '' } }
+    ),
     evalCollect: threadIds => request(
       'POST', '/v1/eval/collect', { body: { thread_ids: threadIds || [] } }
     ),

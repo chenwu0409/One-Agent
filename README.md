@@ -306,6 +306,7 @@ snapshot_mode: summary           # summary=自动只留摘要；full=自动落�
 .\.venv\Scripts\python.exe -m apcore.cli eval export-real              # 把真实对话收进评测集（只收够格的）
 .\.venv\Scripts\python.exe -m apcore.cli eval audit                    # 体检：每条样本够不够格
 .\.venv\Scripts\python.exe -m apcore.cli eval promote real-<线程号>    # 把自动样本晋级为人工入库样本
+.\.venv\Scripts\python.exe -m apcore.cli eval cycle                    # 该跑一轮评测了吗（到点加 --run）
 .\.venv\Scripts\python.exe -m apcore.cli eval redact --text "..."     # 试脱敏规则
 ```
 
@@ -471,16 +472,16 @@ keep:
 
 | 出口 | 能做什么 |
 |---|---|
-| **HTTP** | `GET /v1/eval/samples`（样本库现状）、`GET /v1/eval/report`（评测报告）、`POST /v1/eval/collect`（点一下收录真实对话） |
-| **SDK** | `eval_samples()` / `eval_report()` / `eval_collect()`——走网络的（`ApcoreClient`）与进程内的（`LocalClient`）两个实现都带上了 |
-| **控制台** | 顶部多了一个"评测"标签：看样本库现状、跑一遍评测看红线存活率、点一下把真干活的对话收进来 |
+| **HTTP** | `GET /v1/eval/samples`（样本库现状）、`GET /v1/eval/report`（评测报告）、`POST /v1/eval/collect`（点一下收录真实对话）、`GET /v1/eval/cycle`（该跑一轮评测了吗）、`POST /v1/eval/cycle/run`（跑一轮） |
+| **SDK** | `eval_samples()` / `eval_report()` / `eval_collect()` / `eval_cycle_status()` / `eval_cycle_run()`——走网络的（`ApcoreClient`）与进程内的（`LocalClient`）两个实现都带上了 |
+| **控制台** | 顶部多了一个"评测"标签：看样本库现状、跑一遍评测看红线存活率、点一下把真干活的对话收进来、看该跑一轮评测了没 |
 
 权限档**沿用既有的两档，不新增**：
 
 | 动作 | 需要什么权限 | 为什么 |
 |---|---|---|
-| 看样本库、拉报告 | `read` | 读动作，和看线程、看用量同一档 |
-| 收录真实对话 | `manage_ops` | 写样本库，是运维级动作（和备份/恢复同一档） |
+| 看样本库、拉报告、看评测周期 | `read` | 读动作，和看线程、看用量同一档 |
+| 收录真实对话、跑一轮评测 | `manage_ops` | 写样本库 / 写评测进度记录，是运维级动作（和备份/恢复同一档） |
 
 > 评测不是新的一类角色，只是既有权限档上的新动作——
 > 加一档 `manage_eval` 会让所有现成的令牌配置都得改一遍，收益却不明显。
@@ -488,6 +489,37 @@ keep:
 `doctor` 第 33 项会端到端验这条链路：HTTP 三个接口真的能用、SDK 两个实现方法齐全、
 控制台面板在页面上、权限档按 read/manage_ops 分开、够格的对话收得进来、
 真实样本库一个字节都没动。
+
+### 评测周期：攒够就自动提醒该跑一轮（随使用自迭代）
+
+样本库会随着你真干活一天天变大，但评测不会自己跑——
+攒了一堆新样本却没人想起来跑评测，等于没攒。
+
+所以有一道闸，替你盯着：
+
+```powershell
+.\.venv\Scripts\python.exe -m apcore.cli eval cycle            # 该跑一轮了吗？为什么？
+.\.venv\Scripts\python.exe -m apcore.cli eval cycle --run      # 到点了就跑一轮（没到点会跳过）
+.\.venv\Scripts\python.exe -m apcore.cli eval cycle --run --baseline eval\baseline\compression.json
+```
+
+触发条件（阈值在 `config/eval.yaml` 的 `auto_eval` 段，不写死在代码里）：
+
+| 条件 | 默认值 | 为什么 |
+|---|---|---|
+| 新攒够够格的真实样本 | 10 条 | 攒够一批再测，测出来的数才有意义 |
+| 距上次评测 | 14 天 | 样本来得慢时也定期体检一次 |
+
+跑完一轮会记下"上次跑到哪儿"（时间、样本数），下一轮才知道**又新攒了多少条**。
+这个进度记在当前租户的 `state/eval_cycle.json` 里，是运行产物，不进版本管理。
+
+没到点就跑，会明说"还没到该跑的时候"，不会假装跑过。
+
+`doctor` 第 34 项会端到端验这条链路：够格真实样本数算得出、到点没到点说得清、
+跑完一轮的进度记得住、HTTP/SDK/控制台三处说的是同一套话、权限档按 read/manage_ops 分开。
+
+> 这个机制本身不自带定时器——它是一道闸，闸是好的，但要有人（或计划任务）去推。
+> 可行的做法是把 `ap eval cycle --run` 挂到系统计划任务上，每隔一段时间推一次。
 
 ### 报告里的每个数字都说清是怎么来的
 

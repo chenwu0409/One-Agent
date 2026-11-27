@@ -579,6 +579,57 @@ class EvalCollectView(BaseModel):
     total: int = 0
 
 
+class EvalCycleStatusView(BaseModel):
+    """评测周期现状：该跑一轮了吗，为什么。
+
+    - `due`：到点没到点（到点就该跑一轮评测）
+    - `reasons`：人话理由，说清凭什么该跑 / 不该跑
+    - `new_samples`：又攒了多少条够格的真实样本
+    - `sample_count` / `real_count`：样本库现在有多少条、其中多少条够格的真实样本
+    - `trigger_new_samples` / `interval_days`：触发条件（阈值来自配置）
+    """
+
+    due: bool = False
+    reasons: list[str] = Field(default_factory=list)
+    new_samples: int = 0
+    days_since_last: float | None = None
+    sample_count: int = 0
+    real_count: int = 0
+    trigger_new_samples: int = 0
+    interval_days: int = 0
+    last_run_at: str = ""
+
+
+class EvalCycleRunRequest(BaseModel):
+    """跑一轮评测。
+
+    - `force`：没到点也跑（默认不到点就跳过）
+    - `baseline`：与指定的基线文件对照；红线层面的倒退判失败
+    """
+
+    force: bool = False
+    baseline: str = ""
+
+
+class EvalCycleRunView(BaseModel):
+    """跑一轮评测的结果。
+
+    - `skipped`：没到点，被跳过了（这时 `report` 为空）
+    - `report`：这一轮的评测报告
+    - `regressions`：与基线对照出来的红线退化（为空即没有退化）
+    - `notes`：只报告不设闸的提示
+    """
+
+    ran: bool = False
+    skipped: bool = False
+    passed: bool = True
+    report: EvalReportView | None = None
+    regressions: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+    last_run_at: str = ""
+
+
 class ErrorResponse(BaseModel):
     """统一的错误体。"""
 

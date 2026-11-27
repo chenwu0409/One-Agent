@@ -885,6 +885,11 @@ def eval_report(identity: Identity, *, profile: str = "") -> contract.EvalReport
     with tenant_scope(identity.tenant_id):
         report = runner.run_eval(profile=profile)
 
+    return _eval_report_view(report)
+
+
+def _eval_report_view(report: Any) -> contract.EvalReportView:
+    """把一份评测报告转成对外视图。"""
     by_source: dict[str, int] = {}
     for r in report.results:
         by_source[r.case.source] = by_source.get(r.case.source, 0) + 1
@@ -924,9 +929,98 @@ def eval_report(identity: Identity, *, profile: str = "") -> contract.EvalReport
             for e in report.excluded
         ],
         promote_items=[
-            {"case": cid, "kind": f.kind, "text": f.text}
-            for cid, f in report.promote_items
+            {"case": cid, "kind": f.kind, "text": f.text} for cid, f in report.promote_items
         ],
+    )
+
+
+def eval_cycle_status(identity: Identity) -> contract.EvalCycleStatusView:
+    """评测周期现状：该跑一轮评测了吗，为什么。
+
+    只看不跑——看的人不需要任何写权限。
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from .eval import cycle as cycle_mod
+
+    with tenant_scope(identity.tenant_id):
+        policy = cycle_mod.CyclePolicy.from_config()
+        state = cycle_mod.load_state()
+        samples = cycle_mod.count_samples()
+        decision = cycle_mod.decide(policy, state, samples)
+
+    return contract.EvalCycleStatusView(
+        due=decision.due,
+        reasons=list(decision.reasons),
+        new_samples=decision.new_samples,
+        days_since_last=decision.days_since_last,
+        sample_count=decision.sample_count,
+        real_count=decision.real_count,
+        trigger_new_samples=policy.trigger_new_samples,
+        interval_days=policy.interval_days,
+        last_run_at=state.last_run_at,
+    )
+
+
+def eval_cycle_run(
+    identity: Identity, req: contract.EvalCycleRunRequest | None = None
+) -> contract.EvalCycleRunView:
+    """跑一轮评测（到点才跑，除非明确要求强制跑）。
+
+    跑的是同一套压缩保真度评测，与命令行是同一条链路；
+    与基线对照时，红线退化算失败，可见性只报告。
+    """
+    require_scope(identity, contract.SCOPE_MANAGE_OPS)
+    from .eval import baseline as base_mod
+    from .eval import cycle as cycle_mod
+    from .eval import runner
+
+    force = bool(getattr(req, "force", False))
+    baseline_file = str(getattr(req, "baseline", "") or "")
+
+    with tenant_scope(identity.tenant_id):
+        policy = cycle_mod.CyclePolicy.from_config()
+        state = cycle_mod.load_state()
+        samples = cycle_mod.count_samples()
+        decision = cycle_mod.decide(policy, state, samples)
+
+        if not decision.due and not force:
+            return contract.EvalCycleRunView(
+                ran=False,
+                skipped=True,
+                reasons=list(decision.reasons),
+                last_run_at=state.last_run_at,
+            )
+
+        report = runner.run_eval()
+
+        regressions: list[str] = []
+        notes: list[str] = []
+        if baseline_file:
+            base = base_mod.load_baseline(Path(baseline_file))
+            regressions, notes = base_mod.compare(base_mod.pinned_dict(report), base)
+
+        new_state = cycle_mod.mark_run(
+            state, passed=report.passed, samples=cycle_mod.count_samples()
+        )
+        cycle_mod.save_state(new_state)
+
+    _audit(
+        "eval.cycle.ran",
+        identity,
+        total_cases=report.total_cases,
+        passed=report.passed,
+        regressions=len(regressions),
+        result="ok",
+    )
+    return contract.EvalCycleRunView(
+        ran=True,
+        skipped=False,
+        passed=report.passed and not regressions,
+        report=_eval_report_view(report),
+        regressions=regressions,
+        notes=notes,
+        reasons=list(decision.reasons),
+        last_run_at=new_state.last_run_at,
     )
 
 

@@ -311,9 +311,12 @@
         <button onclick="loadEvalSamples()">刷新样本库</button>
         <button onclick="runEvalReport()">跑一遍评测</button>
         <button onclick="collectEvalSamples()">收录真实对话</button>
+        <button onclick="loadEvalCycle()">刷新评测周期</button>
+        <button onclick="runEvalCycle()">到点了就跑一轮</button>
         <span class="grow"></span>
         <span class="note" id="eval-status"></span>
       </div>
+      <div id="eval-cycle"></div>
       <div id="eval-summary"></div>
       <div id="eval-report"></div>
       <div id="eval-list"></div>
@@ -765,7 +768,7 @@ function switchTab(name) {
   if (name === 'tokens') loadTokens();
   if (name === 'audit') loadAudit();
   if (name === 'tenants') loadTenants();
-  if (name === 'eval') loadEvalSamples();
+  if (name === 'eval') { loadEvalSamples(); loadEvalCycle(); }
 }
 
 // ------------------------------------------------------------ 约束台账
@@ -1139,6 +1142,60 @@ async function collectEvalSamples() {
   } catch (e) {
     status.textContent = '';
     setStatus('收录失败: ' + (e.message || e), 'err');
+  }
+}
+
+async function loadEvalCycle() {
+  const box = document.getElementById('eval-cycle');
+  try {
+    const d = await ApClient.evalCycleStatus();
+    let html = '<h3>评测周期</h3>';
+    html += '<div class="note ' + (d.due ? 'warn' : 'ok') + '">'
+      + (d.due ? '该跑一轮评测了。' : '现在还不用跑。')
+      + '样本库共 ' + d.sample_count + ' 条，够格的真实样本 ' + d.real_count + ' 条；'
+      + '上次评测：' + (d.last_run_at || '还没跑过') + '。</div>';
+    html += '<ul>';
+    (d.reasons || []).forEach(r => { html += '<li>' + esc(r) + '</li>'; });
+    html += '</ul>';
+    html += '<div class="hint">触发条件：攒够 ' + d.trigger_new_samples
+      + ' 条新的，或距上次 ' + d.interval_days + ' 天。</div>';
+    box.innerHTML = html;
+  } catch (e) {
+    box.innerHTML = '<div class="empty">读取失败：' + esc(e.message || e) + '</div>';
+  }
+}
+
+async function runEvalCycle() {
+  const box = document.getElementById('eval-cycle');
+  const status = document.getElementById('eval-status');
+  status.textContent = '评测中…';
+  try {
+    const d = await ApClient.evalCycleRun(false, '');
+    if (d.skipped) {
+      box.innerHTML = '<div class="note ok">还没到该跑的时候，这一轮跳过了。</div>';
+      status.textContent = '已跳过';
+      loadEvalCycle();
+      return;
+    }
+    const r = d.report || {};
+    const pct = v => Math.round((v || 0) * 100) + '%';
+    let html = '<h3>这一轮评测：' + (d.passed ? '通过' : '未通过') + '</h3>';
+    html += '<div class="note ' + (d.passed ? 'ok' : 'err') + '">'
+      + '计入统计 ' + (r.total_cases || 0) + ' 个样本，未通过 ' + (r.failed_cases || 0) + ' 个。'
+      + '红线存活率 ' + pct(r.survived_ratio) + '（硬门槛），'
+      + '关键诉求可见率 ' + pct(r.visible_ratio) + '（只报告，不判失败）。</div>';
+    (d.regressions || []).forEach(x => {
+      html += '<div class="note err">红线退化：' + esc(x) + '</div>';
+    });
+    (d.notes || []).forEach(x => {
+      html += '<div class="note warn">' + esc(x) + '</div>';
+    });
+    box.innerHTML = html;
+    status.textContent = '评测完成';
+    setStatus(d.passed ? '评测通过' : '评测未通过', d.passed ? 'ok' : 'warn');
+  } catch (e) {
+    status.textContent = '';
+    box.innerHTML = '<div class="empty">评测失败：' + esc(e.message || e) + '</div>';
   }
 }
 

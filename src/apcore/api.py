@@ -556,6 +556,28 @@ def v1_eval_collect(
         raise exc
 
 
+@app.get("/v1/eval/cycle")
+def v1_eval_cycle_status(request: Request) -> dict[str, Any]:
+    """评测周期现状：该跑一轮评测了吗。"""
+    identity = current_identity(request)
+    try:
+        return service.eval_cycle_status(identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/eval/cycle/run")
+def v1_eval_cycle_run(
+    request: Request, req: contract.EvalCycleRunRequest | None = None
+) -> dict[str, Any]:
+    """跑一轮评测（到点才跑，除非明确要求强制跑）。"""
+    identity = current_identity(request)
+    try:
+        return service.eval_cycle_run(identity, req).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
 # --------------------------------------------------------------------------
 # 健康检查（不认身份：不泄露任何租户信息）
 # --------------------------------------------------------------------------

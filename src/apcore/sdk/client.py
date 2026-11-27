@@ -39,6 +39,9 @@ from ..contract import (
     CredentialState,
     EvalCollectRequest,
     EvalCollectView,
+    EvalCycleRunRequest,
+    EvalCycleRunView,
+    EvalCycleStatusView,
     EvalReportView,
     EvalSamplesView,
     Event,
@@ -464,6 +467,22 @@ class ApcoreClient(BaseClient):
         req = EvalCollectRequest(thread_ids=list(thread_ids or []))
         return EvalCollectView(
             **self._request("POST", "/v1/eval/collect", json_body=req.model_dump())
+        )
+
+    def eval_cycle_status(self) -> EvalCycleStatusView:
+        """评测周期现状：该跑一轮评测了吗，为什么"""
+        return EvalCycleStatusView(**self._request("GET", "/v1/eval/cycle"))
+
+    def eval_cycle_run(
+        self, *, force: bool = False, baseline: str = ""
+    ) -> EvalCycleRunView:
+        """跑一轮评测（到点才跑，除非明确要求强制跑）
+
+        `baseline` 给一个基线文件路径，就会与它对照：红线退化算失败。
+        """
+        req = EvalCycleRunRequest(force=bool(force), baseline=str(baseline or ""))
+        return EvalCycleRunView(
+            **self._request("POST", "/v1/eval/cycle/run", json_body=req.model_dump())
         )
 
     # --- 生产化运维 ----------------------------------------------------------
@@ -941,6 +960,27 @@ class LocalClient(BaseClient):
         with self._scope():
             try:
                 return service.eval_collect(self._identity, req)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def eval_cycle_status(self) -> EvalCycleStatusView:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.eval_cycle_status(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def eval_cycle_run(
+        self, *, force: bool = False, baseline: str = ""
+    ) -> EvalCycleRunView:
+        from .. import service
+
+        req = EvalCycleRunRequest(force=bool(force), baseline=str(baseline or ""))
+        with self._scope():
+            try:
+                return service.eval_cycle_run(self._identity, req)
             except service.ServiceError as exc:
                 raise self._to_error(exc) from exc
 

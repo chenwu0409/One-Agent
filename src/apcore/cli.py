@@ -428,6 +428,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("评测的对外接口与控制台面板", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 34. 评测周期（随使用自迭代） ==")
+    try:
+        ok_all = _doctor_eval_cycle(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("评测周期（随使用自迭代）", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -2833,6 +2839,103 @@ def cmd_eval_promote(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_cycle(args: argparse.Namespace) -> int:
+    """评测周期：该跑一轮评测了吗？
+
+    样本库会随着真实使用一天天变大，但评测不会自己跑——
+    攒了一堆新样本却没人想起来跑评测，等于没攒。
+    这条命令给出一句明话：**现在该不该跑**、为什么。
+
+    触发条件（任一满足即该跑，阈值在 config/eval.yaml 里）：
+    - 新攒够够格的真实样本达到阈值；
+    - 距上次评测过了阈值天数。
+
+    加 `--run` 就直接跑一轮：跑评测、和基线对照、把"上次跑到哪儿"记下来。
+    """
+    import json as _json
+
+    from .eval import cycle as cycle_mod
+
+    policy = cycle_mod.CyclePolicy.from_config()
+    state = cycle_mod.load_state()
+    samples = cycle_mod.count_samples()
+    decision = cycle_mod.decide(policy, state, samples)
+
+    if getattr(args, "json", False):
+        print(
+            _json.dumps(
+                {
+                    "due": decision.due,
+                    "reasons": decision.reasons,
+                    "new_samples": decision.new_samples,
+                    "days_since_last": decision.days_since_last,
+                    "sample_count": decision.sample_count,
+                    "real_count": decision.real_count,
+                    "trigger_new_samples": policy.trigger_new_samples,
+                    "interval_days": policy.interval_days,
+                    "last_run_at": state.last_run_at,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    print(f"样本库：共 {decision.sample_count} 条，够格的真实样本 {decision.real_count} 条")
+    print(f"上次评测：{state.last_run_at or '（还没跑过）'}")
+    print(f"触发条件：攒够 {policy.trigger_new_samples} 条新的，或距上次 {policy.interval_days} 天")
+    print()
+    for reason in decision.reasons:
+        print(f"  - {reason}")
+    print()
+
+    if not getattr(args, "run", False):
+        print("该跑一轮评测时加 --run。")
+        return 0
+
+    if not decision.due:
+        print("还没到该跑的时候——这一轮跳过。")
+        return 0
+
+    from .eval import baseline as base_mod
+    from .eval import report as rep
+    from .eval import runner
+
+    report = runner.run_eval(profile=getattr(args, "profile", "") or "")
+
+    if getattr(args, "json", False):
+        print(rep.render_json(report), end="")
+    else:
+        print(rep.render_markdown(report), end="")
+
+    exit_code = 0 if report.passed else 1
+
+    # 与回归基线对照：红线退化判失败，可见性只提示
+    baseline_path = getattr(args, "baseline", "") or ""
+    if baseline_path:
+        base = base_mod.load_baseline(Path(baseline_path))
+        regressions, notes = base_mod.compare(base_mod.pinned_dict(report), base)
+        print("\n== 与基线对照 ==")
+        for note in notes:
+            print(f"  [提示] {note}")
+        for item in regressions:
+            print(f"  [退化] {item}")
+        if regressions:
+            print("  结论：红线有退化，别把它当通过。")
+            exit_code = 1
+        else:
+            print("  结论：没有红线退化。")
+
+    # 记下这一轮跑到哪儿了：下一轮才知道"又新攒了多少条"
+    new_state = cycle_mod.mark_run(
+        state, passed=report.passed, samples=cycle_mod.count_samples()
+    )
+    path = cycle_mod.save_state(new_state)
+    print(f"\n已记录这一轮: {path}")
+
+    return exit_code
+
+
 def cmd_eval_redact(args: argparse.Namespace) -> int:
     """看看脱敏规则会怎么改一段文字（试规则用，不必先收样本）。
 
@@ -3800,6 +3903,140 @@ def _doctor_eval_interfaces(ok_all: bool) -> bool:
     return ok_all
 
 
+def _doctor_eval_cycle(ok_all: bool) -> bool:
+    """评测周期自检：该跑一轮评测了吗，这件事说得清、算得出、记得住。
+
+    这条能力是"随使用自迭代"的闸门：样本库会随着真实使用一天天变大，
+    但评测不会自己跑。这里要保证三件事：
+    - **算得出**：够格的真实样本有多少条、又新攒了多少条，说得清；
+    - **说得清**：到点没到点，给的是一句业务话，不是内部代号；
+    - **记得住**：跑完一轮，"上次跑到哪儿"记下来了，下一轮才知道新攒了多少。
+
+    全程在临时目录里跑，不碰真实的样本库与状态记录。
+    """
+    import os
+    import tempfile
+
+    from .eval import cycle as cycle_mod
+    from .settings import get_settings
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-eval-cycle-") as tmp:
+        tmp_path = Path(tmp)
+        os.environ["AP_HOME"] = str(tmp_path / "home")
+        get_settings.cache_clear()
+        try:
+            policy = cycle_mod.CyclePolicy.from_config()
+            assert policy.trigger_new_samples > 0, "攒够多少条该跑一轮，这个数必须是正数"
+            assert policy.interval_days > 0, "隔多少天该跑一轮，这个数必须是正数"
+
+            # 还没跑过时：状态是空的，判定得出来
+            state = cycle_mod.CycleState()
+            decision = cycle_mod.decide(policy, state, samples=(11, 0))
+            assert not decision.due, "一条真实样本都没有，却说要跑评测"
+            assert decision.reasons, "判定结果没有给理由"
+
+            # 攒够够格的真实样本 → 该跑
+            decision = cycle_mod.decide(policy, state, samples=(11, policy.trigger_new_samples))
+            assert decision.due, f"攒够了却没说要跑：{decision.reasons}"
+            assert decision.new_samples == policy.trigger_new_samples, (
+                f"新攒的条数算错了：{decision.new_samples}"
+            )
+
+            # 跑完一轮记下状态：下一轮"新攒了多少"要按这次记的算
+            samples = (11, policy.trigger_new_samples)
+            marked = cycle_mod.mark_run(state, passed=True, samples=samples)
+            assert marked.ever_ran, "跑完一轮却没记下"
+            path = cycle_mod.save_state(marked)
+            assert path.exists(), "评测周期状态没落盘"
+
+            reloaded = cycle_mod.load_state(path)
+            assert reloaded.last_real_count == policy.trigger_new_samples, (
+                "记下的真实样本条数不对"
+            )
+            assert reloaded.last_passed is True, "这一轮的结果没记下来"
+
+            # 刚跑完、没新攒 → 还没到点
+            decision = cycle_mod.decide(policy, reloaded, samples=samples)
+            assert not decision.due, f"刚跑完却又要跑：{decision.reasons}"
+
+            # 又攒了够多条 → 又该跑
+            decision = cycle_mod.decide(
+                policy, reloaded, samples=(11, policy.trigger_new_samples * 2)
+            )
+            assert decision.due, f"又攒够了却没说要跑：{decision.reasons}"
+
+            # ④ HTTP / SDK / 控制台三处说的是同一套话
+            from starlette.testclient import TestClient
+
+            from .api import app
+            from .sdk.client import ApcoreClient, LocalClient
+            from .webui import client_js, console_page
+
+            html = console_page()
+            js = client_js()
+            assert 'id="eval-cycle"' in html, "控制台缺评测周期区块"
+            for method in ("evalCycleStatus", "evalCycleRun"):
+                assert method in js, f"薄客户端缺方法 {method}"
+            for name in ("ApcoreClient", "LocalClient"):
+                cls = ApcoreClient if name == "ApcoreClient" else LocalClient
+                for method in ("eval_cycle_status", "eval_cycle_run"):
+                    assert hasattr(cls, method), f"{name} 缺方法 {method}"
+
+            with TestClient(app) as tc:
+                body = tc.get("/v1/eval/cycle")
+                assert body.status_code == 200, body.text
+                data = body.json()
+                assert "due" in data and "reasons" in data, "周期现状缺关键字段"
+                assert data.get("trigger_new_samples", 0) > 0, "触发阈值没带出来"
+
+                # 没到点就跑 → 明确说跳过，不假装跑过
+                run = tc.post("/v1/eval/cycle/run", json={"force": False})
+                assert run.status_code == 200, run.text
+                rbody = run.json()
+                if rbody.get("skipped"):
+                    assert not rbody.get("ran"), "跳过了却说跑过"
+
+                # 强制跑一轮：能拿到报告，进度也记下来了
+                forced = tc.post("/v1/eval/cycle/run", json={"force": True})
+                assert forced.status_code == 200, forced.text
+                fbody = forced.json()
+                assert fbody.get("ran") is True, "强制跑却没跑"
+                assert fbody.get("report") is not None, "跑完没有报告"
+                assert fbody.get("last_run_at"), "跑完没记下进度"
+
+            # ⑤ 权限档沿用既有两档：看的人看得到现状，但跑不了评测
+            from . import service as service_mod
+            from .tenancy import Identity
+
+            read_only = Identity(
+                tenant_id="default",
+                principal="reader",
+                scopes=frozenset({"read"}),
+            )
+            try:
+                service_mod.eval_cycle_run(read_only)
+            except Exception as exc:  # noqa: BLE001
+                msg = str(exc)
+                assert "manage_ops" in msg, f"权限提示没说要哪个权限：{msg}"
+            else:
+                raise AssertionError("只读身份竟然能跑评测——权限档没生效")
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "评测周期（随使用自迭代）",
+        "实测：够格真实样本数算得出、到点没到点说得清、"
+        "跑完一轮的进度记得住、下轮新攒多少按上轮算、"
+        "HTTP/SDK/控制台三处说的是同一套话、权限档沿用 read/manage_ops",
+    )
+    return ok_all
+
+
 def _seed_thread(store, thread_id: str, messages) -> None:
     """往临时状态库里塞一条对话（自检与回归测试用）。"""
     from langgraph.checkpoint.base import empty_checkpoint
@@ -4024,6 +4261,19 @@ def main(argv: list[str] | None = None) -> int:
     p_ep.add_argument("case_id", help="要晋级的样本名（如 real-<线程号>）")
     p_ep.add_argument("--note", default="", help="晋级备注（写进样本文件）")
     p_ep.set_defaults(func=cmd_eval_promote)
+
+    p_ey = p_eval_sub.add_parser(
+        "cycle", help="评测周期：该跑一轮评测了吗（--run 就跑）"
+    )
+    p_ey.add_argument("--run", action="store_true", help="到点了就跑一轮评测")
+    p_ey.add_argument("--profile", default="", help="覆盖样本的预算档案")
+    p_ey.add_argument("--json", action="store_true", help="输出 JSON 而不是文字")
+    p_ey.add_argument(
+        "--baseline",
+        default="",
+        help="与指定的基线文件对照；红线层面的倒退判失败",
+    )
+    p_ey.set_defaults(func=cmd_eval_cycle)
 
     p_er = p_eval_sub.add_parser(
         "redact", help="看脱敏规则会怎么改一段文字（试 config/redact.yaml 里的规则）"
