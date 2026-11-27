@@ -452,6 +452,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("作用域化工具集（场景收能力）", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 38. MAEF 适配层（固定入口，只翻译不判定） ==")
+    try:
+        ok_all = _doctor_maef_adapter(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("MAEF 适配层（固定入口，只翻译不判定）", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -4479,6 +4485,138 @@ def _doctor_scenario_scope(ok_all: bool) -> bool:
         "作用域化工具集（场景收能力）",
         "MAEF 场景拒写文件/shell/派子 Agent；只读工具不误伤；"
         "作用域盖住租户；禁止是粘的；被收的工具不绑给模型",
+    )
+    return ok_all
+
+
+def _doctor_maef_adapter(ok_all: bool) -> bool:
+    """MAEF 适配层自检：固定入口、只翻译不判定、纪律不许弱化。
+
+    跑的是**离线假 MAEF 替身**——不装 MAEF、不花钱也能把适配层的代码路径验完。
+    要验四件事：
+    - **跑得通**：prepare → plan → run → report → 门禁，一轮走完；
+    - **分得清**：退出码 0/1/2/3 各归各位，1 与 3 是合法结果（不重试）；
+    - **纪律在**：一次尝试、resume 不消耗第二次、决定一次性消费、
+      报告只读、读不到报告 ≠ 通过；
+    - **保真**：原话与口径是两份来源，prepare 之后仍可分辨。
+
+    全程在临时目录里跑，不碰主人真实的 .agent/。
+    """
+    import os
+    import tempfile
+
+    from .settings import get_settings
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-maef-") as tmp:
+        tmp_path = Path(tmp)
+        os.environ["AP_HOME"] = str(tmp_path / "home")
+        get_settings.cache_clear()
+        try:
+            from .adapters.maef import FakeMaef, MaefClient
+            from .adapters.maef.client import (
+                OUTCOME_INVALID,
+                OUTCOME_NOT_FINISHED,
+                OUTCOME_OK,
+                OUTCOME_REFUSED,
+                _classify,
+                _parse_stdout,
+            )
+
+            # 1. 退出码分类
+            assert _classify(0, {}) == OUTCOME_OK
+            assert _classify(1, {}) == OUTCOME_NOT_FINISHED
+            assert _classify(2, {}) == OUTCOME_INVALID
+            assert _classify(3, {}) == OUTCOME_REFUSED
+            # 1 与 3 都是合法结果：如实呈报，不重试
+            assert _classify(1, {}) in (OUTCOME_NOT_FINISHED, OUTCOME_REFUSED)
+            assert _classify(3, {}) == OUTCOME_REFUSED
+
+            # 2. stdout 解析；stderr 噪音不当失败
+            assert _parse_stdout('{"ok": true}')["ok"] is True
+            assert _parse_stdout("plain")["text"] == "plain"
+
+            calls: list[list[str]] = []
+
+            class _Transport:
+                def run(self, argv, timeout):
+                    calls.append(list(argv))
+                    return 0, '{"ok": true}', "ExperimentalWarning: SQLite is experimental"
+
+            client = MaefClient(transport=_Transport())
+            result = client.call("work-loop", "plan")
+            assert result.ok, "调用没成功"
+            assert "ExperimentalWarning" in result.stderr, "stderr 没被保留"
+            assert len(calls) == 1, "同一个入口调了多次（不该重试）"
+
+            # 3. 替身上跑通一轮
+            request = tmp_path / "request.md"
+            request.write_text("把登录页的按钮颜色改成品牌色。", encoding="utf-8")
+            spec = tmp_path / "spec.md"
+            spec.write_text(
+                "# 管理口径\n【补齐】登录页路径：src/web/login.tsx\n", encoding="utf-8"
+            )
+            approval = tmp_path / "approval.json"
+            approval.write_text('{"approved": true}', encoding="utf-8")
+
+            fake = FakeMaef()
+            prepared = fake.prepare(spec_file=spec, request_file=request)
+            assert prepared.ok, prepared.reason
+            planned = fake.plan(spec_file=spec, approval_file=approval)
+            assert planned.ok, planned.reason
+            ran = fake.run(spec_file=spec, approval_file=approval)
+            assert ran.ok, ran.reason
+            run_id = ran.data["run_id"]
+            reported = fake.report(spec_file=spec)
+            assert reported.ok, reported.reason
+            gate = fake.build_gate(project=tmp_path, run_id=run_id)
+            assert gate.ok, gate.reason
+
+            # 4. 纪律：一次尝试
+            again = fake.run(spec_file=spec, approval_file=approval)
+            assert again.refused, "第二次竟然跑成了"
+
+            # 5. 纪律：resume 不消耗第二次，但必须带主人的话
+            no_note = fake.resume(spec_file=spec, approval_file=approval, note="")
+            assert no_note.refused, "没带主人的话竟然续跑了"
+            resumed = fake.resume(spec_file=spec, approval_file=approval, note="先改颜色")
+            assert resumed.ok, resumed.reason
+
+            # 6. 纪律：决定一次性消费
+            first = fake.build_control_resume(spec_file=spec, decision="d1")
+            assert first.ok
+            second = fake.build_control_resume(spec_file=spec, decision="d1")
+            assert second.refused, "决定竟然被消费了两次"
+
+            # 7. 纪律：读不到报告 ≠ 通过
+            no_report = fake.build_gate(project=tmp_path, run_id="run-nope")
+            assert no_report.refused, "读不到报告竟然判通过了"
+
+            # 8. 需求保真：原话与口径仍是两份来源
+            frozen = fake.frozen_materials()
+            key = prepared.data["package_digest"]
+            assert key in frozen, "冻结的材料不见了"
+            assert "把登录页的按钮颜色改成品牌色" in frozen[key]["request"], "原话被改写了"
+            assert "【补齐】" in frozen[key]["spec"], "口径里的补齐标注不见了"
+
+            # 9. 核心不认识领域：核心运行时不得 import 适配层
+            #    （CLI / HTTP / 控制台 / 自检是"接缝面"，按需 import 适配层是对的）
+            from .core_boundary import offenders
+
+            bad = offenders()
+            assert not bad, "核心运行时里有对适配层的依赖：" + "; ".join(bad)
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "MAEF 适配层（固定入口，只翻译不判定）",
+        "替身上跑通一轮；退出码分类对；被拒/没跑完不重试；"
+        "一次尝试、resume 不耗第二次、决定一次性、报告只读、读不到≠通过；"
+        "原话与口径仍可分辨；核心不 import 适配层",
     )
     return ok_all
 

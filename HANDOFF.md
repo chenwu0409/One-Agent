@@ -477,6 +477,19 @@
   场景名进运行凭据（续跑不换场景），子 Agent 沿用父任务的能力边界；
   `ap scenarios` 看清单；doctor 第 37 项自检；
   回归 `tests/test_scenario_scope.py`（13 例）。
+- **阶段 4（MAEF 适配层骨架）已交付**：`src/apcore/adapters/maef/`（`client.py` 真身 +
+  `fake.py` 离线替身）、`config/maef.yaml`、`src/apcore/core_boundary.py`；
+  适配层只做四件事：**拼命令 → 跑进程 → 解析输出 → 分类结果**；
+  **进程外**调 `node <MAEF 仓库>/packages/maef-cli/dist/cli.js`，不嵌进 MAEF 内部函数、
+  不改 MAEF 任何文件；只解析 stdout 的 JSON，**stderr 一律忽略**；
+  退出码口径 `0` 成功 / `1` 没跑完 / `2` 用法错 / `3` 拒绝或没读到，
+  **1 与 3 都是合法结果**，如实呈报，**绝不自行重试**；
+  四条纪律只继承不削弱（目标创建时绑定、决定一次性消费、报告只读、轮次不可重发）；
+  离线用**假 MAEF 替身**跑通全链路，与真身共用同一份契约；
+  命令口径以 `docs/plans/2026-11-27-MAEF调用面备忘.md` 为准，不得凭代码臆造参数；
+  **核心运行时不得 import 适配层**（清单在 `core_boundary.py`；CLI/HTTP/控制台/自检
+  属接缝面，可按需 import）；doctor 第 38 项自检；
+  回归 `tests/test_maef_adapter.py`（19 例）。
 
 ---
 

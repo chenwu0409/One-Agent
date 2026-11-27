@@ -1,0 +1,485 @@
+"""MAEF 客户端：进程外调用 MAEF 的固定入口。
+
+这一层只做四件事，别的都不做：
+
+1. **拼命令**：按备忘里的命令名与参数拼 argv（不臆造参数）；
+2. **跑进程**：`node <cli.js> ...`，带超时，超时不重试；
+3. **解析输出**：只解析 stdout 的 JSON；**stderr 一律忽略**
+   （Node 的 SQLite 实验性警告打在那里，它不是失败信号）；
+4. **分类结果**：按退出码分类，**1 与 3 都是合法结果**，如实呈报。
+
+**绝不自行重试**——被拒/失败是合法结果，重发等于把一次尝试变成两次，
+违反 MAEF"同一轮次只有一次尝试"的纪律。
+
+传输方式（transport）抽出来是为了让**离线假 MAEF 替身**能顶上来：
+真身是进程外 CLI，替身是进程内的状态机，两者产出同样的结构，
+适配层的代码路径两边都能验证。
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Protocol
+
+# MAEF 的退出码统一口径（见调用面备忘）
+EXIT_OK = 0  # 成功
+EXIT_NOT_FINISHED = 1  # 这一轮没跑完——合法结果
+EXIT_INVALID = 2  # 用法错（参数不对）——这是适配层自己的 bug
+EXIT_REFUSED = 3  # 拒绝 / 没读到——合法结果
+
+# 结果分类
+OUTCOME_OK = "ok"
+OUTCOME_NOT_FINISHED = "not_finished"
+OUTCOME_REFUSED = "refused"
+OUTCOME_INVALID = "invalid"
+OUTCOME_TIMEOUT = "timeout"
+OUTCOME_ERROR = "error"
+
+# 分类到"是不是合法结果"。1 与 3 都是合法结果，要如实呈报。
+LEGAL_OUTCOMES = (OUTCOME_OK, OUTCOME_NOT_FINISHED, OUTCOME_REFUSED)
+
+
+class MaefError(RuntimeError):
+    """调用 MAEF 失败（用法错、超时、进程起不来等）。
+
+    **被拒与没跑完不走这里**——那两个是合法结果，用返回值表达。
+    """
+
+
+@dataclass
+class MaefResult:
+    """一次 MAEF 调用的结果。"""
+
+    outcome: str
+    exit_code: int
+    data: dict[str, Any] = field(default_factory=dict)
+    stderr: str = ""
+    duration_s: float = 0.0
+    argv: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return self.outcome == OUTCOME_OK
+
+    @property
+    def legal(self) -> bool:
+        """是不是合法结果（该如实呈报，而不是重试）。"""
+        return self.outcome in LEGAL_OUTCOMES
+
+    @property
+    def refused(self) -> bool:
+        return self.outcome == OUTCOME_REFUSED
+
+    @property
+    def reason(self) -> str:
+        """一句人话：这一轮结果意味着什么。"""
+        reason = str(self.data.get("reason") or "").strip()
+        if reason:
+            return reason
+        return {
+            OUTCOME_OK: "完成",
+            OUTCOME_NOT_FINISHED: "这一轮没跑完",
+            OUTCOME_REFUSED: "被拒绝",
+            OUTCOME_INVALID: "用法不对（适配层的问题）",
+            OUTCOME_TIMEOUT: "调用超时",
+            OUTCOME_ERROR: "调用出错",
+        }.get(self.outcome, "未知结果")
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "outcome": self.outcome,
+            "exit_code": self.exit_code,
+            "ok": self.ok,
+            "legal": self.legal,
+            "reason": self.reason,
+            "data": dict(self.data),
+            "duration_s": round(self.duration_s, 3),
+        }
+
+
+class MaefTransport(Protocol):
+    """传输方式：跑一条命令，回报退出码与两个流。"""
+
+    def run(self, argv: list[str], timeout: float) -> tuple[int, str, str]: ...
+
+
+@dataclass
+class ProcessTransport:
+    """真身：进程外跑 MAEF CLI。"""
+
+    node: str = "node"
+    cli_path: Path | str = ""
+    cwd: Path | str | None = None
+
+    def run(self, argv: list[str], timeout: float) -> tuple[int, str, str]:
+        cli = str(self.cli_path or "").strip()
+        if not cli:
+            raise MaefError(
+                "没配 MAEF 的 CLI 路径：请设置 AP_MAEF_CLI 指向 "
+                "<MAEF 仓库>/packages/maef-cli/dist/cli.js"
+            )
+        if not Path(cli).exists():
+            raise MaefError(f"MAEF 的 CLI 不存在：{cli}")
+        node = shutil.which(self.node) or self.node
+        cmd = [node, cli, *argv]
+        try:
+            proc = subprocess.run(  # noqa: S603 - 命令固定拼装，不带 shell
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                cwd=str(self.cwd) if self.cwd else None,
+            )
+        except subprocess.TimeoutExpired:
+            raise MaefError(f"MAEF 调用超时（{timeout} 秒）") from None
+        except OSError as exc:
+            raise MaefError(f"MAEF 调用起不来：{type(exc).__name__}: {exc}") from exc
+        return proc.returncode, proc.stdout or "", proc.stderr or ""
+
+
+class MaefClient:
+    """MAEF 的固定入口客户端。
+
+    用法：先 `prepare` 冻结材料，再 `plan` 检查，再 `run` 跑一次，
+    要接着跑就 `resume`（带主人的话），之后 `report` / `report-digest` 读结论。
+
+    纪律（继承自 MAEF，不许弱化）：
+    - 目标在创建时绑定：调用方只能报操作名与决定引用；
+    - 决定一次性消费；
+    - 报告只读；
+    - 轮次不可重发：同一轮次只有一次尝试，**本客户端绝不自行重试**。
+    """
+
+    def __init__(
+        self,
+        transport: MaefTransport | None = None,
+        *,
+        timeout: float | None = None,
+    ):
+        cfg = _maef_settings()
+        if transport is None:
+            transport = ProcessTransport(
+                node=str(cfg.get("node", "node") or "node"),
+                cli_path=_cli_path_from_env(),
+            )
+        self.transport: MaefTransport = transport
+        self.timeout = float(
+            timeout if timeout is not None else (cfg.get("timeout_seconds", 1800) or 1800)
+        )
+
+    # -- 底层调用 ---------------------------------------------------------
+
+    def call(self, *args: str, timeout: float | None = None) -> MaefResult:
+        """调一个 MAEF 入口。**只调一次，绝不重试。**"""
+        argv = [str(a) for a in args]
+        limit = float(timeout if timeout is not None else self.timeout)
+        started = time.monotonic()
+        code, stdout, stderr = self.transport.run(argv, limit)
+        elapsed = time.monotonic() - started
+        data = _parse_stdout(stdout)
+        outcome = _classify(code, data)
+        return MaefResult(
+            outcome=outcome,
+            exit_code=code,
+            data=data,
+            stderr=stderr,
+            duration_s=elapsed,
+            argv=argv,
+        )
+
+    # -- 轮次的四个入口（参数口径来自调用面备忘） ------------------------
+
+    def prepare(
+        self,
+        *,
+        spec_file: Path | str,
+        request_file: Path | str,
+        role_models: Path | str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+        choice_source: str | None = None,
+    ) -> MaefResult:
+        """冻结材料：原话（--request）与口径（--spec）**两个文件**。
+
+        主人原话逐字落盘，不润色；口径文件里每段标注"这是补的、补什么、依据什么"。
+        prepare 之后两者仍然是两份来源，可分辨、可回查。
+        """
+        args = [
+            "work-loop",
+            "prepare",
+            "--spec",
+            str(spec_file),
+            "--request",
+            str(request_file),
+        ]
+        if role_models:
+            args += ["--role-models", str(role_models)]
+        if provider:
+            args += ["--provider", provider]
+        if model:
+            args += ["--model", model]
+        if choice_source:
+            args += ["--choice-source", str(choice_source)]
+        return self.call(*args)
+
+    def plan(
+        self, *, spec_file: Path | str, approval_file: Path | str
+    ) -> MaefResult:
+        """检查该轮次（无副作用：不启动进程、不开端口、不读凭证、不写文件）。"""
+        return self.call(
+            "work-loop",
+            "plan",
+            "--spec",
+            str(spec_file),
+            "--approval",
+            str(approval_file),
+        )
+
+    def run(
+        self, *, spec_file: Path | str, approval_file: Path | str
+    ) -> MaefResult:
+        """跑**一次**尝试。被拒/失败是合法结果，如实呈报，不重发。"""
+        return self.call(
+            "work-loop",
+            "run",
+            "--spec",
+            str(spec_file),
+            "--approval",
+            str(approval_file),
+        )
+
+    def resume(
+        self,
+        *,
+        spec_file: Path | str,
+        approval_file: Path | str,
+        note: str,
+        budget_grant: Path | str | None = None,
+        release: str | None = None,
+    ) -> MaefResult:
+        """把主人的话交回**同一轮次**（不消耗第二次尝试）。
+
+        `note` 必填——不带主人的话，MAEF 会拒（MAEFRUN-RSM-001）。
+        """
+        args = [
+            "work-loop",
+            "resume",
+            "--spec",
+            str(spec_file),
+            "--approval",
+            str(approval_file),
+            "--note",
+            str(note),
+        ]
+        if budget_grant:
+            args += ["--budget-grant", str(budget_grant)]
+        if release:
+            args += ["--release", str(release)]
+        return self.call(*args)
+
+    # -- 读类入口 ---------------------------------------------------------
+
+    def report(
+        self, *, spec_file: Path | str, run_id: str | None = None
+    ) -> MaefResult:
+        """读这一轮的结果（只读，不重新计数、不重新判定）。"""
+        args = ["work-loop", "report", "--spec", str(spec_file)]
+        if run_id:
+            args += ["--run-id", str(run_id)]
+        return self.call(*args)
+
+    def report_digest(
+        self,
+        *,
+        spec_file: Path | str,
+        run_id: str | None = None,
+        out_dir: Path | str | None = None,
+        summary_cap: int | None = None,
+    ) -> MaefResult:
+        """读报告摘要（结论 + 全文指针；全文仍在台账里）。"""
+        args = ["work-loop", "report-digest", "--spec", str(spec_file)]
+        if run_id:
+            args += ["--run-id", str(run_id)]
+        if out_dir:
+            args += ["--out-dir", str(out_dir)]
+        if summary_cap:
+            args += ["--summary-cap", str(summary_cap)]
+        return self.call(*args)
+
+    def evidence(self, *, spec_file: Path | str) -> MaefResult:
+        """证据：角色声称的 vs 运行时记录的。"""
+        return self.call("work-loop", "evidence", "--spec", str(spec_file))
+
+    def status(self, *, run_id: str, run_dir: Path | str | None = None) -> MaefResult:
+        """这一轮现在什么状态。"""
+        args = ["work-loop", "status", "--run-id", str(run_id)]
+        if run_dir:
+            args += ["--run-dir", str(run_dir)]
+        return self.call(*args)
+
+    def budget_status(
+        self, *, run_id: str, run_dir: Path | str | None = None
+    ) -> MaefResult:
+        """这一轮的预算。"""
+        args = ["work-loop", "budget-status", "--run-id", str(run_id)]
+        if run_dir:
+            args += ["--run-dir", str(run_dir)]
+        return self.call(*args)
+
+    # -- 工程事实与接续 ---------------------------------------------------
+
+    def build_context(
+        self,
+        *,
+        project: Path | str,
+        task: str | None = None,
+        ac: str | None = None,
+        session: str | None = None,
+    ) -> MaefResult:
+        """按任务取工程事实（每条事实带来源与版本）。"""
+        args = ["build-context", "--project", str(project)]
+        if task:
+            args += ["--task", str(task)]
+        if ac:
+            args += ["--ac", str(ac)]
+        if session:
+            args += ["--session", str(session)]
+        return self.call(*args)
+
+    def build_handoff(
+        self,
+        *,
+        project: Path | str,
+        task: str | None = None,
+        spec: Path | str | None = None,
+        session: str | None = None,
+    ) -> MaefResult:
+        """取接续信息。"""
+        args = ["build-handoff", "--project", str(project)]
+        if task:
+            args += ["--task", str(task)]
+        if spec:
+            args += ["--spec", str(spec)]
+        if session:
+            args += ["--session", str(session)]
+        return self.call(*args)
+
+    def build_gate(
+        self, *, project: Path | str, run_id: str | None = None, full: bool = False
+    ) -> MaefResult:
+        """门禁：结论、失败的门、完整性标记、证据路径。
+
+        **读不到报告 ≠ 通过**（退出码 3）。这一条不能糊弄。
+        """
+        args = ["build-gate", "--project", str(project)]
+        if run_id:
+            args += ["--run-id", str(run_id)]
+        if full:
+            args.append("--full")
+        return self.call(*args)
+
+    # -- 控制面 -----------------------------------------------------------
+
+    def build_control_report(
+        self, *, spec_file: Path | str, previous_fingerprint: str | None = None
+    ) -> MaefResult:
+        """控制面只读报告（目标在创建时绑定，报告只读）。"""
+        args = ["build-control", "report", "--spec", str(spec_file)]
+        if previous_fingerprint:
+            args += ["--previous-fingerprint", str(previous_fingerprint)]
+        return self.call(*args)
+
+    def build_control_resume(
+        self,
+        *,
+        spec_file: Path | str,
+        decision: str,
+        approval: Path | str | None = None,
+    ) -> MaefResult:
+        """带决定引用继续原轮次（决定跨进程只能消费一次）。
+
+        **不得指向别的轮次**——目标在创建时已绑定。
+        """
+        args = ["build-control", "resume", "--spec", str(spec_file), "--decision", str(decision)]
+        if approval:
+            args += ["--approval", str(approval)]
+        return self.call(*args)
+
+    def build_control_decision_draft(
+        self, *, spec_file: Path | str, out_file: Path | str
+    ) -> MaefResult:
+        """生成决定草案（绝不覆盖已存在的文件）。"""
+        return self.call(
+            "build-control",
+            "decision-draft",
+            "--spec",
+            str(spec_file),
+            "--out",
+            str(out_file),
+        )
+
+
+# --------------------------------------------------------------------------
+# 内部工具
+# --------------------------------------------------------------------------
+
+
+def _maef_settings() -> dict[str, Any]:
+    """MAEF 适配层配置（读不到就当空）。"""
+    try:
+        from ...settings import load_maef_config
+
+        cfg = load_maef_config() or {}
+        return dict(cfg.get("maef") or {})
+    except Exception:  # noqa: BLE001  配置读不到就当没配
+        return {}
+
+
+def _cli_path_from_env() -> str:
+    """MAEF CLI 路径（环境变量优先，配置文件次之）。"""
+    import os
+
+    env = os.environ.get("AP_MAEF_CLI", "").strip()
+    if env:
+        return env
+    return str(_maef_settings().get("cli_path", "") or "")
+
+
+def _parse_stdout(stdout: str) -> dict[str, Any]:
+    """解析 stdout 的 JSON。
+
+    stdout 不是合法 JSON 时**不当作失败**——MAEF 有些命令给的是文本渲染。
+    这时把原文放进 `text` 字段，让上层自己判断。
+    """
+    raw = (stdout or "").strip()
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return {"text": raw}
+    if isinstance(parsed, dict):
+        return parsed
+    return {"data": parsed}
+
+
+def _classify(exit_code: int, data: dict[str, Any]) -> str:
+    """按退出码分类结果。"""
+    if exit_code == EXIT_OK:
+        # MAEF 的拒绝有时也走 0（payload 里带 refused）——照它的说法来
+        if data.get("refused") is True:
+            return OUTCOME_REFUSED
+        return OUTCOME_OK
+    if exit_code == EXIT_NOT_FINISHED:
+        return OUTCOME_NOT_FINISHED
+    if exit_code == EXIT_INVALID:
+        return OUTCOME_INVALID
+    if exit_code == EXIT_REFUSED:
+        return OUTCOME_REFUSED
+    return OUTCOME_ERROR

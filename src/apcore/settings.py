@@ -201,6 +201,12 @@ def load_scenarios_config() -> dict[str, Any]:
 
 
 @lru_cache
+def load_maef_config() -> dict[str, Any]:
+    """MAEF 适配层配置（命令路径、超时）。"""
+    return _load_yaml("maef.yaml")
+
+
+@lru_cache
 def load_eval_config() -> dict[str, Any]:
     """评测集配置：真实样本入评测集的"够格"判据。"""
     return _load_yaml("eval.yaml")

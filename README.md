@@ -44,11 +44,14 @@ src/apcore/
   sdk/               对外统一 SDK（client / errors / events）：跨进程 HTTP 客户端 + 进程内客户端
   webui.py + static/console.html + static/ap-client.js  Web 控制台（对话 / 模型接入 / 回放 / 人工批准）
   api.py             HTTP 层：鉴权 + 门面 + 契约三层，/v1/* 按契约暴露
-  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval / approvals / approve / constraints / tokens / constitution / tenants / audit
+  cli.py             init / doctor / run / status / threads / snapshot / replay / resume / console / eval / approvals / approve / constraints / tokens / constitution / tenants / audit / scenarios
+  core_boundary.py   核心运行时清单：核心不得 import 适配层（接缝面不算核心）
+  adapters/          适配层：把外部专业系统接进来（目前有 maef/）
 ```
 
 另有 `config/sandbox.yaml` 存放沙箱规则（唯一事实源）、`config/mcp.yaml` 存放 MCP 服务器接入方式、
-`config/tenants.yaml` 存放租户定义（唯一事实源），
+`config/tenants.yaml` 存放租户定义（唯一事实源）、`config/scenarios.yaml` 存放场景（作用域）配置、
+`config/maef.yaml` 存放 MAEF 适配层的命令路径与超时，
 `examples/mcp_demo_server.py` 是自带的演示 MCP 服务器。
 
 另有 `eval/samples/real/` 存放脱敏后的真实轨迹样本（进版本管理，当回归基线用）、
@@ -226,6 +229,54 @@ ap run "任务" --scenario maef                 # 这一轮按 MAEF 场景的能
 
 `doctor` 第 37 项自检：MAEF 场景拒那三个工具、只读工具不误伤、
 作用域盖住租户、禁止是粘的、被收的工具不绑给模型。
+
+## 适配层：把外部专业系统接进来（只翻译，不判定）
+
+核心不认识任何具体领域。接一个新领域 = **加一个适配层 + 加一份场景配置**，
+核心零改动。
+
+```
+src/apcore/            核心运行时（状态 / 记忆 / 契约 / 图）——不认识领域
+src/apcore/adapters/   适配层：一个领域一个子包（目前有 maef/）
+```
+
+**一条硬纪律：核心运行时不得 import 适配层。** 领域概念一旦漏进核心，
+换领域就要动核心，泛化就成了口号。CLI / HTTP / 控制台 / 自检属于"接缝面"——
+它们本来就要把各领域能力露给人看，按需 import 适配层是对的，
+但只能**转发**，不能把领域判定写进核心逻辑里。
+清单在 `src/apcore/core_boundary.py`，`doctor` 第 38 项会自查。
+
+### MAEF 适配层（数字分身那一路）
+
+`src/apcore/adapters/maef/` 只做四件事：**拼命令 → 跑进程 → 解析输出 → 分类结果**。
+
+- **进程外**调 `node <MAEF 仓库>/packages/maef-cli/dist/cli.js <command> ...`，
+  不嵌进 MAEF 内部函数，不改 MAEF 任何文件；
+- 只解析 **stdout** 的 JSON；**stderr 一律忽略**（Node 的 SQLite 实验性警告
+  打在那里，它不是失败信号）；
+- 退出码统一口径：`0` 成功 / `1` 这一轮没跑完 / `2` 用法错 / `3` 拒绝或没读到；
+  **1 与 3 都是合法结果**，如实呈报，**绝不自行重试**（重发等于把一次尝试变成两次）。
+
+命令名与参数以 `docs/plans/2026-11-27-MAEF调用面备忘.md` 为准（只读核对 MAEF CLI 的结果），
+**不得凭本文臆造参数**。CLI 路径配在 `config/maef.yaml` 的 `maef.cli_path`
+（或环境变量 `AP_MAEF_CLI`）。
+
+四条纪律由 MAEF 侧保证，适配层只能继承、不能削弱：
+
+| 纪律 | 意思 |
+|---|---|
+| **目标在创建时绑定** | 调用方只能报操作名与决定引用，请求不可能指向别的轮次 |
+| **决定一次性消费** | 跨进程也只消费一次 |
+| **报告只读** | 读报告不重新计数、不重新判定 |
+| **轮次不可重发** | 同一轮次只有一次尝试，`resume` 不消耗第二次 |
+
+**离线可跑**：没装 MAEF 时用**假 MAEF 替身**（`fake.py`）跑通全链路。
+替身与真身共用同一份契约（同样的方法、同样的返回值），
+所以适配层的代码路径两边都能验证。
+
+`doctor` 第 38 项自检：替身上跑通一轮、退出码分类对、被拒与没跑完不重试、
+一次尝试、resume 不消耗第二次、决定一次性、报告只读、读不到报告 ≠ 通过、
+原话与口径仍可分辨、核心运行时没有对适配层的依赖。
 
 ## MCP 工具接入（外部工具从同一个口子进）
 
