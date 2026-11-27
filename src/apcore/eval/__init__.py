@@ -6,6 +6,7 @@
 模块分工：
 - spec.py    数据结构与判定口径
 - redact.py  脱敏（真实轨迹入库前必须过一遍）
+- intake.py  够格判据（什么样的真实对话值得进评测集）
 - cases.py   合成样本生成 + 真实轨迹样本存取
 - judge.py   判定：信息还在不在
 - runner.py  执行
@@ -14,11 +15,14 @@
 from __future__ import annotations
 
 from .cases import (
+    ExportReport,
     export_real_cases,
+    load_all_cases,
     load_real_cases,
     save_real_case,
     synthetic_cases,
 )
+from .intake import IntakeThresholds, IntakeVerdict, assess_intake
 from .judge import judge_case, normalize
 from .report import render_json, render_markdown, write_report
 from .runner import run_case, run_eval
@@ -39,15 +43,20 @@ __all__ = [
     "CaseResult",
     "EvalCase",
     "EvalReport",
+    "ExportReport",
     "FactOutcome",
+    "IntakeThresholds",
+    "IntakeVerdict",
     "KeyFact",
     "KIND_CONSTITUTION",
     "KIND_EVIDENCE",
     "KIND_INTENT",
     "KIND_LEDGER",
     "KIND_PROMOTE",
+    "assess_intake",
     "export_real_cases",
     "judge_case",
+    "load_all_cases",
     "load_real_cases",
     "normalize",
     "render_json",

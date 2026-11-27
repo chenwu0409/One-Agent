@@ -182,6 +182,18 @@ class EvalReport:
     def archive_ok(self) -> bool:
         return all(r.archive_ok for r in self.results)
 
+    def subset(self, sources: set[str]) -> "EvalReport":
+        """只保留指定来源的样本，重新算一遍汇总指标。
+
+        用来把"跑评测的样本集"和"钉进版本管理的基线"分开：
+        自动收录的样本是运行产物（每台机器捞到的不一样），
+        它们参与评测，但不能进基线——否则换个机器就报"样本数少了"。
+        """
+        kept = [r for r in self.results if r.case.source in sources]
+        out = EvalReport(profile=self.profile, deep=self.deep)
+        out.results = kept
+        return out
+
     @property
     def promote_items(self) -> list[tuple[str, KeyFact]]:
         """该被提升到 L0/L1、但没被提升的信息清单。

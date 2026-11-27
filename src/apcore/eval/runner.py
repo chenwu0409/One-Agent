@@ -22,14 +22,14 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from ..memory import compress as comp
 from ..memory import layers
 from ..memory.assemble import build_payload
-from .cases import load_real_cases, synthetic_cases
+from .cases import load_all_cases, synthetic_cases
 from .judge import judge_case
 from .spec import CaseResult, EvalCase, EvalReport
 
 
 def _default_cases() -> list[EvalCase]:
     cases = synthetic_cases()
-    cases.extend(load_real_cases())
+    cases.extend(load_all_cases())
     return cases
 
 

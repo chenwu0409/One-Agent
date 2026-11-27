@@ -1,14 +1,19 @@
 """评测样本：合成样本生成器 + 真实轨迹样本的存取。
 
-两类样本，互补：
+三类样本，互补：
 
 - **合成样本**：自动生成、可复现。我们故意在早期消息里埋下约束和证据指针，
   然后看压缩之后它们还在不在。合成样本负责"覆盖度"——保证每种压缩路径
   （L3 / L4 / 自然触发 / 工具链断裂）都至少被测到一次。
 
-- **真实轨迹样本**：从状态库里捞真实对话历史，脱敏后存成 JSON 进版本管理。
-  真实样本负责"真实度"——合成的历史再像，也没有真实对话那种
-  "第 3 轮说的一句约束埋在第 40 轮工具输出中间"这种形状。
+- **入库样本**（`eval/samples/real/`）：人挑过、改过、进版本管理的真实对话。
+
+- **自动收录样本**（`eval/samples/auto/`）：工具从状态库捞来的真实对话，
+  经过"够格判据"（见 intake.py）筛掉冒烟测试后落在这里。
+  这一类是运行产物（不进版本管理），随时可以重捞。
+
+真实样本负责"真实度"——合成的历史再像，也没有真实对话那种
+"第 3 轮说的一句约束埋在第 40 轮工具输出中间"这种形状。
 
 样本里 declared facts（关键事实）是"我们知道应该活下来的东西"，
 由样本自己声明，评测时逐条核对。
@@ -16,12 +21,14 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Sequence
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
 from ..settings import get_settings
+from .intake import IntakeThresholds, assess_intake
 from .redact import redact_messages, redact_text
 from .spec import (
     KIND_EVIDENCE,
@@ -34,6 +41,18 @@ from .spec import (
 # 样本仓库位置（进版本管理）
 SAMPLES_DIR = Path("eval") / "samples"
 REAL_SAMPLES_DIR = SAMPLES_DIR / "real"
+# 自动收录样本目录：工具从状态库捞来的真实对话，运行产物，不进版本管理
+AUTO_SAMPLES_DIR = SAMPLES_DIR / "auto"
+
+
+def real_samples_dir() -> Path:
+    """人工入库样本目录（进版本管理）。"""
+    return get_settings().eval_samples_dir / "real"
+
+
+def auto_samples_dir() -> Path:
+    """自动收录样本目录（运行产物，不进版本管理）。"""
+    return get_settings().eval_samples_dir / "auto"
 
 
 # ---------------------------------------------------------------- 工具函数
@@ -534,7 +553,7 @@ def _message_from_dict(d: dict[str, Any]) -> BaseMessage:
 
 def load_real_cases(directory: Path | None = None) -> list[EvalCase]:
     """读入已脱敏并入库的真实轨迹样本。目录不存在就当没有。"""
-    folder = directory or (get_settings().project_root / REAL_SAMPLES_DIR)
+    folder = directory or real_samples_dir()
     if not folder.exists():
         return []
     cases: list[EvalCase] = []
@@ -551,7 +570,7 @@ def load_real_cases(directory: Path | None = None) -> list[EvalCase]:
                 messages=[_message_from_dict(m) for m in data.get("messages", [])],
                 facts=[_fact_from_dict(f) for f in data.get("facts", [])],
                 force_level=data.get("force_level"),
-                source="real",
+                source=str(data.get("source", "real")),
                 notes=str(data.get("notes", "")),
                 probe_question=str(data.get("probe_question", "")),
                 probe_answer=str(data.get("probe_answer", "")),
@@ -560,14 +579,31 @@ def load_real_cases(directory: Path | None = None) -> list[EvalCase]:
     return cases
 
 
+def load_all_cases() -> list[EvalCase]:
+    """读入全部真实样本：入库样本 + 自动收录样本。
+
+    两边可能撞名（同一个 thread 先被自动收录、后来又被人工入库）——
+    这时**以入库样本为准**：人挑过的那份才是权威，自动收录的那份丢弃。
+    """
+    cases = load_real_cases()
+    seen = {c.case_id for c in cases}
+    for c in load_real_cases(auto_samples_dir()):
+        if c.case_id in seen:
+            continue
+        seen.add(c.case_id)
+        cases.append(c)
+    return cases
+
+
 def save_real_case(case: EvalCase, directory: Path | None = None) -> Path:
-    """把一个真实轨迹样本脱敏后存盘（进版本管理）。"""
-    folder = directory or (get_settings().project_root / REAL_SAMPLES_DIR)
+    """把一个真实轨迹样本脱敏后存盘。"""
+    folder = directory or real_samples_dir()
     folder.mkdir(parents=True, exist_ok=True)
     payload = {
         "case_id": case.case_id,
         "title": case.title,
         "profile": case.profile,
+        "source": case.source,
         "force_level": case.force_level,
         "notes": case.notes,
         "probe_question": case.probe_question,
@@ -590,77 +626,151 @@ def save_real_case(case: EvalCase, directory: Path | None = None) -> Path:
     return path
 
 
+def _safe_thread_id(thread_id: str) -> str:
+    """把 thread id 变成能当文件名的样子。"""
+    out = "".join(ch if (ch.isalnum() or ch in "._-") else "-" for ch in thread_id)
+    return out.strip("-") or "thread"
+
+
+def _is_human(message: Any) -> bool:
+    if isinstance(message, dict):
+        return str(message.get("type", "")) == "human"
+    return isinstance(message, HumanMessage)
+
+
+def _facts_from_messages(messages: Sequence[Any]) -> list[KeyFact]:
+    """从消息里抽关键事实。
+
+    - 证据指针（路径/行号/sha/错误码）→ 红线，压缩后必须还在；
+    - 像样的用户诉求 → 可见性指标，"模型这一轮看不看得见"。
+    """
+    from ..memory.compress import _extract_evidence
+
+    facts: list[KeyFact] = []
+    seen: set[str] = set()
+    for i, m in enumerate(messages):
+        text = _text_of(m)
+        if not text:
+            continue
+        for pointer in _extract_evidence(text, limit=12):
+            if pointer in seen:
+                continue
+            seen.add(pointer)
+            facts.append(
+                KeyFact(
+                    kind=KIND_EVIDENCE,
+                    text=pointer,
+                    must_keep=True,
+                    origin=f"msg{i}",
+                )
+            )
+        if _is_human(m):
+            intent = text.strip().splitlines()[0][:120] if text.strip() else ""
+            if intent and len(intent) >= 8:
+                facts.append(
+                    KeyFact(
+                        kind=KIND_INTENT,
+                        text=intent,
+                        must_keep=False,
+                        origin=f"msg{i}",
+                    )
+                )
+    return facts
+
+
+@dataclass
+class ExportReport:
+    """一次自动收录的结果。
+
+    - `written`：收下了哪些样本（文件路径）；
+    - `skipped`：哪些没收，以及为什么没收（业务说法）；
+    - `duplicated`：已经有人工入库的样本名，自动收录跳过。
+    """
+
+    written: list[Path] = field(default_factory=list)
+    skipped: list[tuple[str, list[str]]] = field(default_factory=list)
+    duplicated: list[str] = field(default_factory=list)
+
+    @property
+    def total(self) -> int:
+        return len(self.written) + len(self.skipped)
+
+    @property
+    def summary(self) -> str:
+        return (
+            f"收 {len(self.written)} 条，未收 {len(self.skipped)} 条"
+            f"（已有入库样本 {len(self.duplicated)} 条）"
+        )
+
+
 def export_real_cases(
     thread_ids: Sequence[str],
     *,
     store=None,
     directory: Path | None = None,
-) -> list[Path]:
-    """从状态库导出真实轨迹样本（脱敏后落盘）。
+    thresholds: IntakeThresholds | None = None,
+) -> ExportReport:
+    """从状态库捞真实对话，脱敏后落成评测样本。
 
     做法：取该 thread 最后一个 checkpoint 的完整消息序列，转成样本。
     证据指针从消息里自动抽（路径:行号 / sha / 错误码），
-    人类消息里的诉求标成 intent / promote——这是"该被提升到 L1"的信号。
+    人类消息里的诉求标成 intent——这是"该被提升到 L1"的信号。
+
+    **够格判据**（见 intake.py）：冒烟测试对话（"你好""说句话"那种）
+    不进评测集——它们只会稀释红线存活率，让评测集看着热闹、实际测不出东西。
+    不够格的对话会被拒，并说明为什么拒。
+
+    默认落到 `eval/samples/auto/`（运行产物）：和人工入库的样本分开，
+    免得自动捞的样本盖掉人挑过的那份。
     """
     from ..checkpoint.store import get_store
-    from ..memory.compress import _extract_evidence
 
     st = store or get_store()
-    folder = directory or (get_settings().project_root / REAL_SAMPLES_DIR)
-    written: list[Path] = []
+    folder = directory or auto_samples_dir()
+    th = thresholds or IntakeThresholds.from_config()
+    report = ExportReport()
+
+    # 人工入库的样本优先：撞名就不重复收
+    curated = {c.case_id for c in load_real_cases(real_samples_dir())}
 
     for tid in thread_ids:
         latest = st.latest(tid)
         if latest is None:
+            report.skipped.append((tid, ["状态库里没有这个线程的记录"]))
             continue
         values = latest.checkpoint.get("channel_values", {}) or {}
         raw_messages = values.get("messages", []) or []
         messages = [_message_from_dict(m) if isinstance(m, dict) else m for m in raw_messages]
-        if len(messages) < 4:
+
+        verdict = assess_intake(messages, th)
+        if not verdict.ok:
+            report.skipped.append((tid, verdict.reasons))
             continue
 
-        facts: list[KeyFact] = []
-        seen: set[str] = set()
-        for i, m in enumerate(messages):
-            text = _text_of(m)
-            if not text:
-                continue
-            for pointer in _extract_evidence(text, limit=6):
-                if pointer in seen:
-                    continue
-                seen.add(pointer)
-                facts.append(
-                    KeyFact(
-                        kind=KIND_EVIDENCE,
-                        text=pointer,
-                        must_keep=True,
-                        origin=f"msg{i}",
-                    )
-                )
-            if isinstance(m, HumanMessage):
-                intent = text.strip().splitlines()[0][:120] if text.strip() else ""
-                if intent and len(intent) >= 8:
-                    facts.append(
-                        KeyFact(
-                            kind=KIND_INTENT,
-                            text=intent,
-                            must_keep=False,
-                            origin=f"msg{i}",
-                        )
-                    )
+        case_id = f"real-{_safe_thread_id(tid)}"
+        if case_id in curated:
+            report.duplicated.append(tid)
+            continue
 
+        facts = _facts_from_messages(messages)
         case = EvalCase(
-            case_id=f"real-{tid}",
+            case_id=case_id,
             title=f"真实轨迹 {tid}",
             profile="m27",
             messages=messages,
             facts=facts,
             force_level="L3",
-            source="real",
-            notes="从状态库导出的真实对话历史，已脱敏。",
+            source="auto",
+            notes=(
+                "从状态库自动收录的真实对话，已脱敏。"
+                f"消息 {verdict.stats['messages']} 条、"
+                f"诉求 {verdict.stats['intents']} 条、"
+                f"证据指针 {verdict.stats['evidence']} 条。"
+            ),
         )
-        written.append(save_real_case(case, folder))
-    return written
+        report.written.append(save_real_case(case, folder))
+
+    return report
 
 
 def _text_of(message: Any) -> str:

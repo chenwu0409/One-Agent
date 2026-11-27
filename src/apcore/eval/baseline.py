@@ -9,6 +9,11 @@
 - **红线是硬门槛**：红线存活率、样本通过情况不得比基线差，差了就判失败；
 - **可见性只报告不设闸**：可见率下降只提示，让人知道压缩策略变狠了。
 
+**基线只钉"进版本管理的样本"**（合成样本 + 人工入库样本）。
+自动收录的样本（`eval/samples/auto/`）是运行产物——每台机器捞到的对话不一样，
+把它们钉进基线会让"换个机器就报样本数少了"变成常态。
+自动样本照样参与评测（跑出问题要看得见），只是不进这根钉子。
+
 基线文件进版本管理（默认 `eval/baseline/compression.json`），
 和代码一起改、一起看、一起回滚。
 """
@@ -21,6 +26,10 @@ from typing import Any
 # 基线文件位置（相对项目根）
 BASELINE_PATH = Path("eval") / "baseline" / "compression.json"
 
+# 进基线的样本来源：合成样本 + 人工入库样本。
+# "auto"（自动收录）是运行产物，不进基线。
+PINNED_SOURCES = frozenset({"synthetic", "real"})
+
 
 def baseline_path(path: Path | None = None) -> Path:
     """基线文件路径（默认在项目根的 eval/baseline/ 下）。"""
@@ -29,6 +38,15 @@ def baseline_path(path: Path | None = None) -> Path:
     from ..settings import get_settings
 
     return get_settings().project_root / BASELINE_PATH
+
+
+def pinned_dict(report) -> dict[str, Any]:
+    """取"进版本管理的那部分样本"的评测结果。
+
+    自动收录的样本不进基线——它们是运行产物，每台机器捞到的对话不一样，
+    钉进去会让"换个机器就报样本数少了"变成常态。
+    """
+    return report.subset(set(PINNED_SOURCES)).as_dict()
 
 
 def save_baseline(report: dict[str, Any], path: Path | None = None) -> Path:

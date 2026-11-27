@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     ap_state_backend: str = "sqlite"  # sqlite | memory
     ap_state_db: str = ""  # 留空则用 .agent/state/checkpoints.db
 
+    # 评测样本仓库位置。留空则用项目里的 eval/samples/；
+    # 自检与回归测试把它指向临时目录，免得污染真实样本库。
+    ap_eval_samples_dir: str = ""
+
     @property
     def project_root(self) -> Path:
         return Path(__file__).resolve().parents[2]
@@ -50,6 +54,17 @@ class Settings(BaseSettings):
         if self.ap_home:
             return Path(self.ap_home).expanduser().resolve()
         return self.project_root / ".agent"
+
+    @property
+    def eval_samples_dir(self) -> Path:
+        """评测样本仓库根目录。
+
+        默认项目里的 `eval/samples/`；自检与回归测试把它指到临时目录，
+        这样"自动收录"这条链路可以在临时目录里端到端跑，不碰真实样本库。
+        """
+        if self.ap_eval_samples_dir:
+            return Path(self.ap_eval_samples_dir).expanduser().resolve()
+        return self.project_root / "eval" / "samples"
 
     @property
     def state_dir(self) -> Path:
@@ -98,6 +113,7 @@ _SETTINGS_ENV_KEYS = (
     "AP_HOME",
     "AP_STATE_DB",
     "AP_STATE_BACKEND",
+    "AP_EVAL_SAMPLES_DIR",
     "AP_TRACE",
     "AP_DEFAULT_MODEL",
     "AP_BUDGET_PROFILE",
@@ -176,6 +192,12 @@ def load_sandbox_config() -> dict[str, Any]:
 def load_tenants_config() -> dict[str, Any]:
     """租户定义：多租户与权限隔离的唯一事实源。"""
     return _load_yaml("tenants.yaml")
+
+
+@lru_cache
+def load_eval_config() -> dict[str, Any]:
+    """评测集配置：真实样本入评测集的"够格"判据。"""
+    return _load_yaml("eval.yaml")
 
 
 @lru_cache

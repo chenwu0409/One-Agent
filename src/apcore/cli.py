@@ -392,6 +392,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("生产化运维", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 28. 评测样本自动收录 ==")
+    try:
+        ok_all = _doctor_eval_export(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("评测样本自动收录", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -965,7 +971,9 @@ def _doctor_eval_baseline(ok_all: bool) -> bool:
         return False
 
     report = runner.run_eval()
-    regressions, notes = base_mod.compare(report.as_dict(), baseline)
+    # 只比"进版本管理的样本"——自动收录的样本每台机器捞到的对话不一样，
+    # 拿它们跟基线比会天天报"样本数少了"。
+    regressions, notes = base_mod.compare(base_mod.pinned_dict(report), baseline)
 
     if regressions:
         for item in regressions:
@@ -2664,19 +2672,23 @@ def cmd_eval(args: argparse.Namespace) -> int:
 
     exit_code = 0 if report.passed else 1
 
-    # 写基线：把这一轮钉住
+    # 写基线：把这一轮钉住（只钉进版本管理的那部分样本）
     if getattr(args, "update_baseline", ""):
         from .eval import baseline as base_mod
 
-        path = base_mod.save_baseline(report.as_dict(), Path(args.update_baseline))
+        path = base_mod.save_baseline(
+            base_mod.pinned_dict(report), Path(args.update_baseline)
+        )
         print(f"\n基线已更新: {path}")
 
     # 比基线：红线层面的倒退要判失败
+    # 只比"进版本管理的样本"——自动收录的样本每台机器不一样，
+    # 拿它们跟基线比会天天报"样本数少了"。
     if getattr(args, "baseline", ""):
         from .eval import baseline as base_mod
 
         base = base_mod.load_baseline(Path(args.baseline))
-        regressions, notes = base_mod.compare(report.as_dict(), base)
+        regressions, notes = base_mod.compare(base_mod.pinned_dict(report), base)
         print("\n== 与基线对照 ==")
         for note in notes:
             print(f"  [提示] {note}")
@@ -2692,19 +2704,228 @@ def cmd_eval(args: argparse.Namespace) -> int:
 
 
 def cmd_eval_export(args: argparse.Namespace) -> int:
-    """把状态库里的真实对话历史脱敏后导出成回归样本。"""
+    """把状态库里的真实对话脱敏后收进评测集。
+
+    只有"够格"的对话才收：冒烟测试那种（"你好""说句话"）
+    只会稀释评测集，不会加厚它。没收的都会说明为什么。
+    """
     from .checkpoint.store import get_store
     from .eval import cases as case_mod
 
     store = get_store()
     threads = args.thread or [row["thread_id"] for row in store.list_threads()]
-    written = case_mod.export_real_cases(threads, store=store)
-    if not written:
-        print("没有可导出的轨迹（线程太短或状态库为空）")
+    if not threads:
+        print("状态库里还没有任何对话。")
         return 1
-    for path in written:
-        print(f"已导出: {path}")
+
+    report = case_mod.export_real_cases(threads, store=store)
+
+    for path in report.written:
+        print(f"已收录: {path}")
+    for tid, reasons in report.skipped:
+        print(f"未收录 {tid}: {'；'.join(reasons)}")
+    if report.duplicated:
+        print(f"已有人工入库样本，自动收录跳过: {', '.join(report.duplicated)}")
+
+    print(f"\n{report.summary}")
+    if not report.written:
+        print("没有够格的对话可收——先在本平台真干点活再来。")
+        return 1
     return 0
+
+
+def _doctor_eval_export(ok_all: bool) -> bool:
+    """评测样本自动收录自检：捞样本 → 够格过滤 → 落盘 → 能跑评测。
+
+    这一条链路是"评测集自动吸收真实干活样本"的全部价值所在，
+    但它最容易出两类错：
+    - **该收的没收**（判据太严，真干活的对话进不来）；
+    - **不该收的收了**（冒烟测试混进来，把评测集稀释成测废话）。
+
+    所以这里两条都验：够格的必须落盘并且能跑通评测，
+    冒烟的必须被拒，而且要说清为什么拒。
+
+    全程在临时目录里跑：临时数据目录 + 临时样本仓库，
+    不碰真实的 `.agent/` 和真实的 `eval/samples/`。
+    """
+    import os
+    import tempfile
+
+    from .checkpoint.store import CheckpointStore
+    from .eval import cases as case_mod
+    from .eval import runner
+    from .eval.intake import IntakeThresholds, assess_intake
+    from .settings import get_settings
+
+    # 够格的对话：有真诉求、有可核对的证据指针、消息够多
+    good_msgs = [
+        HumanMessage(content="帮我看看 src/apcore/graph.py:42 的上下文装配逻辑有没有漏"),
+        AIMessage(
+            content="先读文件。",
+            tool_calls=[
+                {"name": "read_file", "args": {"path": "src/apcore/graph.py"}, "id": "c1"}
+            ],
+        ),
+        ToolMessage(
+            content="def build_payload(...):\n    # 见 src/apcore/graph.py:42\n",
+            tool_call_id="c1",
+            name="read_file",
+        ),
+        AIMessage(content="装配逻辑在 src/apcore/graph.py:42，已读到。"),
+        HumanMessage(content="那把 src/apcore/memory/compress.py:120 的摘要卡也看一下"),
+        AIMessage(
+            content="好。",
+            tool_calls=[
+                {
+                    "name": "read_file",
+                    "args": {"path": "src/apcore/memory/compress.py"},
+                    "id": "c2",
+                }
+            ],
+        ),
+        ToolMessage(
+            content="def make_digest(...):\n    # 见 src/apcore/memory/compress.py:120\n",
+            tool_call_id="c2",
+            name="read_file",
+        ),
+        AIMessage(content="摘要卡逻辑在 src/apcore/memory/compress.py:120。"),
+    ]
+    # 冒烟对话：消息够多，但全是"说句话"这种，没诉求也没证据
+    smoke_msgs = [
+        HumanMessage(content="说句话"),
+        AIMessage(content="在。"),
+        HumanMessage(content="说句话"),
+        AIMessage(content="在。"),
+        HumanMessage(content="说句话"),
+        AIMessage(content="在。"),
+        HumanMessage(content="说句话"),
+        AIMessage(content="在。"),
+    ]
+
+    old_home = os.environ.get("AP_HOME", "")
+    old_samples = os.environ.get("AP_EVAL_SAMPLES_DIR", "")
+    real_samples_before = _sample_dir_signature()
+    real_agent_before = _agent_dir_signature()
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-export-") as tmp:
+        os.environ["AP_HOME"] = str(Path(tmp) / "home")
+        os.environ["AP_EVAL_SAMPLES_DIR"] = str(Path(tmp) / "samples")
+        get_settings.cache_clear()
+        store = None
+        try:
+            # 造一个临时状态库，塞两条对话：一条够格、一条冒烟
+            store = CheckpointStore(Path(tmp) / "cp.db", "sqlite")
+            _seed_thread(store, "t-good", good_msgs)
+            _seed_thread(store, "t-smoke", smoke_msgs)
+
+            report = case_mod.export_real_cases(
+                ["t-good", "t-smoke"], store=store
+            )
+
+            # ① 够格的收了，并且说明清楚
+            assert len(report.written) == 1, (
+                f"够格的对话没收进来（收了 {len(report.written)} 条）"
+            )
+            written = report.written[0]
+            assert written.exists(), f"样本没落盘：{written}"
+            assert written.parent.name == "auto", (
+                f"自动收录的样本落错目录了：{written.parent}"
+            )
+
+            # ② 冒烟的被拒，且理由说得清（要能让人看懂为什么没收）
+            skipped_ids = [tid for tid, _ in report.skipped]
+            assert "t-smoke" in skipped_ids, "冒烟对话被收进来了——这会稀释评测集"
+            reasons = dict(report.skipped)["t-smoke"]
+            assert reasons, "拒了冒烟对话却没说明为什么"
+            reason_text = "；".join(reasons)
+            assert "诉求" in reason_text or "证据" in reason_text, (
+                f"拒绝理由没说到点子上：{reason_text}"
+            )
+
+            # ③ 落盘的样本能读回来，并且 source 标成 auto
+            loaded = case_mod.load_all_cases()
+            auto_cases = [c for c in loaded if c.source == "auto"]
+            assert len(auto_cases) == 1, f"读回来的自动样本数不对：{len(auto_cases)}"
+            case = auto_cases[0]
+            assert case.case_id == "real-t-good", f"样本名不对：{case.case_id}"
+            assert len(case.messages) == len(good_msgs), "消息数对不上"
+            assert any(f.kind == "evidence" for f in case.facts), "样本里没有证据指针"
+            assert any(f.kind == "intent" for f in case.facts), "样本里没有用户诉求"
+
+            # ④ 落盘的样本能真的跑评测（红线不能掉）
+            result = runner.run_case(case, archive_home=Path(tmp) / "archive")
+            assert result.passed, (
+                f"自动收录的样本跑不过评测：{result.violations}"
+            )
+
+            # ⑤ 判据本身也认：够格的判够格、冒烟的判不够格
+            thresholds = IntakeThresholds.from_config()
+            assert assess_intake(good_msgs, thresholds).ok, "够格的对话被判不够格"
+            assert not assess_intake(smoke_msgs, thresholds).ok, "冒烟对话被判够格"
+
+        finally:
+            if store is not None:
+                store.close()
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            if old_samples:
+                os.environ["AP_EVAL_SAMPLES_DIR"] = old_samples
+            else:
+                os.environ.pop("AP_EVAL_SAMPLES_DIR", None)
+            get_settings.cache_clear()
+
+    # ⑥ 真实资产一个字节都没动
+    assert _sample_dir_signature() == real_samples_before, "真实样本库被自检改了"
+    assert _agent_dir_signature() == real_agent_before, "真实 .agent/ 被自检改了"
+
+    _ok(
+        "评测样本自动收录",
+        "实测：够格的对话落盘并跑通评测；冒烟对话被拒且说明理由；"
+        "真实样本库与 .agent/ 未被触碰",
+    )
+    return ok_all
+
+
+def _seed_thread(store, thread_id: str, messages) -> None:
+    """往临时状态库里塞一条对话（自检与回归测试用）。"""
+    from langgraph.checkpoint.base import empty_checkpoint
+
+    ck = empty_checkpoint()
+    ck["channel_values"] = {"messages": list(messages)}
+    ck["channel_versions"] = {"messages": "1"}
+    ck["versions_seen"] = {}
+    ck["id"] = f"cp-{thread_id}-1"
+    cfg = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
+    store.saver.put(cfg, ck, {}, {"messages": "1"})
+
+
+def _sample_dir_signature() -> list[tuple[str, int]]:
+    """真实样本库的文件清单（名字 + 大小），用来断言"没被改过"。"""
+    root = get_settings().project_root / "eval" / "samples"
+    out: list[tuple[str, int]] = []
+    for path in sorted(root.rglob("*.json")):
+        try:
+            out.append((str(path.relative_to(root)), path.stat().st_size))
+        except OSError:
+            continue
+    return out
+
+
+def _agent_dir_signature() -> list[tuple[str, int]]:
+    """真实 .agent/ 的文件清单（名字 + 大小），用来断言"没被改过"。"""
+    root = get_settings().project_root / ".agent"
+    out: list[tuple[str, int]] = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        if "archive" in path.parts or "trace" in path.parts:
+            continue  # 归档/追踪是运行产物，不算项目资产
+        try:
+            out.append((str(path.relative_to(root)), path.stat().st_size))
+        except OSError:
+            continue
+    return out
 
 
 def cmd_console(args: argparse.Namespace) -> int:
@@ -2869,8 +3090,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_ec.set_defaults(func=cmd_eval)
 
-    p_ee = p_eval_sub.add_parser("export-real", help="把状态库里的真实对话脱敏后导出成回归样本")
-    p_ee.add_argument("--thread", action="append", default=[], help="只导出指定线程，可重复")
+    p_ee = p_eval_sub.add_parser(
+        "export-real", help="把状态库里的真实对话脱敏后收进评测集（只收够格的）"
+    )
+    p_ee.add_argument("--thread", action="append", default=[], help="只处理指定线程，可重复")
     p_ee.set_defaults(func=cmd_eval_export)
 
     args = parser.parse_args(argv)

@@ -382,8 +382,35 @@ def test_checked_in_baseline_matches_current_run():
     loaded = base_mod.load_baseline()
     assert loaded, "基线文件必须入库（eval/baseline/compression.json）"
     report = runner.run_eval()
-    regressions, _notes = base_mod.compare(report.as_dict(), loaded)
+    regressions, _notes = base_mod.compare(base_mod.pinned_dict(report), loaded)
     assert not regressions, "当前评测比入库基线差：" + "；".join(regressions)
+
+
+def test_baseline_excludes_auto_collected_samples(tmp_path):
+    """自动收录的样本不进基线——它们每台机器捞到的对话不一样。
+
+    进了基线，换一台机器就会天天报"样本数少了"。
+    """
+    from apcore.eval import baseline as base_mod
+    from apcore.eval.spec import CaseResult, EvalReport
+
+    report = EvalReport()
+    for source in ("synthetic", "real", "auto"):
+        case = EvalCase(
+            case_id=f"c-{source}",
+            title=source,
+            profile="m27",
+            messages=[HumanMessage(content="内容")],
+            facts=[],
+            source=source,
+        )
+        report.results.append(
+            CaseResult(case=case, level="L3", before_tokens=1, after_tokens=1)
+        )
+
+    pinned = base_mod.pinned_dict(report)
+    assert pinned["total_cases"] == 2, "自动收录的样本混进基线了"
+    assert {c["case_id"] for c in pinned["cases"]} == {"c-synthetic", "c-real"}
 
 
 def test_new_synthetic_cases_cover_the_named_shapes():
