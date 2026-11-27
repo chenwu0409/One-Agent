@@ -1152,8 +1152,12 @@ async function loadEvalCycle() {
     let html = '<h3>评测周期</h3>';
     html += '<div class="note ' + (d.due ? 'warn' : 'ok') + '">'
       + (d.due ? '该跑一轮评测了。' : '现在还不用跑。')
-      + '样本库共 ' + d.sample_count + ' 条，够格的真实样本 ' + d.real_count + ' 条；'
+      + '样本库共 ' + d.sample_count + ' 条，够格的真实对话 ' + d.real_count + ' 条；'
       + '上次评测：' + (d.last_run_at || '还没跑过') + '。</div>';
+    if (d.pending) {
+      html += '<div class="note">其中 ' + d.pending
+        + ' 条还没收进样本库——跑一轮评测之前会自动收录。</div>';
+    }
     html += '<ul>';
     (d.reasons || []).forEach(r => { html += '<li>' + esc(r) + '</li>'; });
     html += '</ul>';

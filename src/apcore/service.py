@@ -937,7 +937,8 @@ def _eval_report_view(report: Any) -> contract.EvalReportView:
 def eval_cycle_status(identity: Identity) -> contract.EvalCycleStatusView:
     """评测周期现状：该跑一轮评测了吗，为什么。
 
-    只看不跑——看的人不需要任何写权限。
+    只看不跑——看的人不需要任何写权限，所以这里**不碰**样本库：
+    状态库里还没收的够格对话只报个数（`pending`），不替他收。
     """
     require_scope(identity, contract.SCOPE_READ)
     from .eval import cycle as cycle_mod
@@ -945,8 +946,10 @@ def eval_cycle_status(identity: Identity) -> contract.EvalCycleStatusView:
     with tenant_scope(identity.tenant_id):
         policy = cycle_mod.CyclePolicy.from_config()
         state = cycle_mod.load_state()
-        samples = cycle_mod.count_samples()
-        decision = cycle_mod.decide(policy, state, samples)
+        total, real_total, pending = cycle_mod.survey()
+        decision = cycle_mod.decide(
+            policy, state, samples=(total, real_total), pending=pending
+        )
 
     return contract.EvalCycleStatusView(
         due=decision.due,
@@ -955,6 +958,7 @@ def eval_cycle_status(identity: Identity) -> contract.EvalCycleStatusView:
         days_since_last=decision.days_since_last,
         sample_count=decision.sample_count,
         real_count=decision.real_count,
+        pending=decision.pending,
         trigger_new_samples=policy.trigger_new_samples,
         interval_days=policy.interval_days,
         last_run_at=state.last_run_at,
@@ -968,9 +972,15 @@ def eval_cycle_run(
 
     跑的是同一套压缩保真度评测，与命令行是同一条链路；
     与基线对照时，红线退化算失败，可见性只报告。
+
+    **跑之前先自动收录**：状态库里新攒的够格对话先收进样本库，
+    这一轮评测才量得到它们。这是"随使用自迭代"的最后一环——
+    主人只管干活，收样本、算该不该跑、跑，一件事不落。
     """
     require_scope(identity, contract.SCOPE_MANAGE_OPS)
+    from .checkpoint.store import get_store
     from .eval import baseline as base_mod
+    from .eval import cases as case_mod
     from .eval import cycle as cycle_mod
     from .eval import runner
 
@@ -980,8 +990,24 @@ def eval_cycle_run(
     with tenant_scope(identity.tenant_id):
         policy = cycle_mod.CyclePolicy.from_config()
         state = cycle_mod.load_state()
-        samples = cycle_mod.count_samples()
-        decision = cycle_mod.decide(policy, state, samples)
+
+        # 先收录：只收还没收过的够格对话（运行产物，不进版本管理）
+        harvest = case_mod.harvest_new_cases(store=get_store())
+        if harvest.written:
+            _audit(
+                "eval.collected",
+                identity,
+                collected=len(harvest.written),
+                skipped=len(harvest.skipped),
+                duplicated=len(harvest.duplicated),
+                trigger="eval_cycle_run",
+                result="ok",
+            )
+
+        total, real_total, pending = cycle_mod.survey()
+        decision = cycle_mod.decide(
+            policy, state, samples=(total, real_total), pending=pending
+        )
 
         if not decision.due and not force:
             return contract.EvalCycleRunView(
@@ -999,8 +1025,10 @@ def eval_cycle_run(
             base = base_mod.load_baseline(Path(baseline_file))
             regressions, notes = base_mod.compare(base_mod.pinned_dict(report), base)
 
+        # 记进度时用同一把尺子：够格的真实对话总数
+        total_after, real_after, _pending_after = cycle_mod.survey()
         new_state = cycle_mod.mark_run(
-            state, passed=report.passed, samples=cycle_mod.count_samples()
+            state, passed=report.passed, samples=(total_after, real_after)
         )
         cycle_mod.save_state(new_state)
 

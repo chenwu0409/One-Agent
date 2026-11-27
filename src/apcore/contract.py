@@ -585,7 +585,8 @@ class EvalCycleStatusView(BaseModel):
     - `due`：到点没到点（到点就该跑一轮评测）
     - `reasons`：人话理由，说清凭什么该跑 / 不该跑
     - `new_samples`：又攒了多少条够格的真实样本
-    - `sample_count` / `real_count`：样本库现在有多少条、其中多少条够格的真实样本
+    - `sample_count` / `real_count`：样本库现在有多少条、够格的真实对话一共多少条
+    - `pending`：够格但还没收进样本库的对话数（跑一轮之前会自动收录）
     - `trigger_new_samples` / `interval_days`：触发条件（阈值来自配置）
     """
 
@@ -594,7 +595,10 @@ class EvalCycleStatusView(BaseModel):
     new_samples: int = 0
     days_since_last: float | None = None
     sample_count: int = 0
+    # `real_count`：够格的真实对话总数（已入库的 + 状态库里还没收的）
     real_count: int = 0
+    # `pending`：够格但还没收进样本库的对话数（跑一轮之前会自动收录）
+    pending: int = 0
     trigger_new_samples: int = 0
     interval_days: int = 0
     last_run_at: str = ""

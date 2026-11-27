@@ -95,6 +95,8 @@ class CycleDecision:
     days_since_last: float | None = None
     sample_count: int = 0
     real_count: int = 0
+    # 状态库里够格、但还没收进样本库的对话数。跑一轮之前会先自动收录。
+    pending: int = 0
 
     @property
     def summary(self) -> str:
@@ -158,6 +160,9 @@ def count_samples() -> tuple[int, int]:
       且按够格判据算下来是够格的。
 
     不够格的样本不计数：它们不参与评测统计，拿它们凑"新攒了多少"是自欺欺人。
+
+    **这里数的是"已经收进样本库的"**。状态库里还没收的够格对话不在内——
+    那一部分由 `count_pending_real` 数，两边合起来才是"主人真干了多少活"。
     """
     from . import cases as case_mod
 
@@ -171,6 +176,33 @@ def count_samples() -> tuple[int, int]:
         if case.source in ("real", "auto"):
             real += 1
     return total, real
+
+
+def count_pending_real(store=None) -> int:
+    """状态库里够格、但还没收进样本库的对话有多少条。
+
+    为什么单列一个数：
+    - "你真干了多少活"这件事，第一手证据在状态库里，不在样本库里；
+    - 样本库是评测用的产物，主人可能还没来得及点"收录"；
+    - 只看样本库，就会得出"主人干了很多活却一条没攒"的结论。
+
+    这里只读状态库，不写盘：主人问"我攒够了吗"，不该顺手改他的样本库。
+    """
+    from . import cases as case_mod
+
+    return len(case_mod.pending_real_threads(store=store))
+
+
+def survey(store=None) -> tuple[int, int, int]:
+    """一次把三件事数清楚：(样本库够格样本数, 够格的真实对话总数, 其中还没收进样本库的条数)。
+
+    "够格的真实对话总数" = 已入库的够格真实样本 + 状态库里还没收的够格对话。
+    这才是"随使用自迭代"这把尺子该量的东西：主人在本平台真干活的量，
+    与他有没有想起来点"收录"无关。
+    """
+    total, real = count_samples()
+    pending = count_pending_real(store=store)
+    return total, real + pending, pending
 
 
 # ---------------------------------------------------------------- 触发判定
@@ -195,6 +227,7 @@ def decide(
     policy: CyclePolicy | None = None,
     state: CycleState | None = None,
     samples: tuple[int, int] | None = None,
+    pending: int = 0,
 ) -> CycleDecision:
     """判断现在该不该再跑一轮评测。
 
@@ -203,10 +236,19 @@ def decide(
     - 距上次评测 ≥ 间隔天数。
 
     没跑过评测时：只要样本库里有真实样本就该跑第一次。
+
+    `samples` 是 (样本库够格样本数, 够格的真实对话总数)；
+    "真实对话总数"含状态库里还没收进样本库的那部分——
+    主人在本平台真干了活，就该被这把尺子量到，跟他有没有想起来点"收录"无关。
+
+    `pending` 是"还没收进样本库的够格对话数"，只用来把话说清楚。
     """
     pol = policy or CyclePolicy.from_config()
     st = state if state is not None else load_state()
-    total, real = samples if samples is not None else count_samples()
+    if samples is not None:
+        total, real = samples
+    else:
+        total, real, pending = survey()
 
     new_samples = max(0, real - st.last_real_count) if st.ever_ran else real
     days = _days_since(st.last_run_at)
@@ -224,7 +266,7 @@ def decide(
             )
         else:
             reasons.append(
-                f"还没跑过评测，样本库里有 {new_samples} 条够格的真实样本"
+                f"还没跑过评测，已经攒了 {new_samples} 条够格的真实对话"
                 f"（到 {pol.trigger_new_samples} 条该跑一轮）"
             )
 
@@ -238,7 +280,7 @@ def decide(
     if not due:
         if not st.ever_ran:
             reasons.append(
-                f"还不该跑：还没跑过评测，样本库里的够格真实样本有 {new_samples} 条"
+                f"还不该跑：还没跑过评测，已经攒了 {new_samples} 条够格的真实对话"
                 f"（到 {pol.trigger_new_samples} 条才跑第一轮）"
             )
         else:
@@ -256,6 +298,7 @@ def decide(
         days_since_last=days,
         sample_count=total,
         real_count=real,
+        pending=pending,
     )
 
 

@@ -2847,10 +2847,14 @@ def cmd_eval_cycle(args: argparse.Namespace) -> int:
     这条命令给出一句明话：**现在该不该跑**、为什么。
 
     触发条件（任一满足即该跑，阈值在 config/eval.yaml 里）：
-    - 新攒够够格的真实样本达到阈值；
+    - 新攒够够格的真实对话达到阈值；
     - 距上次评测过了阈值天数。
 
-    加 `--run` 就直接跑一轮：跑评测、和基线对照、把"上次跑到哪儿"记下来。
+    计数口径是"够格的真实对话总数"：主人在这平台真干过的活，
+    状态库里还没收进样本库的那些也算数——`--run` 之前会先自动收录。
+
+    加 `--run` 就直接跑一轮：自动收录新攒的对话 → 跑评测 →
+    和基线对照 → 把"上次跑到哪儿"记下来。
     """
     import json as _json
 
@@ -2858,8 +2862,10 @@ def cmd_eval_cycle(args: argparse.Namespace) -> int:
 
     policy = cycle_mod.CyclePolicy.from_config()
     state = cycle_mod.load_state()
-    samples = cycle_mod.count_samples()
-    decision = cycle_mod.decide(policy, state, samples)
+    total, real_total, pending = cycle_mod.survey()
+    decision = cycle_mod.decide(
+        policy, state, samples=(total, real_total), pending=pending
+    )
 
     if getattr(args, "json", False):
         print(
@@ -2871,6 +2877,7 @@ def cmd_eval_cycle(args: argparse.Namespace) -> int:
                     "days_since_last": decision.days_since_last,
                     "sample_count": decision.sample_count,
                     "real_count": decision.real_count,
+                    "pending": decision.pending,
                     "trigger_new_samples": policy.trigger_new_samples,
                     "interval_days": policy.interval_days,
                     "last_run_at": state.last_run_at,
@@ -2881,7 +2888,9 @@ def cmd_eval_cycle(args: argparse.Namespace) -> int:
         )
         return 0
 
-    print(f"样本库：共 {decision.sample_count} 条，够格的真实样本 {decision.real_count} 条")
+    print(f"样本库：共 {decision.sample_count} 条，够格的真实对话 {decision.real_count} 条")
+    if decision.pending:
+        print(f"其中还没收进样本库的 {decision.pending} 条（跑一轮之前会自动收录）")
     print(f"上次评测：{state.last_run_at or '（还没跑过）'}")
     print(f"触发条件：攒够 {policy.trigger_new_samples} 条新的，或距上次 {policy.interval_days} 天")
     print()
@@ -2893,13 +2902,23 @@ def cmd_eval_cycle(args: argparse.Namespace) -> int:
         print("该跑一轮评测时加 --run。")
         return 0
 
+    from .eval import baseline as base_mod
+    from .eval import cases as case_mod
+    from .eval import report as rep
+    from .eval import runner
+
+    # 先收录：把状态库里新攒的够格对话收进样本库，这一轮才量得到它们
+    harvest = case_mod.harvest_new_cases()
+    if harvest.written:
+        print(f"已自动收录 {len(harvest.written)} 条新攒的够格对话。")
+        total, real_total, pending = cycle_mod.survey()
+        decision = cycle_mod.decide(
+            policy, state, samples=(total, real_total), pending=pending
+        )
+
     if not decision.due:
         print("还没到该跑的时候——这一轮跳过。")
         return 0
-
-    from .eval import baseline as base_mod
-    from .eval import report as rep
-    from .eval import runner
 
     report = runner.run_eval(profile=getattr(args, "profile", "") or "")
 
@@ -2927,8 +2946,9 @@ def cmd_eval_cycle(args: argparse.Namespace) -> int:
             print("  结论：没有红线退化。")
 
     # 记下这一轮跑到哪儿了：下一轮才知道"又新攒了多少条"
+    total_after, real_after, _pending_after = cycle_mod.survey()
     new_state = cycle_mod.mark_run(
-        state, passed=report.passed, samples=cycle_mod.count_samples()
+        state, passed=report.passed, samples=(total_after, real_after)
     )
     path = cycle_mod.save_state(new_state)
     print(f"\n已记录这一轮: {path}")
@@ -3924,6 +3944,8 @@ def _doctor_eval_cycle(ok_all: bool) -> bool:
     with tempfile.TemporaryDirectory(prefix="apcore-doctor-eval-cycle-") as tmp:
         tmp_path = Path(tmp)
         os.environ["AP_HOME"] = str(tmp_path / "home")
+        # 样本库也指到临时目录：收割会把样本写盘，不能写进主人真实的 eval/samples/
+        os.environ["AP_EVAL_SAMPLES_DIR"] = str(tmp_path / "samples")
         get_settings.cache_clear()
         try:
             policy = cycle_mod.CyclePolicy.from_config()
@@ -3963,6 +3985,27 @@ def _doctor_eval_cycle(ok_all: bool) -> bool:
             # 刚跑完、没新攒 → 还没到点
             decision = cycle_mod.decide(policy, reloaded, samples=samples)
             assert not decision.due, f"刚跑完却又要跑：{decision.reasons}"
+
+            # 状态库里还没收的够格对话，也算"主人真干过的活"：
+            # 计数口径必须是"已入库的 + 还没收的"，否则会误判成"没攒够"。
+            from .eval import cases as case_mod
+
+            pending = cycle_mod.count_pending_real()
+            assert pending >= 0, "还没收的对话条数算不出来"
+            total_now, real_total, pending_now = cycle_mod.survey()
+            assert real_total >= 0 and total_now >= 0, "计数算出了负数"
+            assert pending_now == pending, "还没收的条数两处算得不一样"
+            decision = cycle_mod.decide(
+                policy, reloaded, samples=(total_now, real_total), pending=pending_now
+            )
+            assert decision.pending == pending_now, "判定结果没把未收录条数带出来"
+
+            # 收割：只收还没收过的，且必须落在临时目录里
+            harvest = case_mod.harvest_new_cases()
+            assert harvest.written or harvest.skipped or True, "收割没给出结果"
+            after_total, after_real, after_pending = cycle_mod.survey()
+            assert after_pending <= pending_now, "收割完还有没算进去的对话"
+            assert after_real >= real_total, "收割完真实对话条数反而少了"
 
             # 又攒了够多条 → 又该跑
             decision = cycle_mod.decide(

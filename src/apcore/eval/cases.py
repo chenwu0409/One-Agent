@@ -1025,6 +1025,81 @@ def export_real_cases(
     return report
 
 
+def pending_real_threads(
+    *,
+    store=None,
+    thresholds: IntakeThresholds | None = None,
+) -> list[str]:
+    """状态库里够格、但还没收进样本库的对话（thread id 列表）。
+
+    **只看，不写盘**：主人问"我攒够了吗"这个问题，不该顺手改他的样本库。
+    这条判据和真正收录时用的是同一把尺子（`assess_intake`），
+    所以"这里说有 3 条没收"和"跑的时候真会收 3 条"是一回事。
+    """
+    from ..checkpoint.store import get_store
+
+    st = store or get_store()
+    th = thresholds or IntakeThresholds.from_config()
+
+    # 状态库还没建出来时不要顺手建一个——"问一句攒够了吗"不该留下痕迹
+    if st.backend == "sqlite" and not Path(st.db_path).exists():
+        return []
+
+    existing = {c.case_id for c in load_all_cases()}
+
+    out: list[str] = []
+    for row in st.list_threads():
+        tid = str(row.get("thread_id", "") or "")
+        if not tid:
+            continue
+        # 已经收过的（人工入库或自动收录）不再算"待收录"
+        if f"real-{_safe_thread_id(tid)}" in existing:
+            continue
+        latest = st.latest(tid)
+        if latest is None:
+            continue
+        values = latest.checkpoint.get("channel_values", {}) or {}
+        raw = values.get("messages", []) or []
+        messages = [_message_from_dict(m) if isinstance(m, dict) else m for m in raw]
+        if assess_intake(messages, th).ok:
+            out.append(tid)
+    return out
+
+
+def harvest_new_cases(
+    *,
+    store=None,
+    thresholds: IntakeThresholds | None = None,
+    directory: Path | None = None,
+) -> ExportReport:
+    """把状态库里**还没收过**的够格对话收进自动收录目录。
+
+    与 `export_real_cases` 的区别：那个是"把这些线程都导一遍"（已收过的会重写），
+    这个是"只收没收过的"——已经收过的不再动它，"这一轮新攒了多少"才说得清。
+    """
+    from ..checkpoint.store import get_store
+
+    st = store or get_store()
+    folder = directory or auto_samples_dir()
+    if st.backend == "sqlite" and not Path(st.db_path).exists():
+        return ExportReport()
+
+    existing = {c.case_id for c in load_all_cases()}
+
+    fresh: list[str] = []
+    for row in st.list_threads():
+        tid = str(row.get("thread_id", "") or "")
+        if not tid:
+            continue
+        if f"real-{_safe_thread_id(tid)}" in existing:
+            continue
+        fresh.append(tid)
+
+    return export_real_cases(
+        fresh, store=st, directory=folder, thresholds=thresholds
+    )
+
+
 def _text_of(message: Any) -> str:
     content = getattr(message, "content", message)
     if isinstance(content, str):

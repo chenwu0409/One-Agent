@@ -115,6 +115,74 @@ def test_只读的人看得到现状但跑不了(client: TestClient) -> None:
     assert "manage_ops" in str(excinfo.value)
 
 
+def test_跑一轮之前会自动收录新攒的对话(eval_env) -> None:
+    """自迭代最后一环：跑之前先收，收完再评测。
+
+    证明主人只管干活这一件事就够了：样本自己进库，评测自己量得到。
+    """
+    from apcore.eval import cases as case_mod
+
+    _seed_good_thread(eval_env, "t-fresh")
+
+    with TestClient(app) as tc:
+        resp = tc.post("/v1/eval/cycle/run", json={"force": True})
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["ran"] is True
+        assert body["report"] is not None
+
+    # 收录落在自动收录目录（运行产物），不在人工入库目录
+    assert list(case_mod.auto_samples_dir().glob("real-t-fresh.json")), (
+        "跑之前没收进新攒的对话"
+    )
+
+
+def _seed_good_thread(store, thread_id: str) -> None:
+    """往临时状态库里塞一条够格的对话。"""
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+    from langgraph.checkpoint.base import empty_checkpoint
+
+    messages = [
+        HumanMessage(content="帮我看看 src/apcore/graph.py:42 的上下文装配有没有漏"),
+        AIMessage(
+            content="先读文件。",
+            tool_calls=[
+                {"name": "read_file", "args": {"path": "src/apcore/graph.py"}, "id": "c1"}
+            ],
+        ),
+        ToolMessage(
+            content="def build_payload(...):\n    # 见 src/apcore/graph.py:42\n",
+            tool_call_id="c1",
+            name="read_file",
+        ),
+        AIMessage(content="装配逻辑在 src/apcore/graph.py:42，已读到。"),
+        HumanMessage(content="那把 src/apcore/memory/compress.py:120 的摘要卡也看一下"),
+        AIMessage(
+            content="好。",
+            tool_calls=[
+                {
+                    "name": "read_file",
+                    "args": {"path": "src/apcore/memory/compress.py"},
+                    "id": "c2",
+                }
+            ],
+        ),
+        ToolMessage(
+            content="def make_digest(...):\n    # 见 src/apcore/memory/compress.py:120\n",
+            tool_call_id="c2",
+            name="read_file",
+        ),
+        AIMessage(content="摘要卡逻辑在 src/apcore/memory/compress.py:120。"),
+    ]
+    ck = empty_checkpoint()
+    ck["channel_values"] = {"messages": messages}
+    ck["channel_versions"] = {"messages": "1"}
+    ck["versions_seen"] = {}
+    ck["id"] = f"cp-{thread_id}-1"
+    cfg = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
+    store.saver.put(cfg, ck, {}, {"messages": "1"})
+
+
 def test_sdk两个实现都有这两个方法() -> None:
     for cls in (ApcoreClient, LocalClient):
         assert hasattr(cls, "eval_cycle_status")
