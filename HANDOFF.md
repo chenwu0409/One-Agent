@@ -469,6 +469,14 @@
   调用方要换条件明确拒绝（同一轮次不换条件，与 MAEF 侧同一口径）；
   没有凭据的旧任务不兜底，明确报错请重跑；回放报告带出这一轮当时是什么条件；
   doctor 第 36 项自检；回归 `tests/test_run_credentials.py`（7 例）。
+- **阶段 3（作用域化工具集）已交付**：`src/apcore/scenario.py` + `config/scenarios.yaml`；
+  一份配置决定这一轮能用哪些能力，**靠配置关不靠提示词**——
+  被收的工具①不绑给模型②闸门里也拒；优先级作用域 > 租户 > 全局，
+  但"禁止"是粘的（作用域不能放开上层的禁止）；
+  MAEF 场景收掉写文件、通用 shell、自身子 Agent 委派；
+  场景名进运行凭据（续跑不换场景），子 Agent 沿用父任务的能力边界；
+  `ap scenarios` 看清单；doctor 第 37 项自检；
+  回归 `tests/test_scenario_scope.py`（13 例）。
 
 ---
 

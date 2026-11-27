@@ -83,7 +83,9 @@ def describe(creds: dict[str, Any] | None) -> str:
         f"工具 {'开' if creds.get(FIELD_TOOLS) else '关'}",
     ]
     if creds.get(FIELD_SCENARIO):
-        parts.append(f"场景 {creds.get(FIELD_SCENARIO)}")
+        from .scenario import describe as scenario_describe
+
+        parts.append("场景 " + scenario_describe(str(creds.get(FIELD_SCENARIO))))
     return "，".join(parts)
 
 
@@ -101,6 +103,7 @@ def reconcile(
     profile: str | None = None,
     model: str | None = None,
     tools: bool | None = None,
+    scenario: str | None = None,
 ) -> dict[str, Any]:
     """把凭据与调用方的要求对一遍，得出这一轮该怎么跑。
 
@@ -108,12 +111,13 @@ def reconcile(
     - 凭据没有：按调用方给的来（并由调用方决定要不要允许续跑）。
     """
     if not is_valid(creds):
-        out = build(profile=profile, model=model, tools=bool(tools))
+        out = build(profile=profile, model=model, tools=bool(tools), scenario=scenario or "")
         return out
 
     cred_profile = str(creds.get(FIELD_PROFILE) or "")
     cred_model = str(creds.get(FIELD_MODEL) or "")
     cred_tools = bool(creds.get(FIELD_TOOLS))
+    cred_scenario = str(creds.get(FIELD_SCENARIO) or "")
 
     if profile is not None and cred_profile and profile != cred_profile:
         raise ResumeCredentialsConflict(
@@ -131,13 +135,18 @@ def reconcile(
             + ("开着工具" if cred_tools else "关着工具")
             + "，不能改：同一轮次不换条件，请开新一轮。"
         )
+    if scenario is not None and cred_scenario and scenario != cred_scenario:
+        raise ResumeCredentialsConflict(
+            f"这一轮原来用的是场景「{cred_scenario}」，"
+            f"不能改成「{scenario}」：同一轮次不换条件，请开新一轮。"
+        )
 
     return {
         FIELD_PROFILE: cred_profile or (profile or ""),
         FIELD_MODEL: cred_model or (model or ""),
         FIELD_TOOLS: cred_tools,
         FIELD_TOOLS_EXTRA: list(creds.get(FIELD_TOOLS_EXTRA) or []),
-        FIELD_SCENARIO: str(creds.get(FIELD_SCENARIO) or ""),
+        FIELD_SCENARIO: cred_scenario or (scenario or ""),
         FIELD_RECURSION_LIMIT: int(
             creds.get(FIELD_RECURSION_LIMIT) or DEFAULT_RECURSION_LIMIT
         ),

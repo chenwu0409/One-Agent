@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 _FACTORIES: dict[str, Callable[..., Any]] = {}
 _GRANTS: dict[str, dict[str, Any]] = {}
+_SCENARIOS: dict[str, str] = {}
 _LOCK = threading.Lock()
 
 
@@ -39,6 +40,7 @@ def clear_model_factories() -> None:
     with _LOCK:
         _FACTORIES.clear()
         _GRANTS.clear()
+        _SCENARIOS.clear()
 
 
 def register_grants(scope: str, grants: dict[str, Any] | None) -> None:
@@ -56,3 +58,20 @@ def get_grants(scope: str | None) -> dict[str, Any]:
         return {}
     with _LOCK:
         return dict(_GRANTS.get(scope) or {})
+
+
+def register_scenario(scope: str, scenario: str) -> None:
+    """登记某个作用域（通常是 thread_id）使用的场景名。"""
+    with _LOCK:
+        if not scenario:
+            _SCENARIOS.pop(scope, None)
+        else:
+            _SCENARIOS[scope] = scenario
+
+
+def get_scenario(scope: str | None) -> str:
+    """取某个作用域的场景名（没有就是空串 = 不额外收放能力）。"""
+    if not scope:
+        return ""
+    with _LOCK:
+        return str(_SCENARIOS.get(scope) or "")

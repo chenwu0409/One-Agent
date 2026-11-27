@@ -147,10 +147,24 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str) -> None:
             model_factory=factory,
             force_model=req.model,
             tools_enabled=req.tools,
+            scenario=req.scenario or "",
         )
         cfg = {"configurable": {"thread_id": run_id}, "recursion_limit": 60}
+        from . import runcfg
+
         state = graph.invoke(
-            {"messages": [HumanMessage(content=req.task)], "task": req.task}, config=cfg
+            {
+                "messages": [HumanMessage(content=req.task)],
+                "task": req.task,
+                # 运行凭据随状态落盘：续跑按原来的条件，不换场景
+                "run_credentials": runcfg.build(
+                    profile=req.profile or None,
+                    model=req.model,
+                    tools=req.tools,
+                    scenario=req.scenario or "",
+                ),
+            },
+            config=cfg,
         )
         if state.get("__interrupt__"):
             items = pending(run_id)

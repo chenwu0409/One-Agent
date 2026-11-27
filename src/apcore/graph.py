@@ -37,7 +37,13 @@ from .memory.assemble import (
 )
 from .models import METER, build_chat_model, guard_price_tier, route
 from . import runcfg
-from .runtime_ctx import get_grants, register_grants, register_model_factory
+from . import scenario as scenario_mod
+from .runtime_ctx import (
+    get_grants,
+    register_grants,
+    register_model_factory,
+    register_scenario,
+)
 from .settings import budget_for, checkpoint_keep, limits, snapshot_mode
 from .tool_gate import execute_one, plan as gate_plan, rejection_message, tool_map
 from .tools import all_tools, token_cost
@@ -198,6 +204,7 @@ def make_nodes(
     tools_enabled: bool = True,
     thread_id: str = "default",
     extra_tools: Sequence[Any] | None = None,
+    scenario: str = "",
 ) -> dict[str, Any]:
     tools = all_tools() if tools_enabled else []
     if tools_enabled:
@@ -213,6 +220,14 @@ def make_nodes(
         # 额外注入的工具（自检与测试用：直接塞一个 MCP 工具进来，
         # 不用改配置就把它当外部工具走一遍闸门）。
         tools = tools + list(extra_tools)
+    # 作用域（场景）收能力：被收掉的工具**根本不绑给模型**。
+    # 光靠闸门拒绝不够——模型看不见它，才不会去试它。
+    if scenario:
+        before = [str(getattr(t, "name", "")) for t in tools]
+        tools = scenario_mod.filter_tools(scenario, tools)
+        removed = sorted(set(before) - {str(getattr(t, "name", "")) for t in tools})
+        if removed:
+            trace.write("scenario_tools_removed", scenario=scenario, tools=removed)
     tools_by_name = tool_map(tools)
     model_cache: dict[str, Any] = {}
     # 工具签名的成本：每次带工具的调用都要发出去、都要计费。
@@ -595,7 +610,7 @@ def make_nodes(
         if not calls:
             return {"tool_rounds": int(state.get("tool_rounds", 0)) + 1}
 
-        plan = gate_plan(calls, grants=get_grants(thread_id))
+        plan = gate_plan(calls, grants=get_grants(thread_id), scope=scenario or None)
         decisions: dict[str, str] = {}
         if plan.has_approval:
             items = _approval_items(plan)
@@ -811,6 +826,7 @@ def build_graph(
     force_model: str | None = None,
     tools_enabled: bool = True,
     extra_tools: Sequence[Any] | None = None,
+    scenario: str = "",
 ):
     """编译主图。
 
@@ -820,6 +836,7 @@ def build_graph(
     force_model：钉死一个模型键，跳过自动路由——网页上用户选了哪个模型就用哪个。
     tools_enabled=False：纯聊天模式，不挂工具。
     extra_tools：额外注入的工具（自检与测试用）。
+    scenario：场景（作用域）名——一份配置决定这一轮能用哪些能力。
     """
     nodes = make_nodes(
         TraceWriter(thread_id),
@@ -829,6 +846,7 @@ def build_graph(
         tools_enabled,
         thread_id,
         extra_tools,
+        scenario,
     )
     graph = StateGraph(AgentState)
 
@@ -848,6 +866,8 @@ def build_graph(
     saver = checkpointer if checkpointer is not None else get_store().saver
     # 登记模型工厂：委派出去的子 Agent 要沿用同一套模型（离线假模型场景必需）
     register_model_factory(thread_id, model_factory)
+    # 登记场景：委派出去的子 Agent 要沿用同一套能力边界
+    register_scenario(thread_id, scenario)
     return graph.compile(checkpointer=saver)
 
 
@@ -863,6 +883,7 @@ def run_task(
     force_model: str | None = None,
     tools_enabled: bool = True,
     extra_tools: Sequence[Any] | None = None,
+    scenario: str = "",
 ):
     """跑一个任务。
 
@@ -872,7 +893,7 @@ def run_task(
     遇到要人工审批的动作时，图会挂起（工具还没跑过），返回的状态里带
     `__interrupt__`；批完用 `ap resume` 从断点继续。
 
-    这一轮的条件（模型、预算档案、工具开关）会记成**运行凭据**放进状态里，
+    这一轮的条件（模型、预算档案、工具开关、场景）会记成**运行凭据**放进状态里，
     续跑时按凭据恢复——同一轮次不换条件（见 `runcfg`）。
     """
     saver = checkpointer if checkpointer is not None else get_store().saver
@@ -887,6 +908,7 @@ def run_task(
         model=force_model,
         tools=tools_enabled,
         tools_extra=[getattr(t, "name", "") for t in (extra_tools or [])],
+        scenario=scenario or "",
     )
     if resume:
         existing = runcfg.from_state(_state_values(saver, config))
@@ -897,10 +919,12 @@ def run_task(
                 profile=profile,
                 model=force_model,
                 tools=tools_enabled if tools_enabled is not True else None,
+                scenario=scenario or None,
             )
             profile = creds[runcfg.FIELD_PROFILE] or None
             force_model = creds[runcfg.FIELD_MODEL] or None
             tools_enabled = bool(creds[runcfg.FIELD_TOOLS])
+            scenario = str(creds[runcfg.FIELD_SCENARIO] or "")
 
     app = build_graph(
         thread_id=thread_id,
@@ -910,6 +934,7 @@ def run_task(
         force_model=force_model,
         tools_enabled=tools_enabled,
         extra_tools=extra_tools,
+        scenario=scenario,
     )
 
     if resume:
@@ -964,6 +989,7 @@ def resume_task(
     tools_enabled: bool | None = None,
     snapshot: bool = True,
     extra_tools: Sequence[Any] | None = None,
+    scenario: str | None = None,
 ):
     """从断点继续跑。
 
@@ -971,8 +997,8 @@ def resume_task(
     如果人还没批，抛 PendingApprovalError——继续挂着等答复，
     不默认当成"没批就拒绝"（那会直接把人还没看过的高危动作判死）。
 
-    **按原来的条件续跑**：这一轮用什么模型、什么预算档案、开不开工具，
-    记在运行凭据里（随 checkpoint 落盘）。续跑时按凭据恢复，
+    **按原来的条件续跑**：这一轮用什么模型、什么预算档案、开不开工具、
+    什么场景，记在运行凭据里（随 checkpoint 落盘）。续跑时按凭据恢复，
     不看"当下的默认值"——配置早变了，这一轮还是原来那一轮。
     凭据缺失就明确报错，不悄悄按默认值接着跑；
     调用方要换条件也明确拒绝（同一轮次不换条件）。
@@ -991,10 +1017,12 @@ def resume_task(
         profile=profile,
         model=force_model,
         tools=tools_enabled,
+        scenario=scenario,
     )
     profile = resolved[runcfg.FIELD_PROFILE] or None
     force_model = resolved[runcfg.FIELD_MODEL] or None
     tools_enabled = bool(resolved[runcfg.FIELD_TOOLS])
+    scenario = str(resolved[runcfg.FIELD_SCENARIO] or "")
     recursion_limit = int(resolved[runcfg.FIELD_RECURSION_LIMIT] or 60)
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": recursion_limit}
 
@@ -1006,6 +1034,7 @@ def resume_task(
         force_model=force_model,
         tools_enabled=tools_enabled,
         extra_tools=extra_tools,
+        scenario=scenario,
     )
 
     state = app.get_state(config)

@@ -25,6 +25,7 @@ from ..memory import layers
 from ..memory.assemble import estimate_messages, estimate_tokens, raw_estimate_messages
 from ..models import METER, build_chat_model
 from ..settings import budget_for
+from .. import scenario as scenario_mod
 from ..tool_gate import execute_one, plan as gate_plan, rejection_message, tool_map
 from ..tools import all_tools, token_cost
 from ..trace import TraceWriter
@@ -147,6 +148,7 @@ def build_subagent_graph(
     checkpointer=None,
     grants: dict[str, Any] | None = None,
     task_id: str | None = None,
+    scenario: str = "",
 ):
     """编译子 Agent 子图。
 
@@ -156,9 +158,14 @@ def build_subagent_graph(
 
     task_id：这条花费记到**哪个任务**头上（通常是父任务）。
     不给就记到自己的线程上——那样父任务的闸门就管不到子 Agent 了。
+
+    scenario：场景（作用域）名——父任务收掉的能力，子 Agent 也一样收掉。
     """
     role = get_role(role_key)
     tools = _tool_subset(role.tools)
+    # 作用域收能力：父任务关掉的工具，子 Agent 也拿不到
+    if scenario:
+        tools = scenario_mod.filter_tools(scenario, tools)
     tools_by_name = tool_map(tools)
     budget = budget_for(role.budget_profile)
     effective = int(budget.get("effective", 24000))
@@ -310,7 +317,7 @@ def build_subagent_graph(
         if not calls:
             return {"tool_rounds": int(state.get("tool_rounds", 0)) + 1}
 
-        plan = gate_plan(calls, grants=grants)
+        plan = gate_plan(calls, grants=grants, scope=scenario or None)
         by_call = {item.call_id: item for item in plan.allowed}
         by_call.update({item.call_id: item for item in plan.needs_approval})
         by_call.update({item.call_id: item for item in plan.denied})
@@ -472,10 +479,12 @@ def run_subagent(
     checkpointer=None,
     grants: dict[str, Any] | None = None,
     task_id: str | None = None,
+    scenario: str = "",
 ) -> DelegationResult:
     """跑一次子 Agent，返回结构化回执。
 
     task_id：这条花费记到哪个任务头上（父任务）。不给就记到自己的线程上。
+    scenario：场景（作用域）名——父任务收掉的能力，子 Agent 也一样收掉。
     """
     role = get_role(str(request.get("role", "")))
     app = build_subagent_graph(
@@ -486,6 +495,7 @@ def run_subagent(
         checkpointer=checkpointer,
         grants=grants,
         task_id=task_id,
+        scenario=scenario,
     )
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 40}
     state = app.invoke(

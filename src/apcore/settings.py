@@ -195,6 +195,12 @@ def load_tenants_config() -> dict[str, Any]:
 
 
 @lru_cache
+def load_scenarios_config() -> dict[str, Any]:
+    """场景配置：一份配置决定这一轮能用哪些能力（作用域层的口径）。"""
+    return _load_yaml("scenarios.yaml")
+
+
+@lru_cache
 def load_eval_config() -> dict[str, Any]:
     """评测集配置：真实样本入评测集的"够格"判据。"""
     return _load_yaml("eval.yaml")

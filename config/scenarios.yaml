@@ -1,0 +1,42 @@
+# 场景配置：一份配置决定这一轮能用哪些能力
+#
+# 场景 = 作用域。一个场景一份配置，作用范围是"这一轮任务"。
+#
+# 为什么要有：
+#   同一套 Agent 骨架服务不同领域。有的领域 Agent 该自己动手改文件；
+#   有的领域（MAEF 场景）Agent 的活只到"准备好并提交材料"为止——
+#   写文件、通用 shell、自己派子 Agent 这三样必须卸掉，
+#   否则就变成 MAEF 之外第二套 coder/reviewer，主人看不见。
+#
+# 口径：靠配置关，不靠提示词叮嘱。被收掉的工具
+#   ① 根本不绑给模型（模型看不见它）；② 闸门里也拒（硬塞进来照样拒）。
+#
+# 优先级：作用域 > 租户 > 全局
+#   全局   config/sandbox.yaml
+#   租户   config/tenants.yaml 的 tenants.<id>.sandbox
+#   作用域 本文件的 scenarios.<名>
+#   但"禁止"是粘的：任何一层写了禁止，最终就是禁止（作用域不能把上层的禁止放开）。
+#
+# 每个场景可以写：
+#   description   一句话说明这个场景是干什么的（给人看）
+#   deny_tools    一律禁止的工具
+#   allow_tools   只放行这些工具（写了这个，其余工具全部收起来）
+#   tools.<名>    直接改写该工具的口径（action / reason / grant），与租户配置同形
+
+scenarios:
+  # 默认场景：不额外收放能力（与历史行为一致）
+  default:
+    description: "默认场景：能力不额外收放"
+
+  # MAEF 场景：Agent 只做"准备好并提交材料"，动手的部分全归 MAEF。
+  #
+  # 三个必须卸掉的能力：
+  #   write_file     Agent 自己改文件 = 绕过 MAEF 的开发角色
+  #   run_shell      通用 shell = 同上，且更宽
+  #   delegate_task  自己派子 Agent = 变成 MAEF 之外第二套 coder/reviewer，主人看不见
+  maef:
+    description: "MAEF 场景：只准备与提交材料，动手全归 MAEF"
+    deny_tools:
+      - write_file
+      - run_shell
+      - delegate_task

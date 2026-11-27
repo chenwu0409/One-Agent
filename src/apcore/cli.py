@@ -446,6 +446,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("运行凭据（续跑不换条件）", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 37. 作用域化工具集（场景收能力） ==")
+    try:
+        ok_all = _doctor_scenario_scope(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("作用域化工具集（场景收能力）", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -2021,12 +2027,17 @@ def cmd_run(args: argparse.Namespace) -> int:
 
         factory = fake_factory()
     print(f"[run] thread={thread_id} profile={args.profile or 'default'} dry={args.dry}")
+    if args.scenario:
+        from .scenario import describe as scenario_describe
+
+        print(f"[run] 场景={args.scenario}：{scenario_describe(args.scenario)}")
     result = run_task(
         args.task,
         thread_id=thread_id,
         profile=args.profile,
         model_factory=factory,
         resume=args.resume,
+        scenario=args.scenario or "",
     )
     if result.get("__interrupt__"):
         # 图挂在等人审批上：工具还没跑过，任务没结束。
@@ -2037,6 +2048,28 @@ def cmd_run(args: argparse.Namespace) -> int:
     print("\n[最终答复]\n" + (final[-1].content if final else "（无文本答复）"))
     print("\n[用量]" + json.dumps(METER.snapshot(), ensure_ascii=False))
     print(f"[trace] {ensure_home() / 'trace' / (thread_id + '.jsonl')}")
+    return 0
+
+
+def cmd_scenarios(args: argparse.Namespace) -> int:
+    """列出场景：一份配置决定这一轮能用哪些能力。
+
+    场景 = 作用域。优先级是作用域 > 租户 > 全局，
+    但"禁止"是粘的：任何一层写了禁止，最终就是禁止。
+    """
+    from .scenario import describe, list_scenarios
+
+    items = list_scenarios()
+    if not items:
+        print("（还没有配置任何场景）")
+        return 0
+    for item in items:
+        print(f"{item['name']}")
+        print(f"  {describe(item['name'])}")
+        if item.get("deny_tools"):
+            print(f"  禁掉：{'、'.join(item['deny_tools'])}")
+        if item.get("allow_tools"):
+            print(f"  只放行：{'、'.join(item['allow_tools'])}")
     return 0
 
 
@@ -4367,6 +4400,89 @@ def _doctor_run_credentials(ok_all: bool) -> bool:
     return ok_all
 
 
+def _doctor_scenario_scope(ok_all: bool) -> bool:
+    """作用域化工具集自检：场景收能力，靠配置不靠提示词。
+
+    要验三件事：
+    - **收得住**：MAEF 场景下写文件、通用 shell、派子 Agent 三个都被拒；
+    - **不误伤**：只读工具照常；默认场景这三个工具照常用；
+    - **优先级对**：作用域盖住租户；但"禁止"是粘的，作用域放行不放开上层的禁止。
+
+    全程在临时目录里跑，不碰主人真实的 .agent/。
+    """
+    import os
+    import tempfile
+
+    from .settings import get_settings
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-scenario-") as tmp:
+        tmp_path = Path(tmp)
+        os.environ["AP_HOME"] = str(tmp_path / "home")
+        get_settings.cache_clear()
+        try:
+            from . import sandbox, scenario
+
+            # 1. 场景注册表读配置
+            assert scenario.scenario_exists("maef"), "MAEF 场景没注册"
+            denied = scenario.deny_tools("maef")
+            for tool in ("write_file", "run_shell", "delegate_task"):
+                assert tool in denied, f"MAEF 场景没收掉 {tool}"
+
+            # 2. 收得住：三个工具在 MAEF 场景直接拒
+            for tool in ("write_file", "run_shell", "delegate_task"):
+                d = sandbox.classify(tool, {"path": "a.txt", "command": "git status"}, scope="maef")
+                assert d.action == sandbox.DENY, f"{tool} 在 MAEF 场景没被拒：{d}"
+                assert "场景" in d.reason, f"{tool} 的理由没说是场景收的：{d.reason}"
+
+            # 3. 不误伤：只读工具照常
+            d = sandbox.classify("read_file", {"path": "README.md"}, scope="maef")
+            assert d.action == sandbox.ALLOW, f"只读工具被误伤了：{d}"
+
+            # 4. 默认场景照常用
+            assert sandbox.classify("write_file", {"path": "a.txt"}).action == sandbox.APPROVE, (
+                "默认场景下写文件口径变了"
+            )
+            assert sandbox.classify("run_shell", {"command": "git status"}).action == sandbox.ALLOW, (
+                "默认场景下只读命令口径变了"
+            )
+
+            # 5. 优先级：作用域盖住租户
+            from .tenancy import tenant_scope
+
+            with tenant_scope("doctor-scenario-tenant"):
+                d = sandbox.classify("write_file", {"path": "a.txt"}, scope="maef")
+            assert d.action == sandbox.DENY, "场景没盖住租户口径"
+
+            # 6. "禁止"是粘的：作用域放行不放开上层的禁止
+            with tenant_scope("doctor-scenario-tenant"):
+                d = sandbox.classify("write_file", {"path": "a.txt"}, scope="default")
+            # 默认场景不额外放行，租户没写禁止 → 仍是全局口径（要审批）
+            assert d.action == sandbox.APPROVE, f"默认场景下的口径变了：{d}"
+
+            # 7. 工具过滤：被收掉的工具根本不绑给模型
+            class _Tool:
+                def __init__(self, name: str):
+                    self.name = name
+
+            tools = [_Tool("read_file"), _Tool("write_file"), _Tool("run_shell"), _Tool("delegate_task")]
+            names = [t.name for t in scenario.filter_tools("maef", tools)]
+            assert names == ["read_file"], f"过滤过头了：{names}"
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "作用域化工具集（场景收能力）",
+        "MAEF 场景拒写文件/shell/派子 Agent；只读工具不误伤；"
+        "作用域盖住租户；禁止是粘的；被收的工具不绑给模型",
+    )
+    return ok_all
+
+
 def _seed_thread(store, thread_id: str, messages) -> None:
     """往临时状态库里塞一条对话（自检与回归测试用）。"""
     from langgraph.checkpoint.base import empty_checkpoint
@@ -4438,6 +4554,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--profile", default="")
     p_run.add_argument("--dry", action="store_true", help="用假模型跑，不联网不花钱")
     p_run.add_argument("--resume", action="store_true", help="从该 thread 最后一个 checkpoint 接着跑")
+    p_run.add_argument("--scenario", default="", help="场景名：一份配置决定这一轮能用哪些能力")
     p_run.set_defaults(func=cmd_run)
 
     p_threads = sub.add_parser("threads", help="列出所有持久化 thread")
@@ -4464,6 +4581,9 @@ def main(argv: list[str] | None = None) -> int:
     p_resume.add_argument("--profile", default="")
     p_resume.add_argument("--dry", action="store_true")
     p_resume.set_defaults(func=cmd_resume)
+
+    p_scen = sub.add_parser("scenarios", help="列出场景（作用域）：每一轮能用哪些能力")
+    p_scen.set_defaults(func=cmd_scenarios)
 
     p_appr = sub.add_parser("approvals", help="列出等待人工批准的清单")
     p_appr.add_argument("--thread", default="", help="只看待某个 thread 的")

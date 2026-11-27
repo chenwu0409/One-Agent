@@ -52,15 +52,29 @@ class Plan:
         return bool(self.needs_approval)
 
 
-def plan(calls: Sequence[dict[str, Any]], grants: dict[str, Any] | None = None) -> Plan:
-    """判定一轮工具调用。"""
+def plan(
+    calls: Sequence[dict[str, Any]],
+    grants: dict[str, Any] | None = None,
+    *,
+    scope: str | None = None,
+) -> Plan:
+    """判定一轮工具调用。
+
+    scope：作用域（场景）名。这一层的口径会盖住租户与全局口径，
+    但"禁止"是粘的——上层写了禁止的，作用域放行不生效。
+    """
     result = Plan()
     for raw in calls:
         if not isinstance(raw, dict):
             continue
         name = str(raw.get("name", ""))
         args = raw.get("args")
-        decision = sandbox.classify(name, args if isinstance(args, dict) else {}, grants=grants)
+        decision = sandbox.classify(
+            name,
+            args if isinstance(args, dict) else {},
+            grants=grants,
+            scope=scope,
+        )
         item = PlannedCall(call=dict(raw), decision=decision)
         if decision.action == sandbox.ALLOW:
             result.allowed.append(item)
