@@ -425,7 +425,7 @@
     `tests/test_eval_cycle_api.py` 新增 1 例（跑之前确实收进来了）。
     doctor 第 34 项同步加了这条链路的自检。
 
-### P4 · 数字分身：One Agent 接入 MAEF harness（方案已定，**未开工**）
+### P4 · 数字分身：One Agent 接入 MAEF harness（阶段 0–10 已交付，**真实执行未验证**）
 
 - 方向：One Agent 作为所有者的数字分身，接替 OpenCode Build 个人助手的角色，
   通过 MAEF 的**固定入口**驱动 Coding。方案全文见
@@ -441,7 +441,11 @@
   被拒/失败是合法结果，**绝不自行重试**；不新建轮次重发。
 - 需求保真：适配层必须同时递**主人原话（逐字）**与**Agent 补齐（明确标注）**，
   prepare 之后仍可分辨——否则"需求有没有传偏"这条验收会永远判通过。
-  阶段 0 核对后落实为**两个输入文件**：原话 `--request` 与口径 `--spec`。
+  **2026-11-27 实跑核实后的落法**：`prepare` 的 `--spec` 要的是
+  **JSON 轮次配置**（由 MAEF `package` 按常设授权档生成，不是我们写的），
+  `--request` 才是原话文本文件；我们只写**一份原话文件**，里面把原话与补齐
+  分成两块并逐条标注。冻结后回读核对读的是 **MAEF 写出来的文件**，
+  比的是"同一段话"而不是"同一串字节"（受管正文用 `\n`、受管配置用 `\r\n`）。
 - MAEF 场景必须卸掉：写文件、通用 shell、**自身子 Agent 委派**
   （否则会变成 MAEF 之外第二套 coder/reviewer，且主人看不见）。
   **靠独立场景化配置关，不靠提示词叮嘱。**
@@ -503,19 +507,19 @@
   离线替身与真身**共用同一份契约**，替身不会比真身宽松；
   doctor 第 39 项自检；回归 `tests/test_maef_entries.py`（19 例）。
 - **阶段 6（原话与补齐分离）已交付**：`src/apcore/adapters/maef/materials.py`；
-  MAEF 的 `prepare` 要的是**两个文件**，所以提交材料也分两条通道：
-  **原话**（`request.md`，逐字，一个字符都不改）与**口径**（`spec.md`，只有补齐清单）；
-  每条补齐都写清**缺的是什么、补的是什么、依据是什么**；
+  提交材料分两块：**原始需求（逐字，未改写）**与
+  **补齐说明（One Agent 整理，不是主人的原话；每条都有依据）**，
+  每条补齐都写清**缺的是什么、补的是什么、依据是什么**，用固定前缀标注，
+  冻结之后仍能逐条分辨哪句是主人说的、哪句是补的；
   **补齐只许补事实，不许补方向**——类别不在事实性清单里、或没有依据，
   在**提交前**就拒，不进 MAEF；
-  提交给 MAEF 冻结之后把两个文件**读回来核对**（原话逐字一致、补齐一条不少），
-  对不上就不算提交成功；
-  接口层有两条通道：`RunRequest.request_text`（原话）、`gaps`（补齐，每条带
-  `kind`/`missing`/`filled`/`basis`）；Agent 看到的任务描述同样分两块，
-  随时能分辨哪句是主人说的、哪句是补的；
+  冻结之后回读核对读的是 **MAEF 写出来的文件**（受管任务正文、受管配置、
+  冻结的轮次配置），比的是"同一段话"而不是"同一串字节"；
+  接口层有两条通道：`request_text`（原话）、`gaps`（补齐，每条带
+  `kind`/`missing`/`filled`/`basis`）；
   **核心层只守"每条补齐必须有依据"这条通用纪律**（不 import 适配层），
   领域专属的类别白名单留在适配层；
-  doctor 第 40 项自检；回归 `tests/test_maef_materials.py`（15 例）。
+  doctor 第 40 项自检；回归 `tests/test_maef_materials.py`（26 例）。
 - **阶段 7（决定一次性消费 + 失败不重试）已交付**：`src/apcore/adapters/maef/ledger.py`；
   Agent 侧引用台账（落租户自己的 `state/maef/ledger.json`）
   ＋`DisciplineGuard`（把台账接到 MAEF 入口上）；
@@ -539,24 +543,29 @@
   句柄落盘、**换进程还在**（重启不丢轮次，也不会误以为要重跑一遍）；
   doctor 第 42 项自检；回归 `tests/test_maef_handles.py`（15 例）。
 - **阶段 9（出口与界面）已交付**：`src/apcore/adapters/maef/portal.py`；
-  把适配层收成**一个门面**（`MaefPortal`），门面做四件事：
-  **发起**（原话与补齐落两个文件 → 交给 MAEF 冻结 → 读回来核对）、
+  把适配层收成**一个门面**（`MaefPortal`），门面把一轮的每个动作都收进来：
+  **发起**（备料 `package` → 冻结 `prepare` → 读 MAEF 写的文件核对）、
+  **批准**（生成绑定主人原话的批准记录，助手不代签）、
+  **计划**（无副作用体检）、**执行**（一次尝试）、**续跑**（走原轮次）、
   **看轮次状态**（引用台账 ＋ 对账，先查原轮次）、
   **看待决事项**（还没出结论的轮次）、**呈报缺口**（每条补齐都带依据）；
   待决口径只有一条：**没有结论就算待决**（含状态未知）——
   读不到不是"没问题"，是"还不知道"，得等人看一眼；
+  一轮绑着：原话、补齐、任务卡、验收条目、轮次号、摘要、授权引用、证据位置；
+  **同一份材料再提 ＝ 幂等**（不新建轮次、不发第二次）；
   **四处出口说的是同一套话**（门面是唯一实现）：
-  ① HTTP 六个接口（`POST /v1/maef/submit`、`GET /v1/maef/rounds`、
-  `GET /v1/maef/rounds/{round_key}`、`GET /v1/maef/pending`、
-  `GET /v1/maef/gaps`、`GET /v1/maef/entries`）；
-  ② SDK（`ApcoreClient` 与 `LocalClient` 各有 `maef_submit`/`maef_rounds`/
-  `maef_round`/`maef_pending`/`maef_gaps`/`maef_entries`，返回结构一致）；
-  ③ 控制台新增"数字分身"标签页（发起/待决/轮次/缺口四块，页面不自己拼 URL）；
-  ④ 命令行 `ap twin submit|rounds|round|pending|gaps|entries`；
+  ① HTTP 十二个接口（全挂 `/v1/maef/*`：`submit`、`rounds/{key}/approval`、
+  `/plan`、`/run`、`/resume`、`rounds/{key}/status`、`rounds`、`rounds/{key}`、
+  `pending`、`gaps`、`entries`、`actions`）；
+  ② SDK（`ApcoreClient` 与 `LocalClient` 各有同一组方法，返回结构一致）；
+  ③ 控制台"数字分身"标签页（发起/待决/轮次/缺口四块＋批准/计划/执行/续跑/查状态）；
+  ④ 命令行 `ap twin submit|approval|plan|run|resume|status|rounds|round|pending|gaps|entries`；
   接口全挂 `/v1/*`，**没另起平行协议**；权限档沿用 `run`/`read` **没新增**；
   离线替身由 `AP_MAEF_OFFLINE=1` 或 `config/maef.yaml` 的 `maef.offline` 触发
-  （替身与真身共用同一份入口契约，不会比真身宽松）；
-  doctor 第 43 项自检；回归 `tests/test_maef_portal.py`（22 例）。
+  （替身与真身共用同一份入口契约，不会比真身宽松；替身状态**进程内共享**，
+  因为真实 MAEF 是独立服务）；
+  doctor 第 43 项自检；回归 `tests/test_maef_portal.py`（23 例）
+  ＋ `tests/test_maef_round.py`（22 例，一条轮次走完五步）。
 - **阶段 10（预授权登记）已交付**：
   - **领域无关的核心模块** `src/apcore/preauth.py`（加进 `core_boundary.py` 的核心清单）：
     只认四个通用字段，**缺一项就不算授权**（不留"默认授权"后门）：
@@ -576,7 +585,34 @@
     `POST /v1/preauths/check`；SDK 两个实现各有 `preauth_list` / `preauth_register` /
     `preauth_revoke` / `preauth_check`；控制台新增"预授权"标签页（登记/看/撤销）；
     命令行 `ap preauth list|add|revoke|check`；
-  - doctor 第 44 项自检；回归 `tests/test_preauth.py`（29 例）。
+  - **额度按"预留 → 结算"走**（`reserve` / `settle` / `release`）：
+    执行权在预留那一刻取得；请求根本没发出去 → 释放（额度还回去）；
+    跑完了但结果读不到 → **不返还**（它可能已经花掉了）；
+    跨进程文件锁（Windows `msvcrt.locking` / POSIX `fcntl.flock`）＋线程锁，
+    同一台机器上两个进程抢同一份额度**只有一次能放行**；
+    **次数 / 金额 / token 三种计量分开**，各有自己的上限，不互相折算；
+    **费用未知 ≠ 零元**（`cost_cny=None`）：只有金额上限而费用未知 → 不放行；
+    有次数上限 → 放行但记 `cost_unknown_calls`，如实呈报；
+    期限**统一带时区**（naive 按本机时区，`now >= deadline` 即到期，到期即失效）；
+    撤销与预留**同一把锁**，撤销之后立刻不认；各租户各记各的、编号各算各的；
+  - **授权有两条道**：预授权（`preauth_id`，走额度预留）与
+    当场批准（`owner_approval`：原话/来源/范围/决定时间）；
+    **给了 `preauth_id` 不等于当场批准**；两个都没有时结论是"没有授权"；
+    登记/撤销要"批准"权限，用授权跑一轮要"运行"权限；
+  - doctor 第 44 项自检；回归 `tests/test_preauth.py`（48 例）。
+- **阶段 11 的"真实契约核对"已交付**（`52f0f88`、`a05e8d8`、`0a3e53b`、`d32733f`）：
+  - 三个读法：`roundspec.py`（真实轮次配置 schema 与事实核对）、
+    `taskbinding.py`（真实任务卡绑定，关闭状态 = done/closed/cancelled/canceled/abandoned）、
+    `roundinputs.py`（一轮真实运行需要的宿主输入，缺项**如实报缺**）；
+  - 隔离夹具从 `tests/maefenv.py` 提到包内 `src/apcore/adapters/maef/offline_env.py`，
+    自检与回归**共用同一份事实**；
+  - 真实 MAEF 的两个坑已修并在真 CLI 上复验：授权档缺 `ceiling.files/commands/network`
+    （`Cannot read properties of undefined (reading 'filter')`）、
+    角色缺 `network`（`role.network is not iterable`）；
+  - 真实链路的参数形状已核实：`package` 输出驼峰键（`specFile/configFile/…`），
+    `prepare` 输出蛇形（`spec_file/package_digest/problem/model_selection`），
+    `budget-status` 的 `money/model_tokens` 恒为 `null`；
+  - `config/maef.yaml` 的 `maef.round:` 集中放宿主输入，**默认全部留空＝如实报缺**。
 
 ---
 
@@ -596,7 +632,7 @@
 Set-Location F:\projects\oneagent
 .\.venv\Scripts\Activate.ps1
 
-# 离线全链路自检（34 项，无需 API Key）
+# 离线全链路自检（44 项，无需 API Key）
 python -m apcore.cli doctor
 
 # 压缩保真度评测（只测量，不改策略）
@@ -696,7 +732,7 @@ python -m apcore.cli run "你的任务"
 
 仓库已 `git init`（分支 `main`），基线提交 `ec4e12b`。改动按下面几条走：
 
-- **提交前必须跑自检**：`python -m apcore.cli doctor` 34 项 PASS + `python -m pytest -q` 全绿 + `python -m apcore.cli eval compress --baseline eval\baseline\compression.json` 不比基线差，再提交。
+- **提交前必须跑自检**：`python -m apcore.cli doctor` 44 项 PASS + `python -m pytest -q` 全绿 + `python -m apcore.cli eval compress --baseline eval\baseline\compression.json` 不比基线差，再提交。
 - **一次提交一件事**：一个能力一个提交，提交信息首行写清楚交付了什么，body 写实现要点和自检结果。
 - **运行产物不入库**：`.agent/state/`（checkpoint、快照）、`.agent/trace/`、`.agent/archive/`、`.venv/`、`.env` 已在 `.gitignore`。
 - **但 L0/L1 记忆文件必须入库**：`.agent/constitution.md`、`.agent/goal.md`、`.agent/decisions.md`、`.agent/progress.md`、`.agent/refuted.md`、`.agent/constraints.md` 是项目资产，改动要留痕（宪法是最高层约束，更不能悄悄改）。
@@ -729,7 +765,7 @@ git add -A && git commit -m "..."
 | 持久化 | SQLite checkpointer 落 `.agent/state/checkpoints.db`，doctor 第 9 项自检通过 |
 | 留痕策略 | 自动只留摘要（`.agent/state/snapshots/<thread>.index.jsonl`），完整快照按需 `ap snapshot` 生成 |
 | 清理策略 | `limits.checkpoint_keep_per_thread` 默认 0（不自动清理），`ap prune --keep N` 手动清理，保留最近 N 个 + 1 个父节点 |
-| 离线自检 | 34 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准；第 14 项工具沙箱与人工审批；第 15 项 MCP 工具接入；第 16 项可观测与熔断；第 17 项压缩质量与收益；第 18 项多租户隔离与统一 SDK；第 19 项用户约束提升到 L1 台账；第 20 项访问令牌签发与吊销；第 21 项约束台账对外可查可撤；第 22 项宪法的人工提升通道；第 23 项租户治理；第 24 项审计流水与脱敏体检；第 25 项 Web 控制台补齐；第 26 项评测回归基线；第 27 项生产化运维；第 28 项评测样本自动收录；第 29 项评测样本体检与清退；第 30 项人工样本晋级通道；第 31 项自动收录样本的租户隔离；第 32 项业务机密脱敏规则；第 33 项评测的对外接口与控制台面板；第 34 项评测周期） |
+| 离线自检 | 44 项全 PASS（第 9 项持久化 checkpoint；第 10 项依赖版本基线；第 11 项模型目录与密钥脱敏；第 12 项评测判定自检；第 13 项 token 估算校准；第 14 项工具沙箱与人工审批；第 15 项 MCP 工具接入；第 16 项可观测与熔断；第 17 项压缩质量与收益；第 18 项多租户隔离与统一 SDK；第 19 项用户约束提升到 L1 台账；第 20 项访问令牌签发与吊销；第 21 项约束台账对外可查可撤；第 22 项宪法的人工提升通道；第 23 项租户治理；第 24 项审计流水与脱敏体检；第 25 项 Web 控制台补齐；第 26 项评测回归基线；第 27 项生产化运维；第 28 项评测样本自动收录；第 29 项评测样本体检与清退；第 30 项人工样本晋级通道；第 31 项自动收录样本的租户隔离；第 32 项业务机密脱敏规则；第 33 项评测的对外接口与控制台面板；第 34 项评测周期；第 35 项任务级预算硬闸门；第 36 项运行凭据；第 37 项作用域化工具集；第 38 项 MAEF 适配层；第 39 项 MAEF 入口契约；第 40 项需求保真；第 41 项决定一次性消费与失败不重试；第 42 项执行句柄与对账；第 43 项数字分身出口与界面；第 44 项预授权登记） |
 | 沙箱口径 | 只读免审 / 改动必审 / 高危直拒 / 未登记工具按最严；规则唯一事实源 `config/sandbox.yaml` |
 | 人工审批 | 动手之前用 `interrupt()` 挂起；待批清单 `.agent/state/approvals.json`；授权一次就作废；人没批不默认拒绝 |
 | MCP 接入 | 外部工具带命名空间 `mcp__<服务器>__<工具>`，从同一道沙箱口进；接入方式在 `config/mcp.yaml`，口径在 `sandbox.yaml` 的 `mcp:` 段；`ap mcp` 可查 |
@@ -748,7 +784,7 @@ git add -A && git commit -m "..."
 | 依赖基线 | 锁文件 74 个包；langgraph 1.2.24 / langchain-core 1.8.5 / langchain-openai 1.8.5 / checkpoint-sqlite 3.1.3 / mcp 1.30.0 / langchain-mcp-adapters 0.3.2 / pydantic 2.14.4 |
 | 子 Agent | 三角色（coder/reviewer/tester），独立预算档案 + 独立 thread + 独立模型，深度封顶 1 |
 | 控制台 | `ap console --port 8000`，单文件页面，SSE 实时推送，离线假模型可演示；**七个标签**：对话 / 回放 / 约束 / 令牌 / 审计 / 租户 / 评测（后五个是治理面板，令牌明文只弹一次） |
-| pytest | 395 passed（新增：接口契约 8 / 对外 SDK 与多租户隔离 11 / 用户约束提升 11 / 访问令牌 11 / 约束台账接口 6 / 宪法提升 7 / 租户治理 19 / 审计与脱敏 14；webui 9；评测基线与校准隔离 9；生产化运维 23；评测样本自动收录 16；评测周期 24） |
+| pytest | 615 passed（新增：接口契约 8 / 对外 SDK 与多租户隔离 11 / 用户约束提升 11 / 访问令牌 11 / 约束台账接口 6 / 宪法提升 7 / 租户治理 19 / 审计与脱敏 14；webui 9；评测基线与校准隔离 9；生产化运维 23；评测样本自动收录 16；评测周期 24；MAEF 适配层 19 / 入口契约 19 / 需求保真 26 / 决定一次性消费 16 / 执行句柄 15 / 数字分身门面 23 / 一轮闭环 22 / 预授权 48） |
 | 成本可见性 | 按节点记账（压缩/模型/工具/收尾），账随 checkpoint 落盘 + 进程级累计；缓存写入按写入价单独计价；`ap usage` 打印，控制台有成本面板 |
 | 版本管理 | Git 仓库，分支 `main`，基线提交 `ec4e12b`，运行产物已忽略 |
 | 多租户隔离 | 单进程多租户 + 每租户独立数据目录；默认租户沿用 `.agent/`（旧数据不迁移不丢）；令牌只从环境变量读；默认租户免鉴权但只允许本机访问；跨租户访问一律 404；凭证按 (租户, 来源)、用量按租户分账；doctor 第 18 项真实起两个租户实测 |
@@ -777,8 +813,8 @@ git add -A && git commit -m "..."
 
 先确认三件事，再动下一项：
 
-1. `python -m apcore.cli doctor` 34 项全 PASS
-2. `python -m pytest -q` 395 passed
+1. `python -m apcore.cli doctor` 44 项全 PASS
+2. `python -m pytest -q` 615 passed
 3. 阅读 `SOP.md` 的 P3–P6 与「七个最常见的返工点」
 
 P2 全部完成：多租户与权限隔离基础层、对外统一 SDK 均已交付。
@@ -798,8 +834,13 @@ Web 控制台补齐、评测扩容与回归基线、生产化运维、评测样�
 token 估算校准、多租户隔离、对外统一 SDK、用户约束提升、评测样本自动收录、
 评测样本体检与清退、人工样本晋级通道、自动收录样本的租户隔离、
 业务机密脱敏规则、评测周期均已完成并提交。
-
-剩下没做的：**未接远程仓库**（只有本地仓库，无 origin）——等主人给地址与凭据。
+P4（数字分身接 MAEF）阶段 0–11 已完成并提交：适配层、入口契约、需求保真、
+决定一次性消费、执行句柄、出口与界面、预授权（额度按预留→结算）、
+真实契约核对与一轮闭环。
+**剩下没做的**：真实 MAEF 的 `plan` / `run` / `resume` / `report` 全链路**未验证**
+（需主人给定任务与授权后才启动，不花钱、不碰真实工程轮次）；
+泛化演示未做；
+**未接远程仓库**（只有本地仓库，无 origin）——等主人给地址与凭据。
 
 每完成一项能力：跑一遍自检，然后按第七节的 Git 约定提交。
 
