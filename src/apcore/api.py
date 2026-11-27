@@ -26,6 +26,7 @@ from .contract import (
     ErrorResponse,
     ModelTestRequest,
     PreAuthRequest,
+    ProjectCreateRequest,
     RestoreRequest,
     RunRequest,
     RunResponse,
@@ -253,6 +254,19 @@ def v1_replay_thread(thread_id: str, request: Request) -> dict[str, Any]:
         raise exc
 
 
+@app.get("/v1/threads/{thread_id}/diagnostics")
+def v1_thread_diagnostics(thread_id: str, request: Request) -> dict[str, Any]:
+    """导出这一轮的排障材料（对话原文 + 回放 + 轨迹 + 审计流水）。"""
+    identity = current_identity(request)
+    try:
+        return {
+            "thread_id": thread_id,
+            "content": service.diagnostics_bundle(thread_id, identity),
+        }
+    except service.ServiceError as exc:
+        raise exc
+
+
 @app.get("/v1/threads/{thread_id}")
 def v1_thread_state(thread_id: str, request: Request) -> dict[str, Any]:
     identity = current_identity(request)
@@ -398,6 +412,68 @@ def v1_check_preauth(
         return service.check_preauth(
             action, identity, preauth_id=preauth_id, cost_cny=cost_cny
         )
+    except service.ServiceError as exc:
+        raise exc
+
+
+# --------------------------------------------------------------------------
+# 项目（本地目录）
+# --------------------------------------------------------------------------
+#
+# 项目 = 一段本地目录 + 一个名字。
+# 登记项目 → 在项目里开对话 → 工具的读写根就落在那段目录里。
+
+
+@app.get("/v1/projects")
+def v1_list_projects(request: Request) -> dict[str, Any]:
+    """看当前租户登记了哪些项目。"""
+    identity = current_identity(request)
+    try:
+        items = service.list_projects(identity)
+        return {"items": [i.model_dump() for i in items]}
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/projects")
+def v1_create_project(request: Request, req: ProjectCreateRequest) -> dict[str, Any]:
+    """登记一个项目（名字 + 一段真实存在的本地目录）。"""
+    identity = current_identity(request)
+    try:
+        return service.create_project(req, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.delete("/v1/projects/{project_id}")
+def v1_delete_project(project_id: str, request: Request) -> dict[str, Any]:
+    """注销一个项目（只删台账记录，不动磁盘上的目录）。"""
+    identity = current_identity(request)
+    try:
+        service.delete_project(project_id, identity)
+        return {"project_id": project_id, "deleted": True}
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.get("/v1/projects/dirs")
+def v1_list_project_dirs(request: Request, path: str = "") -> dict[str, Any]:
+    """列一个目录下的子目录（给"选本地目录"用）。"""
+    identity = current_identity(request)
+    try:
+        items = service.list_project_dirs(path, identity)
+        return {"path": path, "items": [i.model_dump() for i in items]}
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.get("/v1/projects/of-thread/{thread_id}")
+def v1_project_of_thread(thread_id: str, request: Request) -> dict[str, Any]:
+    """这条对话属于哪个项目（没有就返回 null）。"""
+    identity = current_identity(request)
+    try:
+        item = service.project_of_thread_view(thread_id, identity)
+        return {"project": item.model_dump() if item else None}
     except service.ServiceError as exc:
         raise exc
 

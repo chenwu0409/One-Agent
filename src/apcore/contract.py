@@ -154,6 +154,9 @@ class RunRequest(BaseModel):
     gaps: list[GapSpec] = Field(default_factory=list)
     # 原话来源（谁说的、什么时候说的）——写进口径文件，便于回查。
     request_source: str = ""
+    # 项目编号：这个任务在哪个项目目录里干活。
+    # 给了就把这条对话绑到这个项目上（首次绑定后不再改）。
+    project_id: str = ""
 
 
 class RunResponse(BaseModel):
@@ -434,6 +437,33 @@ class TenantView(BaseModel):
     budget_profile: str = ""
     disabled: bool = False
     home: str = ""
+
+
+class ProjectCreateRequest(BaseModel):
+    """新建一个项目（名字 + 一段本地目录）。"""
+
+    name: str = Field(min_length=1)
+    root: str = Field(min_length=1)
+    note: str = ""
+
+
+class ProjectView(BaseModel):
+    """一个项目的对外视图。"""
+
+    id: str
+    name: str = ""
+    root: str = ""
+    created_at: str = ""
+    note: str = ""
+    threads: int = 0
+
+
+class DirEntryView(BaseModel):
+    """目录里的一项（给"选本地目录"用）。"""
+
+    name: str
+    path: str
+    is_dir: bool = True
 
 
 class AuditEntry(BaseModel):

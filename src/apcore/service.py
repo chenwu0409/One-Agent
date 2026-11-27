@@ -21,6 +21,7 @@
 """
 from __future__ import annotations
 
+import json
 import threading
 import uuid
 from typing import Any, Callable, Iterator
@@ -46,6 +47,9 @@ from .contract import (
     ModelTestRequest,
     PreAuthRequest,
     PreAuthView,
+    ProjectCreateRequest,
+    ProjectView,
+    DirEntryView,
     RateLimitView,
     RestoreRequest,
     RestoreResultView,
@@ -148,8 +152,11 @@ def _task_text(req: RunRequest) -> str:
     return "\n".join(lines)
 
 
-def _invoke(run_id: str, req: RunRequest, tenant_id: str) -> None:
-    """后台跑一次任务（跑在调用方的租户作用域里）。"""
+def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -> None:
+    """后台跑一次任务（跑在调用方的租户作用域里）。
+
+    workspace：这一次干活的项目目录（空 = 用默认根，仓库本身）。
+    """
     from langchain_core.messages import AIMessage, HumanMessage
 
     from .approvals import pending
@@ -168,6 +175,7 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str) -> None:
             force_model=req.model,
             tools_enabled=req.tools,
             scenario=req.scenario or "",
+            workspace=workspace,
         )
         cfg = {"configurable": {"thread_id": run_id}, "recursion_limit": 60}
         from . import runcfg
@@ -239,6 +247,43 @@ def _check_gaps(req: RunRequest) -> None:
             )
 
 
+def _resolve_workspace(
+    run_id: str, req: RunRequest, identity: Identity
+) -> tuple[str, str]:
+    """这一轮的工作根目录（项目目录）。
+
+    返回 `(目录, 项目编号)`；目录为空表示用默认根（仓库本身）。
+
+    口径：
+    - 给了项目编号 → 必须真实存在；并把这条对话绑到这个项目上。
+    - 没给 → 沿用这条对话已经绑过的项目（续跑时目录不���，也不能悄悄换）。
+    - 一条对话不许换项目：换项目请另起一条对话。
+    """
+    from . import projects as projects_mod
+
+    tenant_id = identity.tenant_id
+    project_id = str(req.project_id or "").strip()
+    if project_id:
+        project = projects_mod.get_project(project_id, tenant_id=tenant_id)
+        if project is None:
+            raise ServiceError(
+                contract.ERROR_NOT_FOUND, f"没有这个项目：{project_id}"
+            )
+        try:
+            projects_mod.bind_thread(run_id, project_id, tenant_id=tenant_id)
+        except projects_mod.ProjectError as exc:
+            raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+        return project.root, project.id
+
+    bound = projects_mod.project_of_thread(run_id, tenant_id=tenant_id)
+    if not bound:
+        return "", ""
+    project = projects_mod.get_project(bound, tenant_id=tenant_id)
+    if project is None:
+        return "", ""
+    return project.root, project.id
+
+
 def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
     """提交一个任务，立即返回句柄（不阻塞等结果）。"""
     require_scope(identity, contract.SCOPE_RUN)
@@ -286,7 +331,18 @@ def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
             "verbatim": True,
         }
 
-    _set_run(run_id, status=contract.STATUS_RUNNING, answer=None, materials=materials)
+    # 项目：这条对话在哪个项目目录里干活。
+    # 给了项目编号就绑定（一条对话只属于一个项目，绑过就不换）；
+    # 没给就沿用这条对话已经绑过的项目（续跑时目录不变）。
+    workspace = _resolve_workspace(run_id, req, identity)
+
+    _set_run(
+        run_id,
+        status=contract.STATUS_RUNNING,
+        answer=None,
+        materials=materials,
+        project_id=workspace[1],
+    )
 
     # 后台线程不会自动继承上下文（租户作用域在里面），所以显式复制一份
     import contextvars
@@ -296,7 +352,7 @@ def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
 
     def _target() -> None:
         with tenant_scope(tenant_id):
-            ctx.run(_invoke, run_id, req, tenant_id)
+            ctx.run(_invoke, run_id, req, tenant_id, workspace[0])
 
     threading.Thread(target=_target, daemon=True).start()
     return RunResponse(run_id=run_id, thread_id=run_id, status=contract.STATUS_RUNNING)
@@ -330,8 +386,18 @@ def resume_run(run_id: str, identity: Identity) -> RunResponse:
     from .graph import resume_task
     from .runcfg import ResumeCredentialsConflict, ResumeCredentialsMissing
 
+    # 续跑沿用这条对话绑定的项目目录：不换目录，也不能悄悄掉回默认根。
+    workspace = ""
+    from . import projects as projects_mod
+
+    bound = projects_mod.project_of_thread(run_id, tenant_id=identity.tenant_id)
+    if bound:
+        project = projects_mod.get_project(bound, tenant_id=identity.tenant_id)
+        if project is not None:
+            workspace = project.root
+
     try:
-        state = resume_task(run_id)
+        state = resume_task(run_id, workspace=workspace)
     except PendingApprovalError as exc:
         raise ServiceError(contract.ERROR_NEEDS_APPROVAL, str(exc)) from exc
     except ResumeCredentialsMissing as exc:
@@ -480,6 +546,93 @@ def replay_thread(thread_id: str, identity: Identity) -> dict[str, Any]:
     from .checkpoint.replay import replay_timeline
 
     return replay_timeline(thread_id)
+
+
+def diagnostics_bundle(thread_id: str, identity: Identity) -> str:
+    """导出一轮对话的排障材料（人话，可直接贴给别人看）。
+
+    为什么要这个：出问题时最费劲的不是修，是"把现场原样搬出来"。
+    这里把这一轮的**对话原文、每一步回放、工具调用轨迹、审计流水**合成一份文本，
+    主人自测完把这段贴回来，我就能照着定位，不用反复问"当时发生了什么"。
+
+    只导出**本租户**自己的东西；密钥类字段一律走脱敏（见 `audit.redact`）。
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from . import audit as audit_mod
+    from . import projects as projects_mod
+    from .checkpoint.replay import format_timeline, replay_timeline
+
+    lines: list[str] = []
+    lines.append(f"# 对话 {thread_id} 的排障材料")
+    lines.append(f"# 导出于 {__import__('datetime').datetime.now().isoformat(timespec='seconds')}")
+
+    # ① 这一轮在哪个项目里干活
+    pid = projects_mod.project_of_thread(thread_id, tenant_id=identity.tenant_id)
+    project = projects_mod.get_project(pid, tenant_id=identity.tenant_id) if pid else None
+    lines.append("")
+    lines.append("## 这一轮的项目")
+    lines.append(
+        f"- 项目：{project.name}（{project.id}）" if project else "- 项目：（无，用默认目录）"
+    )
+    if project:
+        lines.append(f"- 工作目录：{project.root}")
+
+    # ② 对话原文
+    lines.append("")
+    lines.append("## 对话原文")
+    try:
+        state = thread_state(thread_id, identity)
+        for msg in state.messages:
+            who = msg.type or "?"
+            content = str(msg.content or "")
+            if msg.tool_calls:
+                calls = ", ".join(
+                    str((tc or {}).get("name", "")) for tc in msg.tool_calls
+                )
+                content = f"[要调用的工具：{calls}]\n{content}"
+            lines.append(f"### {who}")
+            lines.append(content)
+    except ServiceError:
+        lines.append("（读不到这一轮的状态）")
+
+    # ③ 回放时间线 + 工具轨迹
+    lines.append("")
+    lines.append("## 回放时间线")
+    try:
+        report = replay_timeline(thread_id)
+        lines.append(format_timeline(report))
+        events = report.get("trace_events", [])
+        if events:
+            lines.append("")
+            lines.append("## 工具与模型轨迹")
+            for ev in events:
+                lines.append(
+                    f"- {ev.get('ts')}  {ev.get('event')}  "
+                    + json.dumps(
+                        {k: v for k, v in ev.items() if k not in ("ts", "event")},
+                        ensure_ascii=False,
+                        default=str,
+                    )
+                )
+    except Exception as exc:  # noqa: BLE001
+        lines.append(f"（回放取不到：{exc}）")
+
+    # ④ 审计流水（本租户最近的）
+    lines.append("")
+    lines.append("## 审计流水（最近的 50 条）")
+    for item in audit_mod.read(identity.tenant_id, limit=50):
+        lines.append(
+            f"- {item.get('ts')}  {item.get('event')}  "
+            + json.dumps(
+                audit_mod.redact(
+                    {k: v for k, v in item.items() if k not in ("ts", "event")}
+                ),
+                ensure_ascii=False,
+                default=str,
+            )
+        )
+
+    return "\n".join(lines) + "\n"
 
 
 # --------------------------------------------------------------------------
@@ -677,6 +830,94 @@ def check_preauth(
 
 def _preauth_view(item: Any) -> PreAuthView:
     return PreAuthView(**item.as_dict())
+
+
+# --------------------------------------------------------------------------
+# 项目台账
+# --------------------------------------------------------------------------
+#
+# 口径：**项目 = 一段本地目录 + 一个名字**。
+# 看项目清单是读（同看对话一档）；登记与注销是"改台账"（同管租户一档）。
+# 工具的读写根跟着项目走——项目目录就是这一轮能碰到的边界。
+
+
+def list_projects(identity: Identity) -> list[ProjectView]:
+    """看当前租户登记了哪些项目。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from . import projects as projects_mod
+
+    items = projects_mod.list_projects(tenant_id=identity.tenant_id)
+    return [_project_view(item) for item in items]
+
+
+def create_project(req: ProjectCreateRequest, identity: Identity) -> ProjectView:
+    """登记一个项目（名字 + 一段本地目录）。
+
+    目录必须真实存在且确实是目录：写错路径当场拒，不替主人建目录，
+    也不悄悄把路径改成别的样子。
+    """
+    require_scope(identity, contract.SCOPE_APPROVE)
+    from . import projects as projects_mod
+
+    try:
+        item = projects_mod.create_project(
+            name=req.name,
+            root=req.root,
+            note=req.note,
+            tenant_id=identity.tenant_id,
+        )
+    except projects_mod.ProjectError as exc:
+        raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+
+    _audit(
+        "project.created",
+        identity,
+        project_id=item.id,
+        name=item.name,
+        root=item.root,
+        result="ok",
+    )
+    return _project_view(item)
+
+
+def delete_project(project_id: str, identity: Identity) -> bool:
+    """注销一个项目（只删台账记录，不动磁盘上的目录）。"""
+    require_scope(identity, contract.SCOPE_APPROVE)
+    from . import projects as projects_mod
+
+    ok = projects_mod.delete_project(project_id, tenant_id=identity.tenant_id)
+    if not ok:
+        raise ServiceError(contract.ERROR_NOT_FOUND, f"没有这个项目：{project_id}")
+    _audit("project.deleted", identity, project_id=project_id, result="ok")
+    return True
+
+
+def list_project_dirs(path: str, identity: Identity) -> list[DirEntryView]:
+    """列一个目录下的子目录（给"选本地目录"用）。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from . import projects as projects_mod
+
+    try:
+        items = projects_mod.list_dir(path)
+    except projects_mod.ProjectError as exc:
+        raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+    return [DirEntryView(**item) for item in items]
+
+
+def project_of_thread_view(thread_id: str, identity: Identity) -> ProjectView | None:
+    """这条对话属于哪个项目（没有就返回空）。"""
+    require_scope(identity, contract.SCOPE_READ)
+    from . import projects as projects_mod
+
+    pid = projects_mod.project_of_thread(thread_id, tenant_id=identity.tenant_id)
+    if not pid:
+        return None
+    item = projects_mod.get_project(pid, tenant_id=identity.tenant_id)
+    return _project_view(item) if item else None
+
+
+def _project_view(item: Any) -> ProjectView:
+    return ProjectView(**item.as_dict())
 
 
 def _constraint_view(item: Any) -> ConstraintView:

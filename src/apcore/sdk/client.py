@@ -37,6 +37,7 @@ from ..contract import (
     ConstitutionView,
     CredentialRequest,
     CredentialState,
+    DirEntryView,
     EvalCollectRequest,
     EvalCollectView,
     EvalCycleRunRequest,
@@ -47,6 +48,8 @@ from ..contract import (
     Event,
     HealthView,
     ModelTestRequest,
+    ProjectCreateRequest,
+    ProjectView,
     RateLimitView,
     RestoreRequest,
     RestoreResultView,
@@ -514,6 +517,38 @@ class ApcoreClient(BaseClient):
         return EvalCycleRunView(
             **self._request("POST", "/v1/eval/cycle/run", json_body=req.model_dump())
         )
+
+    # --- 项目（本地目录）---------------------------------------------------
+
+    def list_projects(self) -> list[ProjectView]:
+        """看当前租户登记了哪些项目。"""
+        body = self._request("GET", "/v1/projects")
+        return [ProjectView(**x) for x in body.get("items", [])]
+
+    def create_project(self, name: str, root: str, *, note: str = "") -> ProjectView:
+        """登记一个项目（名字 + 一段真实存在的本地目录）。"""
+        req = ProjectCreateRequest(name=name, root=root, note=note)
+        return ProjectView(**self._request("POST", "/v1/projects", json_body=req.model_dump()))
+
+    def delete_project(self, project_id: str) -> dict[str, Any]:
+        """注销一个项目（只删台账记录，不动磁盘上的目录）。"""
+        return self._request("DELETE", f"/v1/projects/{project_id}")
+
+    def list_project_dirs(self, path: str) -> list[DirEntryView]:
+        """列一个目录下的子目录（给"选本地目录"用）。"""
+        body = self._request("GET", "/v1/projects/dirs", params={"path": path})
+        return [DirEntryView(**x) for x in body.get("items", [])]
+
+    def project_of_thread(self, thread_id: str) -> ProjectView | None:
+        """这条对话属于哪个项目（没有就返回 None）。"""
+        body = self._request("GET", f"/v1/projects/of-thread/{thread_id}")
+        item = body.get("project")
+        return ProjectView(**item) if item else None
+
+    def diagnostics(self, thread_id: str) -> str:
+        """导出这一轮的排障材料（对话原文 + 回放 + 轨迹 + 审计流水）。"""
+        body = self._request("GET", f"/v1/threads/{thread_id}/diagnostics")
+        return str(body.get("content", ""))
 
     # --- 生产化运维 ----------------------------------------------------------
 
@@ -1418,6 +1453,64 @@ class LocalClient(BaseClient):
         with self._scope():
             try:
                 return service.eval_cycle_run(self._identity, req)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    # --- 项目（本地目录）---------------------------------------------------
+
+    def list_projects(self) -> list[ProjectView]:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.list_projects(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def create_project(self, name: str, root: str, *, note: str = "") -> ProjectView:
+        from .. import service
+
+        req = ProjectCreateRequest(name=name, root=root, note=note)
+        with self._scope():
+            try:
+                return service.create_project(req, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def delete_project(self, project_id: str) -> dict[str, Any]:
+        from .. import service
+
+        with self._scope():
+            try:
+                service.delete_project(project_id, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+            return {"project_id": project_id, "deleted": True}
+
+    def list_project_dirs(self, path: str) -> list[DirEntryView]:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.list_project_dirs(path, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def project_of_thread(self, thread_id: str) -> ProjectView | None:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.project_of_thread_view(thread_id, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def diagnostics(self, thread_id: str) -> str:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.diagnostics_bundle(thread_id, self._identity)
             except service.ServiceError as exc:
                 raise self._to_error(exc) from exc
 
