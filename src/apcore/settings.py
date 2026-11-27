@@ -201,6 +201,30 @@ def load_eval_config() -> dict[str, Any]:
 
 
 @lru_cache
+def load_redact_config() -> dict[str, Any]:
+    """脱敏规则配置：业务机密白名单（`config/redact.yaml`）。
+
+    内置脱敏挡得住技术凭据（密钥、令牌、邮箱、用户主目录），
+    挡不住业务机密——客户名、金额、内部地址这类东西机器认不出来。
+    这个文件就是给人写的那把尺子。
+
+    文件位置可以用环境变量 `AP_REDACT_CONFIG` 改（自检与回归测试用，
+    这样能拿一份临时规则跑端到端，不动主人配的那份）。
+    """
+    override = os.environ.get("AP_REDACT_CONFIG", "").strip()
+    if override:
+        path = Path(override).expanduser()
+        if not path.exists():
+            return {}
+        with path.open("r", encoding="utf-8") as f:
+            return yaml.safe_load(f) or {}
+    try:
+        return _load_yaml("redact.yaml")
+    except FileNotFoundError:
+        return {}
+
+
+@lru_cache
 def load_mcp_config() -> dict[str, Any]:
     """MCP 服务器接入方式（连哪个服务器、怎么连）。
 

@@ -306,6 +306,7 @@ snapshot_mode: summary           # summary=自动只留摘要；full=自动落�
 .\.venv\Scripts\python.exe -m apcore.cli eval export-real              # 把真实对话收进评测集（只收够格的）
 .\.venv\Scripts\python.exe -m apcore.cli eval audit                    # 体检：每条样本够不够格
 .\.venv\Scripts\python.exe -m apcore.cli eval promote real-<线程号>    # 把自动样本晋级为人工入库样本
+.\.venv\Scripts\python.exe -m apcore.cli eval redact --text "..."     # 试脱敏规则
 ```
 
 ### 评测集自动吸收你真干活的对话
@@ -415,9 +416,53 @@ snapshot_mode: summary           # summary=自动只留摘要；full=自动落�
 `doctor` 第 30 项会验这条链路：不够格的拒绝晋级、够格的落进人工目录、
 来源改人工、重新脱敏过、自动目录不留副本、真实样本库未被触碰。
 
-> **自动脱敏挡得住技术凭据，挡不住业务机密。**
-> 密钥、令牌、邮箱、用户主目录会被自动抹掉；但客户名、金额、内部地址这类
-> 机器认不出来。自动收录的样本请自己过一遍再入库。
+### 业务机密：把规则配出来（`config/redact.yaml`）
+
+内置脱敏挡得住**技术凭据**（密钥、令牌、邮箱、用户主目录），
+但挡不住**业务机密**——客户名、金额、内部地址这类东西机器认不出来。
+`config/redact.yaml` 就是给人写的那把尺子：
+
+| 段 | 写什么 | 命中后 |
+|---|---|---|
+| `keywords` | 客户名、品牌、内部代号 | 换成 `<关键词>` |
+| `patterns` | 金额格式、工号格式、自己的正则 | 换成 `<匹配>` |
+| `domains` | 内部域名后缀 | 换成 `<域名>` |
+| `keep` | 白名单：命中了也**不脱** | 原样保留 |
+
+```yaml
+keywords:
+  - 某某科技有限公司
+patterns:
+  - name: 金额
+    regex: '(?<!\d)\d{1,3}(?:,\d{3})+(?:\.\d+)?\s*元'
+domains:
+  - .internal.corp
+keep:
+  - '\b\d+:\d+\b'      # 行号是证据指针，不许脱
+```
+
+规则配好后先拿一段话试：
+
+```powershell
+# 只列当前生效的规则
+.\.venv\Scripts\python.exe -m apcore.cli eval redact
+
+# 看一段文字会被改成什么样
+.\.venv\Scripts\python.exe -m apcore.cli eval redact --text "客户是 某某科技有限公司，内网 db.internal.corp"
+```
+
+脱敏时还会记下**命中了哪条规则**，写进样本备注——一看就知道
+"这里原来有个客户名"，不用猜是脱敏脱的还是原文就没有。
+
+> **白名单只对业务规则生效**，不影响内置的技术凭据脱敏——
+> 内置那层是安全底线，不许被白名单放松。
+> 白名单与业务规则的命中范围重叠时，以白名单为准（放过）。
+
+> **规则名不会泄密**：备注里写的是"关键词#1""正则#2"这样的序号标签，
+> 不是被脱掉的原文——备注要进版本管理，把客户名写进备注等于脱了个寂寞。
+
+`doctor` 第 32 项会验这条链路：三类规则都生效、白名单放过的内容不脱、
+证据指针保住、内置脱敏不受影响、命中的规则记进样本备注。
 
 ## 回归基线（改动之后必须不比基线差）
 

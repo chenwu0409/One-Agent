@@ -416,6 +416,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("自动收录样本的租户隔离", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 32. 业务机密脱敏规则 ==")
+    try:
+        ok_all = _doctor_eval_redact(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("业务机密脱敏规则", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -2821,6 +2827,42 @@ def cmd_eval_promote(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_redact(args: argparse.Namespace) -> int:
+    """看看脱敏规则会怎么改一段文字（试规则用，不必先收样本）。
+
+    内置脱敏挡得住技术凭据（密钥、令牌、邮箱、用户主目录），
+    挡不住业务机密——客户名、金额、内部地址这类机器认不出来。
+    这条命令把 `config/redact.yaml` 里配的规则套上去，让人一眼看到效果。
+    """
+    from .eval import redact as redact_mod
+
+    policy = redact_mod.load_policy()
+    text = getattr(args, "text", "") or ""
+
+    if not text:
+        print(f"脱敏规则文件: {get_settings().project_root / 'config' / 'redact.yaml'}")
+        if not policy.rules:
+            print("当前没有配置业务规则（只有内置的技术凭据脱敏在起作用）。")
+            print("在 config/redact.yaml 的 keywords / patterns / domains 里写规则。")
+        else:
+            print(f"已生效的业务规则 {len(policy.rules)} 条:")
+            for rule in policy.rules:
+                print(f"  - {rule.name}（{rule.kind}）")
+        print(f"白名单 {len(policy.keep)} 条（命中了也不脱）")
+        return 0
+
+    out, hits = redact_mod.redact_text_with_hits(text, policy)
+    print("脱敏后:")
+    print(out)
+    if hits:
+        print("\n命中规则: " + "、".join(hits))
+    else:
+        print("\n没命中任何业务规则。")
+    if redact_mod.looks_sensitive(out, policy):
+        print("注意：脱敏后仍有内容被判为敏感，请自己再确认一遍。")
+    return 0
+
+
 def cmd_eval_export(args: argparse.Namespace) -> int:
     """把状态库里的真实对话脱敏后收进评测集。
 
@@ -3452,6 +3494,128 @@ def _doctor_eval_tenant_isolation(ok_all: bool) -> bool:
     return ok_all
 
 
+def _doctor_eval_redact(ok_all: bool) -> bool:
+    """业务机密脱敏规则自检：配置里的规则真的生效，白名单真的放过东西。
+
+    这条能力解决的是"自动脱敏挡得住技术凭据、挡不住业务机密"这个缺口——
+    客户名、金额、内部域名机器认不出来，只能由人把尺子配出来。
+
+    这里实测四件事：
+    - 关键词、正则、域名三类规则都生效；
+    - 白名单（keep）保护的东西**不脱**——评测集要盯住的证据指针不能被抹掉；
+    - 命中的规则记进样本备注（人一看就知道原来那里有什么）；
+    - 内置的技术凭据脱敏不受影响（配置是加法，不是替换）。
+
+    全程在临时配置与临时样本库里跑，不碰主人配的那份规则、也不碰真实样本库。
+    """
+    import os
+    import tempfile
+
+    from langchain_core.messages import HumanMessage
+
+    from .eval import cases as case_mod
+    from .eval import redact as redact_mod
+    from .settings import load_redact_config
+
+    # ① 主人的规则文件在不在、在不在也得能读
+    cfg_path = get_settings().project_root / "config" / "redact.yaml"
+    assert cfg_path.exists(), f"缺少脱敏规则文件：{cfg_path}"
+
+    rules_yaml = """keywords:
+  - 某某科技有限公司
+patterns:
+  - name: 工号
+    regex: 'EMP\\d{6}'
+domains:
+  - .internal.corp
+keep:
+  - 'EMP\\d{6}'
+  - '\\b\\d+:\\d+\\b'
+"""
+    old_cfg = os.environ.get("AP_REDACT_CONFIG", "")
+    old_samples = os.environ.get("AP_EVAL_SAMPLES_DIR", "")
+    real_samples_before = _sample_dir_signature()
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-redact-") as tmp:
+        tmp_path = Path(tmp)
+        cfg_file = tmp_path / "redact.yaml"
+        cfg_file.write_text(rules_yaml, encoding="utf-8")
+        os.environ["AP_REDACT_CONFIG"] = str(cfg_file)
+        os.environ["AP_EVAL_SAMPLES_DIR"] = str(tmp_path / "samples")
+        get_settings.cache_clear()
+        load_redact_config.cache_clear()
+        try:
+            policy = redact_mod.load_policy()
+            assert len(policy.rules) == 3, f"规则没加载全：{[r.name for r in policy.rules]}"
+
+            # ② 三类规则都生效
+            text = (
+                "客户是 某某科技有限公司，工号 EMP123456，"
+                "内网地址 db.internal.corp，出错在 src/a.py:42。"
+            )
+            out, hits = redact_mod.redact_text_with_hits(text, policy)
+            assert "某某科技有限公司" not in out, f"关键词没脱掉：{out}"
+            assert "<关键词>" in out, f"关键词占位符不对：{out}"
+            assert "db.internal.corp" not in out, f"内部域名没脱掉：{out}"
+            assert "<域名>" in out, f"域名占位符不对：{out}"
+            assert hits, "没记下命中了哪条规则"
+
+            # ③ 白名单保护的东西不脱：工号命中了正则，但在 keep 里，要放过
+            assert "EMP123456" in out, f"白名单没起作用，工号被脱了：{out}"
+            # 证据指针也不该被脱
+            assert "src/a.py:42" in out, f"证据指针被脱了：{out}"
+
+            # ④ 内置的技术凭据脱敏仍然生效（配置是加法，不是替换）
+            secret_out, _ = redact_mod.redact_text_with_hits(
+                "密钥是 sk-plaintext-secret-999", policy
+            )
+            assert "sk-plaintext-secret-999" not in secret_out, "内置脱敏被配置盖掉了"
+
+            # ⑤ 命中的规则记进样本备注
+            samples_dir = tmp_path / "samples"
+            real_dir = samples_dir / "real"
+            real_dir.mkdir(parents=True, exist_ok=True)
+            case = case_mod.EvalCase(
+                case_id="real-redact-demo",
+                title="脱敏自检样本",
+                profile="m27",
+                messages=[HumanMessage(content="客户是 某某科技有限公司")],
+                facts=[],
+                source="real",
+            )
+            path = case_mod.save_real_case(case, real_dir)
+            data = json.loads(path.read_text(encoding="utf-8"))
+            assert "某某科技有限公司" not in path.read_text(encoding="utf-8"), (
+                "落盘时没脱敏"
+            )
+            assert "脱敏命中规则" in data.get("notes", ""), (
+                f"没把命中规则记进备注：{data.get('notes', '')}"
+            )
+            assert "关键词" in data.get("notes", ""), (
+                f"备注里没说清命中的是哪条规则：{data.get('notes', '')}"
+            )
+        finally:
+            if old_cfg:
+                os.environ["AP_REDACT_CONFIG"] = old_cfg
+            else:
+                os.environ.pop("AP_REDACT_CONFIG", None)
+            if old_samples:
+                os.environ["AP_EVAL_SAMPLES_DIR"] = old_samples
+            else:
+                os.environ.pop("AP_EVAL_SAMPLES_DIR", None)
+            get_settings.cache_clear()
+            load_redact_config.cache_clear()
+
+    # ⑥ 真实样本库一个字节都没动
+    assert _sample_dir_signature() == real_samples_before, "真实样本库被自检改了"
+
+    _ok(
+        "业务机密脱敏规则",
+        "实测：关键词/正则/域名三类规则生效，白名单放过的内容不脱、"
+        "证据指针保住，内置技术凭据脱敏不受影响，命中的规则记进样本备注",
+    )
+    return ok_all
+
+
 def _seed_thread(store, thread_id: str, messages) -> None:
     """往临时状态库里塞一条对话（自检与回归测试用）。"""
     from langgraph.checkpoint.base import empty_checkpoint
@@ -3676,6 +3840,12 @@ def main(argv: list[str] | None = None) -> int:
     p_ep.add_argument("case_id", help="要晋级的样本名（如 real-<线程号>）")
     p_ep.add_argument("--note", default="", help="晋级备注（写进样本文件）")
     p_ep.set_defaults(func=cmd_eval_promote)
+
+    p_er = p_eval_sub.add_parser(
+        "redact", help="看脱敏规则会怎么改一段文字（试 config/redact.yaml 里的规则）"
+    )
+    p_er.add_argument("--text", default="", help="要试的文字；不给就只列规则")
+    p_er.set_defaults(func=cmd_eval_redact)
 
     args = parser.parse_args(argv)
     # 命令行也在租户作用域里跑：默认租户 = 本机自用，其它租户数据互不可见

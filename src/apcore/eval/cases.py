@@ -29,7 +29,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMe
 
 from ..settings import get_settings
 from .intake import STATUS_ACTIVE, STATUS_RETIRED, IntakeThresholds, assess_case, assess_intake
-from .redact import redact_messages, redact_text
+from .redact import redact_text
 from .spec import (
     KIND_EVIDENCE,
     KIND_INTENT,
@@ -724,9 +724,40 @@ def audit_cases(
 
 
 def save_real_case(case: EvalCase, directory: Path | None = None) -> Path:
-    """把一个真实轨迹样本脱敏后存盘。"""
+    """把一个真实轨迹样本脱敏后存盘。
+
+    脱敏时会记下**命中了哪条规则**，写进样本的备注里：
+    人一看就知道"这里原来有个客户名"，不用猜是脱敏脱的还是原文就没有。
+    """
+    from .redact import redact_messages_with_hits, redact_text_with_hits
+
     folder = directory or real_samples_dir()
     folder.mkdir(parents=True, exist_ok=True)
+
+    messages, hits = redact_messages_with_hits(case.messages)
+    facts_payload: list[dict[str, Any]] = []
+    for f in case.facts:
+        text, found = redact_text_with_hits(f.text)
+        for h in found:
+            if h not in hits:
+                hits.append(h)
+        facts_payload.append(
+            {
+                "kind": f.kind,
+                "text": text,
+                "must_keep": f.must_keep,
+                "origin": f.origin,
+            }
+        )
+
+    notes = case.notes
+    if hits:
+        notes = (
+            f"{notes}\n脱敏命中规则：{'、'.join(hits)}"
+            if notes
+            else f"脱敏命中规则：{'、'.join(hits)}"
+        )
+
     payload = {
         "case_id": case.case_id,
         "title": case.title,
@@ -735,19 +766,11 @@ def save_real_case(case: EvalCase, directory: Path | None = None) -> Path:
         "status": case.status,
         "status_reason": case.status_reason,
         "force_level": case.force_level,
-        "notes": case.notes,
+        "notes": notes,
         "probe_question": case.probe_question,
         "probe_answer": case.probe_answer,
-        "messages": redact_messages(case.messages),
-        "facts": [
-            {
-                "kind": f.kind,
-                "text": redact_text(f.text),
-                "must_keep": f.must_keep,
-                "origin": f.origin,
-            }
-            for f in case.facts
-        ],
+        "messages": messages,
+        "facts": facts_payload,
     }
     path = folder / f"{case.case_id}.json"
     path.write_text(
