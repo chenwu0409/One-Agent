@@ -470,6 +470,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("需求保真（原话与补齐分开）", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 41. 决定一次性消费 + 失败不重试 ==")
+    try:
+        ok_all = _doctor_maef_decisions(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("决定一次性消费 + 失败不重试", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -4847,6 +4853,78 @@ def _doctor_maef_materials(ok_all: bool) -> bool:
         "需求保真（原话与补齐分开）",
         "原话逐字落盘；每条补齐都标注缺什么/补什么/依据什么；"
         "缺依据与方向类补齐在提交前就拒；冻结后读回来仍可分辨",
+    )
+    return ok_all
+
+
+def _doctor_maef_decisions(ok_all: bool) -> bool:
+    """自检：决定一次性消费 + 失败不重试。
+
+    要验四件事：
+    - **同一决定第二次被拒**（本地就拒，请求不发出去）；
+    - **失败也是合法结果**，如实呈报，不触发第二次调用；
+    - **台账跨进程记住**（决定已消费这件事不会因为重启就忘了）；
+    - **台账里没有结论**（只有"发过什么"，不复制 MAEF 的结论）。
+
+    全程在临时目录里跑，不碰主人真实的 .agent/。
+    """
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-decisions-") as tmp:
+        tmp_path = Path(tmp)
+        round_dir = tmp_path / "round"
+        round_dir.mkdir(parents=True, exist_ok=True)
+        (round_dir / "spec.md").write_text("# 口径\n执行一次\n", encoding="utf-8")
+        (round_dir / "approval.md").write_text("批准\n", encoding="utf-8")
+
+        from .adapters.maef import FakeMaef
+        from .adapters.maef.ledger import DisciplineGuard, Ledger
+
+        ledger = Ledger(path=tmp_path / "ledger.json")
+        fake = FakeMaef()
+        guard = DisciplineGuard(fake, ledger)
+
+        # 1. 决定只消费一次
+        first = guard.build_control_resume(
+            spec_file=round_dir / "spec.md", decision="dec-001"
+        )
+        assert first.ok, first.reason
+        calls_before = len(fake.calls)
+        second = guard.build_control_resume(
+            spec_file=round_dir / "spec.md", decision="dec-001"
+        )
+        assert second.refused, "同一个决定竟然被消费了第二次"
+        assert not second.called, "第二次竟然真的发出去了"
+        assert len(fake.calls) == calls_before, "MAEF 被多调了一次"
+
+        # 2. 失败不重试
+        failing = DisciplineGuard(FakeMaef(fail_next="run"), Ledger(path=tmp_path / "l2.json"))
+        failed = failing.run(
+            spec_file=round_dir / "spec.md", approval_file=round_dir / "approval.md"
+        )
+        assert failed.outcome == "not_finished", failed.reason
+        assert failed.legal, "失败是合法结果，要如实呈报"
+        retry = failing.run(
+            spec_file=round_dir / "spec.md", approval_file=round_dir / "approval.md"
+        )
+        assert retry.refused, "失败竟然被重试了"
+        assert not retry.called, "重试竟然真的发出去了"
+
+        # 3. 台账跨进程记住
+        reloaded = Ledger(path=ledger.path)
+        assert reloaded.decision_consumed("dec-001"), "决定已消费这件事没记住"
+
+        # 4. 台账里没有结论
+        snapshot = ledger.snapshot()
+        assert snapshot["decisions_consumed"] == 1
+        for record in snapshot["records"]:
+            for banned in ("conclusion", "verdict", "approved", "summary"):
+                assert banned not in record, "台账里混进了结论"
+
+    _ok(
+        "决定一次性消费 + 失败不重试",
+        "同一决定第二次本地就拒、请求不发；失败/被拒/超时都不重试；"
+        "台账跨进程记住已消费的决定，且只记『发过什么』不记结论",
     )
     return ok_all
 

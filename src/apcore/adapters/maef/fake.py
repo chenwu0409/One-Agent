@@ -58,6 +58,12 @@ class FakeMaef:
     def _digest(self, text: str) -> str:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
+    def _decision_key(self, decision: str) -> str:
+        """决定的内容键：文件给内容、别的东西给字符串本身。"""
+        from .ledger import content_key
+
+        return content_key(decision)
+
     def _outcome_override(self, key: str) -> str:
         if self._fail_next == key:
             return "fail"
@@ -600,7 +606,9 @@ class FakeMaef:
         )
         if guard is not None:
             return guard
-        key = self._digest(str(decision))
+        # 锁跟着决定的**内容**走，不跟文件名走（与 MAEF 同一口径）：
+        # 改过内容的决定算新决定，同名不同内容不会互相顶掉。
+        key = self._decision_key(str(decision))
         if key in self._consumed_decisions:
             return self._result(
                 "build-control:resume",
