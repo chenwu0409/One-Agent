@@ -476,6 +476,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("决定一次性消费 + 失败不重试", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 42. 执行句柄与对账（超时先查原轮次） ==")
+    try:
+        ok_all = _doctor_maef_handles(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("执行句柄与对账（超时先查原轮次）", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -4925,6 +4931,85 @@ def _doctor_maef_decisions(ok_all: bool) -> bool:
         "决定一次性消费 + 失败不重试",
         "同一决定第二次本地就拒、请求不发；失败/被拒/超时都不重试；"
         "台账跨进程记住已消费的决定，且只记『发过什么』不记结论",
+    )
+    return ok_all
+
+
+def _doctor_maef_handles(ok_all: bool) -> bool:
+    """自检：执行句柄与对账（超时先查原轮次，不新建轮次）。
+
+    要验四件事：
+    - **句柄持久化**：轮次引用落盘，换进程还在；
+    - **超时先查原轮次**：超时之后走原来那一轮，不新建轮次；
+    - **未知保留现场**：状态读不到就说未知，不判定成功也不判定失败；
+    - **只存引用**：台账里没有结论、没有报告正文。
+
+    全程在临时目录里跑，不碰主人真实的 .agent/。
+    """
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-handles-") as tmp:
+        tmp_path = Path(tmp)
+        round_dir = tmp_path / "round"
+        round_dir.mkdir(parents=True, exist_ok=True)
+        (round_dir / "spec.md").write_text("# 口径\n执行一次\n", encoding="utf-8")
+        (round_dir / "approval.md").write_text("批准\n", encoding="utf-8")
+
+        from .adapters.maef import FakeMaef
+        from .adapters.maef.handles import (
+            OBS_DONE,
+            OBS_UNKNOWN,
+            HandleLedger,
+            Reconciler,
+            record_run_result,
+        )
+
+        handles = HandleLedger(path=tmp_path / "handles.json")
+        fake = FakeMaef()
+
+        # 1. 跑一轮，记住轮次引用
+        result = fake.run(
+            spec_file=round_dir / "spec.md", approval_file=round_dir / "approval.md"
+        )
+        assert result.ok, result.reason
+        handle = record_run_result(handles, "round-1", result)
+        assert handle.run_id == result.data["run_id"]
+
+        # 2. 句柄跨进程还在
+        reloaded = HandleLedger(path=handles.path)
+        found = reloaded.get("round-1")
+        assert found is not None and found.run_id == handle.run_id
+
+        # 3. 超时先查原轮次，不新建轮次
+        reconciler = Reconciler(fake, handles)
+        plan = reconciler.resume_after_timeout("round-1")
+        assert plan["action"] == "reconcile", plan
+        assert plan["new_round"] is False, "超时不许新建轮次"
+        calls_before = len(fake.calls)
+        reconciled = reconciler.reconcile("round-1")
+        assert reconciled.ok, reconciled.reason
+        assert reconciled.data["observed_status"] == OBS_DONE
+        entries = [c["entry"] for c in fake.calls[calls_before:]]
+        assert entries == ["status"], f"对账不该发起新轮次，却调了：{entries}"
+
+        # 4. 读不到就是未知，保留现场
+        handles.observe("round-2", run_id="run-not-there")
+        unknown = reconciler.reconcile("round-2")
+        assert unknown.data.get("unknown") is True
+        assert handles.get("round-2").last_status == OBS_UNKNOWN
+        keep = reconciler.resume_after_timeout("round-missing")
+        assert keep["action"] == "keep" and keep["new_round"] is False
+
+        # 5. 台账里只有引用，没有结论
+        for record in handles.list_handles():
+            raw = record.as_dict()
+            for banned in ("conclusion", "verdict", "summary", "report_text"):
+                assert banned not in raw, "句柄台账里混进了结论"
+
+    _ok(
+        "执行句柄与对账（超时先查原轮次）",
+        "轮次引用落盘、换进程还在；超时之后走原轮次不新建轮次；"
+        "状态读不到就说未知并保留现场；台账里只有引用，没有结论",
     )
     return ok_all
 

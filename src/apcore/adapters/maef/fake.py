@@ -425,8 +425,10 @@ class FakeMaef:
                     {
                         "ok": True,
                         "run_id": run_id,
+                        "status": "done" if record.get("attempt_used") else "running",
                         "attempt_used": record.get("attempt_used", False),
                         "resumes": record.get("resumes", 0),
+                        "evidence_path": f"ledger://{run_id}/evidence",
                     },
                 )
         return self._result(
