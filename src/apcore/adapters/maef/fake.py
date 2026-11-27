@@ -11,6 +11,9 @@
 - **报告只读**（读报告不重新计数、不重新判定）；
 - **读不到报告 ≠ 通过**（门禁读不到就拒）。
 
+它与真身**共用同一份入口契约**（`entries.py`）：同样的参数检查、同样的命令名。
+所以适配层的代码路径两边都能验证——替身不会比真身宽松。
+
 这样一来，适配层的代码路径（拼命令、解析、分类、失败语义）离线就能验，
 不用真装 MAEF、不用真花钱。
 """
@@ -21,6 +24,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from . import entries as entry_specs
 from .client import (
     EXIT_INVALID,
     EXIT_NOT_FINISHED,
@@ -47,7 +51,7 @@ class FakeMaef:
         self._consumed_decisions: set[str] = set()
         # 冻结的材料：摘要 → {request, spec}
         self._frozen: dict[str, dict[str, str]] = {}
-        self.calls: list[list[str]] = []
+        self.calls: list[dict[str, Any]] = []
 
     # -- 内部 -------------------------------------------------------------
 
@@ -71,6 +75,24 @@ class FakeMaef:
     ) -> MaefResult:
         return MaefResult(outcome=outcome, exit_code=exit_code, data=data)
 
+    def _guard(self, key: str, values: dict[str, Any]) -> MaefResult | None:
+        """按契约检查一次调用；不合规就不往下走（与真身同一口径）。"""
+        problems = entry_specs.check(key, values)
+        if problems:
+            return MaefResult(
+                outcome="invalid",
+                exit_code=EXIT_INVALID,
+                data={
+                    "ok": False,
+                    "reason": "这个请求不合规，没有发出去：" + "；".join(problems),
+                    "problems": problems,
+                    "entry": key,
+                },
+                called=False,
+            )
+        self.calls.append({"entry": key, "values": dict(values)})
+        return None
+
     def _round_for(self, spec_file: Path | str) -> dict[str, Any] | None:
         path = Path(spec_file)
         text = path.read_text(encoding="utf-8") if path.exists() else ""
@@ -87,8 +109,23 @@ class FakeMaef:
         provider: str | None = None,
         model: str | None = None,
         choice_source: str | None = None,
+        remember_model: bool = False,
     ) -> MaefResult:
         """冻结材料：原话与口径分别冻结，之后仍可分辨。"""
+        guard = self._guard(
+            "prepare",
+            {
+                "spec": spec_file,
+                "request": request_file,
+                "role_models": role_models,
+                "provider": provider,
+                "model": model,
+                "choice_source": choice_source,
+                "remember_model": remember_model,
+            },
+        )
+        if guard is not None:
+            return guard
         req = Path(request_file)
         spec = Path(spec_file)
         if not req.exists():
@@ -124,6 +161,11 @@ class FakeMaef:
         self, *, spec_file: Path | str, approval_file: Path | str
     ) -> MaefResult:
         """检查该轮次：无副作用。"""
+        guard = self._guard(
+            "plan", {"spec": spec_file, "approval": approval_file}
+        )
+        if guard is not None:
+            return guard
         appr = Path(approval_file)
         if not appr.exists():
             return self._result(
@@ -152,6 +194,11 @@ class FakeMaef:
         self, *, spec_file: Path | str, approval_file: Path | str
     ) -> MaefResult:
         """跑一次尝试。同一轮次只有一次尝试——第二次被拒。"""
+        guard = self._guard(
+            "run", {"spec": spec_file, "approval": approval_file}
+        )
+        if guard is not None:
+            return guard
         override = self._outcome_override("run")
         if override == "fail":
             return self._result(
@@ -213,6 +260,18 @@ class FakeMaef:
         release: str | None = None,
     ) -> MaefResult:
         """接着原轮次跑：不消耗第二次尝试，但必须带主人的话。"""
+        guard = self._guard(
+            "resume",
+            {
+                "spec": spec_file,
+                "approval": approval_file,
+                "note": note,
+                "budget_grant": budget_grant,
+                "release": release,
+            },
+        )
+        if guard is not None:
+            return guard
         if not str(note or "").strip():
             return self._result(
                 "resume",
@@ -251,6 +310,9 @@ class FakeMaef:
         self, *, spec_file: Path | str, run_id: str | None = None
     ) -> MaefResult:
         """读这一轮的结果（只读）。"""
+        guard = self._guard("report", {"spec": spec_file, "run_id": run_id})
+        if guard is not None:
+            return guard
         record = self._round_for(spec_file)
         if record is None:
             return self._result(
@@ -280,6 +342,17 @@ class FakeMaef:
         summary_cap: int | None = None,
     ) -> MaefResult:
         """报告摘要：结论 + 全文指针。"""
+        guard = self._guard(
+            "report_digest",
+            {
+                "spec": spec_file,
+                "run_id": run_id,
+                "out_dir": out_dir,
+                "summary_cap": summary_cap,
+            },
+        )
+        if guard is not None:
+            return guard
         record = self._round_for(spec_file)
         if record is None:
             return self._result(
@@ -305,6 +378,9 @@ class FakeMaef:
 
     def evidence(self, *, spec_file: Path | str) -> MaefResult:
         """证据：角色声称的 vs 运行时记录的。"""
+        guard = self._guard("evidence", {"spec": spec_file})
+        if guard is not None:
+            return guard
         record = self._round_for(spec_file)
         return self._result(
             "evidence",
@@ -318,6 +394,9 @@ class FakeMaef:
 
     def status(self, *, run_id: str, run_dir: Path | str | None = None) -> MaefResult:
         """这一轮现在什么状态。"""
+        guard = self._guard("status", {"run_id": run_id, "run_dir": run_dir})
+        if guard is not None:
+            return guard
         for record in self._rounds.values():
             if record["run_id"] == run_id:
                 return self._result(
@@ -340,6 +419,11 @@ class FakeMaef:
         self, *, run_id: str, run_dir: Path | str | None = None
     ) -> MaefResult:
         """这一轮的预算。"""
+        guard = self._guard(
+            "budget_status", {"run_id": run_id, "run_dir": run_dir}
+        )
+        if guard is not None:
+            return guard
         return self._result(
             "budget-status",
             {"ok": True, "run_id": run_id, "cost": 0, "calls": 0},
@@ -356,6 +440,12 @@ class FakeMaef:
         session: str | None = None,
     ) -> MaefResult:
         """按任务取工程事实。"""
+        guard = self._guard(
+            "build_context",
+            {"project": project, "task": task, "ac": ac, "session": session},
+        )
+        if guard is not None:
+            return guard
         if not task and not ac:
             return self._result(
                 "build-context",
@@ -386,9 +476,22 @@ class FakeMaef:
         project: Path | str,
         task: str | None = None,
         spec: Path | str | None = None,
+        out_file: Path | str | None = None,
         session: str | None = None,
     ) -> MaefResult:
         """接续信息。"""
+        guard = self._guard(
+            "build_handoff",
+            {
+                "project": project,
+                "task": task,
+                "spec": spec,
+                "out": out_file,
+                "session": session,
+            },
+        )
+        if guard is not None:
+            return guard
         return self._result(
             "build-handoff",
             {
@@ -403,6 +506,11 @@ class FakeMaef:
         self, *, project: Path | str, run_id: str | None = None, full: bool = False
     ) -> MaefResult:
         """门禁：读不到报告 ≠ 通过。"""
+        guard = self._guard(
+            "build_gate", {"project": project, "run_id": run_id, "full": full}
+        )
+        if guard is not None:
+            return guard
         if not run_id:
             return self._result(
                 "build-gate",
@@ -440,6 +548,12 @@ class FakeMaef:
         self, *, spec_file: Path | str, previous_fingerprint: str | None = None
     ) -> MaefResult:
         """控制面只读报告。"""
+        guard = self._guard(
+            "build_control_report",
+            {"spec": spec_file, "previous_fingerprint": previous_fingerprint},
+        )
+        if guard is not None:
+            return guard
         record = self._round_for(spec_file)
         return self._result(
             "build-control:report",
@@ -457,8 +571,20 @@ class FakeMaef:
         spec_file: Path | str,
         decision: str,
         approval: Path | str | None = None,
+        approvals_dir: Path | str | None = None,
     ) -> MaefResult:
         """带决定继续原轮次：决定**只能消费一次**。"""
+        guard = self._guard(
+            "build_control_resume",
+            {
+                "spec": spec_file,
+                "decision": decision,
+                "approval": approval,
+                "approvals_dir": approvals_dir,
+            },
+        )
+        if guard is not None:
+            return guard
         key = self._digest(str(decision))
         if key in self._consumed_decisions:
             return self._result(
@@ -487,6 +613,12 @@ class FakeMaef:
         self, *, spec_file: Path | str, out_file: Path | str
     ) -> MaefResult:
         """决定草案：绝不覆盖已存在的文件。"""
+        guard = self._guard(
+            "build_control_decision_draft",
+            {"spec": spec_file, "out": out_file},
+        )
+        if guard is not None:
+            return guard
         out = Path(out_file)
         if out.exists():
             return self._result(

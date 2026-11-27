@@ -191,12 +191,17 @@ def test_resume_does_not_consume_a_second_attempt(materials):
     fake.prepare(spec_file=spec, request_file=request)
     fake.run(spec_file=spec, approval_file=approval)
 
+    # 没带主人的话：本地就拦下，请求根本没发出去
     no_note = fake.resume(spec_file=spec, approval_file=approval, note="")
-    assert no_note.refused, "没带主人的话竟然续跑了"
+    assert no_note.outcome == OUTCOME_INVALID, "没带主人的话竟然发出去了"
+    assert not no_note.called, "没带主人的话竟然真的调了 MAEF"
 
     ok = fake.resume(spec_file=spec, approval_file=approval, note="先改颜色，测试后补")
     assert ok.ok, ok.reason
     assert ok.data["mode"] == "resume"
+    # 尝试仍然只有一次
+    again = fake.run(spec_file=spec, approval_file=approval)
+    assert again.refused, "resume 之后竟然还能再跑一次"
 
 
 def test_decision_is_consumed_once(materials):

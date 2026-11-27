@@ -60,6 +60,10 @@ class MaefResult:
     stderr: str = ""
     duration_s: float = 0.0
     argv: list[str] = field(default_factory=list)
+    # 这一次是不是真的调到了 MAEF。
+    # 本地按契约拦下（参数不合规、禁止的参数）时为 False——
+    # 那说明请求**根本没发出去**，不该算一次尝试。
+    called: bool = True
 
     @property
     def ok(self) -> bool:
@@ -95,6 +99,7 @@ class MaefResult:
             "exit_code": self.exit_code,
             "ok": self.ok,
             "legal": self.legal,
+            "called": self.called,
             "reason": self.reason,
             "data": dict(self.data),
             "duration_s": round(self.duration_s, 3),
@@ -193,7 +198,33 @@ class MaefClient:
             argv=argv,
         )
 
-    # -- 轮次的四个入口（参数口径来自调用面备忘） ------------------------
+    # -- 入口（每个入口的契约见 entries.py） ------------------------------
+
+    def _invoke(self, key: str, values: dict[str, Any]) -> MaefResult:
+        """按契约调一个入口：先本地校验，再发一次请求。
+
+        - **本地不合规就不发**：禁止的参数、缺必填、互斥冲突——请求根本没出去，
+          所以这**不算一次尝试**（`called=False`）；
+        - **只发一次**：绝不重试。被拒与没跑完是合法结果，如实呈报。
+        """
+        from . import entries as entry_specs
+
+        problems = entry_specs.check(key, values)
+        if problems:
+            return MaefResult(
+                outcome=OUTCOME_INVALID,
+                exit_code=EXIT_INVALID,
+                data={
+                    "ok": False,
+                    "reason": "这个请求不合规，没有发出去：" + "；".join(problems),
+                    "problems": problems,
+                    "entry": key,
+                },
+                called=False,
+            )
+        spec = entry_specs.entry(key)
+        argv = [*spec.command, *entry_specs.build_argv(key, values)]
+        return self.call(*argv)
 
     def prepare(
         self,
@@ -204,54 +235,43 @@ class MaefClient:
         provider: str | None = None,
         model: str | None = None,
         choice_source: str | None = None,
+        remember_model: bool = False,
     ) -> MaefResult:
         """冻结材料：原话（--request）与口径（--spec）**两个文件**。
 
         主人原话逐字落盘，不润色；口径文件里每段标注"这是补的、补什么、依据什么"。
         prepare 之后两者仍然是两份来源，可分辨、可回查。
+
+        `--role-models` 与 `--provider/--model` 不能同时给（MAEF 自己会拒，
+        适配层提前拦下，不发请求）。
         """
-        args = [
-            "work-loop",
+        return self._invoke(
             "prepare",
-            "--spec",
-            str(spec_file),
-            "--request",
-            str(request_file),
-        ]
-        if role_models:
-            args += ["--role-models", str(role_models)]
-        if provider:
-            args += ["--provider", provider]
-        if model:
-            args += ["--model", model]
-        if choice_source:
-            args += ["--choice-source", str(choice_source)]
-        return self.call(*args)
+            {
+                "spec": spec_file,
+                "request": request_file,
+                "role_models": role_models,
+                "provider": provider,
+                "model": model,
+                "choice_source": choice_source,
+                "remember_model": remember_model,
+            },
+        )
 
     def plan(
         self, *, spec_file: Path | str, approval_file: Path | str
     ) -> MaefResult:
         """检查该轮次（无副作用：不启动进程、不开端口、不读凭证、不写文件）。"""
-        return self.call(
-            "work-loop",
-            "plan",
-            "--spec",
-            str(spec_file),
-            "--approval",
-            str(approval_file),
+        return self._invoke(
+            "plan", {"spec": spec_file, "approval": approval_file}
         )
 
     def run(
         self, *, spec_file: Path | str, approval_file: Path | str
     ) -> MaefResult:
         """跑**一次**尝试。被拒/失败是合法结果，如实呈报，不重发。"""
-        return self.call(
-            "work-loop",
-            "run",
-            "--spec",
-            str(spec_file),
-            "--approval",
-            str(approval_file),
+        return self._invoke(
+            "run", {"spec": spec_file, "approval": approval_file}
         )
 
     def resume(
@@ -265,23 +285,19 @@ class MaefClient:
     ) -> MaefResult:
         """把主人的话交回**同一轮次**（不消耗第二次尝试）。
 
-        `note` 必填——不带主人的话，MAEF 会拒（MAEFRUN-RSM-001）。
+        `note` 必填——不带主人的话，MAEF 会拒（MAEFRUN-RSM-001）；
+        适配层提前拦下，不发请求。
         """
-        args = [
-            "work-loop",
+        return self._invoke(
             "resume",
-            "--spec",
-            str(spec_file),
-            "--approval",
-            str(approval_file),
-            "--note",
-            str(note),
-        ]
-        if budget_grant:
-            args += ["--budget-grant", str(budget_grant)]
-        if release:
-            args += ["--release", str(release)]
-        return self.call(*args)
+            {
+                "spec": spec_file,
+                "approval": approval_file,
+                "note": note,
+                "budget_grant": budget_grant,
+                "release": release,
+            },
+        )
 
     # -- 读类入口 ---------------------------------------------------------
 
@@ -289,10 +305,7 @@ class MaefClient:
         self, *, spec_file: Path | str, run_id: str | None = None
     ) -> MaefResult:
         """读这一轮的结果（只读，不重新计数、不重新判定）。"""
-        args = ["work-loop", "report", "--spec", str(spec_file)]
-        if run_id:
-            args += ["--run-id", str(run_id)]
-        return self.call(*args)
+        return self._invoke("report", {"spec": spec_file, "run_id": run_id})
 
     def report_digest(
         self,
@@ -303,34 +316,29 @@ class MaefClient:
         summary_cap: int | None = None,
     ) -> MaefResult:
         """读报告摘要（结论 + 全文指针；全文仍在台账里）。"""
-        args = ["work-loop", "report-digest", "--spec", str(spec_file)]
-        if run_id:
-            args += ["--run-id", str(run_id)]
-        if out_dir:
-            args += ["--out-dir", str(out_dir)]
-        if summary_cap:
-            args += ["--summary-cap", str(summary_cap)]
-        return self.call(*args)
+        return self._invoke(
+            "report_digest",
+            {
+                "spec": spec_file,
+                "run_id": run_id,
+                "out_dir": out_dir,
+                "summary_cap": summary_cap,
+            },
+        )
 
     def evidence(self, *, spec_file: Path | str) -> MaefResult:
         """证据：角色声称的 vs 运行时记录的。"""
-        return self.call("work-loop", "evidence", "--spec", str(spec_file))
+        return self._invoke("evidence", {"spec": spec_file})
 
     def status(self, *, run_id: str, run_dir: Path | str | None = None) -> MaefResult:
         """这一轮现在什么状态。"""
-        args = ["work-loop", "status", "--run-id", str(run_id)]
-        if run_dir:
-            args += ["--run-dir", str(run_dir)]
-        return self.call(*args)
+        return self._invoke("status", {"run_id": run_id, "run_dir": run_dir})
 
     def budget_status(
         self, *, run_id: str, run_dir: Path | str | None = None
     ) -> MaefResult:
         """这一轮的预算。"""
-        args = ["work-loop", "budget-status", "--run-id", str(run_id)]
-        if run_dir:
-            args += ["--run-dir", str(run_dir)]
-        return self.call(*args)
+        return self._invoke("budget_status", {"run_id": run_id, "run_dir": run_dir})
 
     # -- 工程事实与接续 ---------------------------------------------------
 
@@ -342,15 +350,15 @@ class MaefClient:
         ac: str | None = None,
         session: str | None = None,
     ) -> MaefResult:
-        """按任务取工程事实（每条事实带来源与版本）。"""
-        args = ["build-context", "--project", str(project)]
-        if task:
-            args += ["--task", str(task)]
-        if ac:
-            args += ["--ac", str(ac)]
-        if session:
-            args += ["--session", str(session)]
-        return self.call(*args)
+        """按任务取工程事实（每条事实带来源与版本）。
+
+        `--task` 与 `--ac` 至少要给一个——不给就取不到任何东西，
+        适配层提前拦下（MAEF 也会退 2）。
+        """
+        return self._invoke(
+            "build_context",
+            {"project": project, "task": task, "ac": ac, "session": session},
+        )
 
     def build_handoff(
         self,
@@ -358,17 +366,25 @@ class MaefClient:
         project: Path | str,
         task: str | None = None,
         spec: Path | str | None = None,
+        out_file: Path | str | None = None,
         session: str | None = None,
     ) -> MaefResult:
-        """取接续信息。"""
-        args = ["build-handoff", "--project", str(project)]
-        if task:
-            args += ["--task", str(task)]
-        if spec:
-            args += ["--spec", str(spec)]
-        if session:
-            args += ["--session", str(session)]
-        return self.call(*args)
+        """取接续信息。
+
+        注意：MAEF 的 `build-handoff` **默认给的是文本渲染**，不是 JSON；
+        给了 `--out` 才会把接续包写进文件、stdout 给一份 JSON 摘要。
+        适配层不假装它是 JSON：解析不出来就如实记成文本。
+        """
+        return self._invoke(
+            "build_handoff",
+            {
+                "project": project,
+                "task": task,
+                "spec": spec,
+                "out": out_file,
+                "session": session,
+            },
+        )
 
     def build_gate(
         self, *, project: Path | str, run_id: str | None = None, full: bool = False
@@ -377,12 +393,10 @@ class MaefClient:
 
         **读不到报告 ≠ 通过**（退出码 3）。这一条不能糊弄。
         """
-        args = ["build-gate", "--project", str(project)]
-        if run_id:
-            args += ["--run-id", str(run_id)]
-        if full:
-            args.append("--full")
-        return self.call(*args)
+        return self._invoke(
+            "build_gate",
+            {"project": project, "run_id": run_id, "full": full},
+        )
 
     # -- 控制面 -----------------------------------------------------------
 
@@ -390,10 +404,10 @@ class MaefClient:
         self, *, spec_file: Path | str, previous_fingerprint: str | None = None
     ) -> MaefResult:
         """控制面只读报告（目标在创建时绑定，报告只读）。"""
-        args = ["build-control", "report", "--spec", str(spec_file)]
-        if previous_fingerprint:
-            args += ["--previous-fingerprint", str(previous_fingerprint)]
-        return self.call(*args)
+        return self._invoke(
+            "build_control_report",
+            {"spec": spec_file, "previous_fingerprint": previous_fingerprint},
+        )
 
     def build_control_resume(
         self,
@@ -401,28 +415,40 @@ class MaefClient:
         spec_file: Path | str,
         decision: str,
         approval: Path | str | None = None,
+        approvals_dir: Path | str | None = None,
     ) -> MaefResult:
         """带决定引用继续原轮次（决定跨进程只能消费一次）。
 
         **不得指向别的轮次**——目标在创建时已绑定。
+        **不得指定决定来源**——`approvals_dir` 本地就拦下，请求根本不发出去。
         """
-        args = ["build-control", "resume", "--spec", str(spec_file), "--decision", str(decision)]
-        if approval:
-            args += ["--approval", str(approval)]
-        return self.call(*args)
+        return self._invoke(
+            "build_control_resume",
+            {
+                "spec": spec_file,
+                "decision": decision,
+                "approval": approval,
+                "approvals_dir": approvals_dir,
+            },
+        )
 
     def build_control_decision_draft(
         self, *, spec_file: Path | str, out_file: Path | str
     ) -> MaefResult:
         """生成决定草案（绝不覆盖已存在的文件）。"""
-        return self.call(
-            "build-control",
-            "decision-draft",
-            "--spec",
-            str(spec_file),
-            "--out",
-            str(out_file),
+        return self._invoke(
+            "build_control_decision_draft",
+            {"spec": spec_file, "out": out_file},
         )
+
+    # -- 契约查询 ---------------------------------------------------------
+
+    @staticmethod
+    def contracts() -> list[dict[str, Any]]:
+        """全部入口的契约（能传什么 / 不能做什么 / 失败语义）。"""
+        from . import entries as entry_specs
+
+        return [entry_specs.describe(key) for key in entry_specs.ENTRIES]
 
 
 # --------------------------------------------------------------------------

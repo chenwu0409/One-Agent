@@ -270,13 +270,46 @@ src/apcore/adapters/   适配层：一个领域一个子包（目前有 maef/）
 | **报告只读** | 读报告不重新计数、不重新判定 |
 | **轮次不可重发** | 同一轮次只有一次尝试，`resume` 不消耗第二次 |
 
+### 入口契约：每个入口能传什么、不能做什么、失败意味着什么
+
+方案第 4.1 节的表格在 `src/apcore/adapters/maef/entries.py` 里落成了代码。
+每个入口都写清三件事，**并且"不能做什么"由代码执行，不靠调用方自觉**：
+
+| 入口 | 真实命令 | 能传什么 | 不能做什么 | 失败语义 |
+|---|---|---|---|---|
+| prepare | `work-loop prepare --spec --request` | 原话文件、口径文件 | 不得改写原话；`--role-models` 与 `--provider/--model` 不能同时给 | 材料不齐 → 补齐请求（不重跑） |
+| plan | `work-loop plan --spec --approval` | 材料引用 | 不得指定实现细节 | 计划失败 → 呈报 |
+| run | `work-loop run --spec --approval` | 材料引用 | 不得自行重发 | 失败/被拒 → **合法结果**，如实呈报 |
+| resume | `work-loop resume --spec --approval --note` | 原轮次标识 ＋ 主人的话（必填） | 不得新建轮次替代；不带主人的话不许续跑 | 不可恢复 → 保留现场并呈报 |
+| report | `work-loop report --spec [--run-id]` | 轮次标识 | 不得改写结论 | 读取失败 → 呈报 |
+| report-digest | `work-loop report-digest --spec [--run-id]` | 轮次标识 | 不得当作最终结论 | 同上 |
+| build-context | `build-context --project (--task｜--ac)` | 任务/验收条目引用 | 不得当作无限上下文 | 取不到 → 呈报缺口 |
+| build-handoff | `build-handoff --project [--task] [--spec]` | 轮次标识 | 不得改写工程事实 | 取不到 → 呈报缺口 |
+| build-gate | `build-gate --project [--run-id]` | 项目/轮次标识 | 不得当作"通过"的默认前提（读不到 ≠ 通过） | 读不到 → 呈报 |
+| build-control | `build-control report｜resume｜decision-draft --spec` | 操作名 ＋ 决定引用 | **不得指向别的轮次**；**不得指定决定来源** | 决定已消费 → 明确报"已消费" |
+
+**不合规的请求在本地就拦下，一个字都不发出去**：
+
+- 禁止的参数（`--approvals-dir` 决定来源）→ 报错并说明为什么，请求不发；
+- 缺必填（resume 没带主人的话）→ 报错，请求不发；
+- 互斥冲突（`--role-models` 与 `--provider` 同时给）→ 报错，请求不发。
+
+被拦下的调用会标成"**没有真的调 MAEF**"（`result.called` 为假），
+所以它**不算一次尝试**，不会污染"同一轮次只有一次尝试"的账。
+
+读类入口（report / report-digest / evidence / status）会**明确要 JSON**
+（`--format json`），否则 MAEF 给的是文本渲染，解析会落空。
+
 **离线可跑**：没装 MAEF 时用**假 MAEF 替身**（`fake.py`）跑通全链路。
-替身与真身共用同一份契约（同样的方法、同样的返回值），
-所以适配层的代码路径两边都能验证。
+替身与真身**共用同一份入口契约**（同样的参数检查、同样的命令名），
+所以替身不会比真身宽松，两边的代码路径都能验证。
 
 `doctor` 第 38 项自检：替身上跑通一轮、退出码分类对、被拒与没跑完不重试、
 一次尝试、resume 不消耗第二次、决定一次性、报告只读、读不到报告 ≠ 通过、
 原话与口径仍可分辨、核心运行时没有对适配层的依赖。
+
+`doctor` 第 39 项自检：每个入口都有三句话、禁止的参数与缺的必填本地就拦下、
+命令与参数跟 MAEF CLI 现状一致、读类入口明确要 JSON。
 
 ## MCP 工具接入（外部工具从同一个口子进）
 

@@ -490,6 +490,18 @@
   **核心运行时不得 import 适配层**（清单在 `core_boundary.py`；CLI/HTTP/控制台/自检
   属接缝面，可按需 import）；doctor 第 38 项自检；
   回归 `tests/test_maef_adapter.py`（19 例）。
+- **阶段 5（入口封装与契约）已交付**：`src/apcore/adapters/maef/entries.py`；
+  方案第 4.1 节的表格落成代码——每个入口都声明
+  **能传什么 / 不能做什么 / 失败语义**（`can_pass` / `cannot_do` / `failure`）；
+  "不能做什么"**由代码执行**：禁止的参数（如 `--approvals-dir` 决定来源）、
+  缺的必填（resume 没带主人的话）、互斥冲突（`--role-models` 与 `--provider`）
+  **本地就拦下，请求一个字节都不发**（结果标 `called=False`，不算一次尝试）；
+  读类入口（report / report-digest / evidence / status）**明确要 JSON**，
+  否则 MAEF 给文本渲染、解析会落空；
+  失败语义分三类：`legal`（合法结果，如实呈报不重试）/ `gap`（呈报缺口）/
+  `stop`（保留现场，不判定成败）；
+  离线替身与真身**共用同一份契约**，替身不会比真身宽松；
+  doctor 第 39 项自检；回归 `tests/test_maef_entries.py`（19 例）。
 
 ---
 

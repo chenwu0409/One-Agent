@@ -33,15 +33,20 @@ from .client import (
     MaefError,
     MaefResult,
 )
+from .entries import ENTRIES, Entry, describe, list_entries
 from .fake import FakeMaef
 
 __all__ = [
+    "ENTRIES",
     "EXIT_INVALID",
     "EXIT_NOT_FINISHED",
     "EXIT_OK",
     "EXIT_REFUSED",
+    "Entry",
     "FakeMaef",
     "MaefClient",
     "MaefError",
     "MaefResult",
+    "describe",
+    "list_entries",
 ]

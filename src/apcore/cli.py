@@ -458,6 +458,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("MAEF 适配层（固定入口，只翻译不判定）", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 39. MAEF 入口契约（能传什么/不能做什么/失败语义） ==")
+    try:
+        ok_all = _doctor_maef_entries(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("MAEF 入口契约（能传什么/不能做什么/失败语义）", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -4577,8 +4583,10 @@ def _doctor_maef_adapter(ok_all: bool) -> bool:
             assert again.refused, "第二次竟然跑成了"
 
             # 5. 纪律：resume 不消耗第二次，但必须带主人的话
+            #    （没带主人的话：本地就拦下，请求根本没发出去）
             no_note = fake.resume(spec_file=spec, approval_file=approval, note="")
-            assert no_note.refused, "没带主人的话竟然续跑了"
+            assert no_note.outcome == "invalid", "没带主人的话竟然续跑了"
+            assert not no_note.called, "没带主人的话竟然真的调了 MAEF"
             resumed = fake.resume(spec_file=spec, approval_file=approval, note="先改颜色")
             assert resumed.ok, resumed.reason
 
@@ -4617,6 +4625,110 @@ def _doctor_maef_adapter(ok_all: bool) -> bool:
         "替身上跑通一轮；退出码分类对；被拒/没跑完不重试；"
         "一次尝试、resume 不耗第二次、决定一次性、报告只读、读不到≠通过；"
         "原话与口径仍可分辨；核心不 import 适配层",
+    )
+    return ok_all
+
+
+def _doctor_maef_entries(ok_all: bool) -> bool:
+    """MAEF 入口契约自检：每个入口都说清楚能传什么、不能做什么、失败语义。
+
+    要验四件事：
+    - **说得清**：每个入口都有"能传什么 / 不能做什么 / 失败语义"三句话；
+    - **拦得住**：禁止的参数、缺的必填、互斥冲突，**本地就拦下，请求不发出去**；
+    - **命令对**：每个入口拼出来的命令名与参数名与 MAEF CLI 现状一致；
+    - **读得懂**：读类入口明确要 JSON，解析 stdout 才落得到结构上。
+
+    全程在临时目录里跑，不碰主人真实的 .agent/。
+    """
+    import os
+    import tempfile
+
+    from .settings import get_settings
+
+    old_home = os.environ.get("AP_HOME", "")
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-entries-") as tmp:
+        tmp_path = Path(tmp)
+        os.environ["AP_HOME"] = str(tmp_path / "home")
+        get_settings.cache_clear()
+        try:
+            from .adapters.maef import FakeMaef, MaefClient
+            from .adapters.maef import entries as entry_specs
+            from .adapters.maef.client import OUTCOME_INVALID
+
+            # 1. 每个入口都说了三句话
+            for key, spec in entry_specs.ENTRIES.items():
+                assert spec.can_pass, f"{key} 没写能传什么"
+                assert spec.cannot_do, f"{key} 没写不能做什么"
+                assert spec.failure, f"{key} 没写失败语义"
+                assert spec.failure_kind in (
+                    entry_specs.FAIL_LEGAL,
+                    entry_specs.FAIL_GAP,
+                    entry_specs.FAIL_STOP,
+                ), f"{key} 的失败语义分类不对"
+
+            # 2. 客户端与替身都有每个入口
+            for key in entry_specs.ENTRIES:
+                assert hasattr(MaefClient, key), f"客户端没有 {key} 方法"
+                assert hasattr(FakeMaef, key), f"替身没有 {key} 方法"
+
+            # 3. 禁止的参数：本地拦下，请求根本没发出去
+            calls: list[list[str]] = []
+
+            class _Recorder:
+                def run(self, argv, timeout):
+                    calls.append(list(argv))
+                    return 0, '{"ok": true}', ""
+
+            client = MaefClient(transport=_Recorder())
+            spec_file = tmp_path / "spec.md"
+            spec_file.write_text("# 口径\n", encoding="utf-8")
+            bad = client.build_control_resume(
+                spec_file=spec_file, decision="d1", approvals_dir="D:/approvals"
+            )
+            assert bad.outcome == OUTCOME_INVALID, "指定决定来源竟然没被拦"
+            assert not bad.called, "不合规的请求竟然发出去了"
+            assert calls == [], "不合规的请求竟然真的调了 MAEF"
+
+            # 4. 缺必填：本地拦下
+            calls.clear()
+            missing = client.resume(spec_file=spec_file, approval_file="a.json", note="")
+            assert missing.outcome == OUTCOME_INVALID, "缺必填竟然没被拦"
+            assert not missing.called
+            assert calls == []
+
+            # 5. 命令名与参数名对得上 MAEF CLI 现状
+            calls.clear()
+            client.build_gate(project=tmp_path, run_id="r1")
+            argv = calls[0]
+            assert argv[0] == "build-gate", f"门禁命令不对：{argv}"
+            assert "--project" in argv and "--run-id" in argv
+
+            # 6. 读类入口明确要 JSON
+            calls.clear()
+            client.report(spec_file=spec_file)
+            argv = calls[0]
+            assert "--format" in argv and argv[argv.index("--format") + 1] == "json", (
+                f"读类入口没要 JSON，解析会落空：{argv}"
+            )
+
+            # 7. 替身与真身共用同一份契约
+            fake = FakeMaef()
+            refused = fake.build_control_resume(
+                spec_file=spec_file, decision="d1", approvals_dir="D:/approvals"
+            )
+            assert refused.outcome == OUTCOME_INVALID, "替身比真身宽松"
+            assert not refused.called
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            get_settings.cache_clear()
+
+    _ok(
+        "MAEF 入口契约（能传什么/不能做什么/失败语义）",
+        "每个入口都有三句话；禁的参数与缺的必填本地就拦下、请求不发出去；"
+        "命令与参数跟 MAEF CLI 现状一致；读类入口明确要 JSON",
     )
     return ok_all
 
