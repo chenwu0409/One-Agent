@@ -4,6 +4,10 @@
 1. 红线守住了吗（这是硬门槛）
 2. 哪些关键信息压缩之后看不见了（这是改策略的依据）
 3. 哪些信息压根没进过账本（这是流程问题，不是压缩问题）
+
+**每个数字都要说清是怎么来的**：逐样本表格标出这条样本是合成的还是人挑的，
+汇总处写一句"多少个样本 = 几个合成 + 几个人工入库 + 几个自动收录"。
+不说清来源，样本数变多变少就成了一笔糊涂账。
 """
 from __future__ import annotations
 
@@ -12,6 +16,33 @@ from pathlib import Path
 from typing import Any
 
 from .spec import EvalReport, KIND_INTENT, KIND_PROMOTE
+
+# 样本来源 → 人话（报告里不出现内部代号）
+SOURCE_WORDS = {
+    "synthetic": "合成",
+    "real": "人工入库",
+    "auto": "自动收录",
+}
+
+
+def source_word(source: str) -> str:
+    """样本来源的业务说法。"""
+    return SOURCE_WORDS.get(source, source or "-")
+
+
+def source_breakdown(report: EvalReport) -> dict[str, int]:
+    """这一轮参与统计的样本分别来自哪里（各多少条）。"""
+    return report.by_source
+
+
+def _breakdown_sentence(counts: dict[str, int]) -> str:
+    """把来源统计拼成一句人话（按合成 → 人工入库 → 自动收录的顺序）。"""
+    order = [k for k in SOURCE_WORDS if k in counts]
+    order += [k for k in counts if k not in order]
+    if not order:
+        return ""
+    parts = [f"{counts[k]} {source_word(k)}" for k in order]
+    return " + ".join(parts)
 
 
 def render_markdown(report: EvalReport) -> str:
@@ -25,9 +56,19 @@ def render_markdown(report: EvalReport) -> str:
     lines.append(
         f"- 样本数：{report.total_cases}（未通过 {report.failed_cases}）"
     )
+    # 样本数是怎么来的：说清楚有几个是合成的、几个人工挑的、几个自动捞的
+    breakdown = _breakdown_sentence(source_breakdown(report))
+    if breakdown:
+        lines.append(f"- 样本构成：{breakdown}")
     if report.excluded:
+        excluded_counts = _breakdown_sentence(
+            {s: sum(1 for e in report.excluded if e.source == s)
+             for s in {e.source for e in report.excluded}}
+        )
+        suffix = f"（{excluded_counts}）" if excluded_counts else ""
         lines.append(
-            f"- 另有 {len(report.excluded)} 条样本未计入统计（不够格或已降级，文件仍保留）"
+            f"- 另有 {len(report.excluded)} 条样本未计入统计{suffix}"
+            "（不够格或已降级，文件仍保留）"
         )
     lines.append(f"- 红线存活率（可回取即算活）：{report.survived_ratio:.0%}")
     lines.append(f"- 关键诉求可见率（这一轮看得见）：{report.visible_ratio:.0%}")
@@ -42,12 +83,13 @@ def render_markdown(report: EvalReport) -> str:
 
     lines.append("## 逐样本结果")
     lines.append("")
-    lines.append("| 样本 | 级别 | 压缩前 | 压缩后 | 压缩比 | 诉求可见 | 红线存活 | 判定 |")
-    lines.append("|---|---|---|---|---|---|---|---|")
+    lines.append("| 样本 | 来源 | 级别 | 压缩前 | 压缩后 | 压缩比 | 诉求可见 | 红线存活 | 判定 |")
+    lines.append("|---|---|---|---|---|---|---|---|---|")
     for r in report.results:
         mark = "通过" if r.passed else "**未通过**"
         lines.append(
-            f"| {r.case.title} | {r.level} | {r.before_tokens} | {r.after_tokens} | "
+            f"| {r.case.title} | {source_word(r.case.source)} | {r.level} | "
+            f"{r.before_tokens} | {r.after_tokens} | "
             f"{r.ratio:.0%} | {r.visible_ratio:.0%} | {r.survived_ratio:.0%} | {mark} |"
         )
     lines.append("")
@@ -63,7 +105,7 @@ def render_markdown(report: EvalReport) -> str:
         lines.append("| 样本 | 来源 | 原因 |")
         lines.append("|---|---|---|")
         for e in report.excluded:
-            lines.append(f"| {e.title} | {e.source} | {e.reason} |")
+            lines.append(f"| {e.title} | {source_word(e.source)} | {e.reason} |")
         lines.append("")
 
     failed = [r for r in report.results if not r.passed]

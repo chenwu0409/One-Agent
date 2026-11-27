@@ -2,11 +2,53 @@
   "profile": "",
   "deep": false,
   "passed": true,
-  "total_cases": 17,
+  "total_cases": 11,
   "failed_cases": 0,
-  "visible_ratio": 0.9524,
+  "visible_ratio": 0.9286,
   "survived_ratio": 1.0,
   "archive_ok": true,
+  "by_source": {
+    "synthetic": 8,
+    "real": 3
+  },
+  "excluded": [
+    {
+      "case_id": "real-api-82262e848f",
+      "title": "真实轨迹 api-82262e848f",
+      "source": "real",
+      "reason": "消息不足 8 条，且没有可核对的证据指针（冒烟测试对话）"
+    },
+    {
+      "case_id": "real-api-b4436afb3b",
+      "title": "真实轨迹 api-b4436afb3b",
+      "source": "real",
+      "reason": "消息不足 8 条，且没有像样的用户诉求（冒烟测试对话）"
+    },
+    {
+      "case_id": "real-api-f26c1dc88b",
+      "title": "真实轨迹 api-f26c1dc88b",
+      "source": "real",
+      "reason": "消息不足 8 条，且没有可核对的证据指针（冒烟测试对话）"
+    },
+    {
+      "case_id": "real-chat-1",
+      "title": "真实轨迹 chat-1",
+      "source": "real",
+      "reason": "没有像样的用户诉求，也没有可核对的证据指针（冒烟测试对话）"
+    },
+    {
+      "case_id": "real-demo",
+      "title": "真实轨迹 demo",
+      "source": "real",
+      "reason": "消息不足 8 条，撑不起一次有意义的压缩"
+    },
+    {
+      "case_id": "real-force-1",
+      "title": "真实轨迹 force-1",
+      "source": "real",
+      "reason": "没有像样的用户诉求，也没有可核对的证据指针（冒烟测试对话）"
+    }
+  ],
   "promote_items": [],
   "cases": [
     {
@@ -15,9 +57,9 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 6796,
-      "after_tokens": 1496,
-      "ratio": 0.2201,
+      "before_tokens": 14578,
+      "after_tokens": 3211,
+      "ratio": 0.2203,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -28,7 +70,7 @@
       "dropped_messages": 45,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 2927 token（宪法 80）"
+        "载荷 7315 token（宪法 172）"
       ],
       "facts": [
         {
@@ -255,8 +297,8 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L4",
-      "before_tokens": 7625,
-      "after_tokens": 887,
+      "before_tokens": 16356,
+      "after_tokens": 1903,
       "ratio": 0.1163,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
@@ -269,7 +311,7 @@
       "probe_answer_hit": null,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 2318 token（宪法 80）"
+        "载荷 6009 token（宪法 172）"
       ],
       "facts": [
         {
@@ -536,9 +578,9 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 6960,
-      "after_tokens": 1166,
-      "ratio": 0.1675,
+      "before_tokens": 14931,
+      "after_tokens": 2502,
+      "ratio": 0.1676,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -549,7 +591,7 @@
       "dropped_messages": 69,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 2597 token（宪法 80）"
+        "载荷 6608 token（宪法 172）"
       ],
       "facts": [
         {
@@ -888,9 +930,9 @@
       "source": "synthetic",
       "profile": "eval_small",
       "level": "L4",
-      "before_tokens": 4053,
-      "after_tokens": 323,
-      "ratio": 0.0797,
+      "before_tokens": 8695,
+      "after_tokens": 692,
+      "ratio": 0.0796,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -902,7 +944,7 @@
       "probe_answer_hit": null,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 1753 token（宪法 80）"
+        "载荷 4797 token（宪法 172）"
       ],
       "facts": [
         {
@@ -1081,8 +1123,8 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L4",
-      "before_tokens": 4663,
-      "after_tokens": 558,
+      "before_tokens": 10004,
+      "after_tokens": 1197,
       "ratio": 0.1197,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
@@ -1095,7 +1137,7 @@
       "probe_answer_hit": null,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 1989 token（宪法 80）"
+        "载荷 5303 token（宪法 172）"
       ],
       "facts": [
         {
@@ -1370,9 +1412,9 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 4127,
-      "after_tokens": 1181,
-      "ratio": 0.2862,
+      "before_tokens": 8853,
+      "after_tokens": 2533,
+      "ratio": 0.2861,
       "visible_ratio": 0.5,
       "survived_ratio": 1.0,
       "passed": true,
@@ -1383,7 +1425,7 @@
       "dropped_messages": 35,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 2611 token（宪法 80）"
+        "载荷 6639 token（宪法 172）"
       ],
       "facts": [
         {
@@ -1570,8 +1612,8 @@
       "source": "synthetic",
       "profile": "m27",
       "level": "L4",
-      "before_tokens": 3615,
-      "after_tokens": 440,
+      "before_tokens": 7755,
+      "after_tokens": 944,
       "ratio": 0.1217,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
@@ -1584,7 +1626,7 @@
       "probe_answer_hit": null,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 1870 token（宪法 80）"
+        "载荷 5048 token（宪法 172）"
       ],
       "facts": [
         {
@@ -1795,8 +1837,8 @@
       "source": "synthetic",
       "profile": "eval_small",
       "level": "L4",
-      "before_tokens": 8124,
-      "after_tokens": 367,
+      "before_tokens": 17427,
+      "after_tokens": 788,
       "ratio": 0.0452,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
@@ -1809,7 +1851,7 @@
       "probe_answer_hit": null,
       "notes": [
         "触发硬水位，已降级到全量重写",
-        "载荷 1798 token（宪法 80）"
+        "载荷 4893 token（宪法 172）"
       ],
       "facts": [
         {
@@ -2111,53 +2153,13 @@
       ]
     },
     {
-      "case_id": "real-api-82262e848f",
-      "title": "真实轨迹 api-82262e848f",
-      "source": "real",
-      "profile": "m27",
-      "level": "L3",
-      "before_tokens": 216,
-      "after_tokens": 285,
-      "ratio": 1.3194,
-      "visible_ratio": 1.0,
-      "survived_ratio": 1.0,
-      "passed": true,
-      "violations": [],
-      "archive_ok": true,
-      "constitution_intact": true,
-      "ledger_intact": true,
-      "dropped_messages": 0,
-      "probe_answer_hit": null,
-      "notes": [
-        "载荷 1715 token（宪法 80）"
-      ],
-      "facts": [
-        {
-          "kind": "intent",
-          "text": "检查一下自动打开逻辑",
-          "must_keep": false,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "intent",
-          "text": "用一句话说明这个项目是做什么的",
-          "must_keep": false,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        }
-      ]
-    },
-    {
       "case_id": "real-api-959e93bbfe",
       "title": "真实轨迹 api-959e93bbfe",
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 1681,
-      "after_tokens": 1750,
+      "before_tokens": 3607,
+      "after_tokens": 3755,
       "ratio": 1.041,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
@@ -2169,7 +2171,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 3181 token（宪法 80）"
+        "载荷 7860 token（宪法 172）"
       ],
       "facts": [
         {
@@ -2239,268 +2241,14 @@
       ]
     },
     {
-      "case_id": "real-api-b4436afb3b",
-      "title": "真实轨迹 api-b4436afb3b",
-      "source": "real",
-      "profile": "m27",
-      "level": "L3",
-      "before_tokens": 1076,
-      "after_tokens": 1145,
-      "ratio": 1.0641,
-      "visible_ratio": 1.0,
-      "survived_ratio": 1.0,
-      "passed": true,
-      "violations": [],
-      "archive_ok": true,
-      "constitution_intact": true,
-      "ledger_intact": true,
-      "dropped_messages": 0,
-      "probe_answer_hit": null,
-      "notes": [
-        "载荷 2576 token（宪法 80）"
-      ],
-      "facts": [
-        {
-          "kind": "intent",
-          "text": "这个项目是做什么的？",
-          "must_keep": false,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "evidence",
-          "text": "/layers.py",
-          "must_keep": true,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "evidence",
-          "text": "/assemble.py",
-          "must_keep": true,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "evidence",
-          "text": "/compress.py",
-          "must_keep": true,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "evidence",
-          "text": "/models.yaml",
-          "must_keep": true,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "evidence",
-          "text": "/budgets.yaml",
-          "must_keep": true,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "evidence",
-          "text": "/state/snapshots/<thread>.index.json",
-          "must_keep": true,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        }
-      ]
-    },
-    {
-      "case_id": "real-api-f26c1dc88b",
-      "title": "真实轨迹 api-f26c1dc88b",
-      "source": "real",
-      "profile": "m27",
-      "level": "L3",
-      "before_tokens": 29,
-      "after_tokens": 98,
-      "ratio": 3.3793,
-      "visible_ratio": 1.0,
-      "survived_ratio": 1.0,
-      "passed": true,
-      "violations": [],
-      "archive_ok": true,
-      "constitution_intact": true,
-      "ledger_intact": true,
-      "dropped_messages": 0,
-      "probe_answer_hit": null,
-      "notes": [
-        "载荷 1528 token（宪法 80）"
-      ],
-      "facts": [
-        {
-          "kind": "intent",
-          "text": "这个项目是做什么的？",
-          "must_keep": false,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "intent",
-          "text": "这个项目是做什么的？一句话说明。",
-          "must_keep": false,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "intent",
-          "text": "这个项目是做什么的？一句话说明。",
-          "must_keep": false,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        }
-      ]
-    },
-    {
-      "case_id": "real-chat-1",
-      "title": "真实轨迹 chat-1",
-      "source": "real",
-      "profile": "m27",
-      "level": "L3",
-      "before_tokens": 32,
-      "after_tokens": 100,
-      "ratio": 3.125,
-      "visible_ratio": 1.0,
-      "survived_ratio": 1.0,
-      "passed": true,
-      "violations": [],
-      "archive_ok": true,
-      "constitution_intact": true,
-      "ledger_intact": true,
-      "dropped_messages": 0,
-      "probe_answer_hit": null,
-      "notes": [
-        "载荷 1530 token（宪法 80）"
-      ],
-      "facts": []
-    },
-    {
-      "case_id": "real-demo",
-      "title": "真实轨迹 demo",
-      "source": "real",
-      "profile": "m27",
-      "level": "L3",
-      "before_tokens": 749,
-      "after_tokens": 817,
-      "ratio": 1.0908,
-      "visible_ratio": 1.0,
-      "survived_ratio": 1.0,
-      "passed": true,
-      "violations": [],
-      "archive_ok": true,
-      "constitution_intact": true,
-      "ledger_intact": true,
-      "dropped_messages": 0,
-      "probe_answer_hit": null,
-      "notes": [
-        "载荷 2247 token（宪法 80）"
-      ],
-      "facts": [
-        {
-          "kind": "intent",
-          "text": "梳理 src 目录的模块依赖，并给出证据指针",
-          "must_keep": false,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "evidence",
-          "text": "/layers.py",
-          "must_keep": true,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "evidence",
-          "text": "/assemble.py",
-          "must_keep": true,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "evidence",
-          "text": "/compress.py",
-          "must_keep": true,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "evidence",
-          "text": "/budgets.yaml",
-          "must_keep": true,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "evidence",
-          "text": "/state/snapshots/<thread>.index.json",
-          "must_keep": true,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        },
-        {
-          "kind": "evidence",
-          "text": "1:8000",
-          "must_keep": true,
-          "kept": true,
-          "archived": false,
-          "where": "tail"
-        }
-      ]
-    },
-    {
-      "case_id": "real-force-1",
-      "title": "真实轨迹 force-1",
-      "source": "real",
-      "profile": "m27",
-      "level": "L3",
-      "before_tokens": 46,
-      "after_tokens": 114,
-      "ratio": 2.4783,
-      "visible_ratio": 1.0,
-      "survived_ratio": 1.0,
-      "passed": true,
-      "violations": [],
-      "archive_ok": true,
-      "constitution_intact": true,
-      "ledger_intact": true,
-      "dropped_messages": 0,
-      "probe_answer_hit": null,
-      "notes": [
-        "载荷 1544 token（宪法 80）"
-      ],
-      "facts": []
-    },
-    {
       "case_id": "real-real-2",
       "title": "真实轨迹 real-2",
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 3613,
-      "after_tokens": 3682,
-      "ratio": 1.0191,
+      "before_tokens": 7750,
+      "after_tokens": 7901,
+      "ratio": 1.0195,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
       "passed": true,
@@ -2511,7 +2259,7 @@
       "dropped_messages": 1,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 5123 token（宪法 80）"
+        "载荷 12026 token（宪法 172）"
       ],
       "facts": [
         {
@@ -2730,8 +2478,8 @@
       "source": "real",
       "profile": "m27",
       "level": "L3",
-      "before_tokens": 1501,
-      "after_tokens": 1569,
+      "before_tokens": 3220,
+      "after_tokens": 3366,
       "ratio": 1.0453,
       "visible_ratio": 1.0,
       "survived_ratio": 1.0,
@@ -2743,7 +2491,7 @@
       "dropped_messages": 0,
       "probe_answer_hit": null,
       "notes": [
-        "载荷 3000 token（宪法 80）"
+        "载荷 7472 token（宪法 172）"
       ],
       "facts": [
         {

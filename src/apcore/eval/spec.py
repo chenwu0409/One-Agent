@@ -234,6 +234,18 @@ class EvalReport:
                     out.append((res.case.case_id, o.fact))
         return out
 
+    @property
+    def by_source(self) -> dict[str, int]:
+        """这一轮参与统计的样本分别来自哪里（各多少条）。
+
+        报告要能说清"这个数字是怎么来的"——机读版也带上同一份。
+        """
+        counts: dict[str, int] = {}
+        for res in self.results:
+            key = res.case.source or "unknown"
+            counts[key] = counts.get(key, 0) + 1
+        return counts
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "profile": self.profile,
@@ -244,6 +256,7 @@ class EvalReport:
             "visible_ratio": self.visible_ratio,
             "survived_ratio": self.survived_ratio,
             "archive_ok": self.archive_ok,
+            "by_source": self.by_source,
             "excluded": [
                 {
                     "case_id": e.case_id,
