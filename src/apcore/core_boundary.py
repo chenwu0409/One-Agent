@@ -32,6 +32,7 @@ CORE_RUNTIME_MODULES = (
     "sandbox.py",
     "runtime_ctx.py",
     "projects.py",
+    "picker.py",
     "observability.py",
     "settings.py",
     "approvals.py",

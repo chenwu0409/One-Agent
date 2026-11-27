@@ -5815,12 +5815,14 @@ def _doctor_projects(ok_all: bool) -> bool:
     assert 'id="tab-projects"' in html, "控制台缺项目面板的入口"
     assert 'id="panel-projects"' in html, "控制台缺项目面板的容器"
     assert 'id="composer-project"' in html, "控制台没地方选这次在哪个项目里干活"
+    assert "pickLocalDir()" in html, "控制台没有调系统目录选择框的入口"
     for method in (
         "projectList",
         "projectCreate",
         "projectDelete",
         "projectDirs",
         "projectOfThread",
+        "projectPickDir",
     ):
         assert method in js, f"薄客户端缺方法 {method}"
 
@@ -5957,7 +5959,8 @@ def _doctor_projects(ok_all: bool) -> bool:
 
     _ok(
         "项目（本地目录）",
-        "实测：控制台有项目面板；目录不存在当场拒；同一段目录不重复登记；"
+        "实测：控制台有项目面板（含系统目录选择框入口）；目录不存在当场拒；"
+        "同一段目录不重复登记；"
         "对话绑定项目后工具的读写根跟着走、越界拦住；注销不动磁盘",
     )
     return ok_all

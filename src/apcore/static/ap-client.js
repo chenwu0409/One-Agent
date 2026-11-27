@@ -167,6 +167,7 @@ const ApClient = (() => {
     projectCreate: payload => request('POST', '/v1/projects', { body: payload }),
     projectDelete: id => request('DELETE', '/v1/projects/' + encodeURIComponent(id)),
     projectDirs: path => request('GET', '/v1/projects/dirs', { params: { path: path || '' } }),
+    projectPickDir: path => request('POST', '/v1/projects/pick-dir', { body: { path: path || '' } }),
     projectOfThread: tid => request('GET', '/v1/projects/of-thread/' + encodeURIComponent(tid)),
   };
 

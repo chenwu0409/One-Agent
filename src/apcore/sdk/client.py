@@ -539,6 +539,13 @@ class ApcoreClient(BaseClient):
         body = self._request("GET", "/v1/projects/dirs", params={"path": path})
         return [DirEntryView(**x) for x in body.get("items", [])]
 
+    def pick_project_dir(self, path: str = "") -> str:
+        """弹系统的文件夹选择框，返回选中的路径（取消则为空串）。"""
+        body = self._request(
+            "POST", "/v1/projects/pick-dir", json_body={"path": path}
+        )
+        return str(body.get("path", "") or "")
+
     def project_of_thread(self, thread_id: str) -> ProjectView | None:
         """这条对话属于哪个项目（没有就返回 None）。"""
         body = self._request("GET", f"/v1/projects/of-thread/{thread_id}")
@@ -1493,6 +1500,15 @@ class LocalClient(BaseClient):
         with self._scope():
             try:
                 return service.list_project_dirs(path, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def pick_project_dir(self, path: str = "") -> str:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.pick_project_dir(path, self._identity).get("path", "")
             except service.ServiceError as exc:
                 raise self._to_error(exc) from exc
 

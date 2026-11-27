@@ -447,6 +447,12 @@ class ProjectCreateRequest(BaseModel):
     note: str = ""
 
 
+class ProjectPickRequest(BaseModel):
+    """调起系统目录选择框：起点目录（可选）。"""
+
+    path: str = ""
+
+
 class ProjectView(BaseModel):
     """一个项目的对外视图。"""
 

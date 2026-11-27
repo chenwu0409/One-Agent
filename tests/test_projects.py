@@ -14,6 +14,8 @@
 """
 from __future__ import annotations
 
+import pathlib
+
 import pytest
 from starlette.testclient import TestClient
 
@@ -221,6 +223,68 @@ def test_no_workspace_falls_back_to_default_root(project_env, monkeypatch):
     monkeypatch.setattr(tools, "_current_scope", lambda: "t-none")
     runtime_ctx.register_workspace("t-none", None)
     assert tools._root() == get_settings().project_root
+
+
+# -- 选本地目录：调系统的文件夹选择框 --------------------------------------
+
+
+def test_pick_dir_endpoint_returns_the_chosen_path(project_env, two_tenants, monkeypatch):
+    """系统选择框选中的路径要原样带回；打不开时要如实报错，不给假路径。"""
+    from apcore import picker
+
+    monkeypatch.setattr(picker, "pick_directory", lambda initial="": "C:\\work\\demo")
+    with TestClient(app) as tc:
+        r = tc.post(
+            "/v1/projects/pick-dir",
+            json={"path": ""},
+            headers=_headers("t-a", "token-a"),
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["path"] == "C:\\work\\demo"
+        assert r.json()["cancelled"] is False
+
+
+def test_pick_dir_endpoint_reports_cancellation(project_env, two_tenants, monkeypatch):
+    """主人点了取消 = 没选，调用方要能分辨，不能当成"选了一个空目录"。"""
+    from apcore import picker
+
+    monkeypatch.setattr(picker, "pick_directory", lambda initial="": "")
+    with TestClient(app) as tc:
+        r = tc.post(
+            "/v1/projects/pick-dir",
+            json={"path": ""},
+            headers=_headers("t-a", "token-a"),
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["path"] == ""
+        assert r.json()["cancelled"] is True
+
+
+def test_pick_dir_endpoint_reports_failure(project_env, two_tenants, monkeypatch):
+    """这台机器弹不出来时要明说，不能悄悄塞个默认目录。"""
+    from apcore import picker
+
+    def _boom(initial=""):
+        raise picker.PickError("没有桌面环境")
+
+    monkeypatch.setattr(picker, "pick_directory", _boom)
+    with TestClient(app) as tc:
+        r = tc.post(
+            "/v1/projects/pick-dir",
+            json={"path": ""},
+            headers=_headers("t-a", "token-a"),
+        )
+        assert r.status_code == 400, r.text
+        assert "没有桌面环境" in r.json()["message"]
+
+
+def test_picker_module_has_no_domain_names():
+    """选目录这层不认识业务：核心里不能漏进领域名。"""
+    from apcore import picker
+
+    src = pathlib.Path(picker.__file__).read_text(encoding="utf-8").lower()
+    for word in ("maef", "结算", "轮次"):
+        assert word not in src, f"选目录这层不该出现业务名：{word}"
 
 
 # -- SDK 层：跟 HTTP 说的是同一套话 ----------------------------------------

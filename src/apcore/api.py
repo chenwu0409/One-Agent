@@ -27,6 +27,7 @@ from .contract import (
     ModelTestRequest,
     PreAuthRequest,
     ProjectCreateRequest,
+    ProjectPickRequest,
     RestoreRequest,
     RunRequest,
     RunResponse,
@@ -452,6 +453,16 @@ def v1_delete_project(project_id: str, request: Request) -> dict[str, Any]:
     try:
         service.delete_project(project_id, identity)
         return {"project_id": project_id, "deleted": True}
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/projects/pick-dir")
+def v1_pick_project_dir(request: Request, req: ProjectPickRequest) -> dict[str, Any]:
+    """弹系统的文件夹选择框（在本机跑的服务上），返回选中的路径。"""
+    identity = current_identity(request)
+    try:
+        return service.pick_project_dir(req.path, identity)
     except service.ServiceError as exc:
         raise exc
 

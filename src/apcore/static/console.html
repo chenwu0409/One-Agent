@@ -439,11 +439,14 @@
             </div>
             <div class="field">
               <label>本地目录</label>
-              <input type="text" id="project-root" placeholder="例如 F:\projects\demo" />
+              <input type="text" id="project-root" placeholder="点右边按钮选一个文件夹" readonly />
+              <div class="row" style="margin-top:6px">
+                <button onclick="pickLocalDir()">选择本地目录…</button>
+                <button onclick="browseDirs()">在服务器上浏览</button>
+              </div>
             </div>
           </div>
           <div class="row">
-            <button onclick="browseDirs()">浏览目录</button>
             <button class="primary" onclick="createProject()">登记</button>
             <span class="note">目录必须真实存在；写错了当场拒，不替你建目录。</span>
           </div>
@@ -1289,7 +1292,24 @@ async function deleteProject(id) {
   }
 }
 
-// 浏览目录：把当前填的路径当起点，往下逐层挑
+// 选择本地目录：弹系统的文件夹选择框（本机跑的服务能弹出来）
+async function pickLocalDir() {
+  setStatus('正在打开系统的目录选择框…');
+  try {
+    const d = await ApClient.projectPickDir(document.getElementById('project-root').value || '');
+    if (!d.path) {
+      setStatus('已取消选择', 'warn');
+      return;
+    }
+    document.getElementById('project-root').value = d.path;
+    setStatus('已选中：' + d.path, 'ok');
+    browseDirs();
+  } catch (e) {
+    setStatus('打不开系统的选择框: ' + (e.message || e) + '（可改用「在服务器上浏览」）', 'err');
+  }
+}
+
+// 在服务器上浏览目录：把当前填的路径当起点，往下逐层挑
 async function browseDirs() {
   const box = document.getElementById('project-browser');
   const path = document.getElementById('project-root').value.trim();

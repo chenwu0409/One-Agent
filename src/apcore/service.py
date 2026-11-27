@@ -48,6 +48,7 @@ from .contract import (
     PreAuthRequest,
     PreAuthView,
     ProjectCreateRequest,
+    ProjectPickRequest,
     ProjectView,
     DirEntryView,
     RateLimitView,
@@ -902,6 +903,26 @@ def list_project_dirs(path: str, identity: Identity) -> list[DirEntryView]:
     except projects_mod.ProjectError as exc:
         raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
     return [DirEntryView(**item) for item in items]
+
+
+def pick_project_dir(initial: str, identity: Identity) -> dict[str, Any]:
+    """弹系统的文件夹选择框，让主人点选项目目录（不用手打路径）。
+
+    打不开对话框时如实报错（这台机器没有桌面/缺依赖），
+    不返回一个假的默认目录——假路径比报错更坑。
+    """
+    require_scope(identity, contract.SCOPE_APPROVE)
+    from . import picker
+
+    try:
+        chosen = picker.pick_directory(initial)
+    except picker.PickError as exc:
+        raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001  对话框起不来也算"打不开"
+        raise ServiceError(
+            contract.ERROR_INVALID, f"系统的目录选择框起不来：{exc}"
+        ) from exc
+    return {"path": chosen, "cancelled": not chosen}
 
 
 def project_of_thread_view(thread_id: str, identity: Identity) -> ProjectView | None:
