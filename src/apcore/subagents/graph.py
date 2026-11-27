@@ -26,6 +26,7 @@ from ..memory.assemble import estimate_messages, estimate_tokens, raw_estimate_m
 from ..models import METER, build_chat_model
 from ..settings import budget_for
 from .. import scenario as scenario_mod
+from ..runtime_ctx import register_workspace
 from ..tool_gate import execute_one, plan as gate_plan, rejection_message, tool_map
 from ..tools import all_tools, token_cost
 from ..trace import TraceWriter
@@ -149,6 +150,7 @@ def build_subagent_graph(
     grants: dict[str, Any] | None = None,
     task_id: str | None = None,
     scenario: str = "",
+    workspace: str = "",
 ):
     """编译子 Agent 子图。
 
@@ -467,6 +469,8 @@ def build_subagent_graph(
     graph.add_conditional_edges("tools", after_tools, {"prepare": "prepare", "finalize": "finalize"})
     graph.add_edge("finalize", END)
 
+    # 子 Agent 在同一个项目目录里干活（与父任务一致）
+    register_workspace(thread_id, workspace or None)
     return graph.compile(checkpointer=checkpointer)
 
 
@@ -480,11 +484,13 @@ def run_subagent(
     grants: dict[str, Any] | None = None,
     task_id: str | None = None,
     scenario: str = "",
+    workspace: str = "",
 ) -> DelegationResult:
     """跑一次子 Agent，返回结构化回执。
 
     task_id：这条花费记到哪个任务头上（父任务）。不给就记到自己的线程上。
     scenario：场景（作用域）名——父任务收掉的能力，子 Agent 也一样收掉。
+    workspace：工作根目录（项目目录）——与父任务一致，子 Agent 不许掉回默认根。
     """
     role = get_role(str(request.get("role", "")))
     app = build_subagent_graph(
@@ -496,6 +502,7 @@ def run_subagent(
         grants=grants,
         task_id=task_id,
         scenario=scenario,
+        workspace=workspace,
     )
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 40}
     state = app.invoke(

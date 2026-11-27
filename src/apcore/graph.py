@@ -43,6 +43,7 @@ from .runtime_ctx import (
     register_grants,
     register_model_factory,
     register_scenario,
+    register_workspace,
 )
 from .settings import budget_for, checkpoint_keep, limits, snapshot_mode
 from .tool_gate import execute_one, plan as gate_plan, rejection_message, tool_map
@@ -827,6 +828,7 @@ def build_graph(
     tools_enabled: bool = True,
     extra_tools: Sequence[Any] | None = None,
     scenario: str = "",
+    workspace: str = "",
 ):
     """编译主图。
 
@@ -837,6 +839,8 @@ def build_graph(
     tools_enabled=False：纯聊天模式，不挂工具。
     extra_tools：额外注入的工具（自检与测试用）。
     scenario：场景（作用域）名——一份配置决定这一轮能用哪些能力。
+    workspace：工作根目录（项目目录）。工具的读写与命令都落在它里面；
+    不给就用默认根（仓库本身）。
     """
     nodes = make_nodes(
         TraceWriter(thread_id),
@@ -868,6 +872,8 @@ def build_graph(
     register_model_factory(thread_id, model_factory)
     # 登记场景：委派出去的子 Agent 要沿用同一套能力边界
     register_scenario(thread_id, scenario)
+    # 登记工作根目录：工具的读写落在这个目录里（项目目录）
+    register_workspace(thread_id, workspace or None)
     return graph.compile(checkpointer=saver)
 
 
@@ -884,6 +890,7 @@ def run_task(
     tools_enabled: bool = True,
     extra_tools: Sequence[Any] | None = None,
     scenario: str = "",
+    workspace: str = "",
 ):
     """跑一个任务。
 
@@ -935,6 +942,7 @@ def run_task(
         tools_enabled=tools_enabled,
         extra_tools=extra_tools,
         scenario=scenario,
+        workspace=workspace,
     )
 
     if resume:
@@ -990,6 +998,7 @@ def resume_task(
     snapshot: bool = True,
     extra_tools: Sequence[Any] | None = None,
     scenario: str | None = None,
+    workspace: str = "",
 ):
     """从断点继续跑。
 
@@ -1035,6 +1044,7 @@ def resume_task(
         tools_enabled=tools_enabled,
         extra_tools=extra_tools,
         scenario=scenario,
+        workspace=workspace,
     )
 
     state = app.get_state(config)

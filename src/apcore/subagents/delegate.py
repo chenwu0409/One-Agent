@@ -85,7 +85,7 @@ def delegate(
 
     sub_thread = f"sub-{parent}-{task_id}"
     from ..checkpoint.store import get_store
-    from ..runtime_ctx import get_model_factory, get_grants, get_scenario
+    from ..runtime_ctx import get_model_factory, get_grants, get_scenario, get_workspace
 
     # 父线程登记过的模型工厂优先（离线假模型场景），没有才走真实模型
     factory = model_factory or get_model_factory(parent)
@@ -94,6 +94,9 @@ def delegate(
     grants = get_grants(parent)
     # 父任务的能力边界带进子图：父任务收掉的工具，子 Agent 也拿不到。
     scenario = get_scenario(parent)
+    # 父任务的工作根目录带进子图：子 Agent 也在同一个项目目录里干活，
+    # 不能让子 Agent 掉回默认根去读写别处。
+    workspace = get_workspace(parent)
     result = run_subagent(
         request,
         thread_id=sub_thread,
@@ -101,6 +104,7 @@ def delegate(
         model_factory=factory,
         checkpointer=get_store().saver,
         grants=grants,
+        workspace=workspace,
         # 子 Agent 花的钱记在**父任务**头上：否则父任务的预算闸门管不到它。
         task_id=parent,
         scenario=scenario,

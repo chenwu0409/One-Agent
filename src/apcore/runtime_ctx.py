@@ -15,6 +15,8 @@ from typing import Any, Callable
 _FACTORIES: dict[str, Callable[..., Any]] = {}
 _GRANTS: dict[str, dict[str, Any]] = {}
 _SCENARIOS: dict[str, str] = {}
+# 按作用域登记的工作根目录（项目的本地目录）
+_WORKSPACES: dict[str, str] = {}
 _LOCK = threading.Lock()
 
 
@@ -41,6 +43,7 @@ def clear_model_factories() -> None:
         _FACTORIES.clear()
         _GRANTS.clear()
         _SCENARIOS.clear()
+        _WORKSPACES.clear()
 
 
 def register_grants(scope: str, grants: dict[str, Any] | None) -> None:
@@ -75,3 +78,26 @@ def get_scenario(scope: str | None) -> str:
         return ""
     with _LOCK:
         return str(_SCENARIOS.get(scope) or "")
+
+
+def register_workspace(scope: str, path: str | Path | None) -> None:
+    """登记某个作用域（通常是 thread_id）的工作根目录。
+
+    工作根目录 = 工具读写与执行命令的落脚点。没登记就用默认根
+    （仓库本身）。子 Agent 沿用父任务的工作根（见 `subagents/delegate.py`）。
+    """
+    if not scope:
+        return
+    with _LOCK:
+        if path is None:
+            _WORKSPACES.pop(scope, None)
+        else:
+            _WORKSPACES[scope] = str(path)
+
+
+def get_workspace(scope: str | None) -> str:
+    """取某个作用域的工作根目录（没有就是空串 = 用默认根）。"""
+    if not scope:
+        return ""
+    with _LOCK:
+        return str(_WORKSPACES.get(scope) or "")

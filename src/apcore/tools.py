@@ -33,7 +33,33 @@ DENY_PATTERNS = [
 ]
 
 
+def _current_scope() -> str:
+    """当前这次工具调用属于哪个 thread（图运行时才能取到）。
+
+    取不到就返回空串——那说明这次调用不在图里（自检、单测、直接调用），
+    按默认根处理，不猜。
+    """
+    try:
+        from langgraph.config import get_config
+
+        cfg = get_config() or {}
+        return str((cfg.get("configurable") or {}).get("thread_id") or "")
+    except Exception:  # noqa: BLE001 脱离图运行时退化成默认根
+        return ""
+
+
 def _root() -> Path:
+    """这次工具调用的落脚点：项目目录优先，没有就用仓库本身。
+
+    落脚点跟着**当前 thread 绑定的项目**走：同一个进程里跑两条对话，
+    各自的读写范围互不干扰（项目 A 的对话碰不到项目 B 的目录）。
+    """
+    from .runtime_ctx import get_workspace
+
+    scope = _current_scope()
+    workspace = get_workspace(scope)
+    if workspace:
+        return Path(workspace)
     return get_settings().project_root
 
 
@@ -42,7 +68,8 @@ def _safe_path(raw: str) -> Path:
     if not p.is_absolute():
         p = _root() / p
     p = p.resolve()
-    if _root() not in p.parents and p != _root():
+    root = _root()
+    if root not in p.parents and p != root:
         raise ValueError(f"路径越界，只允许访问项目目录: {p}")
     return p
 
