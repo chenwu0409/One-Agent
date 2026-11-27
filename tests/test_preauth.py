@@ -13,9 +13,12 @@
 from __future__ import annotations
 
 import os
+import threading
 from datetime import datetime, timedelta
 
 import pytest
+
+import maefenv
 
 
 @pytest.fixture()
@@ -316,7 +319,11 @@ def test_the_portal_refuses_out_of_scope_without_calling_maef(preauth_env, monke
 
     portal.client = Spy()
     result = portal.submit(
-        MaefSubmitRequest(request_text="把登录页按钮改成品牌色。", preauth_id=item.id)
+        MaefSubmitRequest(
+            request_text="把登录页按钮改成品牌色。",
+            preauth_id=item.id,
+            **maefenv.round_inputs(preauth_env),
+        )
     )
     assert result.outcome == "refused"
     assert "范围" in result.reason
@@ -333,7 +340,11 @@ def test_a_preauth_in_scope_is_consumed_once(preauth_env):
     )
     portal = MaefPortal.for_tenant(offline=True)
     result = portal.submit(
-        MaefSubmitRequest(request_text="把登录页按钮改成品牌色。", preauth_id=item.id)
+        MaefSubmitRequest(
+            request_text="把登录页按钮改成品牌色。",
+            preauth_id=item.id,
+            **maefenv.round_inputs(preauth_env),
+        )
     )
     assert result.outcome == "ok", result
     assert preauth.get(item.id).calls_used == 1
@@ -344,8 +355,381 @@ def test_without_a_preauth_the_usual_path_still_works(preauth_env):
     from apcore.adapters.maef.portal import MaefPortal, MaefSubmitRequest
 
     portal = MaefPortal.for_tenant(offline=True)
-    result = portal.submit(MaefSubmitRequest(request_text="把登录页按钮改成品牌色。"))
+    result = portal.submit(
+        MaefSubmitRequest(
+            request_text="把登录页按钮改成品牌色。",
+            **maefenv.round_inputs(preauth_env),
+        )
+    )
     assert result.outcome == "ok", result
+
+
+# -- 额度要"预留 → 结算"，不是"事后记账" ----------------------------------
+
+
+def test_a_reservation_holds_the_quota_before_the_action(preauth_env):
+    """动作发出之前，额度就先被占住了。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=1
+    )
+    reservation = preauth.reserve("maef.submit", preauth_id=item.id)
+    assert reservation.id
+    assert preauth.get(item.id).calls_reserved == 1
+    assert preauth.get(item.id).calls_used == 0
+    # 占住了就放不出第二次
+    with pytest.raises(preauth.PreAuthError):
+        preauth.reserve("maef.submit", preauth_id=item.id)
+
+
+def test_settling_a_successful_action_spends_the_quota(preauth_env):
+    """成功：额度落到"已用"上。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=2
+    )
+    reservation = preauth.reserve("maef.submit", preauth_id=item.id)
+    preauth.settle(reservation.id, outcome=preauth.OUTCOME_SUCCEEDED)
+    record = preauth.get(item.id)
+    assert record.calls_used == 1
+    assert record.calls_reserved == 0
+    assert record.calls_left == 1
+
+
+def test_a_refused_action_does_not_spend_the_quota(preauth_env):
+    """本地就拒（请求根本没发出去）：额度还回来。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=1
+    )
+    reservation = preauth.reserve("maef.submit", preauth_id=item.id)
+    preauth.settle(reservation.id, outcome=preauth.OUTCOME_REFUSED)
+    record = preauth.get(item.id)
+    assert record.calls_used == 0
+    assert record.calls_reserved == 0
+    assert record.calls_left == 1
+
+
+def test_an_unknown_result_does_not_give_the_quota_back(preauth_env):
+    """结果未知（超时/断线）：额度不还——动作可能已经在外面生效了。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=1
+    )
+    reservation = preauth.reserve("maef.submit", preauth_id=item.id)
+    preauth.settle(reservation.id, outcome=preauth.OUTCOME_TIMEOUT)
+    record = preauth.get(item.id)
+    assert record.calls_used == 1, "结果未知竟然把额度还回去了"
+    assert record.calls_left == 0
+
+
+def test_settling_twice_does_not_double_spend(preauth_env):
+    """同一次预留只结算一次：重复结算不重复扣额度。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=2
+    )
+    reservation = preauth.reserve("maef.submit", preauth_id=item.id)
+    preauth.settle(reservation.id, outcome=preauth.OUTCOME_SUCCEEDED)
+    preauth.settle(reservation.id, outcome=preauth.OUTCOME_SUCCEEDED)
+    assert preauth.get(item.id).calls_used == 1
+
+
+def test_concurrent_reservations_release_the_quota_only_once(preauth_env):
+    """并发争用一次额度：只放行一次（线程内）。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=1
+    )
+    granted: list[str] = []
+    refused: list[str] = []
+    barrier = threading.Barrier(8)
+
+    def _worker() -> None:
+        barrier.wait()
+        try:
+            reservation = preauth.reserve("maef.submit", preauth_id=item.id)
+            granted.append(reservation.id)
+        except preauth.PreAuthError:
+            refused.append("busy")
+
+    threads = [threading.Thread(target=_worker) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert len(granted) == 1, f"放行了 {len(granted)} 次，一次额度只能给一个"
+    assert len(refused) == 7
+    assert preauth.get(item.id).calls_reserved == 1
+
+
+def test_concurrent_processes_release_the_quota_only_once(preauth_env):
+    """并发争用一次额度：只放行一次（跨进程，台账是别的进程写的）。"""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=1
+    )
+    home = str(preauth_env)
+    src_root = str(Path(preauth.__file__).resolve().parents[1])
+
+    script = (
+        "import os,sys\n"
+        "os.environ['AP_HOME']=sys.argv[1]\n"
+        "sys.path.insert(0, sys.argv[2])\n"
+        "from apcore import preauth\n"
+        "try:\n"
+        "    r = preauth.reserve('maef.submit', preauth_id=sys.argv[3])\n"
+        "    print('GRANTED')\n"
+        "except Exception:\n"
+        "    print('REFUSED')\n"
+    )
+    procs = [
+        subprocess.Popen(
+            [sys.executable, "-c", script, home, src_root, item.id],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+        for _ in range(6)
+    ]
+    results = []
+    for proc in procs:
+        out, err = proc.communicate(timeout=60)
+        assert "GRANTED" in out or "REFUSED" in out, f"子进程没给出结果：{out} {err}"
+        results.append(out.strip().splitlines()[-1])
+
+    granted = results.count("GRANTED")
+    assert granted == 1, f"放行了 {granted} 次，一次额度只能给一个"
+    assert preauth.get(item.id).calls_reserved == 1
+
+
+def test_a_ledger_that_cannot_be_written_does_not_release(preauth_env, monkeypatch):
+    """台账写不下去 → 不无记录放行（请求不发出去）。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=1
+    )
+
+    def _boom(*_a, **_k):
+        raise OSError("磁盘写不下去")
+
+    monkeypatch.setattr(preauth, "_write", _boom)
+    with pytest.raises(OSError):
+        preauth.reserve("maef.submit", preauth_id=item.id)
+
+
+def test_revoking_does_not_block_a_reservation_already_granted(preauth_env):
+    """撤销拦的是"还没动手的"；已经取得执行权的那一次，如实说明拦不住。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=2
+    )
+    reservation = preauth.reserve("maef.submit", preauth_id=item.id)
+    preauth.revoke(item.id, reason="主人说不用了")
+    # 撤销之后新的动作被拒
+    with pytest.raises(preauth.PreAuthError):
+        preauth.reserve("maef.submit", preauth_id=item.id)
+    # 已经预留的那一次仍可结算（它已经动手了）
+    settled = preauth.settle(reservation.id, outcome=preauth.OUTCOME_SUCCEEDED)
+    assert settled is not None
+    assert settled.state == preauth.SETTLED
+
+
+def test_reserving_against_a_revoked_preauth_is_refused(preauth_env):
+    """撤销后新动作本地就拒。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=TOMORROW, source="主人原话", max_calls=2
+    )
+    preauth.revoke(item.id)
+    with pytest.raises(preauth.PreAuthError) as exc:
+        preauth.reserve("maef.submit", preauth_id=item.id)
+    assert "撤销" in str(exc.value)
+
+
+# -- 期限：统一带时区 ------------------------------------------------------
+
+
+def test_a_deadline_with_a_timezone_is_honoured_as_given(preauth_env):
+    """带时区的期限按它自己的时区算：还没到就是没过。"""
+    from apcore import preauth
+
+    future = (datetime.now().astimezone() + timedelta(hours=2)).isoformat(
+        timespec="seconds"
+    )
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=future, source="主人原话", max_calls=1
+    )
+    assert item.expired is False
+    assert preauth.check("maef.submit", preauth_id=item.id).allowed is True
+
+
+def test_a_deadline_that_has_passed_is_expired(preauth_env):
+    """过了那一刻就是过期：`now >= deadline` 即到期。"""
+    from apcore import preauth
+
+    past = (datetime.now().astimezone() - timedelta(seconds=1)).isoformat(
+        timespec="seconds"
+    )
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=past, source="主人原话", max_calls=1
+    )
+    assert item.expired is True
+    decision = preauth.check("maef.submit", preauth_id=item.id)
+    assert decision.allowed is False
+    assert "过期" in decision.reason
+
+
+def test_a_naive_deadline_is_read_in_the_local_timezone(preauth_env):
+    """没带时区的期限按本机时区解释（不抛异常）。"""
+    from apcore import preauth
+
+    naive = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=naive, source="主人原话", max_calls=1
+    )
+    assert item.expired is False
+
+
+def test_a_date_only_deadline_covers_the_whole_day(preauth_env):
+    """只给日期：到那天最后一秒为止。"""
+    from apcore import preauth
+
+    today = datetime.now().strftime("%Y-%m-%d")
+    item = preauth.register(
+        scope=["maef.submit"], expires_at=today, source="主人原话", max_calls=1
+    )
+    assert item.expired is False
+
+
+# -- 费用未知不等于零 ------------------------------------------------------
+
+
+def test_an_unknown_cost_is_not_treated_as_zero(preauth_env):
+    """费用说不准 ≠ 零元：只有金额上限时不放行。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"],
+        expires_at=TOMORROW,
+        source="主人原话",
+        max_cost_cny=1.0,
+    )
+    decision = preauth.check("maef.submit", preauth_id=item.id, cost_cny=None)
+    assert decision.allowed is False
+    assert "费用说不准" in decision.reason
+    assert decision.cost_known is False
+
+
+def test_an_unknown_cost_is_allowed_when_the_call_count_covers_it(preauth_env):
+    """另有次数上限兜着 → 放行，但这次的费用记成未知。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"],
+        expires_at=TOMORROW,
+        source="主人原话",
+        max_calls=2,
+        max_cost_cny=1.0,
+    )
+    reservation = preauth.reserve("maef.submit", preauth_id=item.id, cost_cny=None)
+    assert reservation.cost_cny is None
+    preauth.settle(reservation.id, outcome=preauth.OUTCOME_SUCCEEDED)
+    record = preauth.get(item.id)
+    assert record.cost_unknown_calls == 1, "费用未知被当成零元记了"
+    assert record.cost_used_cny == 0.0
+
+
+def test_the_three_meters_are_counted_separately(preauth_env):
+    """次数、金额、token 三种计量分开算，不混着算。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"],
+        expires_at=TOMORROW,
+        source="主人原话",
+        max_calls=5,
+        max_cost_cny=10.0,
+        max_tokens=1000,
+    )
+    reservation = preauth.reserve(
+        "maef.submit", preauth_id=item.id, cost_cny=1.0, tokens=100
+    )
+    record = preauth.get(item.id)
+    assert record.calls_reserved == 1
+    assert record.cost_reserved_cny == 1.0
+    assert record.tokens_reserved == 100
+    preauth.settle(
+        reservation.id,
+        outcome=preauth.OUTCOME_SUCCEEDED,
+        actual_cost_cny=2.0,
+        actual_tokens=200,
+    )
+    record = preauth.get(item.id)
+    assert record.calls_used == 1
+    assert record.cost_used_cny == 2.0
+    assert record.tokens_used == 200
+
+
+def test_the_token_budget_runs_out(preauth_env):
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["maef.submit"],
+        expires_at=TOMORROW,
+        source="主人原话",
+        max_tokens=100,
+    )
+    decision = preauth.check("maef.submit", preauth_id=item.id, tokens=200)
+    assert decision.allowed is False
+    assert "token" in decision.reason
+
+
+# -- 租户隔离 --------------------------------------------------------------
+
+
+def test_preauths_are_isolated_per_tenant(preauth_env):
+    """A 的授权不该给 B 用。"""
+    from apcore import preauth
+
+    a = preauth.register(
+        scope=["maef.submit"],
+        expires_at=TOMORROW,
+        source="主人原话",
+        max_calls=1,
+        tenant_id="default",
+    )
+    b = preauth.register(
+        scope=["maef.submit"],
+        expires_at=TOMORROW,
+        source="主人原话",
+        max_calls=1,
+        tenant_id="other",
+    )
+    # 台账是分开的：各租户各记各的
+    assert preauth.ledger_path("default") != preauth.ledger_path("other")
+    assert len(preauth.list_preauths(tenant_id="default")) == 1
+    assert len(preauth.list_preauths(tenant_id="other")) == 1
+    # 额度各算各的：A 用掉不影响 B
+    preauth.reserve("maef.submit", preauth_id=a.id, tenant_id="default")
+    assert preauth.get(a.id, tenant_id="default").calls_reserved == 1
+    assert preauth.get(b.id, tenant_id="other").calls_reserved == 0
 
 
 # -- 服务层与出口 ---------------------------------------------------------
