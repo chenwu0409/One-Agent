@@ -29,10 +29,24 @@ def handles(tmp_path):
 
 @pytest.fixture
 def workdir(tmp_path):
+    """一轮真实的替身材料（备料 → 冻结 → 批准）。
+
+    替身按真实 MAEF 的契约校验：没冻结过材料的一轮跑不了，
+    所以这里不能拿一份 Markdown 冒充轮次配置。
+    """
+    import maefenv
+    from pathlib import Path
+
+    fake = FakeMaef()
+    info = maefenv.prepared(fake, tmp_path)
     d = tmp_path / "round"
     d.mkdir(parents=True, exist_ok=True)
-    (d / "spec.md").write_text("# 口径\n执行一次\n", encoding="utf-8")
-    (d / "approval.md").write_text("批准\n", encoding="utf-8")
+    (d / "spec.md").write_text(
+        Path(info["spec_file"]).read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (d / "approval.md").write_text(
+        Path(info["approval_file"]).read_text(encoding="utf-8"), encoding="utf-8"
+    )
     return d
 
 

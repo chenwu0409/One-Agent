@@ -237,13 +237,16 @@ class MaefClient:
         choice_source: str | None = None,
         remember_model: bool = False,
     ) -> MaefResult:
-        """冻结材料：原话（--request）与口径（--spec）**两个文件**。
+        """冻结材料：原话（--request）＋ **JSON 轮次配置**（--spec）。
 
-        主人原话逐字落盘，不润色；口径文件里每段标注"这是补的、补什么、依据什么"。
-        prepare 之后两者仍然是两份来源，可分辨、可回查。
+        两个文件都是真实 MAEF 的契约：
+        - `--spec`：**JSON 轮次配置草案**（MAEF `package` 写出来的那一份），
+          MAEF 按 `schemas/round-spec.schema.json` 校验它；给 Markdown 会被拒；
+        - `--request`：**原话文本文件**，逐字落盘，MAEF 把它包进受管任务正文。
 
         `--role-models` 与 `--provider/--model` 不能同时给（MAEF 自己会拒，
-        适配层提前拦下，不发请求）。
+        适配层提前拦下，不发请求）。模型选择必须写来源（`--choice-source`），
+        否则 MAEF 判「模型没选」。
         """
         return self._invoke(
             "prepare",
@@ -255,6 +258,94 @@ class MaefClient:
                 "model": model,
                 "choice_source": choice_source,
                 "remember_model": remember_model,
+            },
+        )
+
+    def package(
+        self,
+        *,
+        profile: Path | str,
+        run_id: str,
+        project_dir: Path | str,
+        native_binary: Path | str,
+        instruction_file: Path | str,
+        provider: str,
+        model: str,
+        instance_port: int,
+        core_port: int,
+        task_ref: str,
+        runtime_root: Path | str | None = None,
+        install_root: Path | str | None = None,
+        project_ref: str | None = None,
+        budget: int | None = None,
+        accepted_risks: list[str] | None = None,
+        accepted_dependency_exception: str | None = None,
+        read_only_write: list[str] | None = None,
+        vendor_call_target: list[str] | None = None,
+        exclude_command: list[str] | None = None,
+    ) -> MaefResult:
+        """备料：让 MAEF 按**常设授权档**生成这一轮的草案（轮次配置 ＋ 受管配置）。
+
+        这一步不做模型调用、不读凭证、不启动进程；它只把主人的授权档、
+        任务卡与运行时事实落成一份可核对的材料。
+
+        **任务卡必填**（`--task-ref`）：MAEF 那边没有默认卡，
+        默认卡是另一个目标的卡，跑它就是做另一个目标的事。
+        """
+        return self._invoke(
+            "package",
+            {
+                "profile": profile,
+                "run_id": run_id,
+                "project_dir": project_dir,
+                "native_binary": native_binary,
+                "instruction_file": instruction_file,
+                "provider": provider,
+                "model": model,
+                "instance_port": instance_port,
+                "core_port": core_port,
+                "task_ref": task_ref,
+                "runtime_root": runtime_root,
+                "install_root": install_root,
+                "project_ref": project_ref,
+                "budget": budget,
+                "accepted_risks": (
+                    ",".join(accepted_risks) if accepted_risks else None
+                ),
+                "accepted_dependency_exception": accepted_dependency_exception,
+                "read_only_write": read_only_write,
+                "vendor_call_target": vendor_call_target,
+                "exclude_command": exclude_command,
+            },
+        )
+
+    def approval(
+        self,
+        *,
+        spec_file: Path | str,
+        owner_words_file: Path | str,
+        answer_source: str,
+        out_file: Path | str,
+        owner_decision: str | None = None,
+        accepted_risks: list[str] | None = None,
+        accepted_dependency_exception: str | None = None,
+    ) -> MaefResult:
+        """生成批准记录：绑定**冻结的**轮次配置与**主人的原话**。
+
+        批准记录**永远不由助手代签**：主人的话是文件，答案是来源。
+        """
+        return self._invoke(
+            "approval",
+            {
+                "spec": spec_file,
+                "owner_words": owner_words_file,
+                "answer_source": answer_source,
+                "out": out_file,
+                "owner_decision": owner_decision,
+                "accepted_risks": (
+                    ",".join(accepted_risks) if accepted_risks else None
+                ),
+                "accepted_dependency_exception": accepted_dependency_exception,
             },
         )
 

@@ -2160,19 +2160,106 @@ def cmd_twin(args: argparse.Namespace) -> int:
                 }
             )
         try:
+            owner_approval = None
+            words = getattr(args, "owner_words", "") or ""
+            if words:
+                owner_approval = {
+                    "words": words,
+                    "source": getattr(args, "owner_source", "") or "",
+                    "scope": [
+                        s.strip()
+                        for s in (getattr(args, "owner_scope", "") or "").split(",")
+                        if s.strip()
+                    ],
+                    "decided_at": getattr(args, "owner_decided_at", "") or "",
+                }
+            round_inputs = {
+                name: getattr(args, name, "")
+                for name in (
+                    "run_id",
+                    "project_dir",
+                    "task_ref",
+                    "provider",
+                    "model",
+                    "instance_port",
+                    "core_port",
+                    "profile",
+                    "native_binary",
+                    "instruction_file",
+                    "runtime_root",
+                    "install_root",
+                    "project_ref",
+                    "budget",
+                    "choice_source",
+                )
+            }
             req = MaefSubmitRequest(
                 request_text=text,
                 gaps=gaps,
                 request_source=getattr(args, "request_source", "") or "",
                 preauth_id=getattr(args, "preauth", "") or "",
+                owner_approval=owner_approval,
+                **{
+                    k: v
+                    for k, v in round_inputs.items()
+                    if v not in ("", 0, None)
+                },
             )
             result = portal.submit(req)
         except Exception as exc:  # noqa: BLE001 材料不合规 → 报清楚原因
             print(f"提交前被拒：{exc}")
             return 2
         print(f"结果：{result.outcome}（{result.reason or '-'}）")
-        print(f"轮次号：{result.round_key or '-'}")
+        print(f"轮次号：{result.round_key or '-'}  MAEF 轮次：{result.run_id or '-'}")
         print(f"补齐 {result.gap_count} 条 · 回读核对：{'一致' if result.verified else '对不上'}")
+        if result.task_ref:
+            print(f"任务卡：{result.task_ref}")
+        if result.acceptance_ac_ids:
+            print(f"本轮验收条目：{'、'.join(result.acceptance_ac_ids)}")
+        if result.authorization:
+            print(
+                "授权："
+                + str(result.authorization.get("scope_source") or result.authorization.get("kind"))
+            )
+        for problem in result.problems:
+            print(f"  · {problem}")
+        return 0 if result.outcome == "ok" else 1
+
+    if sub in ("approval", "plan", "run", "resume"):
+        round_key = getattr(args, "round_key", "")
+        if sub == "approval":
+            result = portal.approval(
+                round_key,
+                owner_words_file=getattr(args, "owner_words_file", ""),
+                answer_source=getattr(args, "answer_source", ""),
+                preauth_id=getattr(args, "preauth", "") or "",
+            )
+        elif sub == "plan":
+            result = portal.plan(
+                round_key, preauth_id=getattr(args, "preauth", "") or ""
+            )
+        elif sub == "run":
+            result = portal.run(
+                round_key, preauth_id=getattr(args, "preauth", "") or ""
+            )
+        else:
+            result = portal.resume(
+                round_key,
+                note=getattr(args, "note", "") or "",
+                preauth_id=getattr(args, "preauth", "") or "",
+            )
+        print(f"结果：{result.outcome}（{result.reason or '-'}）")
+        print(f"轮次号：{result.round_key or '-'}  状态：{result.state or '-'}")
+        for problem in result.problems:
+            print(f"  · {problem}")
+        return 0 if result.outcome == "ok" else 1
+
+    if sub == "status":
+        result = portal.status(getattr(args, "round_key", ""))
+        print(f"轮次号：{result.round_key or '-'}  状态：{result.state or '-'}")
+        print(f"最后观察：{result.detail.get('observed_status') or '-'}")
+        if result.detail.get("evidence_path"):
+            print(f"证据：{result.detail['evidence_path']}")
         for problem in result.problems:
             print(f"  · {problem}")
         return 0 if result.outcome == "ok" else 1
@@ -2183,7 +2270,9 @@ def cmd_twin(args: argparse.Namespace) -> int:
             print("（还没有轮次）")
             return 0
         for item in items:
-            print(f"{item.round_key}  {item.run_id or '-'}  {item.last_status}")
+            print(f"{item.round_key}  {item.run_id or '-'}  {item.state}  {item.last_status}")
+            if item.task_ref:
+                print(f"  任务卡：{item.task_ref}")
             if item.evidence_path:
                 print(f"  证据：{item.evidence_path}")
         return 0
@@ -2193,7 +2282,7 @@ def cmd_twin(args: argparse.Namespace) -> int:
         if view is None:
             print(f"没有这一轮：{getattr(args, 'round_key', '')}")
             return 1
-        print(f"{view.round_key}  {view.run_id or '-'}  {view.last_status}")
+        print(f"{view.round_key}  {view.run_id or '-'}  {view.state}  {view.last_status}")
         if view.evidence_path:
             print(f"证据：{view.evidence_path}")
         return 0
@@ -4789,19 +4878,14 @@ def _doctor_maef_adapter(ok_all: bool) -> bool:
             assert "ExperimentalWarning" in result.stderr, "stderr 没被保留"
             assert len(calls) == 1, "同一个入口调了多次（不该重试）"
 
-            # 3. 替身上跑通一轮
-            request = tmp_path / "request.md"
-            request.write_text("把登录页的按钮颜色改成品牌色。", encoding="utf-8")
-            spec = tmp_path / "spec.md"
-            spec.write_text(
-                "# 管理口径\n【补齐】登录页路径：src/web/login.tsx\n", encoding="utf-8"
-            )
-            approval = tmp_path / "approval.json"
-            approval.write_text('{"approved": true}', encoding="utf-8")
+            # 3. 替身上跑通一轮（真实契约：备料 → 冻结 → 批准）
+            from .adapters.maef import offline_env
 
             fake = FakeMaef()
-            prepared = fake.prepare(spec_file=spec, request_file=request)
-            assert prepared.ok, prepared.reason
+            info = offline_env.prepared(fake, tmp_path)
+            spec = info["spec_file"]
+            approval = info["approval_file"]
+
             planned = fake.plan(spec_file=spec, approval_file=approval)
             assert planned.ok, planned.reason
             ran = fake.run(spec_file=spec, approval_file=approval)
@@ -4834,12 +4918,20 @@ def _doctor_maef_adapter(ok_all: bool) -> bool:
             no_report = fake.build_gate(project=tmp_path, run_id="run-nope")
             assert no_report.refused, "读不到报告竟然判通过了"
 
-            # 8. 需求保真：原话与口径仍是两份来源
+            # 8. 需求保真：冻结之后原话与补齐仍可分辨
             frozen = fake.frozen_materials()
-            key = prepared.data["package_digest"]
-            assert key in frozen, "冻结的材料不见了"
-            assert "把登录页的按钮颜色改成品牌色" in frozen[key]["request"], "原话被改写了"
-            assert "【补齐】" in frozen[key]["spec"], "口径里的补齐标注不见了"
+            assert frozen, "冻结的材料不见了"
+            entry = next(
+                (
+                    v
+                    for v in frozen.values()
+                    if "把登录页的按钮颜色改成品牌色" in v["request"]
+                ),
+                None,
+            )
+            assert entry is not None, "冻结的材料里找不到这一轮的原话"
+            assert "## 原始需求（逐字，未改写）" in entry["request"], "原话段不见了"
+            assert "## 补齐说明" in entry["request"], "补齐段不见了"
 
             # 9. 核心不认识领域：核心运行时不得 import 适配层
             #    （CLI / HTTP / 控制台 / 自检是"接缝面"，按需 import 适配层是对的）
@@ -5003,21 +5095,24 @@ def _doctor_maef_materials(ok_all: bool) -> bool:
             ]
             items = mat.build(request, gaps, request_source="主人 2026-11-27")
 
-            # 1. 两个文件；原话逐字
+            # 1. 一份材料：原话逐字，补齐另起一段并带标注
             paths = items.write(tmp_path / "round")
-            assert paths["request"].read_text(encoding="utf-8") == request, "原话被改写了"
-            spec_text = paths["spec"].read_text(encoding="utf-8")
-            assert "缺的是：登录页在哪个文件" in spec_text
-            assert "补的是：src/web/login.tsx" in spec_text
-            assert "依据：项目目录结构" in spec_text
-            assert "补齐" not in paths["request"].read_text(encoding="utf-8"), (
-                "原话文件里混进了补齐"
-            )
+            assert set(paths) == {"request"}, "材料只应有一份原话文件"
+            request_text = paths["request"].read_text(encoding="utf-8")
+            assert request in request_text, "原话被改写了"
+            assert "缺的是：登录页在哪个文件" in request_text
+            assert "补的是：src/web/login.tsx" in request_text
+            assert "依据：项目目录结构" in request_text
+            # 原话段与补齐段分开，补齐段标着"不是主人的原话"
+            assert "## 原始需求（逐字，未改写）" in request_text
+            assert "## 补齐说明" in request_text
+            assert "不是主人的原话" in request_text
 
             # 2. 回读核对
             verification = items.read_back(tmp_path / "round")
             assert verification["ok"], verification
             assert verification["request_verbatim"]
+            assert verification["gap_count"] == 1
 
             # 3. 缺依据的补齐被拒
             try:
@@ -5055,15 +5150,33 @@ def _doctor_maef_materials(ok_all: bool) -> bool:
             else:
                 raise AssertionError("方向类补齐竟然被放过了")
 
-            # 5. 提交给替身冻结：仍是两份来源
+            # 5. 走真实链路冻结：备料 → 冻结 → 核验（核的是 MAEF 写的文件）
+            from .adapters.maef import offline_env
+
             fake = FakeMaef()
-            payload = mat.submit_prepare(fake, items, tmp_path / "round2")
-            assert payload["outcome"] == "ok", payload["reason"]
-            assert payload["verified"], payload
-            frozen = fake.frozen_materials()
-            key = payload["result"].data["package_digest"]
-            assert frozen[key]["request"] == request, "冻结后原话被改写了"
-            assert "补的是：src/web/login.tsx" in frozen[key]["spec"]
+            info = offline_env.prepared(
+                fake,
+                tmp_path / "round2",
+                request_text=request,
+                gaps=[
+                    {
+                        "kind": "文件路径",
+                        "missing": "登录页在哪个文件",
+                        "filled": "src/web/login.tsx",
+                        "basis": "项目目录结构",
+                    }
+                ],
+            )
+            verification = mat.verify_frozen(
+                spec_file=info["spec_file"],
+                materials=items,
+                package_digest=info["package_digest"],
+                task_ref=offline_env.TASK_ID,
+            )
+            assert verification["ok"], verification["problems"]
+            assert verification["original_verbatim"], "冻结后的原话对不上"
+            assert verification["gap_count"] == 1
+            assert verification["acceptance_ac_ids"], "冻结的轮次没绑上验收条目"
         finally:
             if old_home:
                 os.environ["AP_HOME"] = old_home
@@ -5166,12 +5279,8 @@ def _doctor_maef_handles(ok_all: bool) -> bool:
 
     with tempfile.TemporaryDirectory(prefix="apcore-doctor-handles-") as tmp:
         tmp_path = Path(tmp)
-        round_dir = tmp_path / "round"
-        round_dir.mkdir(parents=True, exist_ok=True)
-        (round_dir / "spec.md").write_text("# 口径\n执行一次\n", encoding="utf-8")
-        (round_dir / "approval.md").write_text("批准\n", encoding="utf-8")
-
         from .adapters.maef import FakeMaef
+        from .adapters.maef import offline_env
         from .adapters.maef.handles import (
             OBS_DONE,
             OBS_UNKNOWN,
@@ -5183,9 +5292,10 @@ def _doctor_maef_handles(ok_all: bool) -> bool:
         handles = HandleLedger(path=tmp_path / "handles.json")
         fake = FakeMaef()
 
-        # 1. 跑一轮，记住轮次引用
+        # 1. 跑一轮（真实契约：先备料冻结出这一轮），记住轮次引用
+        info = offline_env.prepared(fake, tmp_path)
         result = fake.run(
-            spec_file=round_dir / "spec.md", approval_file=round_dir / "approval.md"
+            spec_file=info["spec_file"], approval_file=info["approval_file"]
         )
         assert result.ok, result.reason
         handle = record_run_result(handles, "round-1", result)
@@ -5259,6 +5369,7 @@ def _doctor_maef_portal(ok_all: bool) -> bool:
 
             from .api import app
             from .sdk.client import ApcoreClient, LocalClient
+            from .adapters.maef import offline_env
 
             request = "把登录页按钮改成品牌色，并补一条回归测试。"
             gaps = [
@@ -5269,12 +5380,18 @@ def _doctor_maef_portal(ok_all: bool) -> bool:
                     "basis": "项目目录结构",
                 }
             ]
+            # 这一轮运行的宿主输入（授权档、任务卡、运行时、模型路线……）
+            body_inputs = offline_env.round_inputs(tmp_path)
 
             with TestClient(app) as tc:
                 # ① 发起
                 resp = tc.post(
                     "/v1/maef/submit",
-                    json={"request_text": request, "gaps": gaps},
+                    json={
+                        "request_text": request,
+                        "gaps": gaps,
+                        **body_inputs,
+                    },
                 )
                 assert resp.status_code == 200, resp.text
                 body = resp.json()
@@ -5329,20 +5446,25 @@ def _doctor_maef_portal(ok_all: bool) -> bool:
                                 "basis": "我觉得这样更好",
                             }
                         ],
+                        **body_inputs,
                     },
                 )
                 assert bad.status_code == 400, bad.text
 
                 # ⑦ SDK：走网络的与进程内的说的是同一套话
                 http_client = ApcoreClient(client=tc)
-                assert http_client.maef_submit(request, gaps=gaps).verified
+                assert http_client.maef_submit(
+                    request, gaps=gaps, round_inputs=body_inputs
+                ).verified
                 assert http_client.maef_rounds()
                 assert http_client.maef_pending()
                 assert http_client.maef_gaps()
                 assert len(http_client.maef_entries()) >= 9
 
             local = LocalClient()
-            local_view = local.maef_submit(request, gaps=gaps)
+            local_view = local.maef_submit(
+                request, gaps=gaps, round_inputs=body_inputs
+            )
             assert local_view.outcome == "ok"
             assert local_view.verified
             assert local.maef_rounds()
@@ -5578,11 +5700,14 @@ def _doctor_preauth(ok_all: bool) -> bool:
                 assert after.json()["allowed"] is False, after.text
 
                 # ⑪ 门面上：超范围的动作**请求根本没发出去**
+                from .adapters.maef import offline_env
+
                 portal = MaefPortal.for_tenant()
                 refused = portal.submit(
                     MaefSubmitRequest(
                         request_text="把登录页按钮改成品牌色。",
                         preauth_id=once_id,  # 预算已用尽
+                        **offline_env.round_inputs(tmp_path),
                     )
                 )
                 assert refused.outcome == "refused", refused
@@ -5743,6 +5868,40 @@ def main(argv: list[str] | None = None) -> int:
         default="",
         help="凭哪份预授权发起（如 PA-01）；这份授权必须覆盖 maef.submit",
     )
+    p_ts.add_argument(
+        "--owner-words",
+        default="",
+        help="当场批准时主人的原话（没有预授权时的另一条道）",
+    )
+    p_ts.add_argument(
+        "--owner-source", default="", help="当场批准的来源（谁说的、什么时候说的）"
+    )
+    p_ts.add_argument(
+        "--owner-scope",
+        default="",
+        help="当场批准的范围（动作名，逗号分隔，如 maef.submit）",
+    )
+    p_ts.add_argument(
+        "--owner-decided-at",
+        default="",
+        help="当场批准的决定时间（带时区的 ISO 时间）",
+    )
+    # 一轮真实运行需要的宿主输入（缺项从 config/maef.yaml 的 maef.round 读）
+    p_ts.add_argument("--run-id", default="", help="轮次号（默认按材料摘要生成）")
+    p_ts.add_argument("--project-dir", default="", help="这一轮要动的项目目录")
+    p_ts.add_argument("--task-ref", default="", help="这一轮绑定的任务卡")
+    p_ts.add_argument("--provider", default="", help="模型路线（provider）")
+    p_ts.add_argument("--model", default="", help="模型")
+    p_ts.add_argument("--instance-port", type=int, default=0, help="实例端口")
+    p_ts.add_argument("--core-port", type=int, default=0, help="Core 端口")
+    p_ts.add_argument("--profile", default="", help="常设授权档")
+    p_ts.add_argument("--native-binary", default="", help="原生运行时")
+    p_ts.add_argument("--instruction-file", default="", help="指令文件")
+    p_ts.add_argument("--runtime-root", default="", help="运行数据根")
+    p_ts.add_argument("--install-root", default="", help="安装根")
+    p_ts.add_argument("--project-ref", default="", help="项目标识")
+    p_ts.add_argument("--budget", type=int, default=0, help="本轮预算次数")
+    p_ts.add_argument("--choice-source", default="", help="模型选择的来源")
     p_ts.set_defaults(func=cmd_twin)
 
     p_tr = p_twin_sub.add_parser("rounds", help="列出轮次（只有引用与状态，没有结论）")
@@ -5751,6 +5910,33 @@ def main(argv: list[str] | None = None) -> int:
     p_tr1 = p_twin_sub.add_parser("round", help="看一个轮次现在什么状态（查原轮次）")
     p_tr1.add_argument("round_key", help="轮次号")
     p_tr1.set_defaults(func=cmd_twin)
+
+    p_tst = p_twin_sub.add_parser("status", help="查这一轮现在什么状态（先查原轮次）")
+    p_tst.add_argument("round_key", help="轮次号")
+    p_tst.set_defaults(func=cmd_twin)
+
+    p_tap = p_twin_sub.add_parser("approval", help="生成批准记录（绑定主人的原话）")
+    p_tap.add_argument("round_key", help="轮次号")
+    p_tap.add_argument("--owner-words-file", required=True, help="主人的原话文件")
+    p_tap.add_argument("--answer-source", required=True, help="答案的来源")
+    p_tap.add_argument("--preauth", default="", help="凭哪份预授权")
+    p_tap.set_defaults(func=cmd_twin)
+
+    p_tpl = p_twin_sub.add_parser("plan", help="检查这一轮（无副作用）")
+    p_tpl.add_argument("round_key", help="轮次号")
+    p_tpl.add_argument("--preauth", default="", help="凭哪份预授权")
+    p_tpl.set_defaults(func=cmd_twin)
+
+    p_tru = p_twin_sub.add_parser("run", help="跑一次尝试（同一轮次只有一次）")
+    p_tru.add_argument("round_key", help="轮次号")
+    p_tru.add_argument("--preauth", default="", help="凭哪份预授权")
+    p_tru.set_defaults(func=cmd_twin)
+
+    p_trs = p_twin_sub.add_parser("resume", help="续跑同一轮次（不新建轮次）")
+    p_trs.add_argument("round_key", help="轮次号")
+    p_trs.add_argument("--note", required=True, help="主人的话（必填）")
+    p_trs.add_argument("--preauth", default="", help="凭哪份预授权")
+    p_trs.set_defaults(func=cmd_twin)
 
     p_tp = p_twin_sub.add_parser("pending", help="待决事项：还没出结论的轮次")
     p_tp.set_defaults(func=cmd_twin)

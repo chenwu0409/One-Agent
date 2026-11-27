@@ -90,6 +90,36 @@ def approve_all(approval: ApprovalView) -> str:  # noqa: ARG001
     return "approve"
 
 
+# 一轮真实运行需要的宿主输入（逐项覆盖 `config/maef.yaml` 的 `maef.round:`）
+ROUND_INPUT_FIELDS = (
+    "run_id",
+    "project_dir",
+    "task_ref",
+    "provider",
+    "model",
+    "instance_port",
+    "core_port",
+    "profile",
+    "native_binary",
+    "instruction_file",
+    "runtime_root",
+    "install_root",
+    "project_ref",
+    "budget",
+    "choice_source",
+    "accepted_dependency_exception",
+)
+
+
+def _round_input_fields(round_inputs: dict[str, Any] | None) -> dict[str, Any]:
+    """把调用方给的轮次输入挑成请求模型认识的字段（多的不认，不静默丢）。"""
+    data = dict(round_inputs or {})
+    unknown = sorted(set(data) - set(ROUND_INPUT_FIELDS))
+    if unknown:
+        raise ValueError("不认识的轮次输入字段：" + "、".join(unknown))
+    return {k: v for k, v in data.items() if v not in (None, "")}
+
+
 # --------------------------------------------------------------------------
 
 
@@ -528,11 +558,19 @@ class ApcoreClient(BaseClient):
         *,
         gaps: list[dict[str, str]] | None = None,
         request_source: str = "",
+        preauth_id: str = "",
+        owner_approval: dict[str, Any] | None = None,
+        round_inputs: dict[str, Any] | None = None,
     ) -> Any:
         """发起一次数字分身任务：原话（逐字）＋ 补齐清单。
 
         补齐每条都要有 `kind` / `missing` / `filled` / `basis`——
         没有依据的补齐在提交前就会被拒。
+
+        - `preauth_id`：凭哪份预授权发起（不覆盖 `maef.submit` 就本地拒）；
+        - `owner_approval`：当场批准（`words` / `source` / `scope` / `decided_at`）；
+        - `round_inputs`：这一轮的宿主输入（授权档、任务卡、模型路线…），
+          缺项从 `config/maef.yaml` 的 `maef.round:` 读。
         """
         from ..adapters.maef.portal import MaefSubmitRequest, MaefSubmitResult
 
@@ -540,9 +578,82 @@ class ApcoreClient(BaseClient):
             request_text=request_text,
             gaps=list(gaps or []),
             request_source=request_source,
+            preauth_id=preauth_id,
+            owner_approval=owner_approval,
+            **_round_input_fields(round_inputs),
         )
         return MaefSubmitResult(
             **self._request("POST", "/v1/maef/submit", json_body=req.model_dump())
+        )
+
+    def maef_approval(
+        self,
+        round_key: str,
+        *,
+        owner_words_file: str,
+        answer_source: str,
+        preauth_id: str = "",
+        owner_approval: dict[str, Any] | None = None,
+    ) -> Any:
+        """生成批准记录：绑定**主人的原话**（助手不代签）。"""
+        from ..adapters.maef.portal import MaefActionResult, MaefApprovalRequest
+
+        req = MaefApprovalRequest(
+            owner_words_file=owner_words_file,
+            answer_source=answer_source,
+            preauth_id=preauth_id,
+            owner_approval=owner_approval,
+        )
+        return MaefActionResult(
+            **self._request(
+                "POST",
+                f"/v1/maef/rounds/{round_key}/approval",
+                json_body=req.model_dump(),
+            )
+        )
+
+    def maef_plan(self, round_key: str, *, preauth_id: str = "") -> Any:
+        """检查这一轮（无副作用）。"""
+        from ..adapters.maef.portal import MaefActionResult
+
+        return MaefActionResult(
+            **self._request(
+                "POST",
+                f"/v1/maef/rounds/{round_key}/plan",
+                json_body={"preauth_id": preauth_id, "note": ""},
+            )
+        )
+
+    def maef_run(self, round_key: str, *, preauth_id: str = "") -> Any:
+        """跑一次尝试（同一轮次只有一次）。"""
+        from ..adapters.maef.portal import MaefActionResult
+
+        return MaefActionResult(
+            **self._request(
+                "POST",
+                f"/v1/maef/rounds/{round_key}/run",
+                json_body={"preauth_id": preauth_id, "note": ""},
+            )
+        )
+
+    def maef_resume(self, round_key: str, *, note: str, preauth_id: str = "") -> Any:
+        """续跑**同一轮次**（不新建轮次，也不发第二次尝试）。"""
+        from ..adapters.maef.portal import MaefActionResult
+
+        return MaefActionResult(
+            **self._request(
+                "POST",
+                f"/v1/maef/rounds/{round_key}/resume",
+                json_body={"preauth_id": preauth_id, "note": note},
+            )
+        )
+
+    def maef_status(self, round_key: str) -> Any:
+        """查这一轮现在什么状态（先查原轮次，不新建轮次）。"""
+        from ..adapters.maef.portal import MaefActionResult
+
+        return MaefActionResult(
+            **self._request("GET", f"/v1/maef/rounds/{round_key}/status")
         )
 
     def maef_rounds(self) -> list[Any]:
@@ -841,6 +952,9 @@ class LocalClient(BaseClient):
         *,
         gaps: list[dict[str, str]] | None = None,
         request_source: str = "",
+        preauth_id: str = "",
+        owner_approval: dict[str, Any] | None = None,
+        round_inputs: dict[str, Any] | None = None,
     ) -> Any:
         """发起一次数字分身任务（进程内直调门面，语义与 HTTP 一致）。"""
         from ..adapters.maef.portal import MaefPortal, MaefSubmitRequest
@@ -849,10 +963,78 @@ class LocalClient(BaseClient):
             request_text=request_text,
             gaps=list(gaps or []),
             request_source=request_source,
+            preauth_id=preauth_id,
+            owner_approval=owner_approval,
+            **_round_input_fields(round_inputs),
         )
         with self._scope():
             portal = MaefPortal.for_tenant(self.tenant)
             return portal.submit(req)
+
+    def maef_approval(
+        self,
+        round_key: str,
+        *,
+        owner_words_file: str,
+        answer_source: str,
+        preauth_id: str = "",
+        owner_approval: dict[str, Any] | None = None,
+    ) -> Any:
+        """生成批准记录：绑定**主人的原话**（助手不代签）。"""
+        from ..adapters.maef.portal import MaefPortal
+        from ..adapters.maef import guard as guard_mod
+
+        approval = None
+        if owner_approval is not None:
+            approval = guard_mod.OwnerApproval(
+                words=owner_approval.get("words", ""),
+                source=owner_approval.get("source", ""),
+                scope=list(owner_approval.get("scope") or []),
+                decided_at=owner_approval.get("decided_at", ""),
+            )
+        with self._scope():
+            portal = MaefPortal.for_tenant(self.tenant)
+            return portal.approval(
+                round_key,
+                owner_words_file=owner_words_file,
+                answer_source=answer_source,
+                preauth_id=preauth_id,
+                owner_approval=approval,
+            )
+
+    def maef_plan(self, round_key: str, *, preauth_id: str = "") -> Any:
+        """检查这一轮（无副作用）。"""
+        from ..adapters.maef.portal import MaefPortal
+
+        with self._scope():
+            return MaefPortal.for_tenant(self.tenant).plan(
+                round_key, preauth_id=preauth_id
+            )
+
+    def maef_run(self, round_key: str, *, preauth_id: str = "") -> Any:
+        """跑一次尝试（同一轮次只有一次）。"""
+        from ..adapters.maef.portal import MaefPortal
+
+        with self._scope():
+            return MaefPortal.for_tenant(self.tenant).run(
+                round_key, preauth_id=preauth_id
+            )
+
+    def maef_resume(self, round_key: str, *, note: str, preauth_id: str = "") -> Any:
+        """续跑**同一轮次**（不新建轮次，也不发第二次尝试）。"""
+        from ..adapters.maef.portal import MaefPortal
+
+        with self._scope():
+            return MaefPortal.for_tenant(self.tenant).resume(
+                round_key, note=note, preauth_id=preauth_id
+            )
+
+    def maef_status(self, round_key: str) -> Any:
+        """查这一轮现在什么状态（先查原轮次，不新建轮次）。"""
+        from ..adapters.maef.portal import MaefPortal
+
+        with self._scope():
+            return MaefPortal.for_tenant(self.tenant).status(round_key)
 
     def maef_rounds(self) -> list[Any]:
         """轮次清单（只有引用与状态，没有结论）。"""

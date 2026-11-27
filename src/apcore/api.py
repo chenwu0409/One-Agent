@@ -33,8 +33,14 @@ from .contract import (
     TenantUpdateRequest,
     TokenIssueRequest,
 )
+from .adapters.maef import guard as guard_mod
 from .adapters.maef.materials import MaterialError
-from .adapters.maef.portal import MaefSubmitRequest
+from .adapters.maef.portal import (
+    MaefApprovalRequest,
+    MaefRoundActionRequest,
+    MaefSubmitRequest,
+)
+from .adapters.maef.roundinputs import RoundInputError
 from .tenancy import Identity, TenantError, authenticate, require_scope
 
 app = FastAPI(title="Agent Platform", version="0.1.0")
@@ -669,6 +675,90 @@ def v1_maef_submit(request: Request, req: MaefSubmitRequest) -> dict[str, Any]:
     except MaterialError as exc:
         # 材料不合规（补齐缺依据、类别不是事实性缺口）→ 提交前就拒
         raise service.ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+    except RoundInputError as exc:
+        # 这一轮的宿主输入不齐 → 如实报缺哪几项，不拿占位值凑
+        raise service.ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+
+
+@app.post("/v1/maef/rounds/{round_key}/approval")
+def v1_maef_approval(
+    request: Request, round_key: str, req: MaefApprovalRequest
+) -> dict[str, Any]:
+    """生成批准记录：绑定**主人的原话**（助手不代签）。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_RUN)
+    portal = _maef_portal(identity)
+    owner_approval = None
+    if req.owner_approval is not None:
+        owner_approval = guard_mod.OwnerApproval(
+            words=req.owner_approval.words,
+            source=req.owner_approval.source,
+            scope=list(req.owner_approval.scope),
+            decided_at=req.owner_approval.decided_at,
+        )
+    return portal.approval(
+        round_key,
+        owner_words_file=req.owner_words_file,
+        answer_source=req.answer_source,
+        preauth_id=req.preauth_id,
+        owner_approval=owner_approval,
+    ).model_dump()
+
+
+@app.post("/v1/maef/rounds/{round_key}/plan")
+def v1_maef_plan(
+    request: Request, round_key: str, req: MaefRoundActionRequest | None = None
+) -> dict[str, Any]:
+    """检查这一轮（无副作用）。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_RUN)
+    portal = _maef_portal(identity)
+    preauth_id = req.preauth_id if req else ""
+    return portal.plan(round_key, preauth_id=preauth_id).model_dump()
+
+
+@app.post("/v1/maef/rounds/{round_key}/run")
+def v1_maef_run(
+    request: Request, round_key: str, req: MaefRoundActionRequest | None = None
+) -> dict[str, Any]:
+    """跑一次尝试（同一轮次只有一次；发过就不许再发）。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_RUN)
+    portal = _maef_portal(identity)
+    preauth_id = req.preauth_id if req else ""
+    return portal.run(round_key, preauth_id=preauth_id).model_dump()
+
+
+@app.post("/v1/maef/rounds/{round_key}/resume")
+def v1_maef_resume(
+    request: Request, round_key: str, req: MaefRoundActionRequest | None = None
+) -> dict[str, Any]:
+    """续跑**同一轮次**（不新建轮次，也不发第二次尝试）。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_RUN)
+    portal = _maef_portal(identity)
+    preauth_id = req.preauth_id if req else ""
+    note = req.note if req else ""
+    return portal.resume(round_key, note=note, preauth_id=preauth_id).model_dump()
+
+
+@app.get("/v1/maef/rounds/{round_key}/status")
+def v1_maef_status(request: Request, round_key: str) -> dict[str, Any]:
+    """查这一轮现在什么状态（先查原轮次，不新建轮次、不换编号）。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_READ)
+    portal = _maef_portal(identity)
+    return portal.status(round_key).model_dump()
+
+
+@app.get("/v1/maef/actions")
+def v1_maef_actions(request: Request) -> dict[str, Any]:
+    """动作名清单（授权范围用这些名字）。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_READ)
+    from .adapters.maef.portal import MaefPortal
+
+    return {"items": MaefPortal.actions()}
 
 
 @app.get("/v1/maef/rounds")

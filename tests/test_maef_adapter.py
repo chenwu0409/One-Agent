@@ -54,6 +54,20 @@ def materials(tmp_path):
     return request, spec, approval
 
 
+@pytest.fixture
+def round_env(tmp_path):
+    """一轮真实的替身材料（备料 → 冻结 → 批准）。
+
+    替身按**真实 MAEF 的契约**校验：轮次配置是 JSON、任务卡要在账本里。
+    所以这里走 `maefenv` 的隔离夹具，不拿占位的 Markdown 冒充轮次配置。
+    """
+    import maefenv
+
+    fake = FakeMaef()
+    info = maefenv.prepared(fake, tmp_path)
+    return fake, info
+
+
 def test_exit_codes_are_classified():
     assert _classify(EXIT_OK, {}) == OUTCOME_OK
     assert _classify(EXIT_NOT_FINISHED, {}) == OUTCOME_NOT_FINISHED
@@ -125,14 +139,11 @@ def test_client_never_retries():
     assert len(calls) == 1, f"调了 {len(calls)} 次，不该重试"
 
 
-def test_fake_runs_a_full_round(materials):
-    """替身上跑通一轮：prepare → plan → run → report → 门禁。"""
-    request, spec, approval = materials
-    fake = FakeMaef()
-
-    p = fake.prepare(spec_file=spec, request_file=request)
-    assert p.ok, p.reason
-    assert p.data["package_digest"]
+def test_fake_runs_a_full_round(round_env):
+    """替身上跑通一轮：冻结 → 计划 → 执行 → 读结论 → 门禁。"""
+    fake, info = round_env
+    spec = info["spec_file"]
+    approval = info["approval_file"]
 
     pl = fake.plan(spec_file=spec, approval_file=approval)
     assert pl.ok
@@ -155,28 +166,27 @@ def tmp_project() -> Path:
     return Path(".")
 
 
-def test_request_and_spec_stay_two_sources(materials):
-    """需求保真：原话与口径冻结后仍是两份来源，可分辨。"""
-    request, spec, _ = materials
-    fake = FakeMaef()
-    result = fake.prepare(spec_file=spec, request_file=request)
-    assert result.ok
+def test_the_original_words_survive_the_freeze(round_env):
+    """需求保真：原话冻结之后逐字未改，补齐仍带着"不是主人的话"的标注。"""
+    fake, info = round_env
     frozen = fake.frozen_materials()
-    key = result.data["package_digest"]
-    assert key in frozen
-    assert frozen[key]["request"] == request.read_text(encoding="utf-8")
-    assert frozen[key]["spec"] == spec.read_text(encoding="utf-8")
-    # 原话没有被改写
-    assert "把登录页的按钮颜色改成品牌色" in frozen[key]["request"]
-    # 补齐在另一个文件里，且标注了
-    assert "【补齐】" in frozen[key]["spec"]
+    assert frozen, "冻结材料没留下"
+    entry = next(
+        (v for v in frozen.values() if "把登录页的按钮颜色改成品牌色" in v["request"]),
+        None,
+    )
+    assert entry is not None, "冻结材料里找不到这一轮的原话"
+    # 原话逐字未改
+    assert "把登录页的按钮颜色改成品牌色，并补一条回归测试。" in entry["request"]
+    # 原话段与补齐段分开，补齐段标着"不是主人的原话"
+    assert "## 原始需求（逐字，未改写）" in entry["request"]
+    assert "## 补齐说明" in entry["request"]
 
 
-def test_one_attempt_per_round(materials):
+def test_one_attempt_per_round(round_env):
     """同一轮次只有一次尝试——第二次被拒。"""
-    request, spec, approval = materials
-    fake = FakeMaef()
-    fake.prepare(spec_file=spec, request_file=request)
+    fake, info = round_env
+    spec, approval = info["spec_file"], info["approval_file"]
     first = fake.run(spec_file=spec, approval_file=approval)
     assert first.ok
     second = fake.run(spec_file=spec, approval_file=approval)
@@ -184,11 +194,10 @@ def test_one_attempt_per_round(materials):
     assert "尝试" in second.reason
 
 
-def test_resume_does_not_consume_a_second_attempt(materials):
+def test_resume_does_not_consume_a_second_attempt(round_env):
     """resume 不消耗第二次尝试，但必须带主人的话。"""
-    request, spec, approval = materials
-    fake = FakeMaef()
-    fake.prepare(spec_file=spec, request_file=request)
+    fake, info = round_env
+    spec, approval = info["spec_file"], info["approval_file"]
     fake.run(spec_file=spec, approval_file=approval)
 
     # 没带主人的话：本地就拦下，请求根本没发出去
@@ -204,22 +213,20 @@ def test_resume_does_not_consume_a_second_attempt(materials):
     assert again.refused, "resume 之后竟然还能再跑一次"
 
 
-def test_decision_is_consumed_once(materials):
+def test_decision_is_consumed_once(round_env):
     """决定一次性消费：同一决定第二次被拒。"""
-    request, spec, _ = materials
-    fake = FakeMaef()
-    fake.prepare(spec_file=spec, request_file=request)
+    fake, info = round_env
+    spec = info["spec_file"]
     first = fake.build_control_resume(spec_file=spec, decision="decision-1")
     assert first.ok
     second = fake.build_control_resume(spec_file=spec, decision="decision-1")
     assert second.refused, "决定竟然被消费了两次"
 
 
-def test_report_is_read_only(materials):
+def test_report_is_read_only(round_env):
     """报告只读：读报告不重新计数、不重新判定。"""
-    request, spec, approval = materials
-    fake = FakeMaef()
-    fake.prepare(spec_file=spec, request_file=request)
+    fake, info = round_env
+    spec, approval = info["spec_file"], info["approval_file"]
     fake.run(spec_file=spec, approval_file=approval)
     first = fake.report(spec_file=spec)
     second = fake.report(spec_file=spec)
@@ -227,50 +234,50 @@ def test_report_is_read_only(materials):
     assert first.data["resumes"] == second.data["resumes"], "读报告改动了状态"
 
 
-def test_missing_report_is_not_a_pass(materials):
+def test_missing_report_is_not_a_pass(round_env):
     """读不到报告 ≠ 通过。"""
-    request, spec, _ = materials
-    fake = FakeMaef()
-    fake.prepare(spec_file=spec, request_file=request)
+    fake, _ = round_env
     gate = fake.build_gate(project=Path("."), run_id="run-nope")
     assert gate.refused, "读不到报告竟然判通过了"
     assert "读不到" in gate.reason
 
 
-def test_decision_draft_never_overwrites(materials, tmp_path):
+def test_decision_draft_never_overwrites(round_env, tmp_path):
     """决定草案绝不覆盖已存在的文件。"""
-    request, spec, _ = materials
-    fake = FakeMaef()
-    fake.prepare(spec_file=spec, request_file=request)
+    fake, info = round_env
     out = tmp_path / "decision.json"
     out.write_text("原内容", encoding="utf-8")
-    result = fake.build_control_decision_draft(spec_file=spec, out_file=out)
+    result = fake.build_control_decision_draft(
+        spec_file=info["spec_file"], out_file=out
+    )
     assert result.refused
     assert out.read_text(encoding="utf-8") == "原内容", "已存在的文件被覆盖了"
 
 
-def test_refused_and_not_finished_are_reported_as_is(materials):
+def test_refused_and_not_finished_are_reported_as_is(round_env):
     """被拒与没跑完如实呈报——不重试、不新建轮次。"""
-    request, spec, approval = materials
+    import maefenv
+
+    fake, info = round_env
+    spec, approval = info["spec_file"], info["approval_file"]
+
     fake = FakeMaef(refuse_next="run")
-    fake.prepare(spec_file=spec, request_file=request)
     refused = fake.run(spec_file=spec, approval_file=approval)
     assert refused.refused
     assert refused.legal, "被拒是合法结果"
     assert "演练" in refused.reason
 
     fake2 = FakeMaef(fail_next="run")
-    fake2.prepare(spec_file=spec, request_file=request)
     not_finished = fake2.run(spec_file=spec, approval_file=approval)
     assert not_finished.outcome == OUTCOME_NOT_FINISHED
     assert not_finished.legal, "没跑完是合法结果"
 
 
-def test_result_as_dict_is_readable(materials):
-    request, spec, approval = materials
-    fake = FakeMaef()
-    fake.prepare(spec_file=spec, request_file=request)
-    result = fake.run(spec_file=spec, approval_file=approval)
+def test_result_as_dict_is_readable(round_env):
+    fake, info = round_env
+    result = fake.run(
+        spec_file=info["spec_file"], approval_file=info["approval_file"]
+    )
     data = result.as_dict()
     assert data["ok"] is True
     assert data["outcome"] == "ok"

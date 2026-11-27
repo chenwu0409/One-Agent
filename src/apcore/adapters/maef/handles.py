@@ -33,6 +33,29 @@ OBS_FAILED = "failed"  # 出错
 # 已知状态的集合
 KNOWN_OBS = (OBS_RUNNING, OBS_DONE, OBS_REFUSED, OBS_FAILED)
 
+# 轮次处在哪一步（**五种状态**，不许用换编号的方式掩盖）
+#
+# 这五种回答的是"这一轮走到哪儿了"，与"最后观察到的状态"是两回事：
+# `state` 是**流程位置**，`last_status` 是**上一次看到的结果**。
+#
+# | 状态 | 意思 |
+# |---|---|
+# | `not_sent` | **未发出**：请求根本没发出去（本地就拒，或还没发） |
+# | `accepted` | **已接收**：MAEF 收下了（材料冻结了 / 批准记录生成了） |
+# | `running` | **执行中**：正在跑 |
+# | `done` | **完成**：出了结论 |
+# | `unknown` | **结果未知**：发出去了但结果没回来，保留现场等对账 |
+#
+# "不换编号掩盖状态"：同一轮次**永远用同一个轮次号**。
+# 读不到结果时**不新建一轮**，而是把这一轮标成 `unknown`，等下一次对账。
+STATE_NOT_SENT = "not_sent"
+STATE_ACCEPTED = "accepted"
+STATE_RUNNING = "running"
+STATE_DONE = "done"
+STATE_UNKNOWN = "unknown"
+
+KNOWN_STATES = (STATE_NOT_SENT, STATE_ACCEPTED, STATE_RUNNING, STATE_DONE, STATE_UNKNOWN)
+
 
 class HandleError(RuntimeError):
     """句柄台账本身的问题（写不下去、读不了）。"""
@@ -51,6 +74,20 @@ class RoundHandle:
     report_pointer: str = ""  # 报告全文指针
     last_observed_at: float = 0.0  # 最后一次观察的时间
     note: str = ""
+    # --- 走到哪一步了（五种状态之一） ---
+    state: str = STATE_NOT_SENT
+    # --- 授权引用（这次动作凭哪份授权发的） ---
+    preauth_id: str = ""
+    authorization_kind: str = ""  # preauth / owner_approval / none
+    authorization_source: str = ""  # 授权的来源（人能看懂）
+    # --- 材料与轮次的位置 ---
+    spec_path: str = ""  # 冻结后的轮次配置（MAEF 写的）
+    draft_spec_path: str = ""  # 备料出来的草案轮次配置
+    request_path: str = ""  # 我们的原话文件
+    approval_path: str = ""  # 批准记录
+    task_ref: str = ""  # 这一轮绑定的任务卡
+    acceptance_ac_ids: list[str] = field(default_factory=list)  # 本轮验收条目
+    materials_digest: str = ""  # 原话与补齐的摘要
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -67,8 +104,23 @@ class RoundHandle:
             "report_pointer",
             "last_observed_at",
             "note",
+            "state",
+            "preauth_id",
+            "authorization_kind",
+            "authorization_source",
+            "spec_path",
+            "draft_spec_path",
+            "request_path",
+            "approval_path",
+            "task_ref",
+            "acceptance_ac_ids",
+            "materials_digest",
         }
-        return cls(**{k: v for k, v in (raw or {}).items() if k in allowed})
+        data = {k: v for k, v in (raw or {}).items() if k in allowed}
+        data["acceptance_ac_ids"] = [
+            str(x) for x in (data.get("acceptance_ac_ids") or [])
+        ]
+        return cls(**data)
 
 
 class HandleLedger:
@@ -158,16 +210,31 @@ class HandleLedger:
         round_key: str,
         *,
         status: str = "",
+        state: str = "",
         run_id: str | None = None,
         evidence_path: str | None = None,
         report_pointer: str | None = None,
         package_digest: str | None = None,
         note: str | None = None,
+        preauth_id: str | None = None,
+        authorization_kind: str | None = None,
+        authorization_source: str | None = None,
+        spec_path: str | None = None,
+        draft_spec_path: str | None = None,
+        request_path: str | None = None,
+        approval_path: str | None = None,
+        task_ref: str | None = None,
+        acceptance_ac_ids: list[str] | None = None,
+        materials_digest: str | None = None,
     ) -> RoundHandle:
         """记一次观察（更新最后状态，不动别的字段）。"""
         handle = self.get(round_key) or RoundHandle(round_key=str(round_key))
         if status:
             handle.last_status = status
+        if state:
+            if state not in KNOWN_STATES:
+                raise HandleError(f"不认识的状态：{state}")
+            handle.state = state
         if run_id is not None:
             handle.run_id = str(run_id)
         if evidence_path is not None:
@@ -178,6 +245,26 @@ class HandleLedger:
             handle.package_digest = str(package_digest)
         if note is not None:
             handle.note = str(note)
+        if preauth_id is not None:
+            handle.preauth_id = str(preauth_id)
+        if authorization_kind is not None:
+            handle.authorization_kind = str(authorization_kind)
+        if authorization_source is not None:
+            handle.authorization_source = str(authorization_source)
+        if spec_path is not None:
+            handle.spec_path = str(spec_path)
+        if draft_spec_path is not None:
+            handle.draft_spec_path = str(draft_spec_path)
+        if request_path is not None:
+            handle.request_path = str(request_path)
+        if approval_path is not None:
+            handle.approval_path = str(approval_path)
+        if task_ref is not None:
+            handle.task_ref = str(task_ref)
+        if acceptance_ac_ids is not None:
+            handle.acceptance_ac_ids = [str(x) for x in acceptance_ac_ids]
+        if materials_digest is not None:
+            handle.materials_digest = str(materials_digest)
         handle.last_observed_at = time.time()
         return self.remember(handle)
 
@@ -231,7 +318,7 @@ class Reconciler:
         result = self.client.status(run_id=handle.run_id)
         if not result.ok:
             # 读不到 → 未知，保留现场；**不新建轮次**
-            self.handles.observe(round_key, status=OBS_UNKNOWN)
+            self.handles.observe(round_key, status=OBS_UNKNOWN, state=STATE_UNKNOWN)
             return _unknown(
                 f"读不到这一轮的状态（{handle.run_id}）：{result.reason}。保留现场，不新建轮次",
                 round_key=str(round_key),
@@ -244,6 +331,7 @@ class Reconciler:
         self.handles.observe(
             round_key,
             status=observed,
+            state=_state_from_status(observed),
             evidence_path=str(result.data.get("evidence_path") or "") or None,
         )
         return MaefResult(
@@ -305,22 +393,51 @@ def _status_from_payload(data: dict[str, Any]) -> str:
     return OBS_UNKNOWN
 
 
+def _state_from_status(observed: str) -> str:
+    """把"观察到的状态"翻译成"走到哪一步了"（只翻译，不判定）。
+
+    读不到 → `unknown`（结果未知，保留现场）。
+    """
+    if observed == OBS_DONE:
+        return STATE_DONE
+    if observed == OBS_RUNNING:
+        return STATE_RUNNING
+    if observed == OBS_REFUSED:
+        # 被拒是**合法结果**：MAEF 收下了，只是这一轮没往下走
+        return STATE_ACCEPTED
+    if observed == OBS_FAILED:
+        return STATE_UNKNOWN
+    return STATE_UNKNOWN
+
+
 def record_run_result(
     handles: HandleLedger,
     round_key: str,
     result: MaefResult,
 ) -> RoundHandle:
-    """跑完一次之后把状态记回台账（只记引用与状态，不抄结论）。"""
+    """跑完一次之后把状态记回台账（只记引用与状态，不抄结论）。
+
+    **口径**：发出去的（`called=True`）结果未知 → 标成 `unknown`，
+    **不新建轮次**、不换编号。压根没发出去的 → `not_sent`。
+    """
     status = OBS_UNKNOWN
+    state = STATE_UNKNOWN
     if result.ok:
         status = OBS_DONE
+        state = STATE_DONE
     elif result.outcome in ("not_finished", "refused"):
         status = OBS_REFUSED
+        state = STATE_ACCEPTED
     elif result.outcome in ("error", "timeout"):
         status = OBS_FAILED
+        state = STATE_UNKNOWN
+    elif not result.called:
+        status = OBS_REFUSED
+        state = STATE_NOT_SENT
     return handles.observe(
         round_key,
         status=status,
+        state=state,
         run_id=str(result.data.get("run_id") or "") or None,
         package_digest=str(result.data.get("package_digest") or "") or None,
     )

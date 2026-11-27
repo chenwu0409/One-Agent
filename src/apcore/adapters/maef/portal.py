@@ -1,14 +1,30 @@
-"""数字分身门面：把 MAEF 适配层收成**一个可以给人看的入口**。
+r"""数字分身门面：把 MAEF 适配层收成**一个可以给人看的入口**。
 
 这一层是"接缝面"的一部分——HTTP / SDK / 控制台都走它，
 所以三处出口看到的是同一份语义，不会各说各话。
 
-它做四件事（不多不少）：
+## 一条轮次真的要走完的五步
 
-1. **发起**：把原话与补齐落成两个文件，交给 MAEF 冻结，**读回来核对**；
-2. **看轮次状态**：轮次引用台账 ＋ 对账（先查原轮次，不新建轮次）；
-3. **看待决事项**：还没到"已出结论"的轮次——等人看一眼、拿个主意；
-4. **呈报缺口**：材料里标出来的缺口、以及回读核对时对不上的地方。
+```
+发起（submit）  → 备料(package) → 冻结(prepare) → 核验(verify_frozen)
+批准（approval）→ 生成批准记录（绑定主人的原话）
+计划（plan）    → 无副作用地检查这一轮
+执行（run）     → 跑一次尝试（同一轮次只有一次）
+续跑（resume）  → 把主人的话交回**同一轮次**
+状态（status）  → 查 MAEF 那边现在什么状态
+```
+
+**本层不自己造轮次配置**：草案由 MAEF 的 `package` 按常设授权档生成，
+我们只把**原话**交给 `prepare`，然后**读 MAEF 写出来的文件**核对
+（`materials.verify_frozen()`）——不是把我们提交前的文件读一遍就报"保真通过"。
+
+## 三条纪律
+
+1. **材料变了就是另一轮**：轮次键跟着原话与补齐的摘要走；
+   同一份材料再提一次 → **幂等**（不新建轮次、不发第二次）。
+2. **一轮只发一次尝试**：`run` 发过就不许再发；`resume` 是同一次尝试的继续。
+3. **读不到就是未知**：暂停、超时、重启之后**先查原轮次**，
+   状态标成"结果未知"，**不新建轮次、不换编号**。
 
 **它不下技术判定**：结论只有 MAEF 一个来源，这里只做翻译与排队。
 """
@@ -25,6 +41,7 @@ from . import guard as guard_mod
 from . import handles as handle_mod
 from . import ledger as ledger_mod
 from . import materials as mat
+from . import roundinputs as inputs_mod
 from .client import MaefClient, MaefResult
 
 # 面板上用的状态词（面向人）
@@ -44,15 +61,65 @@ class MaefGapSpec(BaseModel):
     basis: str = Field(min_length=1)
 
 
+class MaefOwnerApproval(BaseModel):
+    """当场批准：主人这一次的授权凭据（四个字段缺一不可）。"""
+
+    words: str = Field(min_length=1)
+    source: str = Field(min_length=1)
+    scope: list[str] = Field(default_factory=list)
+    decided_at: str = Field(min_length=1)
+
+
+class MaefApprovalRequest(BaseModel):
+    """生成批准记录的请求（绑定主人的原话，助手不代签）。"""
+
+    owner_words_file: str = Field(min_length=1)
+    answer_source: str = Field(min_length=1)
+    preauth_id: str = ""
+    owner_approval: MaefOwnerApproval | None = None
+
+
+class MaefRoundActionRequest(BaseModel):
+    """轮次动作的请求（计划 / 执行 / 续跑）。"""
+
+    preauth_id: str = ""
+    # 续跑必须带主人的话（note）
+    note: str = ""
+
+
 class MaefSubmitRequest(BaseModel):
-    """发起一次数字分身任务：原话（逐字）＋ 补齐清单。"""
+    """发起一次数字分身任务：原话（逐字）＋ 补齐清单。
+
+    **轮次输入**（授权档、任务卡、运行时、模型路线…）都是**主人那边的事实**，
+    缺一项就如实报缺，不拿占位值凑。每一项都可以在这里逐项覆盖，
+    没给的就从 `config/maef.yaml` 的 `maef.round:` 读。
+    """
 
     request_text: str = Field(min_length=1)
     gaps: list[MaefGapSpec] = Field(default_factory=list)
     request_source: str = ""
-    # 凭哪份预授权发起（留空 = 走当场身份授权那道道）。
+    # 凭哪份预授权发起（留空 = 没有预授权凭据，由上层身份闸门管）。
     # 给了就必须覆盖 `maef.submit`，否则本地拒、请求不发。
     preauth_id: str = ""
+    # 当场批准（没有预授权时的另一条道，必须写来源与范围）
+    owner_approval: MaefOwnerApproval | None = None
+    # --- 轮次输入 ---
+    run_id: str = ""
+    project_dir: str = ""
+    task_ref: str = ""
+    provider: str = ""
+    model: str = ""
+    instance_port: int = 0
+    core_port: int = 0
+    profile: str = ""
+    native_binary: str = ""
+    instruction_file: str = ""
+    runtime_root: str = ""
+    install_root: str = ""
+    project_ref: str = ""
+    budget: int = 0
+    choice_source: str = ""
+    accepted_dependency_exception: str = ""
 
 
 class MaefRoundView(BaseModel):
@@ -62,10 +129,20 @@ class MaefRoundView(BaseModel):
     run_id: str = ""
     package_digest: str = ""
     last_status: str = STATE_UNKNOWN
+    state: str = handle_mod.STATE_NOT_SENT
     evidence_path: str = ""
     report_pointer: str = ""
     last_observed_at: float = 0.0
     note: str = ""
+    preauth_id: str = ""
+    authorization_kind: str = ""
+    authorization_source: str = ""
+    spec_path: str = ""
+    request_path: str = ""
+    approval_path: str = ""
+    task_ref: str = ""
+    acceptance_ac_ids: list[str] = Field(default_factory=list)
+    materials_digest: str = ""
 
 
 class MaefSubmitResult(BaseModel):
@@ -74,12 +151,29 @@ class MaefSubmitResult(BaseModel):
     outcome: str
     reason: str = ""
     round_key: str = ""
+    run_id: str = ""
     package_digest: str = ""
     verified: bool = False
     request_path: str = ""
     spec_path: str = ""
+    task_ref: str = ""
+    acceptance_ac_ids: list[str] = Field(default_factory=list)
     gap_count: int = 0
     problems: list[str] = Field(default_factory=list)
+    authorization: dict[str, Any] = Field(default_factory=dict)
+
+
+class MaefActionResult(BaseModel):
+    """一次动作的结果（批准 / 计划 / 执行 / 续跑 / 查状态）。"""
+
+    outcome: str
+    reason: str = ""
+    round_key: str = ""
+    state: str = handle_mod.STATE_NOT_SENT
+    run_id: str = ""
+    problems: list[str] = Field(default_factory=list)
+    authorization: dict[str, Any] = Field(default_factory=dict)
+    detail: dict[str, Any] = Field(default_factory=dict)
 
 
 class MaefPendingItem(BaseModel):
@@ -88,6 +182,7 @@ class MaefPendingItem(BaseModel):
     round_key: str
     run_id: str = ""
     status: str = STATE_UNKNOWN
+    state: str = handle_mod.STATE_NOT_SENT
     reason: str = ""
     evidence_path: str = ""
 
@@ -102,9 +197,13 @@ class MaefGapItem(BaseModel):
     basis: str = ""
 
 
-def _round_key(request_text: str, spec_text: str) -> str:
-    """轮次键：跟着材料内容走（跟 MAEF 冻结材料的口径一致）。"""
-    raw = (request_text or "").encode("utf-8") + b"\x00" + (spec_text or "").encode("utf-8")
+def _round_key(request_text: str, gaps: list[dict[str, str]]) -> str:
+    """轮次键：跟着**原话与补齐**的摘要走（材料变了就是另一轮）。"""
+    raw = (request_text or "").encode("utf-8")
+    for gap in gaps:
+        raw += b"\x00" + "|".join(
+            str(gap.get(key, "")) for key in ("kind", "missing", "filled", "basis")
+        ).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()[:16]
 
 
@@ -159,30 +258,112 @@ class MaefPortal:
             tenant_id=tenant_id or "",
         )
 
+    # -- 内部工具 ---------------------------------------------------------
+
+    def _round_dir(self, round_key: str) -> Path:
+        return self.home / "state" / "maef" / "rounds" / str(round_key)
+
+    def _owner_approval(self, req: MaefSubmitRequest) -> guard_mod.OwnerApproval | None:
+        approval = getattr(req, "owner_approval", None)
+        if approval is None:
+            return None
+        return guard_mod.OwnerApproval(
+            words=approval.words,
+            source=approval.source,
+            scope=list(approval.scope),
+            decided_at=approval.decided_at,
+        )
+
+    def _inputs(self, req: MaefSubmitRequest) -> inputs_mod.RoundInputs:
+        """这一轮的输入（请求里逐项覆盖，缺项从配置读）。"""
+        overrides = {
+            "run_id": req.run_id,
+            "project_dir": req.project_dir,
+            "task_ref": req.task_ref,
+            "provider": req.provider,
+            "model": req.model,
+            "instance_port": req.instance_port or 0,
+            "core_port": req.core_port or 0,
+            "profile": req.profile,
+            "native_binary": req.native_binary,
+            "instruction_file": req.instruction_file,
+            "runtime_root": req.runtime_root,
+            "install_root": req.install_root,
+            "project_ref": req.project_ref,
+            "choice_source": req.choice_source,
+            "accepted_dependency_exception": req.accepted_dependency_exception,
+        }
+        if req.budget:
+            overrides["budget"] = req.budget
+        round_inputs = inputs_mod.from_config(overrides)
+        if not round_inputs.runtime_root:
+            # 运行数据根默认放在**租户自己的目录**里：
+            # 不去动主人真实的 MAEF 数据根（那是一次真实工程轮次才能碰的地方）。
+            round_inputs.runtime_root = str(
+                self.home / "state" / "maef" / "runtime"
+            )
+        if not round_inputs.choice_source:
+            round_inputs.choice_source = (
+                "主人这次的发起请求（One Agent 面板/接口）"
+            )
+        return round_inputs
+
+    def _authorize(
+        self,
+        action: str,
+        *,
+        preauth_id: str = "",
+        owner_approval: guard_mod.OwnerApproval | None = None,
+        cost_cny: float | None = None,
+        calls: int = 1,
+        meter: str = "",
+    ) -> guard_mod.Authorization:
+        """取得执行权（超范围/超预算 → 本地拒，请求不发出去）。"""
+        return guard_mod.authorize(
+            action,
+            preauth_id=preauth_id,
+            owner_approval=owner_approval,
+            cost_cny=cost_cny,
+            calls=calls,
+            meter=meter,
+            tenant_id=self.tenant_id or None,
+        )
+
+    def _settle(
+        self,
+        authorization: guard_mod.Authorization | None,
+        result: MaefResult | None,
+        *,
+        note: str = "",
+    ) -> str:
+        """结算额度：本地就拒 → 释放；发出去了 → 占用。"""
+        if authorization is None or not authorization.reservation_id:
+            return ""
+        if result is None:
+            outcome = guard_mod.OUTCOME_UNKNOWN
+        elif not result.called:
+            outcome = guard_mod.OUTCOME_REFUSED
+        elif result.ok:
+            outcome = guard_mod.OUTCOME_SUCCEEDED
+        elif result.outcome in ("not_finished", "refused"):
+            outcome = guard_mod.OUTCOME_FAILED
+        else:
+            outcome = guard_mod.OUTCOME_UNKNOWN
+        return guard_mod.settle(
+            authorization,
+            outcome,
+            note=note or result.reason,
+            tenant_id=self.tenant_id or None,
+        )
+
     # -- 1. 发起 ----------------------------------------------------------
 
     def submit(self, req: MaefSubmitRequest) -> MaefSubmitResult:
-        """发起一次：原话与补齐 → 两个文件 → MAEF 冻结 → 读回来核对。
+        """发起一次：原话 → 备料 → 冻结 → **读 MAEF 写出来的文件核对**。
 
-        凭预授权发起时，**先本地校验**：这份授权必须覆盖 `maef.submit`，
-        否则一个字节都不发出去，直接如实呈报理由。
+        凭预授权发起时，**先本地校验并预留额度**：这份授权必须覆盖
+        `maef.submit`，否则一个字节都不发出去，直接如实呈报理由。
         """
-        used_preauth = ""
-        if getattr(req, "preauth_id", ""):
-            try:
-                used_preauth = guard_mod.require(
-                    guard_mod.ACTION_SUBMIT,
-                    preauth_id=req.preauth_id,
-                    tenant_id=self.tenant_id or None,
-                )
-            except guard_mod.GuardError as exc:
-                # 超范围 → 本地拒，请求没发出去
-                return MaefSubmitResult(
-                    outcome="refused",
-                    reason=str(exc),
-                    problems=[str(exc)],
-                )
-
         items = mat.build(
             req.request_text,
             [
@@ -196,42 +377,487 @@ class MaefPortal:
             ],
             request_source=req.request_source,
         )
-        key = _round_key(items.render_request(), items.render_spec())
-        directory = self.home / "state" / "maef" / "rounds" / key
+        gap_data = [
+            {
+                "kind": g.kind,
+                "missing": g.missing,
+                "filled": g.filled,
+                "basis": g.basis,
+            }
+            for g in items.gaps
+        ]
+        key = _round_key(items.original_text(), gap_data)
+        directory = self._round_dir(key)
 
-        payload = mat.submit_prepare(self.client, items, directory)
-        result: MaefResult = payload["result"]
-        verification = payload.get("verification") or {}
-        problems = list(verification.get("problems") or [])
-        if not result.ok:
-            problems.append(result.reason)
+        # **幂等**：同一份材料再提一次 → 不新建轮次、不发第二次
+        existing = self.handles.get(key)
+        if existing is not None and existing.state in (
+            handle_mod.STATE_ACCEPTED,
+            handle_mod.STATE_RUNNING,
+            handle_mod.STATE_DONE,
+        ):
+            return MaefSubmitResult(
+                outcome="ok",
+                reason="这一轮已经发起过了（同一份材料不新建轮次）",
+                round_key=key,
+                run_id=existing.run_id,
+                package_digest=existing.package_digest,
+                verified=bool(existing.spec_path),
+                request_path=existing.request_path,
+                spec_path=existing.spec_path,
+                task_ref=existing.task_ref,
+                acceptance_ac_ids=list(existing.acceptance_ac_ids),
+                gap_count=len(items.gaps),
+                problems=[],
+                authorization={
+                    "kind": existing.authorization_kind or guard_mod.AUTH_NONE,
+                    "preauth_id": existing.preauth_id,
+                    "scope_source": existing.authorization_source,
+                    "reused": True,
+                },
+            )
 
-        if result.ok:
+        round_inputs = self._inputs(req)
+        # 轮次号：跟着材料摘要走，同一份材料永远是同一个轮次号
+        round_inputs.run_id = round_inputs.run_id or f"oneagent-{key[:12]}"
+        round_inputs.require_valid()
+
+        owner_approval = self._owner_approval(req)
+        authorization: guard_mod.Authorization | None = None
+        try:
+            authorization = self._authorize(
+                guard_mod.ACTION_SUBMIT,
+                preauth_id=req.preauth_id,
+                owner_approval=owner_approval,
+                cost_cny=None,  # 宿主不估费用：费用未知就是未知
+                calls=1,
+                meter="round_prepare",
+            )
+        except guard_mod.GuardError as exc:
+            # 超范围 → 本地拒，请求没发出去
             self.handles.observe(
                 key,
-                status=STATE_SUBMITTED,
-                package_digest=str(result.data.get("package_digest") or ""),
-                note=f"材料已冻结（{len(items.gaps)} 条补齐）",
+                status=STATE_REFUSED,
+                state=handle_mod.STATE_NOT_SENT,
+                note=f"本地就拒：{exc}",
+                preauth_id=req.preauth_id,
+                authorization_kind=guard_mod.AUTH_NONE,
+                authorization_source=str(exc),
+                materials_digest=mat.digest(items.render_request()),
             )
-            if used_preauth:
-                # 授权用掉一次就记一次（次数/预算随之递减）
-                guard_mod.record_use(
-                    used_preauth, calls=1, tenant_id=self.tenant_id or None
-                )
+            return MaefSubmitResult(
+                outcome="refused",
+                reason=str(exc),
+                round_key=key,
+                gap_count=len(items.gaps),
+                problems=[str(exc)],
+                authorization={"kind": guard_mod.AUTH_NONE, "problems": [str(exc)]},
+            )
+
+        # 原话落盘（逐字；既有材料不静默覆盖）
+        paths = items.write(directory)
+        request_path = paths["request"]
+
+        # 轮次号已经在上头定好（同一份材料永远是同一个轮次号）
+        run_id = round_inputs.run_id
+
+        # --- 第一步：备料（MAEF 按常设授权档生成草案轮次配置） ---
+        package = self.client.package(
+            profile=round_inputs.profile,
+            run_id=run_id,
+            project_dir=round_inputs.project_dir,
+            native_binary=round_inputs.native_binary,
+            instruction_file=round_inputs.instruction_file,
+            provider=round_inputs.provider,
+            model=round_inputs.model,
+            instance_port=round_inputs.instance_port,
+            core_port=round_inputs.core_port,
+            task_ref=round_inputs.task_ref,
+            runtime_root=round_inputs.runtime_root,
+            install_root=round_inputs.install_root or None,
+            project_ref=round_inputs.project_ref or None,
+            budget=round_inputs.budget,
+            accepted_dependency_exception=round_inputs.accepted_dependency_exception,
+        )
+        draft_spec = str(
+            package.data.get("specFile") or package.data.get("spec_file") or ""
+        )
+        if not package.ok or not draft_spec:
+            self._settle(authorization, package, note="备料没成")
+            reason = package.reason or "备料没成"
+            self.handles.observe(
+                key,
+                status=STATE_REFUSED if not package.called else STATE_UNKNOWN,
+                state=(
+                    handle_mod.STATE_NOT_SENT
+                    if not package.called
+                    else handle_mod.STATE_UNKNOWN
+                ),
+                note=f"备料没成：{reason}",
+                request_path=str(request_path),
+                run_id=run_id,
+                preauth_id=req.preauth_id,
+                authorization_kind=authorization.kind,
+                authorization_source=authorization.scope_source,
+                task_ref=round_inputs.task_ref,
+                materials_digest=mat.digest(items.render_request()),
+            )
+            return MaefSubmitResult(
+                outcome=package.outcome,
+                reason=reason,
+                round_key=key,
+                run_id=run_id,
+                request_path=str(request_path),
+                gap_count=len(items.gaps),
+                problems=[reason],
+                authorization=authorization.as_dict(),
+            )
+
+        # --- 第二步：冻结（JSON 轮次配置草案 ＋ 原话文件） ---
+        frozen = self.client.prepare(
+            spec_file=draft_spec,
+            request_file=request_path,
+            provider=round_inputs.provider,
+            model=round_inputs.model,
+            choice_source=round_inputs.choice_source,
+        )
+        spec_path = str(frozen.data.get("spec_file") or "")
+        package_digest = str(frozen.data.get("package_digest") or "")
+        if not frozen.ok or not spec_path:
+            self._settle(authorization, frozen, note="冻结没成")
+            reason = frozen.reason or "冻结材料没成"
+            self.handles.observe(
+                key,
+                status=STATE_REFUSED if not frozen.called else STATE_UNKNOWN,
+                state=(
+                    handle_mod.STATE_NOT_SENT
+                    if not frozen.called
+                    else handle_mod.STATE_UNKNOWN
+                ),
+                note=f"冻结没成：{reason}",
+                request_path=str(request_path),
+                draft_spec_path=draft_spec,
+                run_id=run_id,
+                preauth_id=req.preauth_id,
+                authorization_kind=authorization.kind,
+                authorization_source=authorization.scope_source,
+                task_ref=round_inputs.task_ref,
+                materials_digest=mat.digest(items.render_request()),
+            )
+            return MaefSubmitResult(
+                outcome=frozen.outcome,
+                reason=reason,
+                round_key=key,
+                run_id=run_id,
+                request_path=str(request_path),
+                spec_path=spec_path,
+                gap_count=len(items.gaps),
+                problems=[reason],
+                authorization=authorization.as_dict(),
+            )
+
+        # --- 第三步：核验（读 MAEF 写出来的文件） ---
+        verification = mat.verify_frozen(
+            spec_file=spec_path,
+            materials=items,
+            package_digest=package_digest,
+            task_ref=round_inputs.task_ref,
+        )
+        problems = list(verification.get("problems") or [])
+        acceptance = list(verification.get("acceptance_ac_ids") or [])
+
+        self.handles.observe(
+            key,
+            status=STATE_SUBMITTED,
+            state=handle_mod.STATE_ACCEPTED,
+            run_id=run_id,
+            package_digest=package_digest,
+            request_path=str(request_path),
+            draft_spec_path=draft_spec,
+            spec_path=spec_path,
+            task_ref=round_inputs.task_ref,
+            acceptance_ac_ids=acceptance,
+            preauth_id=req.preauth_id,
+            authorization_kind=authorization.kind,
+            authorization_source=authorization.scope_source,
+            materials_digest=mat.digest(items.render_request()),
+            note=(
+                f"材料已冻结（{len(items.gaps)} 条补齐）"
+                + ("" if verification.get("ok") else "；回读核对对不上")
+            ),
+        )
+        self._settle(authorization, frozen, note="冻结材料")
 
         return MaefSubmitResult(
-            outcome=result.outcome,
-            reason=result.reason,
+            outcome=frozen.outcome,
+            reason=frozen.reason,
             round_key=key,
-            package_digest=str(result.data.get("package_digest") or ""),
-            verified=bool(payload.get("verified")),
-            request_path=str(payload["paths"].get("request", "")),
-            spec_path=str(payload["paths"].get("spec", "")),
+            run_id=run_id,
+            package_digest=package_digest,
+            verified=bool(verification.get("ok")),
+            request_path=str(request_path),
+            spec_path=spec_path,
+            task_ref=round_inputs.task_ref,
+            acceptance_ac_ids=acceptance,
             gap_count=len(items.gaps),
             problems=problems,
+            authorization=authorization.as_dict(),
         )
 
-    # -- 2. 看轮次状态 ----------------------------------------------------
+    # -- 2. 批准（绑定主人的原话） ----------------------------------------
+
+    def approval(
+        self,
+        round_key: str,
+        *,
+        owner_words_file: Path | str,
+        answer_source: str,
+        preauth_id: str = "",
+        owner_approval: guard_mod.OwnerApproval | None = None,
+    ) -> MaefActionResult:
+        """生成批准记录：**绑定主人的原话**，助手不代签。
+
+        批准记录**已经存在** → 不覆盖（如实呈报）。
+        """
+        handle = self.handles.get(round_key)
+        if handle is None:
+            return MaefActionResult(
+                outcome="refused",
+                reason=f"没有这一轮：{round_key}",
+                round_key=round_key,
+                problems=[f"没有这一轮：{round_key}"],
+            )
+        if not handle.spec_path:
+            return MaefActionResult(
+                outcome="refused",
+                reason="这一轮还没有冻结材料（先发起）",
+                round_key=round_key,
+                state=handle.state,
+                problems=["这一轮还没有冻结材料（先发起）"],
+            )
+        out_file = self._round_dir(round_key) / "approval.json"
+        if Path(out_file).exists():
+            return MaefActionResult(
+                outcome="ok",
+                reason="批准记录已经有了，不覆盖",
+                round_key=round_key,
+                state=handle.state,
+                run_id=handle.run_id,
+                detail={"approval_path": str(out_file)},
+            )
+
+        authorization: guard_mod.Authorization | None = None
+        try:
+            authorization = self._authorize(
+                guard_mod.ACTION_APPROVAL,
+                preauth_id=preauth_id,
+                owner_approval=owner_approval,
+                cost_cny=None,
+                calls=1,
+                meter="round_approval",
+            )
+        except guard_mod.GuardError as exc:
+            return MaefActionResult(
+                outcome="refused",
+                reason=str(exc),
+                round_key=round_key,
+                state=handle.state,
+                problems=[str(exc)],
+            )
+
+        result = self.client.approval(
+            spec_file=handle.spec_path,
+            owner_words_file=owner_words_file,
+            answer_source=answer_source,
+            out_file=out_file,
+        )
+        self._settle(authorization, result, note="生成批准记录")
+        if result.ok:
+            self.handles.observe(
+                round_key,
+                status=STATE_SUBMITTED,
+                state=handle_mod.STATE_ACCEPTED,
+                approval_path=str(out_file),
+                note=f"批准记录已生成（{answer_source}）",
+            )
+        return MaefActionResult(
+            outcome=result.outcome,
+            reason=result.reason,
+            round_key=round_key,
+            state=handle.state,
+            run_id=handle.run_id,
+            problems=[] if result.ok else [result.reason],
+            authorization=authorization.as_dict(),
+            detail={"approval_path": str(out_file)},
+        )
+
+    # -- 3. 计划 ----------------------------------------------------------
+
+    def plan(self, round_key: str, *, preauth_id: str = "") -> MaefActionResult:
+        """检查这一轮（无副作用：不启动进程、不开端口、不读凭证）。"""
+        return self._round_action(
+            round_key,
+            "plan",
+            preauth_id=preauth_id,
+        )
+
+    # -- 4. 执行 ----------------------------------------------------------
+
+    def run(self, round_key: str, *, preauth_id: str = "") -> MaefActionResult:
+        """跑**一次**尝试（同一轮次只有一次；发过就不许再发）。"""
+        return self._round_action(round_key, "run", preauth_id=preauth_id)
+
+    # -- 5. 续跑 ----------------------------------------------------------
+
+    def resume(
+        self,
+        round_key: str,
+        *,
+        note: str,
+        preauth_id: str = "",
+    ) -> MaefActionResult:
+        """把主人的话交回**同一轮次**（不新建轮次，也不发第二次尝试）。"""
+        if not str(note or "").strip():
+            return MaefActionResult(
+                outcome="refused",
+                reason="续跑必须带主人的话（note）",
+                round_key=round_key,
+                problems=["续跑必须带主人的话（note）"],
+            )
+        return self._round_action(round_key, "resume", preauth_id=preauth_id, note=note)
+
+    # -- 6. 查状态 --------------------------------------------------------
+
+    def status(self, round_key: str) -> MaefActionResult:
+        """查这一轮现在什么状态（**先查原轮次**，不新建）。"""
+        handle = self.handles.get(round_key)
+        if handle is None:
+            return MaefActionResult(
+                outcome="refused",
+                reason=f"没有这一轮：{round_key}",
+                round_key=round_key,
+                problems=[f"没有这一轮：{round_key}"],
+            )
+        reconciler = handle_mod.Reconciler(self.client, self.handles)
+        result = reconciler.reconcile(round_key)
+        updated = self.handles.get(round_key) or handle
+        return MaefActionResult(
+            outcome=result.outcome,
+            reason=result.reason,
+            round_key=round_key,
+            state=updated.state,
+            run_id=updated.run_id,
+            problems=[] if result.ok else [result.reason],
+            detail={
+                "observed_status": updated.last_status,
+                "evidence_path": updated.evidence_path,
+                "reconciled": bool(result.data.get("reconciled")),
+            },
+        )
+
+    # -- 轮次动作的公共部分 ----------------------------------------------
+
+    def _round_action(
+        self,
+        round_key: str,
+        entry: str,
+        *,
+        preauth_id: str = "",
+        note: str = "",
+    ) -> MaefActionResult:
+        """计划 / 执行 / 续跑：同一段逻辑，不同的入口与动作名。"""
+        handle = self.handles.get(round_key)
+        if handle is None:
+            return MaefActionResult(
+                outcome="refused",
+                reason=f"没有这一轮：{round_key}",
+                round_key=round_key,
+                problems=[f"没有这一轮：{round_key}"],
+            )
+        if not handle.spec_path:
+            return MaefActionResult(
+                outcome="refused",
+                reason="这一轮还没有冻结材料（先发起）",
+                round_key=round_key,
+                state=handle.state,
+                problems=["这一轮还没有冻结材料（先发起）"],
+            )
+        approval_path = handle.approval_path or str(
+            self._round_dir(round_key) / "approval.json"
+        )
+        if not Path(approval_path).exists():
+            return MaefActionResult(
+                outcome="refused",
+                reason="这一轮还没有批准记录（先批准：绑定主人的原话）",
+                round_key=round_key,
+                state=handle.state,
+                problems=["这一轮还没有批准记录（先批准：绑定主人的原话）"],
+            )
+
+        action = guard_mod.action_for(entry)
+        authorization: guard_mod.Authorization | None = None
+        try:
+            authorization = self._authorize(
+                action,
+                preauth_id=preauth_id,
+                cost_cny=None,
+                calls=1,
+                meter=f"round_{entry}",
+            )
+        except guard_mod.GuardError as exc:
+            return MaefActionResult(
+                outcome="refused",
+                reason=str(exc),
+                round_key=round_key,
+                state=handle.state,
+                problems=[str(exc)],
+            )
+
+        guard = ledger_mod.DisciplineGuard(self.client, self.ledger)
+        if entry == "plan":
+            result = self.client.plan(
+                spec_file=handle.spec_path, approval_file=approval_path
+            )
+        elif entry == "run":
+            result = guard.run(
+                spec_file=handle.spec_path,
+                approval_file=approval_path,
+                round_key=round_key,
+            )
+        else:
+            result = guard.resume(
+                spec_file=handle.spec_path,
+                approval_file=approval_path,
+                note=note,
+                round_key=round_key,
+            )
+
+        self._settle(authorization, result, note=f"{entry} 这一轮")
+        updated = handle_mod.record_run_result(self.handles, round_key, result)
+        if entry == "plan" and result.ok:
+            updated = self.handles.observe(
+                round_key,
+                status=STATE_SUBMITTED,
+                state=handle_mod.STATE_ACCEPTED,
+                note="计划已检查（无副作用）",
+            )
+        return MaefActionResult(
+            outcome=result.outcome,
+            reason=result.reason,
+            round_key=round_key,
+            state=updated.state,
+            run_id=updated.run_id,
+            problems=[] if result.ok else [result.reason],
+            authorization=authorization.as_dict(),
+            detail={
+                "called": result.called,
+                "exit_code": result.exit_code,
+                "spec_path": handle.spec_path,
+                "approval_path": approval_path,
+            },
+        )
+
+    # -- 看轮次状态 ------------------------------------------------------
 
     def rounds(self) -> list[MaefRoundView]:
         """轮次清单（引用台账里的，不含结论）。"""
@@ -259,13 +885,14 @@ class MaefPortal:
         """
         items: list[MaefPendingItem] = []
         for handle in self.handles.list_handles():
-            if handle.last_status in (STATE_DONE,):
+            if handle.state == handle_mod.STATE_DONE:
                 continue
             items.append(
                 MaefPendingItem(
                     round_key=handle.round_key,
                     run_id=handle.run_id,
                     status=handle.last_status or STATE_UNKNOWN,
+                    state=handle.state,
                     reason=_pending_reason(handle),
                     evidence_path=handle.evidence_path,
                 )
@@ -283,11 +910,11 @@ class MaefPortal:
         for directory in sorted(root.iterdir()):
             if not directory.is_dir():
                 continue
-            spec_path = directory / "spec.md"
-            if not spec_path.exists():
+            request_path = directory / "owner-request.md"
+            if not request_path.exists():
                 continue
-            text = spec_path.read_text(encoding="utf-8")
-            for gap in _parse_gap_lines(text):
+            text = request_path.read_text(encoding="utf-8")
+            for gap in mat.gap_entries(text):
                 items.append(MaefGapItem(round_key=directory.name, **gap))
         return items
 
@@ -298,53 +925,28 @@ class MaefPortal:
         """入口清单（能传什么/不能做什么/失败语义）。"""
         return entry_specs.describe_all()
 
+    @staticmethod
+    def actions() -> dict[str, str]:
+        """动作名清单（授权范围用这些名字）。"""
+        return dict(guard_mod.ACTIONS)
+
 
 def _pending_reason(handle: handle_mod.RoundHandle) -> str:
     """待决事项的一句话理由。"""
     status = handle.last_status or STATE_UNKNOWN
+    if handle.state == handle_mod.STATE_NOT_SENT:
+        return "这一轮还没发出去（本地就拒，或还没发起）"
+    if handle.state == handle_mod.STATE_UNKNOWN:
+        return "结果未知：保留现场，等下一次对账（不新建轮次、不换编号）"
     if status == handle_mod.OBS_RUNNING:
         return "这一轮还在跑，等它出结论"
     if status == handle_mod.OBS_REFUSED:
         return "这一轮被拒或没跑完（合法结果），等主人决定要不要另起一轮"
     if status == handle_mod.OBS_FAILED:
         return "这一轮出错（可能是超时），先查原轮次，不新建轮次"
-    if status == STATE_SUBMITTED:
+    if handle.state == handle_mod.STATE_ACCEPTED:
         return "材料已冻结，等 MAEF 那边往下走"
     return "状态未知，保留现场，等下一次对账"
-
-
-def _parse_gap_lines(spec_text: str) -> list[dict[str, str]]:
-    """从口径文件里把每条补齐切出来（靠标注前缀分辨，不靠猜）。"""
-    out: list[dict[str, str]] = []
-    for line in spec_text.splitlines():
-        stripped = line.strip()
-        if not stripped.startswith(mat.GAP_MARK):
-            continue
-        body = stripped[len(mat.GAP_MARK) :].strip()
-        # 第一条带序号（"1. 缺的是：…"），把序号去掉
-        if body[:1].isdigit() and "." in body[:4]:
-            body = body.split(".", 1)[1].strip()
-        if body.startswith("缺的是："):
-            out.append({"kind": "", "missing": body[len("缺的是：") :].strip()})
-        elif body.startswith("补的是：") and out:
-            out[-1]["filled"] = body[len("补的是：") :].strip()
-        elif body.startswith("依据：") and out:
-            rest = body[len("依据：") :].strip()
-            kind = ""
-            if rest.endswith("）") and "（类别：" in rest:
-                kind = rest.split("（类别：", 1)[1].rstrip("）").strip()
-                rest = rest.split("（类别：", 1)[0].strip()
-            out[-1]["basis"] = rest
-            out[-1]["kind"] = kind
-    return [
-        {
-            "kind": item.get("kind", ""),
-            "missing": item.get("missing", ""),
-            "filled": item.get("filled", ""),
-            "basis": item.get("basis", ""),
-        }
-        for item in out
-    ]
 
 
 def _make_client(*, offline: bool) -> Any:

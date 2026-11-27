@@ -138,13 +138,20 @@ const ApClient = (() => {
     ),
 
     // --- 数字分身 / MAEF --------------------------------------------------
-    // 四件事：发起、看轮次状态、看待决事项、呈报缺口。
+    // 一条轮次的五步：发起、批准、计划、执行、续跑；外加查状态。
+    // **所有出口都传同一份授权**（preauth_id）：没有它就没有预授权凭据。
     maefSubmit: payload => request('POST', '/v1/maef/submit', { body: payload }),
     maefRounds: () => request('GET', '/v1/maef/rounds'),
     maefRound: key => request('GET', '/v1/maef/rounds/' + encodeURIComponent(key)),
     maefPending: () => request('GET', '/v1/maef/pending'),
     maefGaps: () => request('GET', '/v1/maef/gaps'),
     maefEntries: () => request('GET', '/v1/maef/entries'),
+    maefActions: () => request('GET', '/v1/maef/actions'),
+    maefApproval: (key, payload) => request('POST', '/v1/maef/rounds/' + encodeURIComponent(key) + '/approval', { body: payload || {} }),
+    maefPlan: (key, preauthId) => request('POST', '/v1/maef/rounds/' + encodeURIComponent(key) + '/plan', { body: { preauth_id: preauthId || '', note: '' } }),
+    maefRun: (key, preauthId) => request('POST', '/v1/maef/rounds/' + encodeURIComponent(key) + '/run', { body: { preauth_id: preauthId || '', note: '' } }),
+    maefResume: (key, note, preauthId) => request('POST', '/v1/maef/rounds/' + encodeURIComponent(key) + '/resume', { body: { preauth_id: preauthId || '', note: note || '' } }),
+    maefStatus: key => request('GET', '/v1/maef/rounds/' + encodeURIComponent(key) + '/status'),
 
     // --- 预授权（身份 ≠ 授权）-------------------------------------------
     // 登记 = 给权限；查看 = 读。撤销立刻生效。

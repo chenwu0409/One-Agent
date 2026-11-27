@@ -332,6 +332,11 @@
       <h3>发起一次（原话逐字 + 补齐）</h3>
       <div class="card">
         <div class="body">
+          <div style="margin-bottom:8px">
+            <label class="note">凭哪份预授权（可选，但选了就得覆盖 maef.submit）</label>
+            <select id="twin-preauth" style="width:260px"></select>
+            <span class="note" id="twin-preauth-note"></span>
+          </div>
           <textarea id="twin-request" style="width:100%;min-height:70px"
             placeholder="主人的原话，逐字写，别润色…"></textarea>
           <div style="margin-top:8px">
@@ -341,6 +346,20 @@
             <input id="twin-gap-basis" placeholder="依据是什么" style="width:220px" />
             <button onclick="submitTwin()">发起</button>
           </div>
+          <details style="margin-top:8px">
+            <summary class="note">这一轮的宿主输入（缺项从 config/maef.yaml 的 maef.round 读）</summary>
+            <div style="margin-top:6px">
+              <input id="twin-task-ref" placeholder="任务卡（如 B1-S1-CT）" style="width:180px" />
+              <input id="twin-project-dir" placeholder="项目目录" style="width:220px" />
+              <input id="twin-provider" placeholder="provider" style="width:160px" />
+              <input id="twin-model" placeholder="模型" style="width:180px" />
+              <input id="twin-instance-port" placeholder="实例端口" style="width:100px" />
+              <input id="twin-core-port" placeholder="Core 端口" style="width:100px" />
+              <input id="twin-profile" placeholder="常设授权档" style="width:220px" />
+              <input id="twin-native-binary" placeholder="原生运行时" style="width:220px" />
+              <input id="twin-instruction-file" placeholder="指令文件" style="width:220px" />
+            </div>
+          </details>
           <div class="note" style="margin-top:6px">
             原话逐字冻结；补齐只许补事实、不许补方向，每条都要有依据。
           </div>
@@ -847,7 +866,7 @@ function switchTab(name) {
   if (name === 'audit') loadAudit();
   if (name === 'tenants') loadTenants();
   if (name === 'eval') { loadEvalSamples(); loadEvalCycle(); }
-  if (name === 'twin') loadTwin();
+  if (name === 'twin') { loadTwin(); loadTwinPreauth(); }
   if (name === 'preauth') loadPreauth();
 }
 
@@ -1293,6 +1312,60 @@ function twinStatusWord(s) {
   return '状态未知';
 }
 
+/* 轮次走到哪一步了（五种状态，别用换编号的方式掩盖） */
+function twinStateWord(s) {
+  if (s === 'not_sent') return '未发出';
+  if (s === 'accepted') return '已接收';
+  if (s === 'running') return '执行中';
+  if (s === 'done') return '完成';
+  if (s === 'unknown') return '结果未知';
+  return '未发出';
+}
+
+/* 预授权下拉：只列还有效的；不选就是"没有预授权凭据" */
+async function loadTwinPreauth() {
+  const sel = document.getElementById('twin-preauth');
+  const note = document.getElementById('twin-preauth-note');
+  if (!sel) return;
+  try {
+    const d = await ApClient.preauthList({ include_all: false });
+    const items = d.items || [];
+    let html = '<option value="">（不凭预授权：走当场身份闸门）</option>';
+    items.forEach(p => {
+      html += '<option value="' + esc(p.id) + '">' + esc(p.id)
+        + '（' + esc((p.scope || []).join('、')) + '）</option>';
+    });
+    sel.innerHTML = html;
+    note.textContent = items.length ? '有 ' + items.length + ' 份有效预授权' : '现在没有有效预授权';
+  } catch (e) {
+    sel.innerHTML = '<option value="">（读不到预授权台账）</option>';
+    note.textContent = '读不到预授权台账：' + (e.message || e);
+  }
+}
+
+function twinInput(id) {
+  const el = document.getElementById(id);
+  return el ? el.value.trim() : '';
+}
+
+function twinRoundInputs() {
+  const inputs = {
+    task_ref: twinInput('twin-task-ref'),
+    project_dir: twinInput('twin-project-dir'),
+    provider: twinInput('twin-provider'),
+    model: twinInput('twin-model'),
+    profile: twinInput('twin-profile'),
+    native_binary: twinInput('twin-native-binary'),
+    instruction_file: twinInput('twin-instruction-file'),
+  };
+  const instancePort = parseInt(twinInput('twin-instance-port'), 10);
+  const corePort = parseInt(twinInput('twin-core-port'), 10);
+  if (instancePort) inputs.instance_port = instancePort;
+  if (corePort) inputs.core_port = corePort;
+  Object.keys(inputs).forEach(k => { if (!inputs[k]) delete inputs[k]; });
+  return inputs;
+}
+
 async function submitTwin() {
   const box = document.getElementById('twin-submit');
   const status = document.getElementById('twin-status');
@@ -1313,14 +1386,25 @@ async function submitTwin() {
     return;
   }
   status.textContent = '提交中…';
+  const payload = {
+    request_text: requestText,
+    gaps: gaps,
+    preauth_id: twinInput('twin-preauth'),
+  };
+  const roundInputs = twinRoundInputs();
+  Object.keys(roundInputs).forEach(k => { payload[k] = roundInputs[k]; });
   try {
-    const d = await ApClient.maefSubmit({ request_text: requestText, gaps: gaps });
+    const d = await ApClient.maefSubmit(payload);
     const okCls = d.outcome === 'ok' ? 'ok' : 'warn';
     let html = '<div class="note ' + okCls + '">结果：' + esc(d.outcome)
       + '（' + esc(d.reason || '-') + '）</div>';
     html += '<div class="note">轮次号：' + esc(d.round_key || '-')
       + ' · 补齐 ' + (d.gap_count || 0) + ' 条 · 回读核对：'
       + (d.verified ? '一致' : '对不上') + '</div>';
+    if (d.task_ref) {
+      html += '<div class="note">任务卡：' + esc(d.task_ref)
+        + '（验收条目：' + esc((d.acceptance_ac_ids || []).join('、') || '-') + '）</div>';
+    }
     (d.problems || []).forEach(p => {
       html += '<div class="note err">' + esc(p) + '</div>';
     });
@@ -1331,6 +1415,57 @@ async function submitTwin() {
     status.textContent = '';
     box.innerHTML = '<div class="empty">提交失败：' + esc(e.message || e) + '</div>';
   }
+}
+
+/* 一次轮次动作：批准 / 计划 / 执行 / 续跑 / 查状态 */
+async function twinAction(key, action, arg) {
+  const status = document.getElementById('twin-status');
+  const preauth = twinInput('twin-preauth');
+  status.textContent = action + ' …';
+  try {
+    let d;
+    if (action === 'approval') {
+      d = await ApClient.maefApproval(key, {
+        owner_words_file: arg.wordsFile,
+        answer_source: arg.answerSource,
+        preauth_id: preauth,
+      });
+    } else if (action === 'plan') {
+      d = await ApClient.maefPlan(key, preauth);
+    } else if (action === 'run') {
+      d = await ApClient.maefRun(key, preauth);
+    } else if (action === 'resume') {
+      d = await ApClient.maefResume(key, arg, preauth);
+    } else {
+      d = await ApClient.maefStatus(key);
+    }
+    let html = '<div class="note ' + (d.outcome === 'ok' ? 'ok' : 'warn') + '">'
+      + action + '：' + esc(d.outcome) + '（' + esc(d.reason || '-') + '）</div>';
+    (d.problems || []).forEach(p => {
+      html += '<div class="note err">' + esc(p) + '</div>';
+    });
+    document.getElementById('twin-submit').innerHTML = html;
+    status.textContent = action + ' 完成';
+    loadTwin();
+  } catch (e) {
+    status.textContent = '';
+    document.getElementById('twin-submit').innerHTML =
+      '<div class="empty">' + action + ' 失败：' + esc(e.message || e) + '</div>';
+  }
+}
+
+function twinApprove(key) {
+  const wordsFile = window.prompt('主人的原话在哪个文件？（助手不代签，要主人的原话文件）');
+  if (!wordsFile) return;
+  const answerSource = window.prompt('答案的来源？（谁说的、什么时候说的）');
+  if (!answerSource) return;
+  twinAction(key, 'approval', { wordsFile: wordsFile, answerSource: answerSource });
+}
+
+function twinResume(key) {
+  const note = window.prompt('要把主人的哪句话交回这一轮？（续跑必须带主人的话）');
+  if (!note) return;
+  twinAction(key, 'resume', note);
 }
 
 async function loadTwin() {
@@ -1365,13 +1500,22 @@ async function loadTwin() {
     if (!roundItems.length) {
       rh += '<div class="empty">还没有轮次。</div>';
     } else {
-      rh += '<table><tr><th>轮次</th><th>MAEF 轮次号</th><th>状态</th><th>证据位置</th><th></th></tr>';
+      rh += '<table><tr><th>轮次</th><th>MAEF 轮次号</th><th>走到哪一步</th><th>状态</th>'
+        + '<th>授权</th><th>证据位置</th><th></th></tr>';
       roundItems.forEach(r => {
         rh += '<tr><td>' + esc(r.round_key) + '</td>'
           + '<td>' + esc(r.run_id || '-') + '</td>'
+          + '<td>' + esc(twinStateWord(r.state)) + '</td>'
           + '<td>' + esc(twinStatusWord(r.last_status)) + '</td>'
+          + '<td>' + esc(r.preauth_id || r.authorization_kind || '-') + '</td>'
           + '<td>' + esc(r.evidence_path || '-') + '</td>'
-          + '<td><button onclick="reconcileTwin(\'' + jesc(r.round_key) + '\')">查原轮次</button></td></tr>';
+          + '<td>'
+          + '<button onclick="twinAction(\'' + jesc(r.round_key) + '\', \'status\')">查状态</button> '
+          + '<button onclick="twinApprove(\'' + jesc(r.round_key) + '\')">批准</button> '
+          + '<button onclick="twinAction(\'' + jesc(r.round_key) + '\', \'plan\')">计划</button> '
+          + '<button onclick="twinAction(\'' + jesc(r.round_key) + '\', \'run\')">执行</button> '
+          + '<button onclick="twinResume(\'' + jesc(r.round_key) + '\')">续跑</button>'
+          + '</td></tr>';
       });
       rh += '</table>';
     }
