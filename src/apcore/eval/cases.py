@@ -783,6 +783,95 @@ class ExportReport:
         )
 
 
+@dataclass
+class PromotionReport:
+    """一次晋级的结果。
+
+    - `promoted`：晋级后的文件路径（没晋级成就是空）；
+    - `skipped`：没晋级成的原因（业务说法）；
+    - `residual`：重新脱敏后仍疑似敏感的内容（机器认得出的那些）。
+    """
+
+    promoted: Path | None = None
+    skipped: list[str] = field(default_factory=list)
+    residual: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return self.promoted is not None
+
+    @property
+    def summary(self) -> str:
+        if self.ok:
+            return "已晋级为人工入库样本"
+        return "未晋级：" + "；".join(self.skipped)
+
+
+def promote_case(
+    case_id: str,
+    *,
+    note: str = "",
+    directory: Path | None = None,
+) -> PromotionReport:
+    """把一条自动收录的样本晋级为人工入库样本。
+
+    自动收录负责"广撒网捞真样本"，晋级负责"精挑细选钉基线"——
+    两条路合成一条完整的流水线。晋级做三件事：
+
+    1. **再脱敏一次**：自动收录时脱过一遍，但人可能手工改过文件，
+       改的过程里手滑贴进密钥是常事。晋级时重新过一遍脱敏。
+    2. **够格复核**：不够格的样本不值得钉进基线（它只会稀释指标）。
+    3. **换身份**：落进 `eval/samples/real/`（进版本管理），
+       来源标成人工，状态标成"人工认定够格"——判据不再推翻这个决定。
+
+    业务机密（客户名、金额、内部地址）机器认不出，那部分靠人过一眼：
+    晋级前请自己看一眼样本内容。
+    """
+    from .redact import looks_sensitive
+
+    report = PromotionReport()
+
+    found = find_case(case_id, directory or auto_samples_dir())
+    if found is None:
+        report.skipped.append(f"自动收录目录里没有这条样本：{case_id}")
+        return report
+    case, path = found
+
+    if case.source != "auto":
+        report.skipped.append("这条已经是人工入库样本了，不需要晋级")
+        return report
+
+    # 够格复核：判据 + 人工豁免都认，才值得钉进基线
+    verdict = assess_case(case)
+    if not verdict.ok:
+        report.skipped.append("按够格判据不够格：" + "；".join(verdict.reasons))
+        return report
+
+    # 再脱敏一次：人可能手工改过文件，手滑贴进密钥是常事。
+    # 落盘时 save_real_case 会统一脱敏，这里只负责**检查**脱敏后还剩什么。
+    for msg in case.messages:
+        content = msg.get("content", "") if isinstance(msg, dict) else getattr(msg, "content", "")
+        if not isinstance(content, str) or not content:
+            continue
+        if looks_sensitive(redact_text(content)):
+            report.residual.append(content[:60])
+
+    case.source = "real"
+    case.status = STATUS_ACTIVE
+    case.status_reason = note.strip() or "人工晋级"
+    if note.strip():
+        case.notes = (case.notes + f"\n晋级备注：{note.strip()}").strip()
+
+    target = save_real_case(case, real_samples_dir())
+    # 自动目录里那份删掉：内容已经进了人工目录，留着只是同一份对话存两遍
+    try:
+        path.unlink()
+    except OSError:
+        pass
+    report.promoted = target
+    return report
+
+
 def export_real_cases(
     thread_ids: Sequence[str],
     *,

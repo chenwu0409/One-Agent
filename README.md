@@ -305,6 +305,7 @@ snapshot_mode: summary           # summary=自动只留摘要；full=自动落�
 .\.venv\Scripts\python.exe -m apcore.cli eval compress --out docs/eval  # 顺便落盘
 .\.venv\Scripts\python.exe -m apcore.cli eval export-real              # 把真实对话收进评测集（只收够格的）
 .\.venv\Scripts\python.exe -m apcore.cli eval audit                    # 体检：每条样本够不够格
+.\.venv\Scripts\python.exe -m apcore.cli eval promote real-<线程号>    # 把自动样本晋级为人工入库样本
 ```
 
 ### 评测集自动吸收你真干活的对话
@@ -379,6 +380,35 @@ snapshot_mode: summary           # summary=自动只留摘要；full=自动落�
 
 `doctor` 第 29 项会验这条链路：不够格的样本不计入统计但仍在报告里标注原因、
 降级保留文件、人工标注生效并写回文件、真实样本库未被触碰。
+
+### 晋级：把自动捞到的样本钉进基线
+
+自动收录负责**广撒网捞真样本**，晋级负责**精挑细选钉基线**——两条路合成
+一条完整的流水线：
+
+```powershell
+# 看哪些自动样本可以晋级
+.\.venv\Scripts\python.exe -m apcore.cli eval audit
+
+# 晋级某一条：落进 eval/samples/real/、来源标成人工、进版本管理、进基线
+.\.venv\Scripts\python.exe -m apcore.cli eval promote real-abc123 --note "手工核对过"
+```
+
+晋级时做三件事：
+
+- **再脱敏一次**——自动收录时脱过一遍，但人可能手工改过文件，
+  改的过程里手滑贴进密钥是常事；
+- **够格复核**——不够格的样本不值得钉进基线（它只会稀释指标）；
+- **换身份**——落进人工目录、来源标成人工、判据不再推翻这个决定。
+
+晋级后要重新生成基线，它才真正进那根钉子：
+
+```powershell
+.\.venv\Scripts\python.exe -m apcore.cli eval compress --update-baseline eval\baseline\compression.json
+```
+
+`doctor` 第 30 项会验这条链路：不够格的拒绝晋级、够格的落进人工目录、
+来源改人工、重新脱敏过、自动目录不留副本、真实样本库未被触碰。
 
 > **自动脱敏挡得住技术凭据，挡不住业务机密。**
 > 密钥、令牌、邮箱、用户主目录会被自动抹掉；但客户名、金额、内部地址这类

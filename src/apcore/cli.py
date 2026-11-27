@@ -404,6 +404,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("评测样本体检与清退", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 30. 人工样本晋级通道 ==")
+    try:
+        ok_all = _doctor_eval_promote(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("人工样本晋级通道", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -2782,6 +2788,33 @@ def cmd_eval_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_promote(args: argparse.Namespace) -> int:
+    """把一条自动收录的样本晋级为人工入库样本（进版本管理、进基线）。
+
+    自动收录负责广撒网捞真样本，晋级负责精挑细选钉基线。
+    晋级时会再脱敏一次（人可能手工改过文件，手滑贴进密钥是常事），
+    并复核够不够格。
+    """
+    from .eval import cases as case_mod
+
+    report = case_mod.promote_case(args.case_id, note=getattr(args, "note", "") or "")
+
+    if report.residual:
+        print("以下内容重新脱敏后仍疑似敏感，请人工确认后再入库：")
+        for item in report.residual:
+            print(f"  - {item}")
+
+    if not report.ok:
+        print(report.summary)
+        return 1
+
+    print(f"已晋级: {report.promoted}")
+    print("它现在进版本管理、来源标成人工，够格判据不再推翻这个决定。")
+    print("下一步：重新生成基线，让它进入回归基线——")
+    print("  python -m apcore.cli eval compress --update-baseline eval\\baseline\\compression.json")
+    return 0
+
+
 def cmd_eval_export(args: argparse.Namespace) -> int:
     """把状态库里的真实对话脱敏后收进评测集。
 
@@ -3119,6 +3152,159 @@ def _doctor_eval_audit(ok_all: bool) -> bool:
     return ok_all
 
 
+def _doctor_eval_promote(ok_all: bool) -> bool:
+    """人工样本晋级通道自检：自动样本 → 人工入库 → 进版本管理、进基线。
+
+    这条通道串起了两件事：自动收录负责"广撒网捞真样本"，
+    晋级负责"精挑细选钉基线"。要防的是：
+    - **晋级的样本没脱敏干净**（人手工改过文件，手滑贴进密钥很常见）；
+    - **晋级后身份没换干净**（还留在自动目录、来源还是 auto，
+      那样它既不进版本管理也不进基线，晋级等于没做）；
+    - **不够格的样本被钉进基线**（那只会稀释指标）。
+
+    全程在临时样本库里跑，不碰真实的 `eval/samples/`。
+    """
+    import os
+    import tempfile
+
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+    from .eval import cases as case_mod
+    from .eval.baseline import PINNED_SOURCES
+
+    good_msgs = [
+        HumanMessage(content="帮我看看 src/apcore/graph.py:42 的上下文装配逻辑有没有漏"),
+        AIMessage(
+            content="先读文件。",
+            tool_calls=[
+                {"name": "read_file", "args": {"path": "src/apcore/graph.py"}, "id": "c1"}
+            ],
+        ),
+        ToolMessage(
+            content="def build_payload(...):\n    # 见 src/apcore/graph.py:42\n",
+            tool_call_id="c1",
+            name="read_file",
+        ),
+        AIMessage(content="装配逻辑在 src/apcore/graph.py:42，已读到。"),
+        HumanMessage(content="那把 src/apcore/memory/compress.py:120 的摘要卡也看一下"),
+        AIMessage(
+            content="好。",
+            tool_calls=[
+                {
+                    "name": "read_file",
+                    "args": {"path": "src/apcore/memory/compress.py"},
+                    "id": "c2",
+                }
+            ],
+        ),
+        ToolMessage(
+            content="def make_digest(...):\n    # 见 src/apcore/memory/compress.py:120\n",
+            tool_call_id="c2",
+            name="read_file",
+        ),
+        AIMessage(content="摘要卡逻辑在 src/apcore/memory/compress.py:120。"),
+    ]
+    smoke_msgs = [
+        HumanMessage(content="说句话"),
+        AIMessage(content="在。"),
+        HumanMessage(content="说句话"),
+        AIMessage(content="在。"),
+    ]
+
+    old_samples = os.environ.get("AP_EVAL_SAMPLES_DIR", "")
+    real_samples_before = _sample_dir_signature()
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-promote-") as tmp:
+        os.environ["AP_EVAL_SAMPLES_DIR"] = str(Path(tmp) / "samples")
+        get_settings.cache_clear()
+        try:
+            auto_dir = case_mod.auto_samples_dir()
+            auto_dir.mkdir(parents=True, exist_ok=True)
+
+            # 一条够格的自动样本
+            good = case_mod.EvalCase(
+                case_id="real-promote-good",
+                title="要晋级的样本",
+                profile="m27",
+                messages=list(good_msgs),
+                facts=case_mod._facts_from_messages(good_msgs),
+                source="auto",
+            )
+            auto_path = case_mod.save_real_case(good, auto_dir)
+
+            # 人手工改过文件，手滑贴进了一个密钥——晋级时必须重新脱敏
+            payload = json.loads(auto_path.read_text(encoding="utf-8"))
+            payload["messages"].append(
+                {"type": "human", "content": "密钥是 sk-plaintext-secret-999"}
+            )
+            auto_path.write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+
+            # 一条不够格的自动样本
+            smoke = case_mod.EvalCase(
+                case_id="real-promote-smoke",
+                title="冒烟样本",
+                profile="m27",
+                messages=list(smoke_msgs),
+                facts=case_mod._facts_from_messages(smoke_msgs),
+                source="auto",
+            )
+            case_mod.save_real_case(smoke, auto_dir)
+
+            # ① 不够格的样本不许晋级
+            bad = case_mod.promote_case("real-promote-smoke")
+            assert not bad.ok, "不够格的样本被晋级了——它只会稀释基线"
+            assert bad.skipped, "拒绝了却没说明为什么"
+
+            # ② 够格的能晋级
+            report = case_mod.promote_case("real-promote-good", note="自检晋级")
+            assert report.ok, f"够格的样本没晋级成：{report.summary}"
+            target = report.promoted
+            assert target is not None and target.exists(), "晋级后文件不在人工目录里"
+            assert target.parent == case_mod.real_samples_dir(), (
+                f"晋级后没落进人工入库目录：{target.parent}"
+            )
+
+            # ③ 身份换干净了：来源是人工、自动目录里那份没了
+            blob = target.read_text(encoding="utf-8")
+            assert '"source": "real"' in blob, "晋级后来源没改成人工"
+            assert "sk-plaintext-secret-999" not in blob, "晋级时没重新脱敏"
+            assert not auto_path.exists(), "自动目录里那份还在——同一份对话存了两遍"
+
+            # ④ 进版本管理、进基线
+            loaded = case_mod.load_real_cases(case_mod.real_samples_dir())
+            promoted = next((c for c in loaded if c.case_id == "real-promote-good"), None)
+            assert promoted is not None, "晋级后的样本读不回来"
+            assert promoted.source == "real", "晋级后来源不是人工"
+            assert promoted.source in PINNED_SOURCES, "晋级后没进基线的样本集合"
+
+            # ⑤ 判据不再推翻人的决定（人工认定够格）
+            from .eval.intake import assess_case
+
+            assert assess_case(promoted).ok, "晋级后判据把人工的决定推翻了"
+
+            # ⑥ 重复晋级要说清为什么
+            again = case_mod.promote_case("real-promote-good")
+            assert not again.ok, "已经晋级过的样本又被晋级了一次"
+
+        finally:
+            if old_samples:
+                os.environ["AP_EVAL_SAMPLES_DIR"] = old_samples
+            else:
+                os.environ.pop("AP_EVAL_SAMPLES_DIR", None)
+            get_settings.cache_clear()
+
+    # ⑦ 真实样本库一个字节都没动
+    assert _sample_dir_signature() == real_samples_before, "真实样本库被自检改了"
+
+    _ok(
+        "人工样本晋级通道",
+        "实测：不够格的样本拒绝晋级；够格的晋级后落进人工目录、来源改人工、"
+        "重新脱敏过、自动目录不留副本、进基线集合；真实样本库未被触碰",
+    )
+    return ok_all
+
+
 def _seed_thread(store, thread_id: str, messages) -> None:
     """往临时状态库里塞一条对话（自检与回归测试用）。"""
     from langgraph.checkpoint.base import empty_checkpoint
@@ -3336,6 +3522,13 @@ def main(argv: list[str] | None = None) -> int:
     p_ea.add_argument("--activate", default="", help="把某条样本标成够格（判据不再推翻）")
     p_ea.add_argument("--reason", default="", help="标注理由（写进样本文件）")
     p_ea.set_defaults(func=cmd_eval_audit)
+
+    p_ep = p_eval_sub.add_parser(
+        "promote", help="把自动收录的样本晋级为人工入库样本（进版本管理、进基线）"
+    )
+    p_ep.add_argument("case_id", help="要晋级的样本名（如 real-<线程号>）")
+    p_ep.add_argument("--note", default="", help="晋级备注（写进样本文件）")
+    p_ep.set_defaults(func=cmd_eval_promote)
 
     args = parser.parse_args(argv)
     # 命令行也在租户作用域里跑：默认租户 = 本机自用，其它租户数据互不可见

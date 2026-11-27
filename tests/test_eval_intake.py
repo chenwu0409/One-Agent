@@ -462,3 +462,82 @@ def test_intent_threshold_is_shared_between_judgement_and_facts():
     assert not case_mod._facts_from_messages(messages, min_intent_chars=th.min_intent_chars)
     long_msg = [HumanMessage(content="帮我看看 src/apcore/graph.py:42 的上下文装配")]
     assert case_mod._facts_from_messages(long_msg, min_intent_chars=th.min_intent_chars)
+
+
+# ------------------------------------------------- 晋级通道（第 2 项）
+
+def test_auto_sample_can_be_promoted_to_curated(tmp_path, monkeypatch):
+    """自动样本能晋级成人工入库样本：换目录、换来源、进版本管理。"""
+    from apcore.eval.baseline import PINNED_SOURCES
+
+    samples = tmp_path / "samples"
+    auto_dir = samples / "auto"
+    auto_dir.mkdir(parents=True)
+    case_mod.save_real_case(_sample("real-t1", _good_messages(), source="auto"), auto_dir)
+
+    monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
+    get_settings.cache_clear()
+    try:
+        report = case_mod.promote_case("real-t1", note="值得钉进基线")
+        assert report.ok, report.summary
+        target = report.promoted
+        assert target is not None and target.exists()
+        assert target.parent == case_mod.real_samples_dir(), "晋级后没落进人工目录"
+
+        loaded = case_mod.load_real_cases(case_mod.real_samples_dir())
+        assert len(loaded) == 1
+        assert loaded[0].source == "real", "晋级后来源没改成人工"
+        assert loaded[0].source in PINNED_SOURCES, "晋级后没进基线的样本集合"
+        assert loaded[0].status_reason == "值得钉进基线"
+
+        # 自动目录里那份不留副本：同一份对话不该存两遍
+        assert not (auto_dir / "real-t1.json").exists()
+    finally:
+        get_settings.cache_clear()
+
+
+def test_unqualified_auto_sample_cannot_be_promoted(tmp_path, monkeypatch):
+    """不够格的样本不许晋级——钉进基线只会稀释指标。"""
+    samples = tmp_path / "samples"
+    auto_dir = samples / "auto"
+    auto_dir.mkdir(parents=True)
+    case_mod.save_real_case(_sample("real-t2", _smoke_messages(), source="auto"), auto_dir)
+
+    monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
+    get_settings.cache_clear()
+    try:
+        report = case_mod.promote_case("real-t2")
+        assert not report.ok
+        assert report.skipped, "拒绝了却没说明为什么"
+        assert (auto_dir / "real-t2.json").exists(), "被拒的样本不该被动过"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_promotion_redacts_again(tmp_path, monkeypatch):
+    """晋级时再脱敏一次：人手工改过文件，手滑贴进密钥是常事。"""
+    samples = tmp_path / "samples"
+    auto_dir = samples / "auto"
+    auto_dir.mkdir(parents=True)
+    path = case_mod.save_real_case(
+        _sample("real-t3", _good_messages(), source="auto"), auto_dir
+    )
+
+    # 模拟"人手工改过文件，手滑贴进一个密钥"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["messages"].append(
+        {"type": "human", "content": "密钥是 sk-plaintext-secret-999"}
+    )
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+    monkeypatch.setenv("AP_EVAL_SAMPLES_DIR", str(samples))
+    get_settings.cache_clear()
+    try:
+        report = case_mod.promote_case("real-t3")
+        assert report.ok, report.summary
+        blob = report.promoted.read_text(encoding="utf-8")
+        assert "sk-plaintext-secret-999" not in blob, "晋级时没重新脱敏"
+    finally:
+        get_settings.cache_clear()
