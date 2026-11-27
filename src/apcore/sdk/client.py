@@ -37,6 +37,10 @@ from ..contract import (
     ConstitutionView,
     CredentialRequest,
     CredentialState,
+    EvalCollectRequest,
+    EvalCollectView,
+    EvalReportView,
+    EvalSamplesView,
     Event,
     HealthView,
     ModelTestRequest,
@@ -440,6 +444,27 @@ class ApcoreClient(BaseClient):
     def scan_secrets(self) -> SecretScanReport:
         """脱敏体检：日志与 trace 里有没有明文密钥漏进去。"""
         return SecretScanReport(**self._request("POST", "/v1/audit/scan"))
+
+    # --- 评测 ---------------------------------------------------------------
+
+    def eval_samples(self) -> EvalSamplesView:
+        """样本库现状：有多少样本、分别来自哪里、哪些没计入统计。"""
+        return EvalSamplesView(**self._request("GET", "/v1/eval/samples"))
+
+    def eval_report(self, profile: str = "") -> EvalReportView:
+        """跑一遍评测，返回红线存活率、可见率与逐样本判定。"""
+        params = {"profile": profile} if profile else None
+        return EvalReportView(**self._request("GET", "/v1/eval/report", params=params))
+
+    def eval_collect(self, thread_ids: list[str] | None = None) -> EvalCollectView:
+        """把状态库里的真实对话收进评测集。
+
+        `thread_ids` 留空 = 收本租户状态库里的全部对话。
+        """
+        req = EvalCollectRequest(thread_ids=list(thread_ids or []))
+        return EvalCollectView(
+            **self._request("POST", "/v1/eval/collect", json_body=req.model_dump())
+        )
 
     # --- 生产化运维 ----------------------------------------------------------
 
@@ -886,6 +911,36 @@ class LocalClient(BaseClient):
         with self._scope():
             try:
                 return service.scan_secrets(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    # --- 评测 ---------------------------------------------------------------
+
+    def eval_samples(self) -> EvalSamplesView:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.eval_samples(self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def eval_report(self, profile: str = "") -> EvalReportView:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.eval_report(self._identity, profile=profile)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def eval_collect(self, thread_ids: list[str] | None = None) -> EvalCollectView:
+        from .. import service
+
+        req = EvalCollectRequest(thread_ids=list(thread_ids or []))
+        with self._scope():
+            try:
+                return service.eval_collect(self._identity, req)
             except service.ServiceError as exc:
                 raise self._to_error(exc) from exc
 

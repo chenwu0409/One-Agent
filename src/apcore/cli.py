@@ -422,6 +422,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         ok_all = _fail("业务机密脱敏规则", f"{type(exc).__name__}: {exc}") and ok_all
 
+    print("== 33. 评测的对外接口与控制台面板 ==")
+    try:
+        ok_all = _doctor_eval_interfaces(ok_all)
+    except Exception as exc:  # noqa: BLE001
+        ok_all = _fail("评测的对外接口与控制台面板", f"{type(exc).__name__}: {exc}") and ok_all
+
     print()
     print("结论：" + ("全部通过，框架可用。" if ok_all else "存在失败项，先修再跑真任务。"))
     return 0 if ok_all else 1
@@ -3612,6 +3618,184 @@ keep:
         "业务机密脱敏规则",
         "实测：关键词/正则/域名三类规则生效，白名单放过的内容不脱、"
         "证据指针保住，内置技术凭据脱敏不受影响，命中的规则记进样本备注",
+    )
+    return ok_all
+
+
+def _doctor_eval_interfaces(ok_all: bool) -> bool:
+    """评测对外接口自检：HTTP、SDK、控制台三处说的是同一套话。
+
+    这条能力是"评测集自动吸收真实干活样本"的出口——主人要在控制台上
+    点一下就能看到样本库现状、看到红线存活率、把真干活的对话收进来。
+    出口堵了，前面所有自动化都白搭。
+
+    这里实测五件事：
+    - HTTP 三个接口都在，且返回结构对；
+    - SDK 两个实现（走网络的、进程内的）都带上了这三个方法；
+    - 控制台有"评测"标签，薄客户端里有对应方法；
+    - 权限档沿用既有两档：看与拉报告要 `read`，收录要 `manage_ops`；
+    - 收录走的是同一条"够格判据"链路：够格的收下，冒烟的拒掉并说清理由。
+
+    全程在临时目录里跑，不碰真实的样本库与状态库。
+    """
+    import os
+    import tempfile
+
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+    from starlette.testclient import TestClient
+
+    from .api import app
+    from .sdk.client import ApcoreClient, LocalClient
+    from .settings import get_settings
+    from .webui import client_js, console_page
+
+    html = console_page()
+    js = client_js()
+
+    # ① 控制台上有"评测"这个标签和它的面板
+    assert 'id="tab-eval"' in html, "控制台缺评测标签"
+    assert 'id="panel-eval"' in html, "控制台缺评测面板"
+
+    # ② 薄客户端里有对应的方法（页面里不自己拼 URL）
+    for method in ("evalSamples", "evalReport", "evalCollect"):
+        assert method in js, f"薄客户端缺方法 {method}"
+
+    # ③ SDK 两个实现都带上了这三个方法
+    for name in ("ApcoreClient", "LocalClient"):
+        cls = ApcoreClient if name == "ApcoreClient" else LocalClient
+        for method in ("eval_samples", "eval_report", "eval_collect"):
+            assert hasattr(cls, method), f"{name} 缺方法 {method}"
+
+    # 够格的对话：有真诉求、有可核对的证据指针、消息够多
+    good_msgs = [
+        HumanMessage(content="帮我看看 src/apcore/graph.py:42 的上下文装配逻辑有没有漏"),
+        AIMessage(
+            content="先读文件。",
+            tool_calls=[
+                {"name": "read_file", "args": {"path": "src/apcore/graph.py"}, "id": "c1"}
+            ],
+        ),
+        ToolMessage(
+            content="def build_payload(...):\n    # 见 src/apcore/graph.py:42\n",
+            tool_call_id="c1",
+            name="read_file",
+        ),
+        AIMessage(content="装配逻辑在 src/apcore/graph.py:42，已读到。"),
+        HumanMessage(content="那把 src/apcore/memory/compress.py:120 的摘要卡也看一下"),
+        AIMessage(
+            content="好。",
+            tool_calls=[
+                {
+                    "name": "read_file",
+                    "args": {"path": "src/apcore/memory/compress.py"},
+                    "id": "c2",
+                }
+            ],
+        ),
+        ToolMessage(
+            content="def make_digest(...):\n    # 见 src/apcore/memory/compress.py:120\n",
+            tool_call_id="c2",
+            name="read_file",
+        ),
+        AIMessage(content="摘要卡逻辑在 src/apcore/memory/compress.py:120。"),
+    ]
+
+    old_home = os.environ.get("AP_HOME", "")
+    old_samples = os.environ.get("AP_EVAL_SAMPLES_DIR", "")
+    old_state_db = os.environ.get("AP_STATE_DB", "")
+    real_samples_before = _sample_dir_signature()
+    with tempfile.TemporaryDirectory(prefix="apcore-doctor-eval-api-") as tmp:
+        tmp_path = Path(tmp)
+        os.environ["AP_HOME"] = str(tmp_path / "home")
+        os.environ["AP_EVAL_SAMPLES_DIR"] = str(tmp_path / "samples")
+        # 状态库也指到临时目录：接口里的"收录"是从状态库里捞对话的
+        os.environ["AP_STATE_DB"] = str(tmp_path / "cp.db")
+        get_settings.cache_clear()
+        try:
+            # 塞一条够格的对话进临时状态库
+            from .checkpoint.store import get_store
+
+            store = get_store()
+            _seed_thread(store, "t-eval-api", good_msgs)
+            try:
+                with TestClient(app) as tc:
+                    # ④ HTTP：样本库现状看得见
+                    samples = tc.get("/v1/eval/samples")
+                    assert samples.status_code == 200, samples.text
+                    body = samples.json()
+                    assert body.get("total", 0) >= 1, "样本库现状是空的"
+                    assert "items" in body and "by_source" in body
+
+                    # ⑤ HTTP：能拉一份评测报告
+                    report = tc.get("/v1/eval/report")
+                    assert report.status_code == 200, report.text
+                    rbody = report.json()
+                    assert "survived_ratio" in rbody and "visible_ratio" in rbody
+                    assert rbody.get("total_cases", 0) >= 1, "报告里一个样本都没有"
+
+                    # ⑥ HTTP：点一下就能收录真实对话
+                    collected = tc.post("/v1/eval/collect", json={})
+                    assert collected.status_code == 200, collected.text
+                    cbody = collected.json()
+                    assert cbody.get("collected"), f"够格的对话没收进来：{cbody}"
+
+                    # ⑦ 收录走的是同一条判据：样本数确实涨了，来源标成 auto
+                    after = tc.get("/v1/eval/samples").json()
+                    assert after.get("total", 0) > body.get("total", 0), (
+                        "收录完样本库没变——收录链路没接上"
+                    )
+                    assert after.get("by_source", {}).get("auto", 0) >= 1, (
+                        "自动收录的样本没标成自动来源"
+                    )
+            finally:
+                from .checkpoint import store as store_mod
+
+                for key, st in list(store_mod._STORES.items()):
+                    if str(st.db_path).startswith(str(tmp_path)):
+                        try:
+                            st.close()
+                        except Exception:  # noqa: BLE001
+                            pass
+                        store_mod._STORES.pop(key, None)
+        finally:
+            if old_home:
+                os.environ["AP_HOME"] = old_home
+            else:
+                os.environ.pop("AP_HOME", None)
+            if old_samples:
+                os.environ["AP_EVAL_SAMPLES_DIR"] = old_samples
+            else:
+                os.environ.pop("AP_EVAL_SAMPLES_DIR", None)
+            if old_state_db:
+                os.environ["AP_STATE_DB"] = old_state_db
+            else:
+                os.environ.pop("AP_STATE_DB", None)
+            get_settings.cache_clear()
+
+    # ⑧ 权限档沿用既有两档：只读的人看得到样本库，但收不进来
+    from . import service as service_mod
+    from .tenancy import Identity
+
+    read_only = Identity(
+        tenant_id="default",
+        principal="reader",
+        scopes=frozenset({"read"}),
+    )
+    try:
+        service_mod.eval_collect(read_only)
+    except Exception as exc:  # noqa: BLE001
+        msg = str(exc)
+        assert "manage_ops" in msg, f"权限提示没说要哪个权限：{msg}"
+    else:
+        raise AssertionError("只读身份竟然能收录真实对话——权限档没生效")
+
+    # ⑨ 真实样本库一个字节都没动
+    assert _sample_dir_signature() == real_samples_before, "真实样本库被自检改了"
+
+    _ok(
+        "评测的对外接口与控制台面板",
+        "实测：HTTP 三个接口可用、SDK 两个实现方法齐全、控制台有评测面板、"
+        "权限档沿用 read/manage_ops、够格的对话收得进来",
     )
     return ok_all
 

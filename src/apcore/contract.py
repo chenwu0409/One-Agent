@@ -486,6 +486,99 @@ class RestoreResultView(BaseModel):
     verified: bool = True
 
 
+# --------------------------------------------------------------------------
+# 评测对外视图
+# --------------------------------------------------------------------------
+
+
+class EvalSampleView(BaseModel):
+    """评测样本库里的一条样本。"""
+
+    case_id: str
+    title: str = ""
+    source: str = ""  # synthetic（合成）/ real（人工入库）/ auto（自动收录）
+    status: str = ""  # 空 = 按够格判据自动判定；active / retired = 人工判定
+    qualified: bool = True  # 这条样本计不计入统计
+    reason: str = ""  # 不够格的话，说清为什么
+    messages: int = 0
+    facts: int = 0
+
+
+class EvalSamplesView(BaseModel):
+    """样本库现状：有多少条、分别来自哪里、哪些没计入统计。"""
+
+    total: int = 0
+    by_source: dict[str, int] = Field(default_factory=dict)
+    items: list[EvalSampleView] = Field(default_factory=list)
+
+
+class EvalCaseResultView(BaseModel):
+    """一个样本跑完之后的判定结果。"""
+
+    case_id: str
+    title: str = ""
+    source: str = ""
+    level: str = ""
+    passed: bool = False
+    before_tokens: int = 0
+    after_tokens: int = 0
+    ratio: float = 0.0
+    visible_ratio: float = 1.0
+    survived_ratio: float = 1.0
+    violations: list[str] = Field(default_factory=list)
+
+
+class EvalExcludedView(BaseModel):
+    """一条没计入统计的样本（不够格或已人工降级）。"""
+
+    case_id: str = ""
+    title: str = ""
+    source: str = ""
+    reason: str = ""
+
+
+class EvalReportView(BaseModel):
+    """评测报告。
+
+    口径与命令行出的那份报告一致：红线是硬门槛，可见性只报告不设闸。
+    """
+
+    profile: str = ""
+    passed: bool = False
+    total_cases: int = 0
+    failed_cases: int = 0
+    visible_ratio: float = 1.0
+    survived_ratio: float = 1.0
+    archive_ok: bool = True
+    by_source: dict[str, int] = Field(default_factory=dict)
+    cases: list[EvalCaseResultView] = Field(default_factory=list)
+    excluded: list[EvalExcludedView] = Field(default_factory=list)
+    promote_items: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class EvalCollectRequest(BaseModel):
+    """触发一次自动收录。
+
+    `thread_ids` 留空 = 收本租户状态库里的全部对话。
+    """
+
+    thread_ids: list[str] = Field(default_factory=list)
+
+
+class EvalCollectView(BaseModel):
+    """一次自动收录的结果。
+
+    - `collected`：收下了哪些样本；
+    - `skipped`：哪些没收、以及为什么没收（业务说法）；
+    - `duplicated`：已经有人工入库样本、自动收录跳过的。
+    """
+
+    collected: list[str] = Field(default_factory=list)
+    skipped: list[dict[str, Any]] = Field(default_factory=list)
+    duplicated: list[str] = Field(default_factory=list)
+    total: int = 0
+
+
 class ErrorResponse(BaseModel):
     """统一的错误体。"""
 

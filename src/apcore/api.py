@@ -512,6 +512,51 @@ def v1_revoke_token(token_id: str, request: Request) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------
+# 评测
+# --------------------------------------------------------------------------
+#
+# 三件事，跟控制台上的"评测"标签一一对应：
+# - 看样本库现状（有多少样本、分别来自哪里、哪些没计入统计）；
+# - 拉一份评测报告（红线存活率、可见率、逐样本判定）；
+# - 点一下把状态库里的真实对话收进评测集（写样本库，运维级动作）。
+#
+# 权限档沿用既有的两档：看与拉报告要 `read`，收录要 `manage_ops`。
+# 不新增权限档——评测不是新的角色，只是既有权限档上的新动作。
+
+
+@app.get("/v1/eval/samples")
+def v1_eval_samples(request: Request) -> dict[str, Any]:
+    """样本库现状。"""
+    identity = current_identity(request)
+    try:
+        return service.eval_samples(identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.get("/v1/eval/report")
+def v1_eval_report(request: Request, profile: str = "") -> dict[str, Any]:
+    """跑一遍评测并返回报告。"""
+    identity = current_identity(request)
+    try:
+        return service.eval_report(identity, profile=profile).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/eval/collect")
+def v1_eval_collect(
+    request: Request, req: contract.EvalCollectRequest | None = None
+) -> dict[str, Any]:
+    """把状态库里的真实对话收进评测集。"""
+    identity = current_identity(request)
+    try:
+        return service.eval_collect(identity, req).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+# --------------------------------------------------------------------------
 # 健康检查（不认身份：不泄露任何租户信息）
 # --------------------------------------------------------------------------
 #

@@ -825,6 +825,153 @@ def scan_secrets(identity: Identity) -> SecretScanReport:
 
 
 # --------------------------------------------------------------------------
+# 评测：样本库现状、跑评测、收录真实对话
+# --------------------------------------------------------------------------
+
+
+def _eval_sample_view(case: Any) -> Any:
+    """把一条样本变成对外视图（含"够不够格"的判定）。"""
+    from .eval.intake import assess_case
+
+    verdict = assess_case(case)
+    return contract.EvalSampleView(
+        case_id=case.case_id,
+        title=case.title,
+        source=case.source,
+        status=getattr(case, "status", "") or "",
+        qualified=verdict.ok,
+        reason="；".join(verdict.reasons),
+        messages=len(getattr(case, "messages", []) or []),
+        facts=len(getattr(case, "facts", []) or []),
+    )
+
+
+def eval_samples(identity: Identity) -> contract.EvalSamplesView:
+    """样本库现状：本租户看得到多少样本、分别来自哪里、哪些没计入统计。
+
+    合成样本是代码生成的，不在样本库里，但它们同样是评测集的一部分——
+    所以这里一并列出，好让"面板上看到的样本数"和"报告里跑的样本数"对得上。
+
+    人工入库的样本是项目资产，所有租户都看得到；
+    自动收录的样本按租户分目录，别的租户看不到。
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from .eval import cases as case_mod
+
+    with tenant_scope(identity.tenant_id):
+        cases = case_mod.synthetic_cases() + case_mod.load_all_cases()
+        items = [_eval_sample_view(c) for c in cases]
+
+    by_source: dict[str, int] = {}
+    for item in items:
+        by_source[item.source] = by_source.get(item.source, 0) + 1
+    return contract.EvalSamplesView(
+        total=len(items),
+        by_source=by_source,
+        items=items,
+    )
+
+
+def eval_report(identity: Identity, *, profile: str = "") -> contract.EvalReportView:
+    """跑一遍评测，返回报告（红线存活率、可见率、逐样本判定）。
+
+    只读动作：评测在临时目录里跑，不碰真实的归档与账本。
+    但它确实要花点时间（约几秒），所以给外部系统的用法是"拉报告"，
+    不是"高频轮询"。
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from .eval import runner
+
+    with tenant_scope(identity.tenant_id):
+        report = runner.run_eval(profile=profile)
+
+    by_source: dict[str, int] = {}
+    for r in report.results:
+        by_source[r.case.source] = by_source.get(r.case.source, 0) + 1
+
+    return contract.EvalReportView(
+        profile=report.profile,
+        passed=report.passed,
+        total_cases=report.total_cases,
+        failed_cases=report.failed_cases,
+        visible_ratio=report.visible_ratio,
+        survived_ratio=report.survived_ratio,
+        archive_ok=report.archive_ok,
+        by_source=by_source,
+        cases=[
+            contract.EvalCaseResultView(
+                case_id=r.case.case_id,
+                title=r.case.title,
+                source=r.case.source,
+                level=r.level,
+                passed=r.passed,
+                before_tokens=r.before_tokens,
+                after_tokens=r.after_tokens,
+                ratio=r.ratio,
+                visible_ratio=r.visible_ratio,
+                survived_ratio=r.survived_ratio,
+                violations=list(r.violations),
+            )
+            for r in report.results
+        ],
+        excluded=[
+            contract.EvalExcludedView(
+                case_id=e.case_id,
+                title=e.title,
+                source=e.source,
+                reason=e.reason,
+            )
+            for e in report.excluded
+        ],
+        promote_items=[
+            {"case": cid, "kind": f.kind, "text": f.text}
+            for cid, f in report.promote_items
+        ],
+    )
+
+
+def eval_collect(
+    identity: Identity, req: contract.EvalCollectRequest | None = None
+) -> contract.EvalCollectView:
+    """把本租户状态库里的真实对话收进评测集。
+
+    只有"够格"的对话才收（冒烟测试那种只会稀释评测集）；
+    收进的是自动收录目录，是运行产物，不进版本管理。
+    """
+    require_scope(identity, contract.SCOPE_MANAGE_OPS)
+    from .checkpoint.store import get_store
+    from .eval import cases as case_mod
+
+    thread_ids = list((req.thread_ids if req else []) or [])
+    with tenant_scope(identity.tenant_id):
+        store = get_store()
+        if not thread_ids:
+            thread_ids = [row["thread_id"] for row in store.list_threads()]
+        if not thread_ids:
+            raise ServiceError(
+                contract.ERROR_NOT_FOUND, "状态库里还没有任何对话，先在本平台真干点活再来。"
+            )
+        report = case_mod.export_real_cases(thread_ids, store=store)
+
+    _audit(
+        "eval.collected",
+        identity,
+        collected=len(report.written),
+        skipped=len(report.skipped),
+        duplicated=len(report.duplicated),
+        result="ok",
+    )
+    return contract.EvalCollectView(
+        collected=[p.stem for p in report.written],
+        skipped=[
+            {"thread_id": tid, "reasons": list(reasons)} for tid, reasons in report.skipped
+        ],
+        duplicated=list(report.duplicated),
+        total=report.total,
+    )
+
+
+# --------------------------------------------------------------------------
 # 模型与接入信息
 # --------------------------------------------------------------------------
 

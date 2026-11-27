@@ -125,6 +125,13 @@ const ApClient = (() => {
     enableTenant: id => request(
       'POST', '/v1/tenants/' + encodeURIComponent(id) + '/enable'
     ),
+
+    // --- 评测 -------------------------------------------------------------
+    evalSamples: () => request('GET', '/v1/eval/samples'),
+    evalReport: profile => request('GET', '/v1/eval/report', { params: { profile: profile || '' } }),
+    evalCollect: threadIds => request(
+      'POST', '/v1/eval/collect', { body: { thread_ids: threadIds || [] } }
+    ),
   };
 
   /* 事件流（SSE）。
