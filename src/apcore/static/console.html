@@ -893,12 +893,16 @@ function renderState(v) {
   });
   box.innerHTML = html;
   box.scrollTop = box.scrollHeight;
-  document.getElementById('step').textContent = '步数 ' + (v.step || 0) + ' · 工具轮 ' + (v.tool_rounds || 0);
+  const turn = v.turn_rounds || 0;
+  const cap = v.tool_cap || 0;
+  document.getElementById('step').textContent = '步数 ' + (v.step || 0) + ' · 工具轮 ' + (v.tool_rounds || 0)
+    + (cap ? '（本轮 ' + turn + '/' + cap + '）' : '');
   const rep = v.payload_report || {};
   document.getElementById('tokens').textContent = rep.total_tokens ? ('载荷 ' + rep.total_tokens + ' token') : '';
   document.getElementById('last').textContent = fmt(v.updated_at);
   renderCost(v.node_usage);
   if (!v.done) setStatus('运行中…');
+  else if (cap && turn >= cap) setStatus('本轮工具额度已用完，你回一句话就能让它接着做', 'warn');
 }
 
 // 把这条对话当前的真实内容渲染到对话区（内容以磁盘上的状态为准）。
