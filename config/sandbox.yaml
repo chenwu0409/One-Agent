@@ -33,6 +33,10 @@ tools:
     action: dynamic        # 按命令是否只读分流
     reason: "命令按是否只读分流"
 
+  http_fetch:
+    action: allow
+    reason: "只读取回网页内容，不改任何状态，也不带任何身份信息"
+
   delegate_task:
     action: approve
     reason: "委派子 Agent 会改动项目，需要人工确认"
@@ -80,8 +84,10 @@ shell:
     - mypy
 
   # 高危命令：直接拒绝，连审批机会都不给。
-  # 注意：工具层还有一份正则拦截（tools.py 的 DENY_PATTERNS），那是最后一道网；
+  # 注意：工具层还有一份兜底拦截（tools.py 的 DENY_COMMANDS），那是最后一道网；
   # 这里拦得更早，好让模型拿到清楚的拒绝理由。
+  # 匹配口径：命令名**整词连续出现**才算命中。所以网址里的查询参数
+  # （`?format=%l`）不会被当成"要格式化磁盘"而误拒。
   deny_commands:
     - rm -rf
     - git push
@@ -91,3 +97,11 @@ shell:
     - shutdown
     - reg delete
     - mkfs
+
+# 联网取数的口径（http_fetch 工具用）。
+#
+# allowed_domains 留空 = 不限域名；填了就只有名单里的域名能取。
+# 留空是为了先让"查天气/查资料"这类事能真查得到；
+# 真正要收紧时，在这里填名单即可（改配置不用改代码）。
+network:
+  allowed_domains: []
