@@ -78,6 +78,7 @@ def summary_record(
         "task": state.get("task", ""),
         "step": state.get("step", 0),
         "tool_rounds": state.get("tool_rounds", 0),
+        "turn_rounds": state.get("turn_rounds", 0),
         "messages": len(messages),
         "tokens": estimate_messages(messages),
         "digest_chars": len(state.get("digest", "") or ""),

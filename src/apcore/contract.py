@@ -230,6 +230,9 @@ class ThreadState(BaseModel):
     task: str = ""
     step: int = 0
     tool_rounds: int = 0
+    # 本轮（主人这一条指令）内用掉的工具轮次 + 本轮上限
+    turn_rounds: int = 0
+    tool_cap: int = 0
     done: bool = False
     checkpoint_id: str = ""
     updated_at: str = ""

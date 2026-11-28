@@ -271,6 +271,29 @@ def limits() -> dict[str, Any]:
     return load_budgets_config().get("limits", {})
 
 
+def tool_cap() -> int:
+    """一轮（主人一条指令）里最多允许几次工具调用。
+
+    口径：**按轮算，不按整段对话累计**。
+    主人每下一条新指令，这笔额度重新算一次——否则第一轮用完的额度
+    会把后面每一轮都掐死（表现为"每做一步就得人推一下"）。
+    """
+    try:
+        cap = int(limits().get("max_tool_iterations", 20) or 20)
+    except (TypeError, ValueError):
+        cap = 20
+    return max(1, cap)
+
+
+def recursion_budget() -> int:
+    """图最多能走多少步。
+
+    每一次工具调用要占 compress → agent → tools 三步，另留收尾与余量。
+    上限调大时，这道步数预算要跟着放大，否则会先撞上限而不是先撞工具轮次上限。
+    """
+    return max(60, tool_cap() * 4 + 20)
+
+
 def checkpoint_keep() -> int:
     """每个 thread 自动保留的 checkpoint 数量，0 表示不自动清理。"""
     try:

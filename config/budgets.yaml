@@ -89,7 +89,11 @@ routing:
   complex_model: m3
 
 limits:
-  max_tool_iterations: 5
+  # 一轮（主人一条指令）里最多允许几次工具调用。
+  # 口径按轮算：主人每下一条新指令就重新算一次，
+  # 这样一条指令就能自己连着做下去（写页面、装环境、开浏览器验证这些都放得下）。
+  # 用完这一轮额度才会收尾给出阶段性结论，主人回一句话即可接着做。
+  max_tool_iterations: 20
   max_subagent_depth: 1
   max_concurrency: 4
   # 熔断阈值：连续出问题就停下来，别再重复烧钱

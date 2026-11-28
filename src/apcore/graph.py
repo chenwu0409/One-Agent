@@ -45,7 +45,14 @@ from .runtime_ctx import (
     register_scenario,
     register_workspace,
 )
-from .settings import budget_for, checkpoint_keep, limits, snapshot_mode
+from .settings import (
+    budget_for,
+    checkpoint_keep,
+    limits,
+    recursion_budget,
+    snapshot_mode,
+    tool_cap,
+)
 from .tool_gate import execute_one, plan as gate_plan, rejection_message, tool_map
 from .tools import all_tools, token_cost
 from .trace import TraceWriter
@@ -58,6 +65,9 @@ class AgentState(TypedDict, total=False):
     digest: str
     mask_before: int
     tool_rounds: int
+    # 本轮（主人这一条指令）内已经用掉的工具轮次。
+    # 每来一条新指令就清零——工具轮次上限按轮算，不按整段对话累计。
+    turn_rounds: int
     payload_report: dict[str, Any]
     done: bool
     # 可观测：按节点记账（随 checkpoint 落盘，换进程也还在）
@@ -79,6 +89,18 @@ def _last_ai(messages: Sequence[BaseMessage]) -> AIMessage | None:
         if isinstance(m, AIMessage):
             return m
     return None
+
+
+def _starts_new_turn(messages: Sequence[BaseMessage]) -> bool:
+    """这一轮是不是主人刚下的一条新指令。
+
+    判据：**最后一条消息是人说的话**。
+    - 刚提交新指令 → 消息尾巴是人话 → 新的一轮，工具额度重新算；
+    - 工具循环中（agent → tools → agent 来回）→ 尾巴是工具结果或模型消息 → 不是新一轮。
+    """
+    if not messages:
+        return False
+    return isinstance(messages[-1], HumanMessage)
 
 
 def _record_usage(key: str, ai: AIMessage, trace: TraceWriter, task_id: str = "") -> None:
@@ -459,6 +481,16 @@ def make_nodes(
     def agent_node(state: AgentState) -> dict[str, Any]:
         messages = state.get("messages", [])
         promote_patch = _promote_constraints(state)
+        # 工具轮次按轮算：主人刚下了一条新指令 → 本轮额度清零，
+        # 这样一条指令就能自己连着做下去，不用每做一步等人推一下。
+        # 老状态里没有这个字段时，按已经用掉的总数接着算（保守，不白送额度）。
+        if _starts_new_turn(messages):
+            turn_rounds = 0
+        elif "turn_rounds" not in state:
+            turn_rounds = int(state.get("tool_rounds", 0) or 0)
+        else:
+            turn_rounds = int(state.get("turn_rounds", 0) or 0)
+        turn_patch = {"turn_rounds": turn_rounds}
         payload, report = build_payload(
             messages,
             digest=state.get("digest", ""),
@@ -477,6 +509,7 @@ def make_nodes(
                 ],
                 "done": True,
                 "payload_report": report.as_dict(),
+                **turn_patch,
                 **promote_patch,
             }
 
@@ -487,6 +520,7 @@ def make_nodes(
                 "messages": [AIMessage(content=f"[系统] {blocked} 请稍后再试，或调高限流上限。")],
                 "done": True,
                 "payload_report": report.as_dict(),
+                **turn_patch,
                 **promote_patch,
             }
 
@@ -497,6 +531,7 @@ def make_nodes(
                 "messages": [AIMessage(content=f"[系统] {budget_blocked}")],
                 "done": True,
                 "payload_report": report.as_dict(),
+                **turn_patch,
                 **promote_patch,
             }
 
@@ -522,6 +557,7 @@ def make_nodes(
                 "done": True,
                 "model_errors": errors,
                 "payload_report": report.as_dict(),
+                **turn_patch,
                 **promote_patch,
             }
 
@@ -551,6 +587,7 @@ def make_nodes(
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_AGENT, patch),
             # 没有工具调用 = 本轮给出最终答复，任务结束（控制台据此显示"已完成"）
             "done": not getattr(ai, "tool_calls", None),
+            **turn_patch,
             **promote_patch,
         }
 
@@ -609,7 +646,10 @@ def make_nodes(
         ai = _last_ai(state.get("messages", []))
         calls = list(getattr(ai, "tool_calls", []) or [])
         if not calls:
-            return {"tool_rounds": int(state.get("tool_rounds", 0)) + 1}
+            return {
+                "tool_rounds": int(state.get("tool_rounds", 0) or 0) + 1,
+                "turn_rounds": int(state.get("turn_rounds", 0) or 0) + 1,
+            }
 
         plan = gate_plan(calls, grants=get_grants(thread_id), scope=scenario or None)
         decisions: dict[str, str] = {}
@@ -720,7 +760,8 @@ def make_nodes(
 
         return {
             "messages": messages,
-            "tool_rounds": int(state.get("tool_rounds", 0)) + 1,
+            "tool_rounds": int(state.get("tool_rounds", 0) or 0) + 1,
+            "turn_rounds": int(state.get("turn_rounds", 0) or 0) + 1,
             "tool_failures": failures,
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_TOOLS, patch),
         }
@@ -748,9 +789,15 @@ def make_nodes(
         return execute_one(tool, item)
 
     def after_tools(state: AgentState) -> str:
-        rounds = int(state.get("tool_rounds", 0)) + 1
-        cap = int(limits().get("max_tool_iterations", 5))
-        if rounds > cap:
+        """一轮工具调用用完没有。
+
+        上限**按轮算**（本轮用了几次），不按整段对话累计——
+        累计的口径会让第一轮用完额度后，后面每一轮都只剩一次机会，
+        表现出来就是"每做一步都得人推一下"。
+        """
+        cap = tool_cap()
+        rounds = int(state.get("turn_rounds", 0) or 0)
+        if rounds >= cap:
             trace.write("tool_cap", rounds=rounds, cap=cap)
             return "finalize"
         return "compress"
@@ -769,8 +816,10 @@ def make_nodes(
         final_payload = list(payload) + [
             HumanMessage(
                 content=(
-                    "已达到单轮工具调用上限。请基于现有信息给出阶段性结论："
+                    f"已达到本轮工具调用上限（{int(state.get('turn_rounds', 0) or 0)}/{tool_cap()}）。"
+                    "请基于现有信息给出阶段性结论："
                     "已完成什么、证据指针在哪、未完成什么、下一步做什么。不要再调用工具。"
+                    "并说明主人怎样一句话就能让你接着做（主人回一句话即可，本轮额度会重新计算）。"
                 )
             )
         ]
@@ -904,7 +953,8 @@ def run_task(
     续跑时按凭据恢复——同一轮次不换条件（见 `runcfg`）。
     """
     saver = checkpointer if checkpointer is not None else get_store().saver
-    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 60}
+    # 步数预算跟着工具轮次上限走：上限调大后不能先撞图步数上限。
+    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": recursion_budget()}
 
     if resume and saver.get_tuple(config) is None:
         # 该 thread 没有可续的状态，退化成一次全新运行
@@ -1013,7 +1063,7 @@ def resume_task(
     调用方要换条件也明确拒绝（同一轮次不换条件）。
     """
     saver = checkpointer if checkpointer is not None else get_store().saver
-    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 60}
+    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": recursion_budget()}
 
     creds = runcfg.from_state(_state_values(saver, config))
     if creds is None:
@@ -1032,7 +1082,9 @@ def resume_task(
     force_model = resolved[runcfg.FIELD_MODEL] or None
     tools_enabled = bool(resolved[runcfg.FIELD_TOOLS])
     scenario = str(resolved[runcfg.FIELD_SCENARIO] or "")
-    recursion_limit = int(resolved[runcfg.FIELD_RECURSION_LIMIT] or 60)
+    # 步数预算：按凭据走，但不能低于当前上限算出来的预算——
+    # 凭据是老的（上限调大过），照老数字走会先撞图步数上限而不是工具轮次上限。
+    recursion_limit = max(int(resolved[runcfg.FIELD_RECURSION_LIMIT] or 0), recursion_budget())
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": recursion_limit}
 
     app = build_graph(

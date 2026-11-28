@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from .checkpoint.store import get_store
+from .settings import tool_cap
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 CONSOLE_FILE = STATIC_DIR / "console.html"
@@ -92,6 +93,8 @@ def thread_view(thread_id: str, store=None) -> dict[str, Any]:
         "task": values.get("task", ""),
         "step": values.get("step", 0),
         "tool_rounds": values.get("tool_rounds", 0),
+        "turn_rounds": values.get("turn_rounds", 0),
+        "tool_cap": tool_cap(),
         "done": bool(values.get("done", False)),
         "checkpoint_id": str(latest.checkpoint.get("id", "")),
         "updated_at": str(latest.checkpoint.get("ts", "")),

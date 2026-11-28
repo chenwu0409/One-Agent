@@ -68,6 +68,7 @@ from .contract import (
     TokenView,
     UsageView,
 )
+from .settings import recursion_budget
 from .tenancy import Identity, TenantError, require_scope, tenant_scope
 
 
@@ -178,7 +179,10 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -
             scenario=req.scenario or "",
             workspace=workspace,
         )
-        cfg = {"configurable": {"thread_id": run_id}, "recursion_limit": 60}
+        cfg = {
+            "configurable": {"thread_id": run_id},
+            "recursion_limit": recursion_budget(),
+        }
         from . import runcfg
 
         task_text = _task_text(req)
@@ -192,6 +196,7 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -
                     model=req.model,
                     tools=req.tools,
                     scenario=req.scenario or "",
+                    recursion_limit=recursion_budget(),
                 ),
             },
             config=cfg,
@@ -526,6 +531,8 @@ def thread_state(thread_id: str, identity: Identity) -> ThreadState:
         task=str(view.get("task", "")),
         step=int(view.get("step", 0)),
         tool_rounds=int(view.get("tool_rounds", 0)),
+        turn_rounds=int(view.get("turn_rounds", 0)),
+        tool_cap=int(view.get("tool_cap", 0)),
         done=bool(view.get("done", False)),
         checkpoint_id=str(view.get("checkpoint_id", "")),
         updated_at=str(view.get("updated_at", "")),
