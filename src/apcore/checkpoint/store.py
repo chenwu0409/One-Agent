@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 from pathlib import Path
@@ -135,10 +136,96 @@ class CheckpointStore:
 
     # ---------------------------------------------------------------- 查询动作
 
+    # -- 读库的小工具 ------------------------------------------------------
+
+    def _decode(self, type_: Any, blob: Any) -> dict[str, Any]:
+        """解一条 checkpoint。**解不了就当没有这一条**，不当成错误。
+
+        库里偶尔会有类型不明的行（写坏了、类型列是空的）。
+        一条坏行不该把整页查询带崩——崩了就是控制台整页空白。
+        """
+        if not type_ or blob is None:
+            return {}
+        try:
+            data = self.saver.serde.loads_typed((type_, blob))
+        except Exception:  # noqa: BLE001 解不了就跳过这一行
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _tuple(
+        self,
+        thread_id: str,
+        ns: str,
+        cid: str,
+        parent: str | None,
+        data: dict[str, Any],
+        metadata: Any,
+    ) -> Any:
+        """按 langgraph 的形状拼一条 checkpoint 记录。"""
+        from langgraph.checkpoint.base import CheckpointTuple
+
+        try:
+            meta = json.loads(metadata) if isinstance(metadata, (bytes, str)) else {}
+        except ValueError:
+            meta = {}
+        if not isinstance(meta, dict):
+            meta = {}
+        parent_config = (
+            {
+                "configurable": {
+                    "thread_id": thread_id,
+                    "checkpoint_ns": ns,
+                    "checkpoint_id": parent,
+                }
+            }
+            if parent
+            else None
+        )
+        return CheckpointTuple(
+            {
+                "configurable": {
+                    "thread_id": thread_id,
+                    "checkpoint_ns": ns,
+                    "checkpoint_id": cid,
+                }
+            },
+            data,
+            meta,
+            parent_config,
+            None,
+        )
+
     def checkpoints(self, thread_id: str, limit: int | None = None) -> list[Any]:
         """取一个 thread 的全部 checkpoint，按时间正序（最早在前）。"""
+        if self.backend == "sqlite":
+            try:
+                return self._checkpoints_sql(thread_id, limit)
+            except sqlite3.Error:
+                pass
         cfg = {"configurable": {"thread_id": thread_id}}
         items = list(self.saver.list(cfg, limit=limit))
+        items.sort(key=lambda t: (t.checkpoint.get("ts", ""), t.checkpoint.get("id", "")))
+        return items
+
+    def _checkpoints_sql(self, thread_id: str, limit: int | None) -> list[Any]:
+        conn = self.read_conn
+        if conn is None:
+            raise sqlite3.OperationalError("状态库还没建好")
+        sql = (
+            "select checkpoint_ns, checkpoint_id, parent_checkpoint_id, type, checkpoint, metadata "
+            "from checkpoints where thread_id = ? order by checkpoint_id desc"
+        )
+        params: tuple[Any, ...] = (thread_id,)
+        if limit is not None:
+            sql += " limit ?"
+            params = (thread_id, int(limit))
+        rows = conn.execute(sql, params).fetchall()
+        items: list[Any] = []
+        for ns, cid, parent, type_, blob, metadata in rows:
+            data = self._decode(type_, blob)
+            if not data:
+                continue
+            items.append(self._tuple(thread_id, ns, cid, parent, data, metadata))
         items.sort(key=lambda t: (t.checkpoint.get("ts", ""), t.checkpoint.get("id", "")))
         return items
 
@@ -150,12 +237,39 @@ class CheckpointStore:
         一次查询要好几秒，还占着写库的锁——控制台每 0.6 秒轮询一次，
         足以把整个服务堵住。
         """
+        if self.backend == "sqlite":
+            try:
+                return self._latest_sql(thread_id)
+            except sqlite3.Error:
+                pass
         cfg = {"configurable": {"thread_id": thread_id}}
-        items = list(self.saver.list(cfg, limit=_LATEST_CANDIDATES))
+        try:
+            items = list(self.saver.list(cfg, limit=_LATEST_CANDIDATES))
+        except Exception:  # noqa: BLE001 读不出来就报"没有"，不当成服务故障
+            return None
         if not items:
             return None
         items.sort(key=lambda t: (t.checkpoint.get("ts", ""), t.checkpoint.get("id", "")))
         return items[-1]
+
+    def _latest_sql(self, thread_id: str) -> Any | None:
+        conn = self.read_conn
+        if conn is None:
+            raise sqlite3.OperationalError("状态库还没建好")
+        rows = conn.execute(
+            "select checkpoint_ns, checkpoint_id, parent_checkpoint_id, type, checkpoint, metadata "
+            "from checkpoints where thread_id = ? order by checkpoint_id desc limit ?",
+            (thread_id, _LATEST_CANDIDATES),
+        ).fetchall()
+        best: tuple[tuple[str, str], Any] | None = None
+        for ns, cid, parent, type_, blob, metadata in rows:
+            data = self._decode(type_, blob)
+            if not data:
+                continue
+            key = (str(data.get("ts", "")), str(data.get("id", "") or cid))
+            if best is None or key > best[0]:
+                best = (key, self._tuple(thread_id, ns, cid, parent, data, metadata))
+        return best[1] if best else None
 
     def has_thread(self, thread_id: str) -> bool:
         return self.latest(thread_id) is not None
@@ -172,6 +286,8 @@ class CheckpointStore:
                 return self._list_threads_sql()
             except sqlite3.Error:
                 pass
+            except Exception:  # noqa: BLE001 一条坏行不该让整页查询失败
+                pass
         return self._list_threads_generic()
 
     def _list_threads_sql(self) -> list[dict[str, Any]]:
@@ -181,7 +297,6 @@ class CheckpointStore:
         counts = conn.execute(
             "select thread_id, count(*) from checkpoints group by thread_id"
         ).fetchall()
-        serde = self.saver.serde
         rows: list[dict[str, Any]] = []
         for tid, count in counts:
             candidates = conn.execute(
@@ -192,7 +307,9 @@ class CheckpointStore:
             last_ts = ""
             last_id = ""
             for cid, type_, blob in candidates:
-                data = serde.loads_typed((type_, blob)) or {}
+                data = self._decode(type_, blob)
+                if not data:
+                    continue
                 ts = str(data.get("ts", ""))
                 if ts >= last_ts:
                     last_ts = ts

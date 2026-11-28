@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+import sqlite3
+
 import pytest
 from langchain_core.messages import HumanMessage
 
@@ -122,3 +124,53 @@ def test_list_threads_on_missing_db_file(tmp_path):
     store = CheckpointStore(tmp_path / "还没有.db", "sqlite")
     _STORES.append(store)
     assert store.list_threads() == []
+
+
+def test_broken_row_does_not_break_the_whole_listing(tmp_path):
+    """库里有一条类型不明的行时，列对话与取最新一条都不能崩。
+
+    真实发生过：库里出现一条类型列为空的记录，控制台整页查询直接 500，
+    页面于是"一片空白"。一条坏行不该拖垮整页。
+    """
+    store = _store(tmp_path)
+    _drive(store, "good", 3)
+    _drive(store, "mixed", 2)
+
+    # 塞一条"类型列是空的"坏行（写坏了 / 老版本留下的）
+    conn = sqlite3.connect(store.db_path)
+    conn.execute(
+        "insert into checkpoints (thread_id, checkpoint_ns, checkpoint_id, "
+        "parent_checkpoint_id, type, checkpoint, metadata) values (?,?,?,?,?,?,?)",
+        ("mixed", "", "ffffffff-0000-0000-0000-000000000000", None, None, b"", None),
+    )
+    conn.commit()
+    conn.close()
+
+    rows = {r["thread_id"]: r for r in store.list_threads()}
+    assert "good" in rows and "mixed" in rows
+
+    latest = store.latest("mixed")
+    assert latest is not None
+    assert latest.checkpoint.get("id"), "取不到这一轮的最新一条"
+    assert store.has_thread("mixed") is True
+    assert store.has_thread("根本没有这条对话") is False
+
+
+def test_broken_row_does_not_break_history(tmp_path):
+    """回放一条对话时，中间有一条坏行也不该整条读不出来。"""
+    store = _store(tmp_path)
+    _drive(store, "t", 3)
+    before = len(store.checkpoints("t"))
+
+    conn = sqlite3.connect(store.db_path)
+    conn.execute(
+        "insert into checkpoints (thread_id, checkpoint_ns, checkpoint_id, "
+        "parent_checkpoint_id, type, checkpoint, metadata) values (?,?,?,?,?,?,?)",
+        ("t", "", "ffffffff-0000-0000-0000-000000000000", None, None, b"", None),
+    )
+    conn.commit()
+    conn.close()
+
+    after = store.checkpoints("t")
+    assert len(after) == before, "坏行被跳过了，好行都要在"
+    assert all(t.checkpoint for t in after)
