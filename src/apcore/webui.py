@@ -100,6 +100,8 @@ def thread_view(thread_id: str, store=None) -> dict[str, Any]:
         "tool_cap": tool_cap(),
         "turn_round_cap": turn_round_cap(),
         "done": bool(values.get("done", False)),
+        # 这一轮是不是停在"要人来拍板"上（页面据此提示主人回话）。
+        "needs_human": _needs_human_flag(messages),
         "checkpoint_id": str(latest.checkpoint.get("id", "")),
         "updated_at": str(latest.checkpoint.get("ts", "")),
         "payload_report": values.get("payload_report", {}),
@@ -107,6 +109,23 @@ def thread_view(thread_id: str, store=None) -> dict[str, Any]:
         "node_usage": values.get("node_usage", {}),
         "messages": [_message_view(m) for m in messages],
     }
+
+
+def _needs_human_flag(messages: list[Any]) -> bool:
+    """这一轮是不是停在"要人来拍板"上。
+
+    判据：Agent 最后一条话里写了【待批】。
+    页面据此提示主人"它在等你回话"，而不是让人以为它卡住了。
+    """
+    from .graph import NEEDS_HUMAN_MARK
+
+    for m in reversed(messages or []):
+        content = getattr(m, "content", None)
+        if not isinstance(content, str):
+            content = str(content or "")
+        if content:
+            return NEEDS_HUMAN_MARK in content
+    return False
 
 
 def _trace_tail(thread_id: str, since: int) -> tuple[list[dict[str, Any]], int]:

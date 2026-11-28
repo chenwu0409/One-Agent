@@ -537,6 +537,7 @@ def thread_state(thread_id: str, identity: Identity) -> ThreadState:
         segments=int(view.get("segments", 0)),
         tool_cap=int(view.get("tool_cap", 0)),
         turn_round_cap=int(view.get("turn_round_cap", 0)),
+        needs_human=bool(view.get("needs_human", False)),
         done=bool(view.get("done", False)),
         checkpoint_id=str(view.get("checkpoint_id", "")),
         updated_at=str(view.get("updated_at", "")),

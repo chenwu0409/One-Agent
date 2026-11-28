@@ -268,6 +268,37 @@ def test_model_error_breaker_stops_after_threshold(sandbox_home):
     assert "已熔断" in outs[2]["messages"][0].content
 
 
+def test_a_model_error_does_not_trigger_a_second_model_call(sandbox_home):
+    """模型接口报错后不要再调模型（自检那一次也不能调）。
+
+    实测踩过的坑：接口报 429 之后，图还是又去调了一次模型做自检——
+    接口都挂了，再调一次只是白花钱、多等一轮。
+    """
+
+    calls: list = []
+
+    class BrokenModel(ScriptedChatModel):
+        def _generate(self, *args, **kwargs):
+            calls.append(1)
+            raise RuntimeError("接口报错")
+
+    broken = BrokenModel(model_key="fake", script=[AIMessage(content="")])
+
+    def factory(key: str, with_tools: bool):
+        return broken
+
+    nodes = make_nodes(TraceWriter("obs-model-err-once"), None, factory, None, True, "obs")
+    out = nodes["agent"]({"messages": [HumanMessage(content="跑一下")]})
+    state = {
+        "messages": out["messages"],
+        "model_stopped": out.get("model_stopped", False),
+        "turn_total_rounds": 5,
+    }
+    assert out.get("model_stopped") is True
+    assert nodes["after_agent"](state) == "__end__", "接口报错了还去自检，多花一次钱"
+    assert len(calls) == 1
+
+
 def test_compress_breaker_skips_compression(sandbox_home):
     """压缩连续没收益后跳过压缩——不白花 token。"""
     script = [AIMessage(content="好。")]

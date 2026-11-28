@@ -180,7 +180,8 @@ def test_a_segment_cap_opens_the_next_segment(tmp_path, monkeypatch):
         )
         assert _tool_calls(state) == 8, "一段用完就停了，没有自动接上"
         assert int(state.get("segments", 0)) >= 3
-        assert int(state.get("auto_continues", 0)) >= 3
+        # 开下一段不占"自动续跑"的额度（额度只留给模型自己说还没做完）
+        assert int(state.get("auto_continues", 0)) == 0
         assert state.get("done") is True
     finally:
         scratch.close()
@@ -230,6 +231,30 @@ def test_the_agent_keeps_going_when_it_says_not_done(tmp_path):
         assert _tool_calls(state) == 4, "模型说还没做完，Agent 却停下来了"
         assert int(state.get("auto_continues", 0)) >= 1
         assert state.get("done") is True
+    finally:
+        scratch.close()
+
+
+def test_it_stops_and_asks_when_a_human_decision_is_needed(tmp_path):
+    """模型说"要人来拍板"（【待批】）→ 停下来问人，不自己转个不停。"""
+    scratch = CheckpointStore(tmp_path / "state" / "c.db", "sqlite")
+    try:
+        script = [
+            _tool_step(0),
+            AIMessage(content="我需要知道用哪个配色方案，你定一下。【待批】"),
+            _tool_step(1),
+        ]
+        state = run_task(
+            "写一个页面",
+            thread_id="t1",
+            force_model="m27",
+            model_factory=_dual_factory(script, [AIMessage(content="【继续】还差点什么")]),
+            checkpointer=scratch.saver,
+            snapshot=False,
+        )
+        assert _tool_calls(state) == 1, "要人拍板的时候不该自己接着往下做"
+        assert state.get("done") is True
+        assert int(state.get("auto_continues", 0)) == 0
     finally:
         scratch.close()
 
@@ -291,6 +316,40 @@ def test_the_goal_is_told_to_the_model(tmp_path):
             str(getattr(m, "content", "")) for m in (seen[0] or [])
         )
         assert "把广州马拉松页面写好并验证" in blob, "目标没送到模型面前"
+    finally:
+        scratch.close()
+
+
+def test_the_model_is_told_how_much_budget_is_left(tmp_path):
+    """额度实况要送到模型面前。
+
+    实测踩过的坑：模型看不见计数器，额度还剩一大截它却以为"没额度了"，
+    写一句「需要更多额度」就停下。有了实况它自己就知道还能不能接着做。
+    """
+    seen: list = []
+
+    class _Capture(_ScriptModel):
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):  # noqa: ANN001
+            seen.append(messages)
+            return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+
+    scratch = CheckpointStore(tmp_path / "state" / "c.db", "sqlite")
+    try:
+        def factory(key: str, with_tools: bool):
+            return _Capture(script=[AIMessage(content="做完了。")])
+
+        run_task(
+            "写一个页面",
+            thread_id="t1",
+            force_model="m27",
+            model_factory=factory,
+            checkpointer=scratch.saver,
+            snapshot=False,
+        )
+        blob = "\n".join(
+            str(getattr(m, "content", "")) for m in (seen[0] or [])
+        )
+        assert "额度实况" in blob, "额度实况没送到模型面前"
     finally:
         scratch.close()
 

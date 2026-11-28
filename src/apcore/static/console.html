@@ -906,6 +906,7 @@ function renderState(v) {
   document.getElementById('last').textContent = fmt(v.updated_at);
   renderCost(v.node_usage);
   if (!v.done) setStatus('运行中…');
+  else if (v.needs_human) setStatus('它停下来等你的话（这一轮需要你拍板）', 'warn');
   else if (totalCap && total >= totalCap) setStatus('这条指令的额度已用完，你回一句话就能让它接着做', 'warn');
   else if (cap && turn >= cap) setStatus('本段额度已用完，正在自动开下一段接着做', 'warn');
 }

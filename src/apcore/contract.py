@@ -237,6 +237,8 @@ class ThreadState(BaseModel):
     segments: int = 0
     tool_cap: int = 0
     turn_round_cap: int = 0
+    # 这一轮是不是停在"要人来拍板"上（页面据此提示主人回话）
+    needs_human: bool = False
     done: bool = False
     checkpoint_id: str = ""
     updated_at: str = ""

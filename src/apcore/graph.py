@@ -86,6 +86,10 @@ class AgentState(TypedDict, total=False):
     continuation: str
     # 上一次目标自检的结论（可观测，不进对话历史）。
     verify_note: str
+    # 这一轮不要再调模型了（可观测）。
+    # 接口报错、限流、预算到线——这些情况下再调一次只是白花钱、多等一轮，
+    # 所以图一看这个标记就不再调（包括不再为了目标自检去调那一次）。
+    model_stopped: bool
     payload_report: dict[str, Any]
     done: bool
     # 可观测：按节点记账（随 checkpoint 落盘，换进程也还在）
@@ -109,6 +113,33 @@ def _last_ai(messages: Sequence[BaseMessage]) -> AIMessage | None:
     return None
 
 
+def _ai_text(message: Any) -> str:
+    """取一条模型消息的正文（认得出字符串就原样给，不是就转成字符串）。"""
+    if message is None:
+        return ""
+    content = getattr(message, "content", message)
+    if isinstance(content, str):
+        return content
+    return str(content)
+
+
+def _budget_note(turn_rounds: int, turn_total: int) -> str:
+    """这一条指令的工具额度实况，说给模型听。
+
+    为什么要有它：模型看不见计数器，只会凭感觉猜"我是不是没额度了"。
+    猜错了就提前收工——实测里出现过"额度还剩一大截，它却写「需要更多额度」就停下"。
+    把真实数字给它，它自己就能判断还能不能接着做。
+    """
+    total_cap = turn_round_cap()
+    seg_cap = tool_cap()
+    return (
+        f"【额度实况】这一条指令还可以再调 {max(0, total_cap - turn_total)} 次工具"
+        f"（本条指令总共 {turn_total}/{total_cap} 次，本段 {turn_rounds}/{seg_cap} 次）。"
+        "只要还能调工具，就接着做下去，不要因为「怕没额度」提前收工；"
+        "额度真的用完了，系统会自己给你一句阶段性结论，那时再停也不迟。"
+    )
+
+
 def _starts_new_turn(messages: Sequence[BaseMessage]) -> bool:
     """这一轮是不是主人刚下的一条新指令。
 
@@ -121,25 +152,35 @@ def _starts_new_turn(messages: Sequence[BaseMessage]) -> bool:
     return isinstance(messages[-1], HumanMessage)
 
 
-# 模型说"还没做完"时用的标记。写上它，系统就自己接着跑，不用等人推一下。
+# 模型说"还没做完、但我能接着做"时用的标记。
+# 写上它，系统就自己接着跑，不用等人推一下。
 CONTINUE_MARK = "【继续】"
 
+# 模型说"我卡住了，要人来拍板"时用的标记。
+# 它跟【继续】是两回事：卡住了就停下来问人，不能自己转个不停。
+# 目标送进模型时就交代清楚了这两个标记的区别。
+NEEDS_HUMAN_MARK = "【待批】"
+
 # 一段额度用完时的续跑交代。
+# 关键：**要说清额度已经重置了**，否则模型会以为"没额度了"，
+# 于是写一句"需要更多额度"就停下来——其实它还能继续做。
 SEGMENT_NOTE = (
-    "【自动续跑】这一段的工具额度用完了。主人的目标还没达成，"
-    "接着往下做：继续调工具推进目标，不要用「阶段性结论」代替完成。"
-    "确实卡住了（缺信息、要授权），就停下来说清缺什么。"
+    "【自动续跑】上一段的工具额度用完了，**额度已经重置**，"
+    "你现在可以继续调工具做下去（这一条指令的总额度还远没到线）。"
+    "主人的目标还没达成，接着往下做：继续调工具推进目标，"
+    "不要用「阶段性结论」代替完成，也不要因为「额度用完」停下来。"
+    "确实卡住了（缺的是人的决定、要授权），就停下来说清缺什么。"
 )
 
 # 模型自己说还没做完时的续跑交代。
 CONTINUE_NOTE = (
     "【自动续跑】你刚才说明还没做完。不用等人回复，接着调工具推进主人的目标；"
-    "做完了再给最终答复。确实卡住了（缺信息、要授权），就停下来说清缺什么。"
+    "做完了再给最终答复。确实卡住了（缺的是人的决定、要授权），就停下来说清缺什么。"
 )
 
 # 目标自检的提问：让模型自己判断"到底做完没有"，不靠它自觉。
 VERIFY_PROMPT = """判断主人的目标是否已经达成。只回答两行：
-第一行：【达成】或【继续】
+第一行：【达成】或【继续】或【待批】
 第二行（一句话）：依据是什么（做完了什么／还差什么、下一步做什么）。
 
 【主人这一轮的目标】
@@ -150,18 +191,35 @@ VERIFY_PROMPT = """判断主人的目标是否已经达成。只回答两行：
 
 口径：
 - 目标真的做成、并且有验证证据（文件写好了、命令跑通了、结果核实过）→【达成】；
-- 还能自己接着做 →【继续】，并写清下一步；
-- 缺信息或需要人拍板 →【继续】，并写清缺什么。"""
+- 还差什么自己能接着做（不缺信息、不需要人拍板）→【继续】，并写清下一步；
+- 还差的是**人的决定**（要主人选方案、要授权、要提供信息）→【待批】，
+  第二行写清要主人定什么。
+
+注意：【继续】和【待批】的区别只在于"剩下的事是不是要人拍板"。
+如果剩下的事是"再调几次工具就能做完"，那就是【继续】，不要写【待批】。"""
 
 
 def _asks_continue(message: Any) -> bool:
-    """模型自己说"还没做完"吗（它写了【继续】标记）。"""
+    """模型自己说"还没做完、但我能接着做"吗（它写了【继续】标记）。
+
+    注意：写了【待批】（要人拍板）就不算"能接着做"——那种情况要停下来问人，
+    不能自己转个不停。
+    """
     if message is None:
         return False
     content = getattr(message, "content", message)
     if not isinstance(content, str):
         content = str(content)
+    if NEEDS_HUMAN_MARK in content:
+        return False
     return CONTINUE_MARK in content
+
+
+def _needs_human(text: str) -> bool:
+    """这段话是不是在要求人来拍板（模型写了【待批】）。"""
+    if not text:
+        return False
+    return NEEDS_HUMAN_MARK in text
 
 
 def _verify_says_continue(text: str) -> bool:
@@ -171,6 +229,8 @@ def _verify_says_continue(text: str) -> bool:
     也不要因为判读不清而让机器自己转个不停。
     """
     if not text:
+        return False
+    if NEEDS_HUMAN_MARK in text:
         return False
     return CONTINUE_MARK in text
 
@@ -586,6 +646,9 @@ def make_nodes(
             # 目标带上：不知道目标，模型就容易用一句"阶段性结论"把事收尾。
             goal=str(state.get("task", "") or ""),
             continuation=continuation,
+            # 额度实况带上：模型看不见计数器，只会凭感觉猜"我是不是没额度了"，
+            # 猜错了就提前收工。把真实数字给它，它才知道还能不能接着做。
+            budget_note=_budget_note(turn_rounds, turn_total),
         )
         key = force_model or route(report.total_tokens, history_depth=len(messages))
         try:
@@ -597,6 +660,7 @@ def make_nodes(
                     AIMessage(content=f"[系统] {exc}。已停止本次调用，请先压缩或拆分任务。")
                 ],
                 "done": True,
+                "model_stopped": True,
                 "payload_report": report.as_dict(),
                 **turn_patch,
                 **promote_patch,
@@ -608,6 +672,7 @@ def make_nodes(
             return {
                 "messages": [AIMessage(content=f"[系统] {blocked} 请稍后再试，或调高限流上限。")],
                 "done": True,
+                "model_stopped": True,
                 "payload_report": report.as_dict(),
                 **turn_patch,
                 **promote_patch,
@@ -619,6 +684,7 @@ def make_nodes(
             return {
                 "messages": [AIMessage(content=f"[系统] {budget_blocked}")],
                 "done": True,
+                "model_stopped": True,
                 "payload_report": report.as_dict(),
                 **turn_patch,
                 **promote_patch,
@@ -645,11 +711,13 @@ def make_nodes(
                 "messages": [AIMessage(content=text)],
                 "done": True,
                 "model_errors": errors,
+                # 标记"这次模型调用挂了"：后面不该再调模型
+                # （包括自检那一次——接口都报错了，再调一次只是白花钱）。
+                "model_stopped": True,
                 "payload_report": report.as_dict(),
                 **turn_patch,
                 **promote_patch,
             }
-
         _record_usage(key, ai, trace, task_id=thread_id)
         _calibrate_tokens(key, ai, payload, trace, extra_raw=raw_tools_tokens)
         trace.write(
@@ -673,6 +741,8 @@ def make_nodes(
             "payload_report": report.as_dict(),
             # 调用成功一次，失败计数清零
             "model_errors": 0,
+            # 接口恢复了这个事实要记下来：续跑时不该再当成"接口还挂着"
+            "model_stopped": False,
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_AGENT, patch),
             # 没有工具调用 = 本轮给出最终答复，任务结束（控制台据此显示"已完成"）
             "done": not getattr(ai, "tool_calls", None),
@@ -687,6 +757,15 @@ def make_nodes(
         ai = _last_ai(state.get("messages", []))
         if ai is not None and getattr(ai, "tool_calls", None):
             return "tools"
+        # 模型接口这一轮就报错了：不要再调模型（自检那一次也不能调）。
+        # 主人回一句话就能从断点接着做。
+        if state.get("model_stopped"):
+            return END
+        # 模型说"要人来拍板"（【待批】）→ 这一轮就此停下，把话交给人。
+        # 不能自己接着转：转下去也是白转——缺的是人的决定。
+        if _needs_human(_ai_text(ai)):
+            trace.write("needs_human")
+            return END
         # 模型给了一段话、没有工具调用 = 它以为自己做完了。
         # 目标明确时不能就这么收工：先自检一下"到底做完没有"，
         # 没做完就自己接着跑（不用人推）。
@@ -918,18 +997,22 @@ def make_nodes(
         return "compress"
 
     def segment_node(state: AgentState) -> dict[str, Any]:
-        """一段额度用完了：开下一段，接着做（不收尾、不等人）。"""
-        continues = int(state.get("auto_continues", 0) or 0) + 1
+        """一段额度用完了：开下一段，接着做（不收尾、不等人）。
+
+        开下一段**不算**"自动续跑"额度：段的条数本来就由一条指令的总量闸门
+        兜着（总量 100、一段 30，最多开 4 段）。把两者分开算，长任务才不会
+        因为开段太多而提前收工。
+        """
         trace.write(
             "auto_continue",
             reason="segment_cap",
-            continues=continues,
+            continues=int(state.get("auto_continues", 0) or 0),
+            segments=int(state.get("segments", 0) or 0) + 1,
             total=int(state.get("turn_total_rounds", 0) or 0),
         )
         return {
             "turn_rounds": 0,
             "segments": int(state.get("segments", 0) or 0) + 1,
-            "auto_continues": continues,
             "continuation": SEGMENT_NOTE,
             "done": False,
         }
@@ -955,14 +1038,12 @@ def make_nodes(
         """目标自检：模型说做完了，到底做完没有？
 
         问一次模型（不绑工具）：目标达成 → 这一轮就此收尾；
-        还没做完 → 交给 continue 节点，自己接着做。
+        还没做完、且自己能接着做 → 交给 continue 节点，自己接着做；
+        缺的是人的决定（【待批】）→ 这一轮停下，把话交给人。
         """
         goal = str(state.get("task", "") or "")
         ai = _last_ai(state.get("messages", []))
-        answer = ""
-        if ai is not None:
-            content = getattr(ai, "content", "")
-            answer = content if isinstance(content, str) else str(content)
+        answer = _ai_text(ai)
         key = force_model or route(
             estimate_messages(state.get("messages", [])),
             history_depth=len(state.get("messages", [])),
@@ -978,16 +1059,27 @@ def make_nodes(
             )
         except Exception as exc:  # noqa: BLE001  自检失败就当"做完了"，不再自作主张往下跑
             trace.write("verify_error", error=f"{type(exc).__name__}: {exc}")
-            return {"verify_note": "自检失败，按已完成处理", "done": True}
-        content = getattr(verdict, "content", "") or ""
-        if not isinstance(content, str):
-            content = str(content)
+            return {
+                "verify_note": f"自检失败（{type(exc).__name__}），按已完成处理",
+                "done": True,
+                # 接口都报错了，标上：后面不该再调模型。
+                "model_stopped": True,
+            }
+        content = _ai_text(verdict)
+        if _needs_human(content):
+            # 自检说"还差人的决定"：停下问人，不自己转。
+            trace.write("verify", verdict="needs_human", note=content[:200])
+            return {"verify_note": content[:200], "done": True}
         wants = _verify_says_continue(content)
         trace.write("verify", verdict="continue" if wants else "done", note=content[:200])
         return {"verify_note": content[:200], "done": not wants}
 
     def after_continue(state: AgentState) -> str:
-        """续跑次数到线就收尾（别让机器自己转个不停）。"""
+        """自动续跑的次数到线就收尾（别让机器自己转个不停）。
+
+        口径：一条指令内最多自动续跑 `max_auto_continues` 次。
+        开下一段（额度用完）不占这个额度——段的条数由一条指令的总量闸门兜着。
+        """
         if int(state.get("auto_continues", 0) or 0) > auto_continue_cap():
             trace.write("auto_continue_cap", continues=state.get("auto_continues"))
             return "finalize"
@@ -1006,6 +1098,9 @@ def make_nodes(
             profile=profile,
             mask_before=state.get("mask_before"),
             tools_tokens=0,  # 收尾这一轮不绑工具，没有签名成本
+            # 目标带上：阶段性结论要对着主人的目标说，
+            # 不然就变成一堆跟目标无关的流水账。
+            goal=str(state.get("task", "") or ""),
         )
         key = force_model or route(
             report.total_tokens, history_depth=len(state.get("messages", []))
@@ -1038,7 +1133,25 @@ def make_nodes(
                 "payload_report": report.as_dict(),
             }
 
-        ai = model.invoke(final_payload)
+        try:
+            ai = model.invoke(final_payload)
+        except Exception as exc:  # noqa: BLE001
+            # 收尾这一步失败不该把整轮跑崩：跑了一百步的成果得留住，
+            # 主人回一句话就能从断点接着做。
+            trace.write("finalize_error", model=key, error=f"{type(exc).__name__}: {exc}")
+            return {
+                "messages": [
+                    AIMessage(
+                        content=(
+                            f"[系统] 收尾时模型接口报错：{type(exc).__name__}: {exc}。"
+                            "本轮到此为止，已完成的进展都还在，"
+                            "主人回一句话即可从断点接着做。"
+                        )
+                    )
+                ],
+                "done": True,
+                "model_stopped": True,
+            }
         _record_usage(key, ai, trace, task_id=thread_id)
         _calibrate_tokens(key, ai, final_payload, trace)
         trace.write("finalize", model=key, tokens=report.total_tokens)

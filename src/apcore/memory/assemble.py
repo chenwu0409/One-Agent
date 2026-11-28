@@ -84,6 +84,7 @@ class PayloadReport:
     ledger_tokens: int = 0
     constraints_tokens: int = 0
     goal_tokens: int = 0
+    budget_tokens: int = 0
     digest_tokens: int = 0
     history_tokens: int = 0
     masked_tool_results: int = 0
@@ -103,6 +104,7 @@ class PayloadReport:
             "ledger_tokens": self.ledger_tokens,
             "constraints_tokens": self.constraints_tokens,
             "goal_tokens": self.goal_tokens,
+            "budget_tokens": self.budget_tokens,
             "digest_tokens": self.digest_tokens,
             "history_tokens": self.history_tokens,
             "masked_tool_results": self.masked_tool_results,
@@ -149,6 +151,7 @@ def build_payload(
     tools_tokens: int = 0,
     goal: str = "",
     continuation: str = "",
+    budget_note: str = "",
 ) -> tuple[list[BaseMessage], PayloadReport]:
     """装配最终送进模型的消息序列。顺序固定，前缀稳定，便于命中缓存。
 
@@ -159,6 +162,8 @@ def build_payload(
     goal：主人这一轮交代的目标。**带上它，模型才知道"做完"是什么意思**——
     不知道目标就容易用一句"阶段性结论"把没做完的事收尾掉。
     continuation：自动续跑时的交代（上一段用完了／你刚才说还没做完）。
+    budget_note：这一条指令的工具额度实况。模型看不见计数器，
+    不给它数字它就自己猜，猜错就提前收工。
     """
     budget = budget_for(profile)
     report = PayloadReport()
@@ -184,8 +189,10 @@ def build_payload(
                     "- 目标达成、并且有验证证据，才算做完；\n"
                     "- 没做完但自己能接着做的，不要用「阶段性结论」代替完成，"
                     "接着调工具往下做；\n"
-                    "- 确实需要人拍板（缺信息、要授权），就停下来说清缺什么，"
-                    "并在最后一行写【继续】。"
+                    "- 确实卡住了（缺信息、要授权、需要人来拍板），就停下来说清缺什么，"
+                    "并在最后一行写【待批】——写了【待批】就不要再往下做，等人回话。\n"
+                    "（注意：【待批】是「我要人拍板」；不要用它表达「我还没做完」，"
+                    "后者应该直接接着调工具做下去。）"
                 )
             )
         )
@@ -199,6 +206,10 @@ def build_payload(
             SystemMessage(content="以下是用户说过的约束（持续有效，不得违反）：\n" + constraints)
         )
         report.constraints_tokens = estimate_tokens(constraints)
+
+    if budget_note:
+        head.append(SystemMessage(content=budget_note))
+        report.budget_tokens = estimate_tokens(budget_note)
 
     if digest:
         head.append(SystemMessage(content="以下是本阶段的压缩摘要卡（细节请按指针取回原文）：\n" + digest))
