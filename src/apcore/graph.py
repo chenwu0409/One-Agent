@@ -12,7 +12,13 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Sequence, TypedDict
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.types import Command, interrupt
@@ -46,12 +52,14 @@ from .runtime_ctx import (
     register_workspace,
 )
 from .settings import (
+    auto_continue_cap,
     budget_for,
     checkpoint_keep,
     limits,
     recursion_budget,
     snapshot_mode,
     tool_cap,
+    turn_round_cap,
 )
 from .tool_gate import execute_one, plan as gate_plan, rejection_message, tool_map
 from .tools import all_tools, token_cost
@@ -68,6 +76,16 @@ class AgentState(TypedDict, total=False):
     # 本轮（主人这一条指令）内已经用掉的工具轮次。
     # 每来一条新指令就清零——工具轮次上限按轮算，不按整段对话累计。
     turn_rounds: int
+    # 本轮累计工具轮次（一条指令内跨段累计，硬的总量闸门看它）。
+    turn_total_rounds: int
+    # 本轮已经自动续跑过几次（模型说"还没做完"或额度用完开下一段都算）。
+    auto_continues: int
+    # 本轮开过几段（每段一段额度）。
+    segments: int
+    # 自动续跑时给模型的交代（只在载荷里，不进对话历史）。
+    continuation: str
+    # 上一次目标自检的结论（可观测，不进对话历史）。
+    verify_note: str
     payload_report: dict[str, Any]
     done: bool
     # 可观测：按节点记账（随 checkpoint 落盘，换进程也还在）
@@ -101,6 +119,60 @@ def _starts_new_turn(messages: Sequence[BaseMessage]) -> bool:
     if not messages:
         return False
     return isinstance(messages[-1], HumanMessage)
+
+
+# 模型说"还没做完"时用的标记。写上它，系统就自己接着跑，不用等人推一下。
+CONTINUE_MARK = "【继续】"
+
+# 一段额度用完时的续跑交代。
+SEGMENT_NOTE = (
+    "【自动续跑】这一段的工具额度用完了。主人的目标还没达成，"
+    "接着往下做：继续调工具推进目标，不要用「阶段性结论」代替完成。"
+    "确实卡住了（缺信息、要授权），就停下来说清缺什么。"
+)
+
+# 模型自己说还没做完时的续跑交代。
+CONTINUE_NOTE = (
+    "【自动续跑】你刚才说明还没做完。不用等人回复，接着调工具推进主人的目标；"
+    "做完了再给最终答复。确实卡住了（缺信息、要授权），就停下来说清缺什么。"
+)
+
+# 目标自检的提问：让模型自己判断"到底做完没有"，不靠它自觉。
+VERIFY_PROMPT = """判断主人的目标是否已经达成。只回答两行：
+第一行：【达成】或【继续】
+第二行（一句话）：依据是什么（做完了什么／还差什么、下一步做什么）。
+
+【主人这一轮的目标】
+{goal}
+
+【Agent 最后的输出】
+{answer}
+
+口径：
+- 目标真的做成、并且有验证证据（文件写好了、命令跑通了、结果核实过）→【达成】；
+- 还能自己接着做 →【继续】，并写清下一步；
+- 缺信息或需要人拍板 →【继续】，并写清缺什么。"""
+
+
+def _asks_continue(message: Any) -> bool:
+    """模型自己说"还没做完"吗（它写了【继续】标记）。"""
+    if message is None:
+        return False
+    content = getattr(message, "content", message)
+    if not isinstance(content, str):
+        content = str(content)
+    return CONTINUE_MARK in content
+
+
+def _verify_says_continue(text: str) -> bool:
+    """目标自检的结论：只有明确写了【继续】才算"还没做完"。
+
+    认不出来就当"做完了"——宁可停在这里让人看一眼，
+    也不要因为判读不清而让机器自己转个不停。
+    """
+    if not text:
+        return False
+    return CONTINUE_MARK in text
 
 
 def _record_usage(key: str, ai: AIMessage, trace: TraceWriter, task_id: str = "") -> None:
@@ -486,17 +558,34 @@ def make_nodes(
         # 老状态里没有这个字段时，按已经用掉的总数接着算（保守，不白送额度）。
         if _starts_new_turn(messages):
             turn_rounds = 0
-        elif "turn_rounds" not in state:
-            turn_rounds = int(state.get("tool_rounds", 0) or 0)
+            turn_total = 0
+            auto_continues = 0
+            segments = 0
+            continuation = ""
         else:
             turn_rounds = int(state.get("turn_rounds", 0) or 0)
-        turn_patch = {"turn_rounds": turn_rounds}
+            turn_total = int(state.get("turn_total_rounds", 0) or 0)
+            auto_continues = int(state.get("auto_continues", 0) or 0)
+            segments = int(state.get("segments", 0) or 0)
+            continuation = str(state.get("continuation", "") or "")
+            if "turn_rounds" not in state:
+                turn_rounds = int(state.get("tool_rounds", 0) or 0)
+        turn_patch = {
+            "turn_rounds": turn_rounds,
+            "turn_total_rounds": turn_total,
+            "auto_continues": auto_continues,
+            "segments": segments,
+            "continuation": continuation,
+        }
         payload, report = build_payload(
             messages,
             digest=state.get("digest", ""),
             profile=profile,
             mask_before=state.get("mask_before"),
             tools_tokens=tools_tokens,
+            # 目标带上：不知道目标，模型就容易用一句"阶段性结论"把事收尾。
+            goal=str(state.get("task", "") or ""),
+            continuation=continuation,
         )
         key = force_model or route(report.total_tokens, history_depth=len(messages))
         try:
@@ -598,7 +687,22 @@ def make_nodes(
         ai = _last_ai(state.get("messages", []))
         if ai is not None and getattr(ai, "tool_calls", None):
             return "tools"
+        # 模型给了一段话、没有工具调用 = 它以为自己做完了。
+        # 目标明确时不能就这么收工：先自检一下"到底做完没有"，
+        # 没做完就自己接着跑（不用人推）。
+        if _asks_continue(ai):
+            return "continue"
+        if int(state.get("turn_total_rounds", 0) or 0) > 0 and _auto_continue_allowed(state):
+            return "verify"
         return END
+
+    def _auto_continue_allowed(state: AgentState) -> bool:
+        """还允许自动续跑吗（续跑次数与工具总量都没到线）。"""
+        if int(state.get("auto_continues", 0) or 0) >= auto_continue_cap():
+            return False
+        if int(state.get("turn_total_rounds", 0) or 0) >= turn_round_cap():
+            return False
+        return True
 
     def _approval_items(plan) -> list[approvals_mod.ApprovalItem]:
         """把"需要审批"的调用翻译成给人看的条目。"""
@@ -649,6 +753,7 @@ def make_nodes(
             return {
                 "tool_rounds": int(state.get("tool_rounds", 0) or 0) + 1,
                 "turn_rounds": int(state.get("turn_rounds", 0) or 0) + 1,
+                "turn_total_rounds": int(state.get("turn_total_rounds", 0) or 0) + 1,
             }
 
         plan = gate_plan(calls, grants=get_grants(thread_id), scope=scenario or None)
@@ -762,6 +867,7 @@ def make_nodes(
             "messages": messages,
             "tool_rounds": int(state.get("tool_rounds", 0) or 0) + 1,
             "turn_rounds": int(state.get("turn_rounds", 0) or 0) + 1,
+            "turn_total_rounds": int(state.get("turn_total_rounds", 0) or 0) + 1,
             "tool_failures": failures,
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_TOOLS, patch),
         }
@@ -789,18 +895,109 @@ def make_nodes(
         return execute_one(tool, item)
 
     def after_tools(state: AgentState) -> str:
-        """一轮工具调用用完没有。
+        """这一段还能不能接着做。
 
-        上限**按轮算**（本轮用了几次），不按整段对话累计——
-        累计的口径会让第一轮用完额度后，后面每一轮都只剩一次机会，
-        表现出来就是"每做一步都得人推一下"。
+        三道口径，从硬到软：
+        - **一条指令的总量到线**（`max_tool_rounds_per_turn`）→ 收尾，给人阶段性结论；
+        - **一段的额度到线**（`max_tool_iterations`）→ 不收尾，自动开下一段接着做；
+        - 都没到线 → 继续这一段。
+
+        段上限不按整段对话累计：累计的口径会让第一轮用完额度后，
+        后面每一轮都只剩一次机会，表现出来就是"每做一步都得人推一下"。
         """
+        total_cap = turn_round_cap()
+        total = int(state.get("turn_total_rounds", 0) or 0)
+        if total >= total_cap:
+            trace.write("turn_cap", rounds=total, cap=total_cap)
+            return "finalize"
         cap = tool_cap()
         rounds = int(state.get("turn_rounds", 0) or 0)
         if rounds >= cap:
-            trace.write("tool_cap", rounds=rounds, cap=cap)
+            trace.write("segment_cap", rounds=rounds, cap=cap)
+            return "segment"
+        return "compress"
+
+    def segment_node(state: AgentState) -> dict[str, Any]:
+        """一段额度用完了：开下一段，接着做（不收尾、不等人）。"""
+        continues = int(state.get("auto_continues", 0) or 0) + 1
+        trace.write(
+            "auto_continue",
+            reason="segment_cap",
+            continues=continues,
+            total=int(state.get("turn_total_rounds", 0) or 0),
+        )
+        return {
+            "turn_rounds": 0,
+            "segments": int(state.get("segments", 0) or 0) + 1,
+            "auto_continues": continues,
+            "continuation": SEGMENT_NOTE,
+            "done": False,
+        }
+
+    def continue_node(state: AgentState) -> dict[str, Any]:
+        """模型说"还没做完"：自己接着做（不等人推）。"""
+        continues = int(state.get("auto_continues", 0) or 0) + 1
+        trace.write(
+            "auto_continue",
+            reason="model_asks",
+            continues=continues,
+            total=int(state.get("turn_total_rounds", 0) or 0),
+        )
+        return {
+            "turn_rounds": 0,
+            "segments": int(state.get("segments", 0) or 0) + 1,
+            "auto_continues": continues,
+            "continuation": CONTINUE_NOTE,
+            "done": False,
+        }
+
+    def verify_node(state: AgentState) -> dict[str, Any]:
+        """目标自检：模型说做完了，到底做完没有？
+
+        问一次模型（不绑工具）：目标达成 → 这一轮就此收尾；
+        还没做完 → 交给 continue 节点，自己接着做。
+        """
+        goal = str(state.get("task", "") or "")
+        ai = _last_ai(state.get("messages", []))
+        answer = ""
+        if ai is not None:
+            content = getattr(ai, "content", "")
+            answer = content if isinstance(content, str) else str(content)
+        key = force_model or route(
+            estimate_messages(state.get("messages", [])),
+            history_depth=len(state.get("messages", [])),
+        )
+        model = model_for(key, with_tools=False)
+        prompt = VERIFY_PROMPT.format(goal=goal[:2000], answer=answer[:4000])
+        try:
+            verdict = model.invoke(
+                [
+                    SystemMessage(content="你是目标自检员，只按要求回答，不要展开。"),
+                    HumanMessage(content=prompt),
+                ]
+            )
+        except Exception as exc:  # noqa: BLE001  自检失败就当"做完了"，不再自作主张往下跑
+            trace.write("verify_error", error=f"{type(exc).__name__}: {exc}")
+            return {"verify_note": "自检失败，按已完成处理", "done": True}
+        content = getattr(verdict, "content", "") or ""
+        if not isinstance(content, str):
+            content = str(content)
+        wants = _verify_says_continue(content)
+        trace.write("verify", verdict="continue" if wants else "done", note=content[:200])
+        return {"verify_note": content[:200], "done": not wants}
+
+    def after_continue(state: AgentState) -> str:
+        """续跑次数到线就收尾（别让机器自己转个不停）。"""
+        if int(state.get("auto_continues", 0) or 0) > auto_continue_cap():
+            trace.write("auto_continue_cap", continues=state.get("auto_continues"))
             return "finalize"
         return "compress"
+
+    def after_verify(state: AgentState) -> str:
+        """自检说还没做完 → 自己接着做；说做完了 → 这一轮收工。"""
+        if _verify_says_continue(str(state.get("verify_note", "") or "")):
+            return "continue"
+        return END
 
     def finalize_node(state: AgentState) -> dict[str, Any]:
         payload, report = build_payload(
@@ -816,7 +1013,8 @@ def make_nodes(
         final_payload = list(payload) + [
             HumanMessage(
                 content=(
-                    f"已达到本轮工具调用上限（{int(state.get('turn_rounds', 0) or 0)}/{tool_cap()}）。"
+                    f"这一条指令的工具调用总量已经到线"
+                    f"（{int(state.get('turn_total_rounds', 0) or 0)}/{turn_round_cap()}）。"
                     "请基于现有信息给出阶段性结论："
                     "已完成什么、证据指针在哪、未完成什么、下一步做什么。不要再调用工具。"
                     "并说明主人怎样一句话就能让你接着做（主人回一句话即可，本轮额度会重新计算）。"
@@ -863,8 +1061,13 @@ def make_nodes(
         "agent": agent_node,
         "tools": tools_node,
         "finalize": finalize_node,
+        "verify": verify_node,
+        "continue": continue_node,
+        "segment": segment_node,
         "after_agent": after_agent,
         "after_tools": after_tools,
+        "after_continue": after_continue,
+        "after_verify": after_verify,
     }
 
 
@@ -907,12 +1110,36 @@ def build_graph(
     graph.add_node("agent", nodes["agent"])
     graph.add_node("tools", nodes["tools"])
     graph.add_node("finalize", nodes["finalize"])
+    graph.add_node("verify", nodes["verify"])
+    graph.add_node("continue", nodes["continue"])
+    graph.add_node("segment", nodes["segment"])
 
     graph.add_edge(START, "compress")
     graph.add_edge("compress", "agent")
-    graph.add_conditional_edges("agent", nodes["after_agent"], {"tools": "tools", END: END})
     graph.add_conditional_edges(
-        "tools", nodes["after_tools"], {"compress": "compress", "finalize": "finalize"}
+        "agent",
+        nodes["after_agent"],
+        {"tools": "tools", "continue": "continue", "verify": "verify", END: END},
+    )
+    graph.add_conditional_edges(
+        "tools",
+        nodes["after_tools"],
+        {"compress": "compress", "segment": "segment", "finalize": "finalize"},
+    )
+    # 自动续跑的两条路都回到 compress → agent：接着往下做，不等人推。
+    graph.add_conditional_edges(
+        "continue",
+        nodes["after_continue"],
+        {"compress": "compress", "finalize": "finalize"},
+    )
+    graph.add_conditional_edges(
+        "segment",
+        nodes["after_continue"],
+        {"compress": "compress", "finalize": "finalize"},
+    )
+    # 自检说"还没做完" → 接着做；说"做完了" → 这一轮收工。
+    graph.add_conditional_edges(
+        "verify", nodes["after_verify"], {"continue": "continue", END: END}
     )
     graph.add_edge("finalize", END)
 

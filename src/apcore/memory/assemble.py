@@ -83,6 +83,7 @@ class PayloadReport:
     constitution_tokens: int = 0
     ledger_tokens: int = 0
     constraints_tokens: int = 0
+    goal_tokens: int = 0
     digest_tokens: int = 0
     history_tokens: int = 0
     masked_tool_results: int = 0
@@ -101,6 +102,7 @@ class PayloadReport:
             "constitution_tokens": self.constitution_tokens,
             "ledger_tokens": self.ledger_tokens,
             "constraints_tokens": self.constraints_tokens,
+            "goal_tokens": self.goal_tokens,
             "digest_tokens": self.digest_tokens,
             "history_tokens": self.history_tokens,
             "masked_tool_results": self.masked_tool_results,
@@ -145,12 +147,18 @@ def build_payload(
     profile: str | None = None,
     mask_before: int | None = None,
     tools_tokens: int = 0,
+    goal: str = "",
+    continuation: str = "",
 ) -> tuple[list[BaseMessage], PayloadReport]:
     """装配最终送进模型的消息序列。顺序固定，前缀稳定，便于命中缓存。
 
     tools_tokens：工具签名的 token 成本。工具签名是**跟着请求一起发出去、
     也要计费**的一部分，不算进来就会低估载荷（实测 6 个工具约 900 token，
     能把一次调用的真实成本低估一半）。由调用方（主图）算好传进来。
+
+    goal：主人这一轮交代的目标。**带上它，模型才知道"做完"是什么意思**——
+    不知道目标就容易用一句"阶段性结论"把没做完的事收尾掉。
+    continuation：自动续跑时的交代（上一段用完了／你刚才说还没做完）。
     """
     budget = budget_for(profile)
     report = PayloadReport()
@@ -165,6 +173,23 @@ def build_payload(
     if ledger:
         head.append(SystemMessage(content="以下是任务账本：\n" + ledger))
         report.ledger_tokens = estimate_tokens(ledger)
+
+    if goal:
+        head.append(
+            SystemMessage(
+                content=(
+                    "以下是主人这一轮交代的目标（这就是本轮要做成的事）：\n"
+                    f"{goal}\n\n"
+                    "完成口径：\n"
+                    "- 目标达成、并且有验证证据，才算做完；\n"
+                    "- 没做完但自己能接着做的，不要用「阶段性结论」代替完成，"
+                    "接着调工具往下做；\n"
+                    "- 确实需要人拍板（缺信息、要授权），就停下来说清缺什么，"
+                    "并在最后一行写【继续】。"
+                )
+            )
+        )
+        report.goal_tokens = estimate_tokens(goal)
 
     # L1 约束台账：用户当面说过的硬约束，每轮都带着。
     # 这是"说过一次就长期生效"的落点——不进这里，说过的话迟早被压缩掉。
@@ -184,6 +209,11 @@ def build_payload(
     report.dropped_messages = len(messages) - len(tail)
     tail, masked = mask_tool_results(tail, int(budget.get("tool_mask_keep", 6)))
     report.masked_tool_results = masked
+
+    if continuation:
+        # 自动续跑的交代放在最后（模型最先看到"接着做"这件事）。
+        # 它只在载荷里，不进对话历史：主人在页面上看到的还是 Agent 自己的话。
+        tail = tail + [HumanMessage(content=continuation)]
 
     body = head + tail
     report.history_tokens = estimate_messages(tail)

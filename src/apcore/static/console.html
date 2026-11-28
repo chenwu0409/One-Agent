@@ -895,14 +895,19 @@ function renderState(v) {
   box.scrollTop = box.scrollHeight;
   const turn = v.turn_rounds || 0;
   const cap = v.tool_cap || 0;
+  const total = v.turn_total_rounds || 0;
+  const totalCap = v.turn_round_cap || 0;
+  const seg = v.segments || 0;
   document.getElementById('step').textContent = '步数 ' + (v.step || 0) + ' · 工具轮 ' + (v.tool_rounds || 0)
-    + (cap ? '（本轮 ' + turn + '/' + cap + '）' : '');
+    + (cap ? '（本段 ' + turn + '/' + cap + (seg ? '，第 ' + (seg + 1) + ' 段' : '') + '）' : '')
+    + (totalCap ? ' · 本条指令 ' + total + '/' + totalCap : '');
   const rep = v.payload_report || {};
   document.getElementById('tokens').textContent = rep.total_tokens ? ('载荷 ' + rep.total_tokens + ' token') : '';
   document.getElementById('last').textContent = fmt(v.updated_at);
   renderCost(v.node_usage);
   if (!v.done) setStatus('运行中…');
-  else if (cap && turn >= cap) setStatus('本轮工具额度已用完，你回一句话就能让它接着做', 'warn');
+  else if (totalCap && total >= totalCap) setStatus('这条指令的额度已用完，你回一句话就能让它接着做', 'warn');
+  else if (cap && turn >= cap) setStatus('本段额度已用完，正在自动开下一段接着做', 'warn');
 }
 
 // 把这条对话当前的真实内容渲染到对话区（内容以磁盘上的状态为准）。

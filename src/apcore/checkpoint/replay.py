@@ -102,7 +102,9 @@ def format_timeline(report: dict[str, Any]) -> str:
                 extra = f" model={ev.get('model')} tokens={ev.get('tokens')}"
             elif ev.get("event") == "compress":
                 extra = f" {ev.get('before')}->{ev.get('after')} level={ev.get('level')}"
-            elif ev.get("event") == "tool_cap":
-                extra = f" rounds={ev.get('rounds')}"
+            elif ev.get("event") in ("tool_cap", "segment_cap", "turn_cap"):
+                extra = f" rounds={ev.get('rounds')} cap={ev.get('cap')}"
+            elif ev.get("event") == "auto_continue":
+                extra = f" 原因={ev.get('reason')} 第{ev.get('continues')}次"
             lines.append(f"  {ev.get('ts')}  {ev.get('event')}{extra}")
     return "\n".join(lines)

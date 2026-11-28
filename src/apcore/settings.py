@@ -272,17 +272,44 @@ def limits() -> dict[str, Any]:
 
 
 def tool_cap() -> int:
-    """一轮（主人一条指令）里最多允许几次工具调用。
+    """一段（主人一条指令内的一段连续工作）最多允许几次工具调用。
 
     口径：**按轮算，不按整段对话累计**。
     主人每下一条新指令，这笔额度重新算一次——否则第一轮用完的额度
     会把后面每一轮都掐死（表现为"每做一步就得人推一下"）。
+    一段用完不收尾，自动开下一段接着做（见 `turn_round_cap` 的总闸门）。
     """
     try:
-        cap = int(limits().get("max_tool_iterations", 20) or 20)
+        cap = int(limits().get("max_tool_iterations", 30) or 30)
     except (TypeError, ValueError):
-        cap = 20
+        cap = 30
     return max(1, cap)
+
+
+def turn_round_cap() -> int:
+    """主人一条指令内，工具调用总共最多几次（硬闸门）。
+
+    这道闸门管的是"别把机器跑冒烟"：一条指令最多连着做这么多步，
+    到线才收尾给阶段性结论，主人回一句话即可接着做。
+    """
+    try:
+        cap = int(limits().get("max_tool_rounds_per_turn", 100) or 100)
+    except (TypeError, ValueError):
+        cap = 100
+    return max(1, cap)
+
+
+def auto_continue_cap() -> int:
+    """主人一条指令内，最多自动续跑几次。
+
+    两种续跑都算在这里：模型自己说"还没做完"要接着做；
+    一段额度用完自动开下一段。
+    """
+    try:
+        cap = int(limits().get("max_auto_continues", 6) or 6)
+    except (TypeError, ValueError):
+        cap = 6
+    return max(0, cap)
 
 
 def recursion_budget() -> int:
@@ -291,7 +318,7 @@ def recursion_budget() -> int:
     每一次工具调用要占 compress → agent → tools 三步，另留收尾与余量。
     上限调大时，这道步数预算要跟着放大，否则会先撞上限而不是先撞工具轮次上限。
     """
-    return max(60, tool_cap() * 4 + 20)
+    return max(60, turn_round_cap() * 4 + 40)
 
 
 def checkpoint_keep() -> int:
