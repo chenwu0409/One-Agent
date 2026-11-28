@@ -25,6 +25,11 @@ from ..settings import get_settings
 _LOCK = threading.RLock()
 _STORES: dict[tuple[str, str], "CheckpointStore"] = {}
 
+# 取"最新一条"时先取几条候选再按时间挑。
+# 理由：checkpoint_id 是时间有序的（uuid6），但时间戳精确到微秒，
+# 同一毫秒内可能落了好几条，取几条候选按时间排序才与旧口径（按 ts 排序）一致。
+_LATEST_CANDIDATES = 4
+
 
 class LockedSqliteSaver(SqliteSaver):
     """给 SQLite saver 加一把可重入锁。
@@ -69,6 +74,7 @@ class CheckpointStore:
         self._lock = threading.RLock()
         self._saver: BaseCheckpointSaver | None = None
         self._conn: sqlite3.Connection | None = None
+        self._read_conn: sqlite3.Connection | None = None
 
     # ---------------------------------------------------------------- 生命周期
 
@@ -97,10 +103,35 @@ class CheckpointStore:
 
     def close(self) -> None:
         with self._lock:
+            if self._read_conn is not None:
+                self._read_conn.close()
+                self._read_conn = None
             if self._conn is not None:
                 self._conn.close()
                 self._conn = None
             self._saver = None
+
+    @property
+    def read_conn(self) -> sqlite3.Connection | None:
+        """专用于查询的独立连接。
+
+        写库走 saver 那条连接，查询走这条：两边不共用连接，
+        查询就不会插进写的事务里，也不会让读把写堵住。
+        库文件还不存在时返回 None（调用方走通用退路）。
+        """
+        if self.backend != "sqlite":
+            return None
+        with self._lock:
+            if self._read_conn is None:
+                if not Path(self.db_path).exists():
+                    return None
+                try:
+                    conn = sqlite3.connect(self.db_path, check_same_thread=False)
+                except sqlite3.Error:
+                    return None
+                conn.execute("PRAGMA busy_timeout=5000")
+                self._read_conn = conn
+            return self._read_conn
 
     # ---------------------------------------------------------------- 查询动作
 
@@ -112,14 +143,71 @@ class CheckpointStore:
         return items
 
     def latest(self, thread_id: str) -> Any | None:
-        items = self.checkpoints(thread_id)
-        return items[-1] if items else None
+        """取一个 thread 最新的一条 checkpoint。
+
+        只取几条最新候选（不是全部历史）再按时间挑。
+        旧口径是把整个 thread 的 checkpoint 全解一遍，长对话几百条时
+        一次查询要好几秒，还占着写库的锁——控制台每 0.6 秒轮询一次，
+        足以把整个服务堵住。
+        """
+        cfg = {"configurable": {"thread_id": thread_id}}
+        items = list(self.saver.list(cfg, limit=_LATEST_CANDIDATES))
+        if not items:
+            return None
+        items.sort(key=lambda t: (t.checkpoint.get("ts", ""), t.checkpoint.get("id", "")))
+        return items[-1]
 
     def has_thread(self, thread_id: str) -> bool:
         return self.latest(thread_id) is not None
 
     def list_threads(self) -> list[dict[str, Any]]:
-        """列出所有 thread 及其 checkpoint 数量与最近活动时间。"""
+        """列出所有 thread 及其 checkpoint 数量与最近活动时间。
+
+        每个 thread 只解最新那一条 checkpoint，其余用 SQL 聚合。
+        旧口径是把整个库的 checkpoint 全解一遍（几千条、几十 MB），
+        控制台每 8 秒轮询一次，等于持续把服务按住。
+        """
+        if self.backend == "sqlite":
+            try:
+                return self._list_threads_sql()
+            except sqlite3.Error:
+                pass
+        return self._list_threads_generic()
+
+    def _list_threads_sql(self) -> list[dict[str, Any]]:
+        conn = self.read_conn
+        if conn is None:
+            raise sqlite3.OperationalError("状态库还没建好")
+        counts = conn.execute(
+            "select thread_id, count(*) from checkpoints group by thread_id"
+        ).fetchall()
+        serde = self.saver.serde
+        rows: list[dict[str, Any]] = []
+        for tid, count in counts:
+            candidates = conn.execute(
+                "select checkpoint_id, type, checkpoint from checkpoints "
+                "where thread_id = ? order by checkpoint_id desc limit ?",
+                (tid, _LATEST_CANDIDATES),
+            ).fetchall()
+            last_ts = ""
+            last_id = ""
+            for cid, type_, blob in candidates:
+                data = serde.loads_typed((type_, blob)) or {}
+                ts = str(data.get("ts", ""))
+                if ts >= last_ts:
+                    last_ts = ts
+                    last_id = str(data.get("id", "") or cid)
+            rows.append(
+                {
+                    "thread_id": str(tid),
+                    "checkpoints": int(count),
+                    "last_ts": last_ts,
+                    "last_checkpoint_id": last_id,
+                }
+            )
+        return sorted(rows, key=lambda b: b["last_ts"], reverse=True)
+
+    def _list_threads_generic(self) -> list[dict[str, Any]]:
         buckets: dict[str, dict[str, Any]] = {}
         for tup in self.saver.list(None):
             tid = (tup.config or {}).get("configurable", {}).get("thread_id", "unknown")
