@@ -208,12 +208,34 @@ def _shell_segments(command: str) -> list[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
-def _deny_hit(command: str) -> str:
-    """命中高危命令就返回命中的那一条，没命中返回空串。"""
+def _command_words_hit(command: str, words: list[str]) -> bool:
+    """命令里是否出现了这一串命令名（**整词连续**出现才算）。
+
+    只认整词：URL 的查询参数（`?format=%l`）不是命令名。
+    """
+    tokens = re.findall(r"\S+", command)
+    n = len(words)
+    if n == 0 or len(tokens) < n:
+        return False
+    for i in range(len(tokens) - n + 1):
+        if all(tokens[i + j].lower() == words[j].lower() for j in range(n)):
+            return True
+    return False
+
+
+def deny_command_hit(command: str) -> str:
+    """命中高危命令就返回命中的那一条，没命中返回空串。
+
+    **只认命令位置上的命令名**（整词连续出现）。
+    理由：URL 里的查询参数（`?format=%l`）不是命令名。
+    老口径是整串正则匹配，于是"查一下天气"这种正常请求
+    （wttr.in 的 `?format=` 参数）被判成"要格式化磁盘"直接拒掉——
+    主人看到的就是"工具不让用，什么也查不到"。
+    """
     rules = load_sandbox_config().get("shell", {}) or {}
     for raw in rules.get("deny_commands", []) or []:
-        pat = re.escape(str(raw)).replace(r"\ ", r"\s+")
-        if re.search(rf"\b{pat}\b", command, re.I):
+        words = [w for w in str(raw).split() if w]
+        if words and _command_words_hit(command, words):
             return str(raw)
     return ""
 
@@ -223,7 +245,7 @@ def _shell_action(command: str) -> Decision:
     rules = load_sandbox_config().get("shell", {}) or {}
     readonly = [str(x).lower() for x in (rules.get("readonly_commands") or [])]
 
-    hit = _deny_hit(command)
+    hit = deny_command_hit(command)
     if hit:
         return Decision(
             action=DENY,
