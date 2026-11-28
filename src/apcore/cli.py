@@ -2199,6 +2199,13 @@ def cmd_twin(args: argparse.Namespace) -> int:
                     "choice_source",
                 )
             }
+            risks = [
+                s.strip()
+                for s in (getattr(args, "accepted_risks", "") or "").split(",")
+                if s.strip()
+            ]
+            if risks:
+                round_inputs["accepted_risks"] = risks
             req = MaefSubmitRequest(
                 request_text=text,
                 gaps=gaps,
@@ -6122,6 +6129,11 @@ def main(argv: list[str] | None = None) -> int:
     p_ts.add_argument("--project-ref", default="", help="项目标识")
     p_ts.add_argument("--budget", type=int, default=0, help="本轮预算次数")
     p_ts.add_argument("--choice-source", default="", help="模型选择的来源")
+    p_ts.add_argument(
+        "--accepted-risks",
+        default="",
+        help="本轮主人接受的风险（风险名，逗号分隔）",
+    )
     p_ts.set_defaults(func=cmd_twin)
 
     p_tr = p_twin_sub.add_parser("rounds", help="列出轮次（只有引用与状态，没有结论）")

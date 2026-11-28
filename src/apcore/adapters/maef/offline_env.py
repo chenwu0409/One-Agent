@@ -126,6 +126,8 @@ def round_inputs(root: Path, *, project: Path | None = None) -> dict[str, Any]:
         "instruction_file": str(instruction),
         "runtime_root": str(root / "maef-runtime"),
         "budget": 4,
+        # 本轮主人接受的风险：MAEF 的批准检查要求批准记录带上这一轮列出的风险
+        "accepted_risks": ["offline-fixture-accepted-risk"],
         "choice_source": "测试夹具：主人 2026-11-27 的授权",
     }
 
@@ -159,7 +161,11 @@ def cli_flags(root: Path) -> list[str]:
     inputs = round_inputs(root)
     flags: list[str] = []
     for name, value in inputs.items():
-        flags += [f"--{name.replace('_', '-')}", str(value)]
+        if isinstance(value, (list, tuple)):
+            # 列表要写成逗号分隔：命令行收的是字符串
+            flags += [f"--{name.replace('_', '-')}", ",".join(str(v) for v in value)]
+        else:
+            flags += [f"--{name.replace('_', '-')}", str(value)]
     return flags
 
 
@@ -205,6 +211,7 @@ def fake_round(
         runtime_root=inputs["runtime_root"],
         budget=inputs["budget"],
         accepted_dependency_exception="none",
+        accepted_risks=list(inputs.get("accepted_risks") or []),
     )
     assert package.ok, package.reason
     draft_spec = str(package.data["specFile"])
@@ -241,6 +248,7 @@ def approval_for(
         owner_words_file=words_path,
         answer_source=answer_source,
         out_file=out,
+        accepted_risks=list(round_inputs(root).get("accepted_risks") or []),
     )
     assert result.ok, result.reason
     return out

@@ -111,6 +111,7 @@ ROUND_INPUT_FIELDS = (
     "budget",
     "choice_source",
     "accepted_dependency_exception",
+    "accepted_risks",
 )
 
 

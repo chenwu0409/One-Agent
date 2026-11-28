@@ -360,6 +360,8 @@
               <input id="twin-profile" placeholder="常设授权档" style="width:220px" />
               <input id="twin-native-binary" placeholder="原生运行时" style="width:220px" />
               <input id="twin-instruction-file" placeholder="指令文件" style="width:220px" />
+              <input id="twin-accepted-risks" placeholder="本轮接受的风险（逗号分隔，如 offline-fixture-accepted-risk）"
+                style="width:100%" />
             </div>
           </details>
           <div class="note" style="margin-top:6px">
@@ -367,6 +369,14 @@
           </div>
         </div>
       </div>
+      <details style="margin-top:8px">
+        <summary class="note">批准与续跑要用的东西（主人的原话与来源，助手不代签）</summary>
+        <div style="margin-top:6px">
+          <input id="twin-words-file" placeholder="主人的原话文件（批准用）" style="width:320px" />
+          <input id="twin-answer-source" placeholder="答案来源（谁说的、何时说的）" style="width:260px" />
+          <input id="twin-resume-note" placeholder="续跑要交回主人的哪句话" style="width:320px" />
+        </div>
+      </details>
       <div id="twin-submit"></div>
       <div id="twin-pending"></div>
       <div id="twin-rounds"></div>
@@ -1589,6 +1599,9 @@ function twinRoundInputs() {
   const corePort = parseInt(twinInput('twin-core-port'), 10);
   if (instancePort) inputs.instance_port = instancePort;
   if (corePort) inputs.core_port = corePort;
+  const risks = (twinInput('twin-accepted-risks') || '')
+    .split(/[,，]/).map(s => s.trim()).filter(Boolean);
+  if (risks.length) inputs.accepted_risks = risks;
   Object.keys(inputs).forEach(k => { if (!inputs[k]) delete inputs[k]; });
   return inputs;
 }
@@ -1682,16 +1695,27 @@ async function twinAction(key, action, arg) {
 }
 
 function twinApprove(key) {
-  const wordsFile = window.prompt('主人的原话在哪个文件？（助手不代签，要主人的原话文件）');
-  if (!wordsFile) return;
-  const answerSource = window.prompt('答案的来源？（谁说的、什么时候说的）');
-  if (!answerSource) return;
+  // 不弹系统的原生输入框：有些浏览器环境根本不提供它，按钮会静默没反应。
+  // 主人的原话文件与答案来源在页面上填。
+  const wordsFile = (document.getElementById('twin-words-file').value || '').trim();
+  const answerSource = (document.getElementById('twin-answer-source').value || '').trim();
+  if (!wordsFile || !answerSource) {
+    document.getElementById('twin-submit').innerHTML =
+      '<div class="note warn">批准要写两样：主人的原话文件（在哪）、答案来源（谁说的、什么时候说的）。'
+      + '在上面「批准与续跑要用的东西」里填。</div>';
+    return;
+  }
   twinAction(key, 'approval', { wordsFile: wordsFile, answerSource: answerSource });
 }
 
 function twinResume(key) {
-  const note = window.prompt('要把主人的哪句话交回这一轮？（续跑必须带主人的话）');
-  if (!note) return;
+  // 续跑必须带主人的话。同样不用原生对话框。
+  const note = (document.getElementById('twin-resume-note').value || '').trim();
+  if (!note) {
+    document.getElementById('twin-submit').innerHTML =
+      '<div class="note warn">续跑必须带主人的哪一句话：在上面「批准与续跑要用的东西」里填。</div>';
+    return;
+  }
   twinAction(key, 'resume', note);
 }
 

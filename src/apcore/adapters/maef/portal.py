@@ -31,6 +31,7 @@ r"""数字分身门面：把 MAEF 适配层收成**一个可以给人看的入�
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -120,6 +121,9 @@ class MaefSubmitRequest(BaseModel):
     budget: int = 0
     choice_source: str = ""
     accepted_dependency_exception: str = ""
+    # 本轮主人接受的风险（风险名清单）。MAEF 的批准检查要求批准记录
+    # 带上这一轮列出的风险，所以发起时就要写清楚。
+    accepted_risks: list[str] = Field(default_factory=list)
 
 
 class MaefRoundView(BaseModel):
@@ -274,6 +278,35 @@ class MaefPortal:
             decided_at=approval.decided_at,
         )
 
+    @staticmethod
+    def _maef_problems(result: Any) -> list[str]:
+        """MAEF 自己给的原因（它拒一轮时通常不给一句总结，只给明细）。
+
+        这一层**只翻译不判定**：原样带过去，主人看得见 MAEF 到底说的是什么，
+        而不是只看到一句"被拒绝"。
+        """
+        raw = (getattr(result, "data", None) or {}).get("problems")
+        if not isinstance(raw, list):
+            return []
+        return [str(x).strip() for x in raw if str(x).strip()]
+
+    @staticmethod
+    def _spec_risks(spec_path: Path | str) -> list[str]:
+        """冻结下来的轮次配置里列出的风险（批准时要原样带上）。
+
+        读不到就当没有——如实报缺，不拿占位值凑。
+        """
+        if not spec_path:
+            return []
+        try:
+            data = json.loads(Path(spec_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        risks = data.get("accepted_risks") or []
+        if not isinstance(risks, list):
+            return []
+        return [str(x).strip() for x in risks if str(x).strip()]
+
     def _inputs(self, req: MaefSubmitRequest) -> inputs_mod.RoundInputs:
         """这一轮的输入（请求里逐项覆盖，缺项从配置读）。"""
         overrides = {
@@ -295,6 +328,10 @@ class MaefPortal:
         }
         if req.budget:
             overrides["budget"] = req.budget
+        if req.accepted_risks:
+            overrides["accepted_risks"] = [
+                str(x).strip() for x in req.accepted_risks if str(x).strip()
+            ]
         round_inputs = inputs_mod.from_config(overrides)
         if not round_inputs.runtime_root:
             # 运行数据根默认放在**租户自己的目录**里：
@@ -478,6 +515,7 @@ class MaefPortal:
             project_ref=round_inputs.project_ref or None,
             budget=round_inputs.budget,
             accepted_dependency_exception=round_inputs.accepted_dependency_exception,
+            accepted_risks=list(round_inputs.accepted_risks),
         )
         draft_spec = str(
             package.data.get("specFile") or package.data.get("spec_file") or ""
@@ -646,6 +684,23 @@ class MaefPortal:
                 detail={"approval_path": str(out_file)},
             )
 
+        # 批准记录要带上**这一轮列出的风险**（MAEF 的检查：与轮次配置完全一致）。
+        # 风险清单只有一份事实来源：冻结下来的轮次配置。
+        risks = self._spec_risks(handle.spec_path)
+        if not risks:
+            reason = (
+                "这一轮没有写明主人接受哪些风险（accepted_risks）："
+                "MAEF 要求批准记录带上这一轮列出的风险，发起时补上再批准"
+            )
+            return MaefActionResult(
+                outcome="refused",
+                reason=reason,
+                round_key=round_key,
+                state=handle.state,
+                run_id=handle.run_id,
+                problems=[reason],
+            )
+
         authorization: guard_mod.Authorization | None = None
         try:
             authorization = self._authorize(
@@ -670,6 +725,7 @@ class MaefPortal:
             owner_words_file=owner_words_file,
             answer_source=answer_source,
             out_file=out_file,
+            accepted_risks=risks,
         )
         self._settle(authorization, result, note="生成批准记录")
         if result.ok:
@@ -747,7 +803,7 @@ class MaefPortal:
             round_key=round_key,
             state=updated.state,
             run_id=updated.run_id,
-            problems=[] if result.ok else [result.reason],
+            problems=[] if result.ok else self._action_problems(result),
             detail={
                 "observed_status": updated.last_status,
                 "evidence_path": updated.evidence_path,
@@ -847,7 +903,11 @@ class MaefPortal:
             round_key=round_key,
             state=updated.state,
             run_id=updated.run_id,
-            problems=[] if result.ok else [result.reason],
+            problems=(
+                []
+                if result.ok
+                else self._action_problems(result)
+            ),
             authorization=authorization.as_dict(),
             detail={
                 "called": result.called,
@@ -856,6 +916,15 @@ class MaefPortal:
                 "approval_path": approval_path,
             },
         )
+
+    @classmethod
+    def _action_problems(cls, result: Any) -> list[str]:
+        """一次动作的失败原因：MAEF 给的明细在前，一句总结在后。"""
+        problems = cls._maef_problems(result)
+        reason = str(getattr(result, "reason", "") or "").strip()
+        if reason and reason not in problems:
+            problems.append(reason)
+        return problems or ["这一轮没有跑完（MAEF 没给更细的原因）"]
 
     # -- 看轮次状态 ------------------------------------------------------
 

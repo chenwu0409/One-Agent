@@ -74,6 +74,10 @@ class RoundInputs:
     budget: int = 16
     # 本轮接受的依赖例外。契约要求它非空；"none"＝本轮不接受任何依赖例外。
     accepted_dependency_exception: str = "none"
+    # 本轮主人接受的风险（风险名清单）。
+    # MAEF 的批准检查要求：批准记录里的风险清单与**这一轮列出的风险完全一致**，
+    # 所以这份清单在备料时写进轮次配置，批准时原样带上——两处必须是同一份。
+    accepted_risks: list[str] = field(default_factory=list)
     # 模型选择的来源（MAEF 要求它非空：没有来源的模型选择等于没选）
     choice_source: str = ""
     # 只读收窄与厂商调用目标（`role:rule` / `role:n`）
@@ -105,6 +109,11 @@ class RoundInputs:
             problems.append(
                 "缺模型选择的来源（choice_source）：MAEF 要求模型选择写明来源，"
                 "没有来源的模型选择等于没选"
+            )
+        if not [str(x).strip() for x in (self.accepted_risks or []) if str(x).strip()]:
+            problems.append(
+                "缺这一轮接受的风险清单（accepted_risks）：MAEF 要求批准记录"
+                "带上这一轮列出的风险，不写清楚主人接受了哪些风险，这一轮批不了"
             )
         for label, path in (
             ("常设授权档", self.profile),
@@ -139,6 +148,7 @@ class RoundInputs:
             "project_ref": self.project_ref,
             "budget": self.budget,
             "accepted_dependency_exception": self.accepted_dependency_exception,
+            "accepted_risks": list(self.accepted_risks),
             "choice_source": self.choice_source,
             "read_only_write": list(self.read_only_write),
             "vendor_call_targets": list(self.vendor_call_targets),
