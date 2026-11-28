@@ -477,6 +477,10 @@
 
 <script src="/static/ap-client.js"></script>
 <script>
+// 这一版页面的指纹（服务端渲染时填入）。跟服务端报的对不上，
+// 说明主人开着的是旧页面——旧脚本不认识现在的事件格式，
+// 表现就是"我发了消息，界面一点反应都没有"。这里自动重载一次。
+const PAGE_VERSION = '__CONSOLE_VERSION__';
 let current = null;
 let es = null;
 let catalog = null;
@@ -810,7 +814,12 @@ function openThread(tid) {
   es.addEventListener('run.done', () => {
     setStatus('已回复', 'ok');
     if (es) { es.close(); es = null; }
-    if (current) loadReplay(current);
+    if (current) {
+      loadReplay(current);
+      // 收尾：以磁盘上的真实状态为准再渲染一遍。
+      // 免得最后一帧状态事件没送到，主人就看不到回复。
+      refreshThreadView(current);
+    }
     loadThreads();
   });
   es.addEventListener('run.failed', ev => {
@@ -855,7 +864,11 @@ function renderState(v) {
   // 迟到的旧对话事件不许污染当前视图
   if (v.thread_id && current && v.thread_id !== current) return;
   const box = document.getElementById('stream');
-  if (!v.exists) { box.innerHTML = '<div class="empty">该对话还没有内容。</div>'; return; }
+  if (!v.exists) {
+    // 对话区已经有东西时不要冲掉它（可能是事件来得早、状态还没写全）
+    if (!box.innerHTML.trim()) box.innerHTML = '<div class="empty">该对话还没有内容。</div>';
+    return;
+  }
   const msgs = v.messages || [];
   let html = '';
   msgs.forEach(m => {
@@ -876,6 +889,17 @@ function renderState(v) {
   document.getElementById('last').textContent = fmt(v.updated_at);
   renderCost(v.node_usage);
   if (!v.done) setStatus('运行中…');
+}
+
+// 把这条对话当前的真实内容渲染到对话区（内容以磁盘上的状态为准）。
+async function refreshThreadView(tid) {
+  if (!tid) return;
+  try {
+    const v = await ApClient.threadState(tid);
+    if (!v || !v.exists) return;
+    if (current && v.thread_id && v.thread_id !== current) return;
+    renderState(v);
+  } catch (e) { /* 拉不到就保持现状，不清空 */ }
 }
 
 async function loadReplay(tid) {
@@ -1863,10 +1887,29 @@ document.getElementById('task').addEventListener('keydown', (e) => {
 });
 document.getElementById('custom-model').addEventListener('input', updateActiveModel);
 
+// 版本自检：页面带的指纹跟服务端对不上，就是旧页面 —— 自动重载一次。
+// （用 sessionStorage 记着已重载过，避免来回刷。）
+async function checkPageVersion() {
+  try {
+    const meta = await ApClient.meta();
+    const server = (meta && meta.console_version) || '';
+    if (!server || !PAGE_VERSION || server === PAGE_VERSION) return;
+    const flag = 'apcore-console-reload';
+    if (sessionStorage.getItem(flag) === server) {
+      setStatus('页面版本与服务端不一致，请手动刷新（Ctrl+F5）', 'warn');
+      return;
+    }
+    sessionStorage.setItem(flag, server);
+    setStatus('页面是旧版本，正在自动刷新…', 'warn');
+    location.reload();
+  } catch (e) { /* 查不到版本就先这样 */ }
+}
+
 loadCatalog();
 loadThreads();
 loadProjects();
 switchTab('stream');
+checkPageVersion();
 setInterval(loadThreads, 8000);
 setInterval(loadApprovals, 5000);
 </script>

@@ -23,12 +23,34 @@ CLIENT_JS = STATIC_DIR / "ap-client.js"
 
 MAX_CONTENT_CHARS = 4000
 
+# 页面里嵌的版本占位符：服务端把真实版本号填进去
+VERSION_PLACEHOLDER = "__CONSOLE_VERSION__"
+
+
+def console_version() -> str:
+    """控制台页面这一版的指纹（页面 + 薄客户端的内容哈希）。
+
+    为什么要有它：主人打开的页面可能**开着很久没刷新**，
+    页面里的脚本是旧的（浏览器不会自动换新）。旧脚本不认识新事件格式，
+    表现就是"我发了消息，界面一点反应都没有"。
+    页面把自己带的版本号跟服务端报的对一下，不一致就自动重载——
+    主人不用自己判断"要不要按 F5"。
+    """
+    import hashlib
+
+    h = hashlib.sha256()
+    for f in (CONSOLE_FILE, CLIENT_JS):
+        if f.exists():
+            h.update(f.read_bytes())
+    return h.hexdigest()[:12]
+
 
 def console_page() -> str:
-    """返回控制台页面 HTML。"""
+    """返回控制台页面 HTML（带上这一版的版本号）。"""
     if not CONSOLE_FILE.exists():
         return "<html><body><h1>控制台页面缺失</h1></body></html>"
-    return CONSOLE_FILE.read_text(encoding="utf-8")
+    html = CONSOLE_FILE.read_text(encoding="utf-8")
+    return html.replace(VERSION_PLACEHOLDER, console_version())
 
 
 def client_js() -> str:

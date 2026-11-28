@@ -44,6 +44,7 @@ from .adapters.maef.portal import (
 )
 from .adapters.maef.roundinputs import RoundInputError
 from .tenancy import Identity, TenantError, authenticate, require_scope
+from .webui import console_version
 
 app = FastAPI(title="Agent Platform", version="0.1.0")
 
@@ -150,6 +151,10 @@ def v1_meta() -> dict[str, Any]:
     """契约元信息：版本、状态集合、事件类型。"""
     return {
         "contract_version": CONTRACT_VERSION,
+        # 控制台页面这一版的指纹：页面拿它跟自己带的版本比，
+        # 不一致说明主人开着的是旧页面（脚本不认识新事件格式），
+        # 页面会自动重载。
+        "console_version": console_version(),
         "statuses": list(contract.STATUSES),
         "event_types": list(contract.EVENT_TYPES),
         "scopes": list(contract.SCOPES),
@@ -1116,10 +1121,17 @@ def replay_thread(thread_id: str, request: Request) -> dict[str, Any]:
 
 @app.get("/", response_class=HTMLResponse)
 def console() -> HTMLResponse:
-    """Agent 控制台：能看见对话、线程列表与回放时间线。"""
+    """Agent 控制台：能看见对话、线程列表与回放时间线。
+
+    不许缓存：页面里的脚本认事件格式，旧脚本会让主人看到
+    "我发了消息，界面没反应"。宁可每次多取一次，也别给主人一个会骗人的页面。
+    """
     from .webui import console_page
 
-    return HTMLResponse(console_page())
+    return HTMLResponse(
+        console_page(),
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"},
+    )
 
 
 @app.get("/static/ap-client.js")
@@ -1130,7 +1142,10 @@ def console_client_js() -> HTMLResponse:
     return HTMLResponse(
         client_js(),
         media_type="application/javascript",
-        headers={"Cache-Control": "no-cache"},
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            "Pragma": "no-cache",
+        },
     )
 
 
