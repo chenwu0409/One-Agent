@@ -43,9 +43,21 @@ def test_local_client_runs_and_waits(home):
     """跑一个任务并等到结果——整个等待过程由客户端负责。"""
     client = LocalClient()
     result = client.run_and_wait("读一下项目说明", dry=True)
-    assert result.status == contract.STATUS_DONE
+    # 跑完了但主人还没确认验收 → 「完成待验收」（不是「已验收」）。
+    assert result.status == contract.STATUS_AWAITING_ACCEPTANCE
+    assert result.status_label == "完成待验收"
     assert result.answer
     assert result.contract_version == contract.CONTRACT_VERSION
+
+
+def test_local_client_accepts_after_delivery(home):
+    """交付完成后，主人点「确认验收」→ 状态变成「已验收」。"""
+    client = LocalClient()
+    result = client.run_and_wait("读一下项目说明", dry=True)
+    assert result.status == contract.STATUS_AWAITING_ACCEPTANCE
+    accepted = client.accept(result.run_id)
+    assert accepted.status == contract.STATUS_ACCEPTED
+    assert accepted.status_label == "已验收"
 
 
 def test_local_client_reports_typed_not_found(home):
@@ -155,7 +167,7 @@ def test_event_stream_reaches_done(home):
     import time
 
     for _ in range(200):
-        if client.get_run(run.run_id).status == contract.STATUS_DONE:
+        if client.get_run(run.run_id).status == contract.STATUS_AWAITING_ACCEPTANCE:
             break
         time.sleep(0.05)
 
@@ -181,7 +193,7 @@ def test_threads_are_not_visible_across_tenants(home):
     run = a.run("A 的任务", dry=True)
     for _ in range(100):
         state = a.get_run(run.run_id)
-        if state.status in (contract.STATUS_DONE, contract.STATUS_FAILED):
+        if contract.is_terminal(state.status):
             break
         import time
 

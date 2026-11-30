@@ -12,19 +12,52 @@ from apcore import contract
 
 
 def test_version_is_declared():
-    assert contract.CONTRACT_VERSION == "v1"
+    assert contract.CONTRACT_VERSION == "v2"
     resp = contract.RunResponse(run_id="r", thread_id="t", status="running")
-    assert resp.contract_version == "v1"
+    assert resp.contract_version == "v2"
 
 
 def test_status_machine_is_closed():
-    """状态就这四个，不允许长出第五个。"""
+    """状态词表就这十个，不允许长出第十一个。
+
+    词表按「主人看到什么」定：进行中 / 正在停止 / 等待你处理（两种）/
+    已暂停：额度不足 / 结果待核实 / 完成待验收 / 已验收 / 执行失败 / 已停止。
+    """
     assert set(contract.STATUSES) == {
         "running",
+        "stopping",
         "waiting_approval",
-        "done",
+        "awaiting_user",
+        "paused_budget",
+        "unverified",
+        "awaiting_acceptance",
+        "accepted",
         "failed",
+        "stopped",
     }
+
+
+def test_every_status_has_a_human_label():
+    """每个状态都得有一句人话——页面直接显示它，不自己翻译。"""
+    for status in contract.STATUSES:
+        label = contract.status_label(status)
+        assert label and label != status, status
+
+
+def test_terminal_statuses_cover_the_ways_a_run_can_end():
+    """终态 = 这一轮不会再自己往前走了。
+
+    注意 `waiting_approval` **不是**终态：它挂着等人批，批完还能接着跑。
+    """
+    assert contract.STATUS_ACCEPTED in contract.TERMINAL_STATUSES
+    assert contract.STATUS_AWAITING_ACCEPTANCE in contract.TERMINAL_STATUSES
+    assert contract.STATUS_FAILED in contract.TERMINAL_STATUSES
+    assert contract.STATUS_STOPPED in contract.TERMINAL_STATUSES
+    assert contract.STATUS_UNVERIFIED in contract.TERMINAL_STATUSES
+    assert contract.STATUS_WAITING_APPROVAL not in contract.TERMINAL_STATUSES
+    assert contract.STATUS_RUNNING not in contract.TERMINAL_STATUSES
+    assert contract.is_terminal(contract.STATUS_ACCEPTED)
+    assert not contract.is_terminal(contract.STATUS_RUNNING)
 
 
 def test_error_codes_map_to_http_status():

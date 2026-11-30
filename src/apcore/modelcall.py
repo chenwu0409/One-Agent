@@ -1,0 +1,358 @@
+"""模型调用的**唯一入口**。
+
+为什么收口到一处：模型调用是这套系统里最贵、最容易出事的一步。
+以前主图里有三处 `model.invoke`（干活、自检、收尾），每一处的闸门都不一样——
+一处查了上下文窗口，另一处没查；一处查了预算，另一处查了限流。
+结果就是「有的调用能绕过去」，而绕过去的那次要么白花钱，要么撞窗口。
+
+收口之后，每一次调用都过同一串闸门，顺序固定：
+
+    ① 停止信号    —— 主人叫停了就不再发请求
+    ② 上下文窗口  —— 装不下就**一个请求都不发**（发出次数为零）
+    ③ 租户限流    —— 这段时间还能不能花
+    ④ 任务预算    —— 这一轮自己还能不能花
+    ⑤ 真的调用    —— 带超时
+    ⑥ 记账        —— 用量与费用落账
+
+出错时按**类别**返回（超时 / 限流 / 鉴权 / 上游故障 / 被叫停 / 超窗 / 超预算），
+调用方拿类别决定怎么报状态，不用去猜异常文本。
+
+预算耗尽之后，**自检与收尾不再调用**——它们也走这个入口，
+闸门在入口这一层，不依赖调用方自觉。
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Sequence
+
+from langchain_core.messages import AIMessage, BaseMessage
+
+from . import cancel
+from . import ratelimit as rl
+from .memory import calibration
+from .memory.assemble import raw_estimate_messages
+from .models import METER, get_spec
+from .observability import node_patch
+from .settings import budget_for
+
+# --------------------------------------------------------------------------
+# 错误类别
+# --------------------------------------------------------------------------
+
+KIND_CANCELED = "canceled"  # 主人叫停
+KIND_CONTEXT = "context_exceeded"  # 上下文装不下（请求没发出去）
+KIND_BUDGET = "budget_exhausted"  # 这一轮任务预算用尽
+KIND_RATE_LIMIT = "rate_limited"  # 租户花费到上限
+KIND_TIMEOUT = "timeout"  # 接口超时
+KIND_AUTH = "auth"  # 接入信息不对
+KIND_UPSTREAM = "upstream"  # 上游其它故障
+
+
+@dataclass
+class CallOutcome:
+    """一次模型调用的结果。
+
+    成功：`ok=True`，`message` 是模型的回复。
+    失败：`ok=False`，`kind` 说明是哪一类问题，`detail` 是给人看的说明。
+    """
+
+    ok: bool
+    message: AIMessage | None = None
+    kind: str = ""
+    error: str = ""
+    detail: str = ""
+    model: str = ""
+    usage: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def stopped(self) -> bool:
+        """这一类失败是不是「别再调了」。"""
+        return self.kind in (
+            KIND_CANCELED,
+            KIND_CONTEXT,
+            KIND_BUDGET,
+            KIND_RATE_LIMIT,
+        )
+
+
+# --------------------------------------------------------------------------
+# 记账
+# --------------------------------------------------------------------------
+
+
+def record_usage(
+    key: str,
+    ai: AIMessage,
+    trace: Any = None,
+    task_id: str = "",
+) -> dict[str, Any]:
+    """记一次调用的用量与费用。
+
+    口径全部来自模型返回的真实用量（usage_metadata），不是猜的。
+    离线假模型的用量是脚本里写死的假数字，不参与任务预算记账。
+    """
+    usage = getattr(ai, "usage_metadata", None)
+    if not usage:
+        return {}
+    METER.record(key, dict(usage))
+    cost = rl.record_model_call(key, ai)
+    if task_id and not calibration.is_offline_sample(ai):
+        from . import budget as budget_mod
+
+        budget_mod.record(
+            task_id,
+            cost_cny=cost,
+            input_tokens=int(usage.get("input_tokens") or 0),
+            output_tokens=int(usage.get("output_tokens") or 0),
+        )
+    if trace is not None:
+        try:
+            trace.write("usage", model=key, **dict(usage), total=METER.snapshot(), cost_cny=cost)
+        except Exception:  # noqa: BLE001  写不进去也不能让任务停摆
+            pass
+    return dict(usage)
+
+
+def calibrate_tokens(
+    key: str,
+    ai: AIMessage,
+    sent: Sequence[BaseMessage],
+    trace: Any = None,
+    extra_raw: int = 0,
+) -> None:
+    """用模型报回来的真实 input_tokens 校准我们的 token 估算。
+
+    只改「我们认为这段话值多少 token」，不改内容。
+    """
+    usage = getattr(ai, "usage_metadata", None) or {}
+    actual = int(usage.get("input_tokens") or 0)
+    if actual <= 0:
+        return
+    if calibration.is_offline_sample(ai):
+        if trace is not None:
+            try:
+                trace.write("token_calibration_skipped", model=key, reason="offline_fake")
+            except Exception:  # noqa: BLE001
+                pass
+        return
+    estimated = raw_estimate_messages(sent) + extra_raw
+    if calibration.observe(actual, estimated, model=key):
+        if trace is not None:
+            try:
+                trace.write(
+                    "token_calibration",
+                    model=key,
+                    actual=actual,
+                    estimated=estimated,
+                    slope=round(calibration.slope(key), 4),
+                    offset=round(calibration.offset(key), 4),
+                )
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def record_node_usage(
+    model_key: str, node: str, usage: dict[str, Any] | None, estimated: int
+) -> dict[str, Any]:
+    """按节点记账（钱花在哪一段）。"""
+    patch = node_patch(model_key, usage, estimated=estimated)
+    METER.record_node(node, patch)
+    return patch
+
+
+# --------------------------------------------------------------------------
+# 闸门
+# --------------------------------------------------------------------------
+
+
+def _context_blocked(
+    key: str,
+    estimated_tokens: int,
+    output_reserve: int,
+    profile: str | None,
+) -> str:
+    """装不下就返回一句说明；装得下返回空串。
+
+    这里的判定**必须发生在请求发出之前**：超窗的请求一旦发出去，
+    钱已经花了，而且必然被上游拒——两头亏。
+    """
+    try:
+        spec = get_spec(key)
+    except Exception:  # noqa: BLE001  取不到规格就不拦（拦了会误杀）
+        return ""
+    window = int(getattr(spec, "context_window", 0) or 0)
+    if window <= 0:
+        return ""
+    reserve = output_reserve
+    if reserve <= 0:
+        try:
+            reserve = int(budget_for(profile).get("output_reserve", 0) or 0)
+        except Exception:  # noqa: BLE001
+            reserve = 0
+    if estimated_tokens + reserve <= window:
+        return ""
+    return (
+        f"这次请求装不下：预计 {estimated_tokens} token + 预留 {reserve} token "
+        f"超过 {key} 的上下文窗口 {window}。已压缩仍超上限，本轮不再发请求。"
+    )
+
+
+def _classify_error(exc: Exception) -> str:
+    """把异常归到一类（决定对外怎么报）。"""
+    name = type(exc).__name__
+    text = str(exc).lower()
+    if "ratelimit" in name.lower() or "429" in text or "too many requests" in text:
+        return KIND_RATE_LIMIT
+    if "timeout" in name.lower() or "timed out" in text or "timeout" in text:
+        return KIND_TIMEOUT
+    if "auth" in name.lower() or "401" in text or "403" in text or "unauthorized" in text:
+        return KIND_AUTH
+    return KIND_UPSTREAM
+
+
+_KIND_DETAIL = {
+    KIND_CANCELED: "已按你的要求停止，本次调用没有发出。",
+    KIND_CONTEXT: "上下文装不下这次请求，本次调用没有发出。",
+    KIND_BUDGET: "这一轮任务自己的预算已用尽，本次调用没有发出。",
+    KIND_RATE_LIMIT: "本租户的调用额度已到上限，本次调用没有发出。",
+    KIND_TIMEOUT: "模型接口超时，本次调用失败。",
+    KIND_AUTH: "模型接入信息不对（鉴权没通过），本次调用失败。",
+    KIND_UPSTREAM: "模型接口报错，本次调用失败。",
+}
+
+
+# --------------------------------------------------------------------------
+# 入口
+# --------------------------------------------------------------------------
+
+
+def call_model(
+    *,
+    key: str,
+    model: Any,
+    payload: Sequence[BaseMessage],
+    thread_id: str = "",
+    trace: Any = None,
+    node: str = "",
+    estimated_tokens: int = 0,
+    output_reserve: int = 0,
+    over_hard: bool = False,
+    profile: str | None = None,
+    report: dict[str, Any] | None = None,
+    calibrate_extra: int = 0,
+    timeout: float | None = None,
+) -> CallOutcome:
+    """调一次模型。所有模型调用都必须走这里。
+
+    返回 `CallOutcome`：成功带 `message`，失败带 `kind` 与 `detail`。
+    """
+    # ① 停止信号：主人叫停了就不再发请求。
+    if thread_id and cancel.stop_requested(thread_id):
+        return CallOutcome(
+            ok=False,
+            kind=KIND_CANCELED,
+            error="stopped by user",
+            detail=_KIND_DETAIL[KIND_CANCELED],
+            model=key,
+        )
+
+    # ② 上下文窗口：装不下就一个请求都不发。
+    blocked = _context_blocked(key, estimated_tokens, output_reserve, profile)
+    if blocked or over_hard:
+        detail = blocked or "载荷已越过本轮预算的硬上限，本轮不再发请求。"
+        if trace is not None:
+            try:
+                trace.write("context_blocked", model=key, detail=detail, tokens=estimated_tokens)
+            except Exception:  # noqa: BLE001
+                pass
+        return CallOutcome(
+            ok=False,
+            kind=KIND_CONTEXT,
+            error=detail,
+            detail=detail,
+            model=key,
+        )
+
+    # ③ 租户限流。
+    try:
+        verdict = rl.gate(model)
+    except Exception:  # noqa: BLE001  闸门自己出错就放行，别把任务卡死
+        verdict = {"allowed": True}
+    if not verdict.get("allowed"):
+        reason = str(verdict.get("reason") or "本租户花费已达上限，本轮不再调用模型。")
+        if trace is not None:
+            try:
+                trace.write("rate_limited", reason=reason)
+            except Exception:  # noqa: BLE001
+                pass
+        return CallOutcome(
+            ok=False,
+            kind=KIND_RATE_LIMIT,
+            error=reason,
+            detail=_KIND_DETAIL[KIND_RATE_LIMIT],
+            model=key,
+        )
+
+    # ④ 任务预算：这一轮自己还能不能花。
+    if thread_id:
+        from . import budget as budget_mod
+
+        try:
+            budget_verdict = budget_mod.check(thread_id)
+        except Exception:  # noqa: BLE001
+            budget_verdict = {"allowed": True}
+        if not budget_verdict.get("allowed"):
+            reason = str(
+                budget_verdict.get("reason") or "本轮任务的预算已用尽，本轮不再调用模型。"
+            )
+            if trace is not None:
+                try:
+                    trace.write(
+                        "task_budget_blocked",
+                        reason=reason,
+                        spent=budget_verdict.get("spent"),
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+            return CallOutcome(
+                ok=False,
+                kind=KIND_BUDGET,
+                error=reason,
+                detail=_KIND_DETAIL[KIND_BUDGET],
+                model=key,
+            )
+
+    # ⑤ 真的调用。
+    try:
+        ai = model.invoke(list(payload))
+    except Exception as exc:  # noqa: BLE001  接口报错要能停下来，而不是整轮崩掉
+        kind = _classify_error(exc)
+        error = f"{type(exc).__name__}: {exc}"
+        if trace is not None:
+            try:
+                trace.write("model_error", model=key, kind=kind, error=error)
+            except Exception:  # noqa: BLE001
+                pass
+        return CallOutcome(
+            ok=False,
+            kind=kind,
+            error=error,
+            detail=_KIND_DETAIL.get(kind, _KIND_DETAIL[KIND_UPSTREAM]),
+            model=key,
+        )
+
+    # ⑥ 记账：用量与费用。
+    usage = record_usage(key, ai, trace, task_id=thread_id)
+    calibrate_tokens(key, ai, payload, trace, extra_raw=calibrate_extra)
+    if trace is not None:
+        try:
+            trace.write(
+                "model_call",
+                model=key,
+                tokens=estimated_tokens,
+                report=report or {},
+                tool_calls=[tc.get("name") for tc in (getattr(ai, "tool_calls", None) or [])],
+            )
+        except Exception:  # noqa: BLE001
+            pass
+    return CallOutcome(ok=True, message=ai, model=key, usage=usage)

@@ -184,7 +184,7 @@ def test_graph_node_records_real_usage():
     """模型调用回来后，主图要把真实用量喂给校准器。"""
     from langchain_core.messages import AIMessage
 
-    from apcore.graph import _calibrate_tokens
+    from apcore.modelcall import calibrate_tokens as _calibrate_tokens
 
     class _Trace:
         def __init__(self) -> None:
@@ -216,7 +216,7 @@ def test_offline_fake_usage_is_not_learned():
     from langchain_core.messages import AIMessage
 
     from apcore.fake import ScriptedChatModel
-    from apcore.graph import _calibrate_tokens
+    from apcore.modelcall import calibrate_tokens as _calibrate_tokens
 
     class _Trace:
         def __init__(self) -> None:
@@ -249,7 +249,7 @@ def test_offline_flag_does_not_block_real_usage():
     """真实模型没有离线标记，它的用量照常参与校准。"""
     from langchain_core.messages import AIMessage
 
-    from apcore.graph import _calibrate_tokens
+    from apcore.modelcall import calibrate_tokens as _calibrate_tokens
 
     class _Trace:
         def write(self, name: str, **payload) -> None:  # noqa: D102
@@ -268,7 +268,7 @@ def test_graph_node_ignores_missing_usage():
     """模型没报用量时不能崩，也不能瞎学。"""
     from langchain_core.messages import AIMessage
 
-    from apcore.graph import _calibrate_tokens
+    from apcore.modelcall import calibrate_tokens as _calibrate_tokens
 
     class _Trace:
         def write(self, name: str, **payload) -> None:  # noqa: D102
@@ -313,7 +313,7 @@ def test_calibration_sample_includes_tool_schema():
     """校准的分母要算上工具签名，否则拟合会被带偏。"""
     from langchain_core.messages import AIMessage
 
-    from apcore.graph import _calibrate_tokens
+    from apcore.modelcall import calibrate_tokens as _calibrate_tokens
     from apcore.tools import all_tools, token_cost
 
     class _Trace:

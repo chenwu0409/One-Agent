@@ -140,6 +140,14 @@ class BaseClient:
     def resume(self, run_id: str) -> RunResponse:
         raise NotImplementedError
 
+    def stop(self, run_id: str) -> RunResponse:
+        """叫停一次运行。"""
+        raise NotImplementedError
+
+    def accept(self, run_id: str) -> RunResponse:
+        """确认验收（把「完成待验收」变成「已验收」）。"""
+        raise NotImplementedError
+
     def approvals(self, thread_id: str | None = None) -> list[ApprovalView]:
         raise NotImplementedError
 
@@ -160,7 +168,7 @@ class BaseClient:
             state = self.get_run(run_id)
             if state.status == contract.STATUS_WAITING_APPROVAL:
                 return True
-            if state.status in (contract.STATUS_DONE, contract.STATUS_FAILED):
+            if contract.is_terminal(state.status):
                 return False
             time.sleep(poll)
         return False
@@ -185,7 +193,7 @@ class BaseClient:
         deadline = time.time() + timeout
         while time.time() < deadline:
             state = self.get_run(run_id)
-            if state.status in (contract.STATUS_DONE, contract.STATUS_FAILED):
+            if contract.is_terminal(state.status):
                 return state
             if state.status == contract.STATUS_WAITING_APPROVAL:
                 pending = [a for a in self.approvals(run_id) if not a.consumed]
@@ -284,6 +292,12 @@ class ApcoreClient(BaseClient):
 
     def resume(self, run_id: str) -> RunResponse:
         return RunResponse(**self._request("POST", f"/v1/runs/{run_id}/resume"))
+
+    def stop(self, run_id: str) -> RunResponse:
+        return RunResponse(**self._request("POST", f"/v1/runs/{run_id}/stop"))
+
+    def accept(self, run_id: str) -> RunResponse:
+        return RunResponse(**self._request("POST", f"/v1/runs/{run_id}/accept"))
 
     def approvals(self, thread_id: str | None = None) -> list[ApprovalView]:
         params = {"thread_id": thread_id} if thread_id else None
@@ -878,6 +892,24 @@ class LocalClient(BaseClient):
         with self._scope():
             try:
                 return service.resume_run(run_id, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def stop(self, run_id: str) -> RunResponse:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.stop_run(run_id, self._identity)
+            except service.ServiceError as exc:
+                raise self._to_error(exc) from exc
+
+    def accept(self, run_id: str) -> RunResponse:
+        from .. import service
+
+        with self._scope():
+            try:
+                return service.accept_run(run_id, self._identity)
             except service.ServiceError as exc:
                 raise self._to_error(exc) from exc
 

@@ -41,6 +41,16 @@ class ScriptedChatModel(BaseChatModel):
         run_manager: Any = None,
         **kwargs: Any,
     ) -> ChatResult:
+        # 目标自检那一问：假模型也按要求答（写了【达成】）。
+        # 不这么答，自检就认不出结论，运行会以「结果待核实」收场——
+        # 那是真结论，但离线冒烟不该被它绊住。
+        probe = " ".join(str(getattr(m, "content", "") or "") for m in messages)
+        if "目标自检员" in probe:
+            marked = AIMessage(
+                content="【达成】\n离线假模型：按脚本走完了最小闭环。",
+                response_metadata={"apcore_offline": True},
+            )
+            return ChatResult(generations=[ChatGeneration(message=marked)])
         idx = min(self.cursor, len(self.script) - 1)
         msg = self.script[idx]
         object.__setattr__(self, "cursor", self.cursor + 1)

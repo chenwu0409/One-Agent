@@ -97,7 +97,7 @@ def _seed_conversation(client, home: str = "", turns: int = 4) -> int:
         started = client.run(task, thread_id=thread_id, dry=True, tools=False)
         for _ in range(60):
             state = client.get_run(started.run_id)
-            if state.status in ("done", "failed"):
+            if state.status in ("awaiting_acceptance", "failed"):
                 break
             time.sleep(0.5)
 

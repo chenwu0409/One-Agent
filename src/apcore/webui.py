@@ -15,6 +15,8 @@ import time
 from pathlib import Path
 from typing import Any, Iterator
 
+from . import contract
+from . import runstate
 from .checkpoint.store import get_store
 from .settings import tool_cap, turn_round_cap
 
@@ -87,7 +89,7 @@ def thread_view(thread_id: str, store=None) -> dict[str, Any]:
         return {"thread_id": thread_id, "messages": [], "exists": False}
     values = latest.checkpoint.get("channel_values", {}) or {}
     messages = values.get("messages", []) or []
-    return {
+    view = {
         "thread_id": thread_id,
         "exists": True,
         "task": values.get("task", ""),
@@ -100,6 +102,10 @@ def thread_view(thread_id: str, store=None) -> dict[str, Any]:
         "tool_cap": tool_cap(),
         "turn_round_cap": turn_round_cap(),
         "done": bool(values.get("done", False)),
+        # 为什么停 / 在等谁（页面据此显示「已停止」「等待你处理」等）。
+        "stop_reason": str(values.get("stop_reason", "") or ""),
+        "awaiting_user": bool(values.get("awaiting_user", False)),
+        "unverified": bool(values.get("unverified", False)),
         # 这一轮是不是停在"要人来拍板"上（页面据此提示主人回话）。
         "needs_human": _needs_human_flag(messages),
         "checkpoint_id": str(latest.checkpoint.get("id", "")),
@@ -109,6 +115,12 @@ def thread_view(thread_id: str, store=None) -> dict[str, Any]:
         "node_usage": values.get("node_usage", {}),
         "messages": [_message_view(m) for m in messages],
     }
+    # 这一轮的处境：状态词 + 人话说明（页面直接显示，不用自己翻译）。
+    status, detail = runstate.classify_view(view)
+    view["status"] = status
+    view["status_label"] = contract.status_label(status)
+    view["detail"] = detail
+    return view
 
 
 def _needs_human_flag(messages: list[Any]) -> bool:
@@ -185,16 +197,32 @@ def stream_thread(
             yield {"event": "trace", "data": ev}
 
         status = run_status(thread_id) if run_status is not None else None
-        if status in ("done", "failed"):
-            yield {"event": "done", "data": {"thread_id": thread_id, "status": status}}
-            return
-        if status == "waiting_approval":
+        if status == contract.STATUS_WAITING_APPROVAL:
             # 挂在等人审批上：工具还没跑过，任务没结束，但要通知前端。
             yield {"event": "approval", "data": {"thread_id": thread_id, "status": status}}
             return
+        if status is not None and contract.is_terminal(status):
+            # 终态：这一轮不会再自己往前走了（做完 / 失败 / 被叫停 / 停在待核实…）。
+            # 具体是哪一种，看 status 字段。
+            yield {
+                "event": "done",
+                "data": {
+                    "thread_id": thread_id,
+                    "status": status,
+                    "status_label": contract.status_label(status),
+                },
+            }
+            return
         if status is None and values.get("done") and stable_polls >= 1:
             # 没有活跃任务记录（老对话或命令行跑的），状态稳定一帧后判定结束
-            yield {"event": "done", "data": {"thread_id": thread_id, "status": "done"}}
+            yield {
+                "event": "done",
+                "data": {
+                    "thread_id": thread_id,
+                    "status": contract.STATUS_AWAITING_ACCEPTANCE,
+                    "status_label": contract.status_label(contract.STATUS_AWAITING_ACCEPTANCE),
+                },
+            }
             return
 
         if time.time() - idle_since > 30:

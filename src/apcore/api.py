@@ -156,6 +156,9 @@ def v1_meta() -> dict[str, Any]:
         # 页面会自动重载。
         "console_version": console_version(),
         "statuses": list(contract.STATUSES),
+        # 状态的人话标签（页面直接显示，不用自己翻译状态词）。
+        "status_labels": dict(contract.STATUS_LABELS),
+        "terminal_statuses": sorted(contract.TERMINAL_STATUSES),
         "event_types": list(contract.EVENT_TYPES),
         "scopes": list(contract.SCOPES),
         "error_codes": sorted(contract.ERROR_STATUS),
@@ -185,6 +188,29 @@ def v1_resume_run(run_id: str, request: Request) -> RunResponse:
     identity = current_identity(request)
     try:
         return service.resume_run(run_id, identity)
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/runs/{run_id}/stop", response_model=RunResponse)
+def v1_stop_run(run_id: str, request: Request) -> RunResponse:
+    """叫停一次运行：不再派发后续动作、不再调模型。
+
+    已经发出的外部动作不追回（它们继续生效，需要时另行对账）。
+    """
+    identity = current_identity(request)
+    try:
+        return service.stop_run(run_id, identity)
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/runs/{run_id}/accept", response_model=RunResponse)
+def v1_accept_run(run_id: str, request: Request) -> RunResponse:
+    """确认验收：交付已完成、主人认可了，才算「已验收」。"""
+    identity = current_identity(request)
+    try:
+        return service.accept_run(run_id, identity)
     except service.ServiceError as exc:
         raise exc
 

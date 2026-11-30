@@ -24,14 +24,15 @@ from langgraph.graph.message import add_messages
 from langgraph.types import Command, interrupt
 
 from . import approvals as approvals_mod
+from . import cancel as cancel_mod
 from . import grants as grants_mod
 from . import mcp
+from . import modelcall
 from . import observability as obs
 from . import sandbox
 from .checkpoint.audit import snapshot_checkpoint, snapshot_state
 from .checkpoint.store import get_store
 from .memory import compress as comp
-from .memory import calibration
 from .memory import layers
 from .memory import promote as promote_mod
 from .memory import quality as quality_mod
@@ -39,7 +40,6 @@ from .memory.assemble import (
     build_payload,
     estimate_messages,
     estimate_tokens,
-    raw_estimate_messages,
 )
 from .models import METER, build_chat_model, guard_price_tier, route
 from . import runcfg
@@ -87,9 +87,20 @@ class AgentState(TypedDict, total=False):
     # 上一次目标自检的结论（可观测，不进对话历史）。
     verify_note: str
     # 这一轮不要再调模型了（可观测）。
-    # 接口报错、限流、预算到线——这些情况下再调一次只是白花钱、多等一轮，
+    # 接口报错、限流、预算到线、主人叫停——这些情况下再调一次只是白花钱、多等一轮，
     # 所以图一看这个标记就不再调（包括不再为了目标自检去调那一次）。
     model_stopped: bool
+    # 为什么停（可观测）：服务层靠它判定这次运行的处境。
+    # 取值见 `runstate._STOP_REASONS`（加新值要同时加那张表）。
+    stop_reason: str
+    # 停下来的补充说明（人话，进对外的 detail）。
+    stop_note: str
+    # 这一轮是不是在等主人拍板或给信息（模型写了【待批】）。
+    awaiting_user: bool
+    # 等什么（人话）。
+    awaiting_note: str
+    # 这一轮的结果有没有核实过（自检没能确认就不许当成完成）。
+    unverified: bool
     payload_report: dict[str, Any]
     done: bool
     # 可观测：按节点记账（随 checkpoint 落盘，换进程也还在）
@@ -160,6 +171,10 @@ CONTINUE_MARK = "【继续】"
 # 它跟【继续】是两回事：卡住了就停下来问人，不能自己转个不停。
 # 目标送进模型时就交代清楚了这两个标记的区别。
 NEEDS_HUMAN_MARK = "【待批】"
+
+# 目标自检说"目标已达成"时用的标记。
+# 只有明确写了它才算达成——认不出来就保留「未确认」，不许默认当成做完。
+DONE_MARK = "【达成】"
 
 # 一段额度用完时的续跑交代。
 # 关键：**要说清额度已经重置了**，否则模型会以为"没额度了"，
@@ -235,67 +250,28 @@ def _verify_says_continue(text: str) -> bool:
     return CONTINUE_MARK in text
 
 
-def _record_usage(key: str, ai: AIMessage, trace: TraceWriter, task_id: str = "") -> None:
-    usage = getattr(ai, "usage_metadata", None)
-    if not usage:
-        return
-    METER.record(key, dict(usage))
-    # 限流记账（第三道）：每次真实模型调用后记一笔花费。
-    # 离线假模型的用量是写死的假数字，不计（口径同 D-12）。
-    from . import ratelimit as rl
+def _verify_says_done(text: str) -> bool:
+    """目标自检的结论：明确写了【达成】才算达成。
 
-    cost = rl.record_model_call(key, ai)
-    # 任务级预算记账：这一轮任务自己花了多少。子 Agent 的花费记到父任务头上，
-    # 否则从子 Agent 绕过去就绕过了闸门。
-    if task_id:
-        from . import budget as budget_mod
-        from .memory.calibration import is_offline_sample
-
-        if not is_offline_sample(ai):
-            budget_mod.record(
-                task_id,
-                cost_cny=cost,
-                input_tokens=int(usage.get("input_tokens") or 0),
-                output_tokens=int(usage.get("output_tokens") or 0),
-            )
-    trace.write("usage", model=key, **dict(usage), total=METER.snapshot(), cost_cny=cost)
-
-
-def _rate_limit_blocked(model: Any, trace: TraceWriter) -> str:
-    """限流闸门（第二道）：调模型前再拦一次。
-
-    为什么要第二道：提交任务时还没超限，一轮任务跑下来可能就超了。
-    这里拦住，模型就不会被调用——超限之后的每一次调用都是白花钱。
-
-    返回空串表示放行；返回非空串表示被拦，串就是给用户看的说明。
+    与 `_verify_says_continue` 是一对：**认不出来就是认不出来**，
+    不能因为「没写继续」就当成「做完了」——自检失败或格式不明时，
+    这一轮只能报「结果待核实」。
     """
-    from . import ratelimit as rl
-
-    verdict = rl.gate(model)
-    if verdict.get("allowed"):
-        return ""
-    reason = str(verdict.get("reason") or "本租户花费已达上限，本轮不再调用模型。")
-    trace.write("rate_limited", reason=reason)
-    return reason
+    if not text:
+        return False
+    if NEEDS_HUMAN_MARK in text:
+        return False
+    return DONE_MARK in text
 
 
-def _task_budget_blocked(task_id: str, trace: TraceWriter) -> str:
-    """任务级预算硬闸门：这一轮任务自己花超了就停。
-
-    与限流的分工：限流管"这个租户这段时间还能不能花"，这里管"**这一轮**还能不能花"。
-    长任务（驱动外部工程系统跑几十分钟那种）必须有自己的一把闸，否则一次失控
-    就是几百元的事后才知道。
-
-    返回空串表示放行；返回非空串表示被拦，串就是给用户看的说明。
-    """
-    from . import budget as budget_mod
-
-    verdict = budget_mod.check(task_id)
-    if verdict.get("allowed"):
-        return ""
-    reason = str(verdict.get("reason") or "本轮任务的预算已用尽，本轮不再调用模型。")
-    trace.write("task_budget_blocked", reason=reason, spent=verdict.get("spent"))
-    return reason
+# 一次模型调用失败 → 状态里的停止原因。
+# 取值与 `runstate._STOP_REASONS` 一一对应（对外报什么，全看这张表）。
+_STOP_REASON_BY_KIND = {
+    modelcall.KIND_CANCELED: "stopped_by_user",
+    modelcall.KIND_CONTEXT: "context_exceeded",
+    modelcall.KIND_BUDGET: "budget_exhausted",
+    modelcall.KIND_RATE_LIMIT: "rate_limited",
+}
 
 
 def _tool_failed(message: ToolMessage) -> bool:
@@ -317,38 +293,57 @@ def _tools_cost(tools) -> tuple[int, int]:
     return token_cost(tools)
 
 
-def _calibrate_tokens(
-    key: str,
-    ai: AIMessage,
-    sent: Sequence[BaseMessage],
-    trace: TraceWriter,
-    extra_raw: int = 0,
-) -> None:
-    """用模型报回来的真实 input_tokens 校准我们的 token 估算。
+def _stop_patch(
+    state: AgentState,
+    outcome: Any,
+    *,
+    trace: TraceWriter | None = None,
+    payload_report: dict[str, Any] | None = None,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """一次模型调用没能完成时，图怎么收场。
 
-    只改"我们认为这段话值多少 token"，不改内容。
-    extra_raw：随请求一起发出去、但不在消息里的其它部分（工具签名）的未校准估算。
-    系数落在 .agent/state/token_calibration.json（运行产物，不入库）。
+    这里只做两件事：
+    1. 把「为什么停」写进状态（`stop_reason`），服务层据此对外报状态
+       （口径见 `runstate`）；
+    2. 给主人一句人话（不是异常栈）。
+
+    注意：**不写 `done`**——停下不等于做完。真正「做完」由目标自检说了算，
+    自检没跑通就是「结果待核实」，不能报完成。
     """
-    usage = getattr(ai, "usage_metadata", None) or {}
-    actual = int(usage.get("input_tokens") or 0)
-    if actual <= 0:
-        return
-    # 离线假模型的用量是脚本里写死的数字，不参与校准：
-    # 真拿它去学，斜率会被一路带歪（估得越来越不准，该拦的不拦）。
-    if calibration.is_offline_sample(ai):
-        trace.write("token_calibration_skipped", model=key, reason="offline_fake")
-        return
-    estimated = raw_estimate_messages(sent) + extra_raw
-    if calibration.observe(actual, estimated, model=key):
-        trace.write(
-            "token_calibration",
-            model=key,
-            actual=actual,
-            estimated=estimated,
-            slope=round(calibration.slope(key), 4),
-            offset=round(calibration.offset(key), 1),
-        )
+    reason = _STOP_REASON_BY_KIND.get(str(getattr(outcome, "kind", "")), "model_error")
+    detail = str(getattr(outcome, "detail", "") or getattr(outcome, "error", "") or "本轮已停下。")
+    patch: dict[str, Any] = {
+        "messages": [AIMessage(content=f"[系统] {detail}")],
+        "model_stopped": True,
+        "stop_reason": reason,
+        "stop_note": "",
+        "payload_report": payload_report or state.get("payload_report", {}),
+    }
+    if reason == "model_error":
+        errors = int(state.get("model_errors", 0) or 0) + 1
+        threshold = int(limits().get("model_error_threshold", 3) or 3)
+        patch["model_errors"] = errors
+        if errors >= threshold:
+            text = (
+                f"[系统] 模型接口连续 {errors} 次调用失败，已熔断，本轮停止。"
+                f"最后一次错误：{detail}。"
+                "请检查模型接入信息或稍后从断点续跑。"
+            )
+        else:
+            text = (
+                f"[系统] 模型接口调用失败（{errors}/{threshold}）："
+                f"{detail}。本轮停止，可从断点续跑。"
+            )
+        patch["messages"] = [AIMessage(content=text)]
+    if trace is not None:
+        try:
+            trace.write("model_stopped", reason=reason, detail=detail)
+        except Exception:  # noqa: BLE001  写不进去也不能让任务停摆
+            pass
+    if extra:
+        patch.update(extra)
+    return patch
 
 
 def make_nodes(
@@ -661,80 +656,46 @@ def make_nodes(
                 ],
                 "done": True,
                 "model_stopped": True,
+                "stop_reason": "route_blocked",
+                "stop_note": str(exc),
                 "payload_report": report.as_dict(),
                 **turn_patch,
                 **promote_patch,
             }
 
         model = model_for(key, with_tools=tools_enabled)
-        blocked = _rate_limit_blocked(model, trace)
-        if blocked:
-            return {
-                "messages": [AIMessage(content=f"[系统] {blocked} 请稍后再试，或调高限流上限。")],
-                "done": True,
-                "model_stopped": True,
-                "payload_report": report.as_dict(),
-                **turn_patch,
-                **promote_patch,
-            }
-
-        # 任务级预算硬闸门：这一轮任务自己花超了就停（到线即停，不重试）。
-        budget_blocked = _task_budget_blocked(thread_id, trace)
-        if budget_blocked:
-            return {
-                "messages": [AIMessage(content=f"[系统] {budget_blocked}")],
-                "done": True,
-                "model_stopped": True,
-                "payload_report": report.as_dict(),
-                **turn_patch,
-                **promote_patch,
-            }
-
-        try:
-            ai = model.invoke(payload)
-        except Exception as exc:  # noqa: BLE001  模型接口报错要能停下来，而不是整轮崩掉
-            errors = int(state.get("model_errors", 0) or 0) + 1
-            threshold = int(limits().get("model_error_threshold", 3) or 3)
-            trace.write("model_error", model=key, errors=errors, error=str(exc))
-            if errors >= threshold:
-                text = (
-                    f"[系统] 模型接口连续 {errors} 次调用失败，已熔断，本轮停止。"
-                    f"最后一次错误：{type(exc).__name__}: {exc}。"
-                    "请检查模型接入信息或稍后从断点续跑。"
-                )
-            else:
-                text = (
-                    f"[系统] 模型接口调用失败（{errors}/{threshold}）："
-                    f"{type(exc).__name__}: {exc}。本轮停止，可从断点续跑。"
-                )
-            return {
-                "messages": [AIMessage(content=text)],
-                "done": True,
-                "model_errors": errors,
-                # 标记"这次模型调用挂了"：后面不该再调模型
-                # （包括自检那一次——接口都报错了，再调一次只是白花钱）。
-                "model_stopped": True,
-                "payload_report": report.as_dict(),
-                **turn_patch,
-                **promote_patch,
-            }
-        _record_usage(key, ai, trace, task_id=thread_id)
-        _calibrate_tokens(key, ai, payload, trace, extra_raw=raw_tools_tokens)
-        trace.write(
-            "model_call",
-            model=key,
-            tokens=report.total_tokens,
+        # 所有模型调用都走这一个入口：停止信号 → 上下文窗口 → 限流 → 任务预算
+        # → 真的调用 → 记账。闸门在入口这一层，图自己不再各查各的。
+        outcome = modelcall.call_model(
+            key=key,
+            model=model,
+            payload=payload,
+            thread_id=thread_id,
+            trace=trace,
+            node=obs.NODE_AGENT,
+            estimated_tokens=int(report.total_tokens),
+            over_hard=bool(report.over_hard),
+            profile=profile,
             report=report.as_dict(),
-            tool_calls=[tc.get("name") for tc in (ai.tool_calls or [])],
+            calibrate_extra=raw_tools_tokens,
         )
+        if not outcome.ok:
+            return _stop_patch(
+                state,
+                outcome,
+                trace=trace,
+                payload_report=report.as_dict(),
+                extra={**turn_patch, **promote_patch},
+            )
+
+        ai = outcome.message
         # 记账：这一次模型调用花了多少 token、多少钱
-        usage = getattr(ai, "usage_metadata", None)
-        patch = obs.node_patch(
-            key,
-            dict(usage) if usage else None,
-            estimated=int(report.total_tokens),
+        patch = modelcall.record_node_usage(
+            key, obs.NODE_AGENT, outcome.usage, int(report.total_tokens)
         )
-        METER.record_node(obs.NODE_AGENT, patch)
+        # 模型说「要人来拍板」（【待批】）：这一轮就在这儿等主人。
+        # 记进状态，服务层据此报「等待你处理」，页面据此提示主人回话。
+        waiting = _needs_human(_ai_text(ai))
         return {
             "messages": [ai],
             "step": int(state.get("step", 0)) + 1,
@@ -743,6 +704,8 @@ def make_nodes(
             "model_errors": 0,
             # 接口恢复了这个事实要记下来：续跑时不该再当成"接口还挂着"
             "model_stopped": False,
+            "awaiting_user": waiting,
+            "awaiting_note": _ai_text(ai)[:300] if waiting else "",
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_AGENT, patch),
             # 没有工具调用 = 本轮给出最终答复，任务结束（控制台据此显示"已完成"）
             "done": not getattr(ai, "tool_calls", None),
@@ -894,6 +857,16 @@ def make_nodes(
                     )
                 )
                 continue
+            # 主人叫停了：不再派发后续动作。已经发出的动作不追回（另行对账）。
+            if cancel_mod.stop_requested(thread_id):
+                messages.append(
+                    ToolMessage(
+                        content="[未执行] 已按主人的要求停止本次运行，本次调用没有发出。",
+                        tool_call_id=call_id,
+                        name=item.name,
+                    )
+                )
+                continue
             if threshold > 0 and obs.tool_is_tripped(failures, item.name, threshold):
                 count = int(failures.get(item.name, 0) or 0)
                 trace.write(
@@ -942,6 +915,7 @@ def make_nodes(
         )
         METER.record_node(obs.NODE_TOOLS, patch)
 
+        stopped = cancel_mod.stop_requested(thread_id)
         return {
             "messages": messages,
             "tool_rounds": int(state.get("tool_rounds", 0) or 0) + 1,
@@ -949,6 +923,12 @@ def make_nodes(
             "turn_total_rounds": int(state.get("turn_total_rounds", 0) or 0) + 1,
             "tool_failures": failures,
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_TOOLS, patch),
+            # 主人叫停：这一轮就此收场（已经发出的动作另行对账）。
+            **(
+                {"model_stopped": True, "stop_reason": "stopped_by_user"}
+                if stopped
+                else {}
+            ),
         }
 
     def _run_tool(item) -> ToolMessage:
@@ -986,6 +966,10 @@ def make_nodes(
         """
         total_cap = turn_round_cap()
         total = int(state.get("turn_total_rounds", 0) or 0)
+        if cancel_mod.stop_requested(thread_id):
+            # 主人叫停：不再开下一段，也不再调模型。
+            trace.write("stopped_by_user", at="after_tools")
+            return END
         if total >= total_cap:
             trace.write("turn_cap", rounds=total, cap=total_cap)
             return "finalize"
@@ -1040,6 +1024,10 @@ def make_nodes(
         问一次模型（不绑工具）：目标达成 → 这一轮就此收尾；
         还没做完、且自己能接着做 → 交给 continue 节点，自己接着做；
         缺的是人的决定（【待批】）→ 这一轮停下，把话交给人。
+
+        **两条不许越过的线**（都踩过坑才写下来的）：
+        - 自检自己没跑通（接口挂了）→ 不许当成「做完了」，只能报「结果待核实」；
+        - 自检的结论格式认不出来 → 保留「未确认」，不许默认当成达成。
         """
         goal = str(state.get("task", "") or "")
         ai = _last_ai(state.get("messages", []))
@@ -1050,27 +1038,56 @@ def make_nodes(
         )
         model = model_for(key, with_tools=False)
         prompt = VERIFY_PROMPT.format(goal=goal[:2000], answer=answer[:4000])
-        try:
-            verdict = model.invoke(
-                [
-                    SystemMessage(content="你是目标自检员，只按要求回答，不要展开。"),
-                    HumanMessage(content=prompt),
-                ]
-            )
-        except Exception as exc:  # noqa: BLE001  自检失败就当"做完了"，不再自作主张往下跑
-            trace.write("verify_error", error=f"{type(exc).__name__}: {exc}")
+        # 自检同样走统一入口：预算到线、额度到线、主人叫停，一个请求都不发。
+        outcome = modelcall.call_model(
+            key=key,
+            model=model,
+            payload=[
+                SystemMessage(content="你是目标自检员，只按要求回答，不要展开。"),
+                HumanMessage(content=prompt),
+            ],
+            thread_id=thread_id,
+            trace=trace,
+            node=obs.NODE_AGENT,
+            estimated_tokens=int(estimate_messages(state.get("messages", []))),
+            profile=profile,
+        )
+        if not outcome.ok:
+            # 自检没跑通 ≠ 做完了。这一轮只能报「结果待核实」。
+            detail = outcome.detail or outcome.error
+            trace.write("verify_error", kind=outcome.kind, error=detail)
+            reason = _STOP_REASON_BY_KIND.get(outcome.kind, "verify_failed")
+            if reason == "model_error":
+                reason = "verify_failed"
             return {
-                "verify_note": f"自检失败（{type(exc).__name__}），按已完成处理",
-                "done": True,
-                # 接口都报错了，标上：后面不该再调模型。
+                "verify_note": f"自检没跑通（{detail}），未确认是否达成",
+                # 自检没过 → 不许标成完成（模型说「做完了」只是判断输入）。
+                "done": False,
                 "model_stopped": True,
+                "stop_reason": reason,
+                "unverified": True,
             }
-        content = _ai_text(verdict)
+        content = _ai_text(outcome.message)
         if _needs_human(content):
             # 自检说"还差人的决定"：停下问人，不自己转。
             trace.write("verify", verdict="needs_human", note=content[:200])
-            return {"verify_note": content[:200], "done": True}
+            return {
+                "verify_note": content[:200],
+                "done": False,
+                "awaiting_user": True,
+                "awaiting_note": content[:300],
+                "unverified": True,
+            }
         wants = _verify_says_continue(content)
+        if not wants and not _verify_says_done(content):
+            # 结论格式认不出来：保留「未确认」，不许默认当成达成。
+            trace.write("verify", verdict="unclear", note=content[:200])
+            return {
+                "verify_note": content[:200] or "自检没给出可判读的结论",
+                "done": False,
+                "stop_reason": "verify_unclear",
+                "unverified": True,
+            }
         trace.write("verify", verdict="continue" if wants else "done", note=content[:200])
         return {"verify_note": content[:200], "done": not wants}
 
@@ -1117,52 +1134,53 @@ def make_nodes(
             )
         ]
         model = model_for(key, with_tools=False)
-        blocked = _rate_limit_blocked(model, trace)
-        if blocked:
-            return {
-                "messages": [AIMessage(content=f"[系统] {blocked} 请稍后再试，或调高限流上限。")],
-                "done": True,
-                "payload_report": report.as_dict(),
-            }
-
-        budget_blocked = _task_budget_blocked(thread_id, trace)
-        if budget_blocked:
-            return {
-                "messages": [AIMessage(content=f"[系统] {budget_blocked}")],
-                "done": True,
-                "payload_report": report.as_dict(),
-            }
-
-        try:
-            ai = model.invoke(final_payload)
-        except Exception as exc:  # noqa: BLE001
-            # 收尾这一步失败不该把整轮跑崩：跑了一百步的成果得留住，
-            # 主人回一句话就能从断点接着做。
-            trace.write("finalize_error", model=key, error=f"{type(exc).__name__}: {exc}")
-            return {
-                "messages": [
-                    AIMessage(
-                        content=(
-                            f"[系统] 收尾时模型接口报错：{type(exc).__name__}: {exc}。"
-                            "本轮到此为止，已完成的进展都还在，"
-                            "主人回一句话即可从断点接着做。"
-                        )
-                    )
-                ],
-                "done": True,
-                "model_stopped": True,
-            }
-        _record_usage(key, ai, trace, task_id=thread_id)
-        _calibrate_tokens(key, ai, final_payload, trace)
+        # 收尾也走统一入口：预算到线之后**不再调用**（闸门在入口这一层）。
+        outcome = modelcall.call_model(
+            key=key,
+            model=model,
+            payload=final_payload,
+            thread_id=thread_id,
+            trace=trace,
+            node=obs.NODE_FINALIZE,
+            estimated_tokens=int(report.total_tokens),
+            over_hard=bool(report.over_hard),
+            profile=profile,
+            report=report.as_dict(),
+        )
+        if not outcome.ok:
+            detail = outcome.detail or outcome.error
+            if outcome.kind in ("budget_exhausted", "rate_limited", "context_exceeded", "canceled"):
+                text = (
+                    f"[系统] {detail}"
+                    "本轮到此为止，已完成的进展都还在。"
+                )
+                patch_out: dict[str, Any] = {
+                    "messages": [AIMessage(content=text)],
+                    "model_stopped": True,
+                    "stop_reason": _STOP_REASON_BY_KIND.get(outcome.kind, "model_error"),
+                    "payload_report": report.as_dict(),
+                }
+            else:
+                # 收尾这一步失败不该把整轮跑崩：跑了一百步的成果得留住，
+                # 主人回一句话就能从断点接着做。
+                text = (
+                    f"[系统] 收尾时模型接口报错：{detail}。"
+                    "本轮到此为止，已完成的进展都还在，"
+                    "主人回一句话即可从断点接着做。"
+                )
+                patch_out = {
+                    "messages": [AIMessage(content=text)],
+                    "model_stopped": True,
+                    "stop_reason": "finalize_error",
+                    "payload_report": report.as_dict(),
+                }
+            return patch_out
+        ai = outcome.message
         trace.write("finalize", model=key, tokens=report.total_tokens)
         # 记账：收尾这一轮同样算钱
-        usage = getattr(ai, "usage_metadata", None)
-        patch = obs.node_patch(
-            key,
-            dict(usage) if usage else None,
-            estimated=int(report.total_tokens),
+        patch = modelcall.record_node_usage(
+            key, obs.NODE_FINALIZE, outcome.usage, int(report.total_tokens)
         )
-        METER.record_node(obs.NODE_FINALIZE, patch)
         return {
             "messages": [ai],
             "done": True,

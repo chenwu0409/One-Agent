@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 
+from apcore import contract
 from apcore.catalog import CUSTOM_PROVIDER, catalog
 from apcore.credentials import (
     clear_credential,
@@ -314,7 +315,7 @@ def test_stream_does_not_finish_early_on_second_turn(tmp_path):
                 interval=0.05,
                 max_seconds=2,
                 store=store,
-                run_status=lambda tid: "done",
+                run_status=lambda tid: contract.STATUS_AWAITING_ACCEPTANCE,
             )
         )
         assert any(e.get("event") == "done" for e in events)

@@ -68,6 +68,7 @@ from .contract import (
     TokenView,
     UsageView,
 )
+from . import runstate
 from .settings import recursion_budget
 from .tenancy import Identity, TenantError, require_scope, tenant_scope
 
@@ -115,6 +116,9 @@ def _get_run(run_id: str) -> dict[str, Any] | None:
 def run_status(run_id: str) -> str:
     """这个 run 现在什么状态。
 
+    口径只有一处（`runstate`）：图里的信号 → 对外的状态词。
+    这里不自己判断，只负责「去哪问」。
+
     挂在等人审批上也算"没结束"：工具还没跑过，任务还在等。
     """
     from .approvals import pending
@@ -124,11 +128,37 @@ def run_status(run_id: str) -> str:
     rec = _get_run(run_id)
     if rec:
         return str(rec.get("status", contract.STATUS_RUNNING))
-    # 没有活跃记录（老对话或命令行跑的）：看状态库里有没有已完成的标记
+    # 没有活跃记录（老对话或命令行跑的）：看状态库里的快照
     from .webui import thread_view
 
-    view = thread_view(run_id)
-    return contract.STATUS_DONE if view.get("done") else contract.STATUS_RUNNING
+    status, _ = _status_from_view(run_id, thread_view(run_id))
+    return status
+
+
+def _accepted_on_disk(run_id: str, tenant_id: str) -> bool:
+    """这一轮是不是已经被主人验收过（验收记录在审计流水里，跨进程还在）。"""
+    from . import audit as audit_mod
+
+    try:
+        items = audit_mod.read(tenant_id, limit=0, event="run.accepted")
+    except Exception:  # noqa: BLE001  读不到就当没验收过（宁保守，不谎报）
+        return False
+    return any(str(item.get("thread_id") or "") == str(run_id) for item in items)
+
+
+def _status_from_view(run_id: str, view: dict[str, Any]) -> tuple[str, str]:
+    """从状态快照判定处境（进程重启后走的这条路）。
+
+    验收这一件事要跨进程记住：内存里的运行记录会随进程消失，
+    审计流水不会——所以这里补一次核对。
+    """
+    status, detail = runstate.classify_view(view)
+    if status == contract.STATUS_AWAITING_ACCEPTANCE:
+        from .tenancy import current_tenant_id
+
+        if _accepted_on_disk(run_id, current_tenant_id()):
+            return contract.STATUS_ACCEPTED, "已确认验收。"
+    return status, detail
 
 
 # --------------------------------------------------------------------------
@@ -206,6 +236,7 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -
             _set_run(
                 run_id,
                 status=contract.STATUS_WAITING_APPROVAL,
+                detail="这一步要你批一下才继续。",
                 answer=None,
                 approvals=[
                     {
@@ -231,9 +262,18 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -
             for m in messages
             if isinstance(m, AIMessage) and not getattr(m, "tool_calls", None)
         ]
-        _set_run(run_id, status=contract.STATUS_DONE, answer=text[-1] if text else None)
+        # 状态由统一判定处给（图里的信号 → 对外的状态词）。
+        # 这里**不许**无条件写「完成」——自检没过、被叫停、额度到线，
+        # 都不是完成，各有各的说法。
+        status, detail = runstate.classify(state)
+        _set_run(
+            run_id,
+            status=status,
+            detail=detail,
+            answer=text[-1] if text else None,
+        )
     except Exception as exc:  # noqa: BLE001
-        _set_run(run_id, status=contract.STATUS_FAILED, answer=str(exc))
+        _set_run(run_id, status=contract.STATUS_FAILED, detail=str(exc), answer=str(exc))
 
 
 def _check_gaps(req: RunRequest) -> None:
@@ -305,6 +345,20 @@ def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
 
     run_id = req.thread_id or f"api-{uuid.uuid4().hex[:10]}"
 
+    # 同一件事不许同时跑两份：主人重复点「发送」时，第二次要如实说
+    # 「它还在跑」，而不是悄悄开第二个执行。
+    # 补充要求也一样——要么等它跑完，要么先叫停再改（主人自己选）。
+    existing = _get_run(run_id)
+    if existing and str(existing.get("status") or "") in (
+        contract.STATUS_RUNNING,
+        contract.STATUS_STOPPING,
+    ):
+        raise ServiceError(
+            contract.ERROR_CONFLICT,
+            f"这项工作正在运行中（{run_id}）。请等它跑完，"
+            "或先点「停止」再调整要求——系统不会同时跑两份。",
+        )
+
     # 任务级预算硬闸门（提交这道）：这一轮任务自己的预算已经用尽就别再起了。
     # 新任务自然是零花费；续跑已有任务（给了 thread_id）时才会真的被拦。
     if not req.dry:
@@ -353,6 +407,12 @@ def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
     # 后台线程不会自动继承上下文（租户作用域在里面），所以显式复制一份
     import contextvars
 
+    from . import cancel as cancel_mod
+
+    # 新一轮开始：清掉上一轮的叫停信号（免得上一轮的「停」卡住这一轮）。
+    # 放在起线程**之前**清：这样主人点了发送之后马上点停止，不会被这一行抹掉。
+    cancel_mod.clear_stop(run_id)
+
     ctx = contextvars.copy_context()
     tenant_id = identity.tenant_id
 
@@ -375,14 +435,92 @@ def get_run(run_id: str, identity: Identity) -> RunResponse:
         view = thread_view(run_id)
         if not view.get("exists"):
             raise ServiceError(contract.ERROR_NOT_FOUND, f"run 不存在：{run_id}")
-        rec = {"status": contract.STATUS_DONE, "answer": None}
+        status, detail = _status_from_view(run_id, view)
+        rec = {"status": status, "answer": None, "detail": detail}
+    return _run_response(run_id, rec)
+
+
+def _run_response(run_id: str, rec: dict[str, Any]) -> RunResponse:
+    """把运行记录拼成对外的响应（状态 + 人话标签 + 一句话说明）。"""
+    status = str(rec.get("status") or contract.STATUS_RUNNING)
+    detail = str(rec.get("detail") or "")
+    answer = rec.get("answer")
     return RunResponse(
         run_id=run_id,
         thread_id=run_id,
-        status=str(rec.get("status", contract.STATUS_RUNNING)),
-        answer=rec.get("answer"),
-        error=rec.get("answer") if rec.get("status") == contract.STATUS_FAILED else None,
+        status=status,
+        status_label=contract.status_label(status),
+        detail=detail,
+        answer=answer,
+        error=answer if status == contract.STATUS_FAILED else None,
     )
+
+
+def stop_run(run_id: str, identity: Identity) -> RunResponse:
+    """叫停一次运行。
+
+    口径：
+    - 立刻报「正在停止」，**不再派发后续动作、不再调模型**；
+    - 已经发出的外部动作（写文件、发请求、下命令）**不追回**——
+      它们继续生效，需要时另行对账（这一句会写进对外的说明里）；
+    - 重复点不报错（第二次只是回报当前状态）。
+    """
+    require_scope(identity, contract.SCOPE_RUN)
+    rec = _get_run(run_id)
+    if rec is None:
+        raise ServiceError(contract.ERROR_NOT_FOUND, f"run 不存在：{run_id}")
+    from . import cancel as cancel_mod
+
+    cancel_mod.request_stop(run_id)
+    current = str(rec.get("status") or contract.STATUS_RUNNING)
+    if current in (contract.STATUS_RUNNING, contract.STATUS_STOPPING):
+        _set_run(
+            run_id,
+            status=contract.STATUS_STOPPING,
+            detail="已收到停止指令，正在收尾；已经发出的外部动作仍会生效，需要时另行核对。",
+        )
+    elif current in (contract.STATUS_WAITING_APPROVAL, contract.STATUS_AWAITING_USER):
+        # 这会儿没有东西在跑（它挂着等你），停就是停，不用等收尾。
+        _set_run(
+            run_id,
+            status=contract.STATUS_STOPPED,
+            detail="已按你的要求停止；刚才挂起的那一步没有执行。",
+        )
+    elif current not in (contract.STATUS_STOPPED,):
+        # 已经停过或做完了：不假装还能停，如实回报当前处境。
+        _set_run(
+            run_id,
+            detail=f"这一轮已经结束（{contract.status_label(current)}），停止指令没有产生新的动作。",
+        )
+    return _run_response(run_id, _get_run(run_id) or rec)
+
+
+def accept_run(run_id: str, identity: Identity) -> RunResponse:
+    """确认验收：主人看过结果、认可了，才算「已验收」。
+
+    没到「完成待验收」这一步的不许验收——不能让主人给一个还在跑的活儿签字。
+    """
+    require_scope(identity, contract.SCOPE_RUN)
+    rec = _get_run(run_id)
+    if rec is None:
+        raise ServiceError(contract.ERROR_NOT_FOUND, f"run 不存在：{run_id}")
+    current = str(rec.get("status") or contract.STATUS_RUNNING)
+    if current == contract.STATUS_ACCEPTED:
+        return _run_response(run_id, rec)
+    if current not in (contract.STATUS_AWAITING_ACCEPTANCE, contract.STATUS_UNVERIFIED):
+        raise ServiceError(
+            contract.ERROR_CONFLICT,
+            f"当前状态是「{contract.status_label(current)}」，还不能验收。",
+        )
+    _set_run(run_id, status=contract.STATUS_ACCEPTED, detail="已确认验收。")
+    from . import audit as audit_mod
+
+    audit_mod.record(
+        "run.accepted",
+        tenant_id=identity.tenant_id,
+        thread_id=run_id,
+    )
+    return _run_response(run_id, _get_run(run_id) or rec)
 
 
 def resume_run(run_id: str, identity: Identity) -> RunResponse:
@@ -391,6 +529,11 @@ def resume_run(run_id: str, identity: Identity) -> RunResponse:
     from .approvals import PendingApprovalError
     from .graph import resume_task
     from .runcfg import ResumeCredentialsConflict, ResumeCredentialsMissing
+
+    # 继续跑 = 主人改主意了：清掉上一轮的叫停信号。
+    from . import cancel as cancel_mod
+
+    cancel_mod.clear_stop(run_id)
 
     # 续跑沿用这条对话绑定的项目目录：不换目录，也不能悄悄掉回默认根。
     workspace = ""
@@ -419,13 +562,13 @@ def resume_run(run_id: str, identity: Identity) -> RunResponse:
         for m in messages
         if isinstance(m, AIMessage) and not getattr(m, "tool_calls", None)
     ]
-    status = (
-        contract.STATUS_WAITING_APPROVAL if state.get("__interrupt__") else contract.STATUS_DONE
-    )
-    _set_run(run_id, status=status, answer=text[-1] if text else None)
-    return RunResponse(
-        run_id=run_id, thread_id=run_id, status=status, answer=text[-1] if text else None
-    )
+    if state.get("__interrupt__"):
+        status = contract.STATUS_WAITING_APPROVAL
+        detail = "这一步要你批一下才继续。"
+    else:
+        status, detail = runstate.classify(state)
+    _set_run(run_id, status=status, detail=detail, answer=text[-1] if text else None)
+    return _run_response(run_id, _get_run(run_id) or {"status": status, "answer": text[-1] if text else None, "detail": detail})
 
 
 # --------------------------------------------------------------------------
@@ -539,6 +682,9 @@ def thread_state(thread_id: str, identity: Identity) -> ThreadState:
         turn_round_cap=int(view.get("turn_round_cap", 0)),
         needs_human=bool(view.get("needs_human", False)),
         done=bool(view.get("done", False)),
+        status=str(view.get("status", "") or ""),
+        status_label=str(view.get("status_label", "") or ""),
+        detail=str(view.get("detail", "") or ""),
         checkpoint_id=str(view.get("checkpoint_id", "")),
         updated_at=str(view.get("updated_at", "")),
         payload_report=dict(view.get("payload_report", {}) or {}),
@@ -1729,7 +1875,14 @@ def stream_events(
         elif kind == "approval":
             yield Event(type=contract.EVENT_RUN_APPROVAL, data=raw.get("data", {}))
         elif kind == "done":
-            yield Event(type=contract.EVENT_RUN_DONE, data=raw.get("data", {}))
+            data = raw.get("data", {}) or {}
+            status = str(data.get("status") or "")
+            event_type = (
+                contract.EVENT_RUN_FAILED
+                if status == contract.STATUS_FAILED
+                else contract.EVENT_RUN_DONE
+            )
+            yield Event(type=event_type, data=data)
             return
         elif kind == "idle":
             yield Event(type=contract.EVENT_RUN_IDLE, data=raw.get("data", {}))

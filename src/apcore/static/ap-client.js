@@ -76,6 +76,10 @@ const ApClient = (() => {
     run: payload => request('POST', '/v1/runs', { body: payload }),
     getRun: id => request('GET', '/v1/runs/' + encodeURIComponent(id)),
     resume: id => request('POST', '/v1/runs/' + encodeURIComponent(id) + '/resume'),
+    // 叫停：不再派发后续动作、不再调模型（已经发出的动作不追回）。
+    stop: id => request('POST', '/v1/runs/' + encodeURIComponent(id) + '/stop'),
+    // 确认验收：把「完成待验收」变成「已验收」。
+    accept: id => request('POST', '/v1/runs/' + encodeURIComponent(id) + '/accept'),
     approvals: threadId => request('GET', '/v1/approvals', { params: { thread_id: threadId } }),
     decideApproval: (id, decision, callIds) => request(
       'POST', '/v1/approvals/' + encodeURIComponent(id),

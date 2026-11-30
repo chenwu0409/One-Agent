@@ -1309,6 +1309,7 @@ def _doctor_tenancy(ok_all: bool) -> bool:
     from .sdk import LocalClient, NotFoundError
     from .settings import get_settings
     from .tenancy import tenant_scope
+    from . import contract
 
     old_home = os.environ.get("AP_HOME", "")
     with tempfile.TemporaryDirectory(prefix="apcore-doctor-") as tmp:
@@ -1322,10 +1323,10 @@ def _doctor_tenancy(ok_all: bool) -> bool:
             run = a.run("A 租户的任务", dry=True)
             for _ in range(200):
                 state = a.get_run(run.run_id)
-                if state.status in ("done", "failed"):
+                if contract.is_terminal(state.status):
                     break
                 time.sleep(0.05)
-            assert state.status == "done", f"A 的任务没跑完：{state}"
+            assert state.status == contract.STATUS_AWAITING_ACCEPTANCE, f"A 的任务没跑完：{state}"
             assert any(t.thread_id == run.run_id for t in a.threads()), "A 看不到自己的对话"
             assert all(t.thread_id != run.run_id for t in b.threads()), "B 看到了 A 的对话"
             try:

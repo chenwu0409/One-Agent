@@ -14,13 +14,19 @@
 一条契约、三处消费，语义就不会漂移。版本号写在 CONTRACT_VERSION：
 接口演进时改这里，接入方能一眼看出自己在用哪一版。
 
-状态机的三种终态（这是最容易做错的一段，SDK 直接封进去）：
+状态词表按「主人看到什么」来定，不按「代码里走到哪一步」来定。
+一份工作从头到尾只有这么几种处境（v2 起）：
 
-    running ──► done
+    running ──► awaiting_acceptance ──(人确认)──► accepted
         │
-        ├────► failed
-        │
-        └────► waiting_approval ──(人给了结论)──► running ──► done
+        ├────► awaiting_user        （要人拍板或给信息）
+        ├────► waiting_approval ──(人给了结论)──► running
+        ├────► paused_budget        （额度到线，停下等人放行）
+        ├────► unverified           （动作已发出，但结果没法核实）
+        ├────► stopped              （主人叫停）
+        └────► failed               （接口或工具失败）
+
+三处必须是一个意思：页面、HTTP、SDK。状态词只在这里定义一次。
 """
 from __future__ import annotations
 
@@ -29,18 +35,81 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 # 契约版本。接口不兼容变更时递增。
-CONTRACT_VERSION = "v1"
+CONTRACT_VERSION = "v2"
 
 # --------------------------------------------------------------------------
 # 运行状态
 # --------------------------------------------------------------------------
 
-STATUS_RUNNING = "running"
-STATUS_WAITING_APPROVAL = "waiting_approval"
-STATUS_DONE = "done"
-STATUS_FAILED = "failed"
+# 每个状态都是一句「主人能听懂的话」：
+# 正在做什么 / 在等谁 / 为什么停 / 做到哪一步了。
 
-STATUSES = (STATUS_RUNNING, STATUS_WAITING_APPROVAL, STATUS_DONE, STATUS_FAILED)
+STATUS_RUNNING = "running"  # 进行中：正在执行
+STATUS_STOPPING = "stopping"  # 正在停止：主人叫停了，正在收尾
+STATUS_WAITING_APPROVAL = "waiting_approval"  # 等待你处理：工具动作要你批
+STATUS_AWAITING_USER = "awaiting_user"  # 等待你处理：模型要你拍板或给信息
+STATUS_PAUSED_BUDGET = "paused_budget"  # 已暂停：额度不足
+STATUS_UNVERIFIED = "unverified"  # 结果待核实：动作发出去了，结果没法确认
+STATUS_AWAITING_ACCEPTANCE = "awaiting_acceptance"  # 完成待验收
+STATUS_ACCEPTED = "accepted"  # 已验收
+STATUS_FAILED = "failed"  # 执行失败：接口或工具出错
+STATUS_STOPPED = "stopped"  # 已停止：主人叫停的
+
+STATUSES = (
+    STATUS_RUNNING,
+    STATUS_STOPPING,
+    STATUS_WAITING_APPROVAL,
+    STATUS_AWAITING_USER,
+    STATUS_PAUSED_BUDGET,
+    STATUS_UNVERIFIED,
+    STATUS_AWAITING_ACCEPTANCE,
+    STATUS_ACCEPTED,
+    STATUS_FAILED,
+    STATUS_STOPPED,
+)
+
+# 终态：这一轮不会再自己往前走了（要么做完了，要么得人出手）。
+#
+# 注意 waiting_approval **不算**终态：它挂着等人批，批完还能从断点接着跑；
+# awaiting_user 算终态：它要的是人给一句话，不是人点一下批。
+TERMINAL_STATUSES = frozenset(
+    {
+        STATUS_AWAITING_USER,
+        STATUS_PAUSED_BUDGET,
+        STATUS_UNVERIFIED,
+        STATUS_AWAITING_ACCEPTANCE,
+        STATUS_ACCEPTED,
+        STATUS_FAILED,
+        STATUS_STOPPED,
+    }
+)
+
+# 「等人出手」的两种等待：等一个批（可续跑），等一句话（要新指令）。
+WAITING_STATUSES = frozenset({STATUS_WAITING_APPROVAL, STATUS_AWAITING_USER})
+
+# 状态的人话标签：页面、SDK、日志、报错文案统一用这套说法。
+STATUS_LABELS = {
+    STATUS_RUNNING: "进行中",
+    STATUS_STOPPING: "正在停止",
+    STATUS_WAITING_APPROVAL: "等待你处理",
+    STATUS_AWAITING_USER: "等待你处理",
+    STATUS_PAUSED_BUDGET: "已暂停：额度不足",
+    STATUS_UNVERIFIED: "结果待核实",
+    STATUS_AWAITING_ACCEPTANCE: "完成待验收",
+    STATUS_ACCEPTED: "已验收",
+    STATUS_FAILED: "执行失败",
+    STATUS_STOPPED: "已停止",
+}
+
+
+def status_label(status: str) -> str:
+    """状态的人话标签。认不出来的状态原样返回（不猜）。"""
+    return STATUS_LABELS.get(str(status), str(status))
+
+
+def is_terminal(status: str) -> bool:
+    """这个状态是不是终态（不会再自己往前走了）。"""
+    return str(status) in TERMINAL_STATUSES
 
 # --------------------------------------------------------------------------
 # 权限范围（scopes）
@@ -171,6 +240,10 @@ class RunResponse(BaseModel):
     status: str
     answer: str | None = None
     error: str | None = None
+    # 人话标签（页面直接显示，不用自己翻译状态词）。
+    status_label: str = ""
+    # 一句话说清「为什么是这个状态」（缺什么、卡在哪、要不要人出手）。
+    detail: str = ""
     contract_version: str = CONTRACT_VERSION
 
 
@@ -240,6 +313,11 @@ class ThreadState(BaseModel):
     # 这一轮是不是停在"要人来拍板"上（页面据此提示主人回话）
     needs_human: bool = False
     done: bool = False
+    # 这一轮的处境（状态词 + 人话标签 + 一句话说明）。
+    # 页面直接显示，不用自己翻译，也不用从 done/needs_human 猜。
+    status: str = ""
+    status_label: str = ""
+    detail: str = ""
     checkpoint_id: str = ""
     updated_at: str = ""
     payload_report: dict[str, Any] = Field(default_factory=dict)
