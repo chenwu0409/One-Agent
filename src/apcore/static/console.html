@@ -73,8 +73,8 @@
     border-radius: 6px 6px 0 0; color: var(--muted); cursor: pointer; font-size: 13px;
   }
   .tab.active { color: var(--text); background: var(--panel); border-color: var(--line); }
-  #stream { flex: 1; overflow-y: auto; padding: 16px; display: none; }
-  #replay { flex: 1; overflow-y: auto; padding: 16px; display: none; font-family: Consolas, monospace; font-size: 12px; }
+  #stream { flex: 1; overflow-y: auto; padding: 16px; }
+  #replay { font-family: Consolas, monospace; font-size: 12px; }
   .msg { max-width: 86%; margin-bottom: 14px; }
   .msg .who { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
   .bubble {
@@ -145,6 +145,82 @@
   }
   .note { font-size: 12px; color: var(--muted); line-height: 1.6; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  /* ---- 三段式骨架：工作台 / 项目 / 设置 ---- */
+  .topnav { display: flex; gap: 4px; }
+  .navbtn {
+    background: transparent; border: 1px solid transparent; color: var(--muted);
+    padding: 5px 12px; font-size: 13px;
+  }
+  .navbtn.active { color: var(--text); border-color: var(--line); background: var(--panel-2); }
+  .view { display: none; flex: 1; min-height: 0; flex-direction: column; }
+  .view.active { display: flex; }
+  .scrollview { overflow-y: auto; }
+  .subtabs {
+    display: flex; gap: 6px; padding: 10px 16px 0;
+    border-bottom: 1px solid var(--line); flex: none;
+  }
+  .subtab {
+    background: transparent; border: 1px solid transparent; border-bottom: none;
+    border-radius: 6px 6px 0 0; color: var(--muted); cursor: pointer; font-size: 13px;
+  }
+  .subtab.active { color: var(--text); background: var(--panel); border-color: var(--line); }
+  .setnav {
+    width: 190px; flex: none; border-right: 1px solid var(--line);
+    background: var(--panel); padding: 14px 12px; overflow-y: auto;
+  }
+  .setgroup { margin-bottom: 16px; }
+  .setgroup h3 { font-size: 11px; color: var(--muted); letter-spacing: 1px; margin: 0 0 6px; }
+  .setbody { flex: 1; min-height: 0; display: flex; }
+  .setbody .panel { flex: 1; }
+  .panel.active { display: block; }
+  .workpanel { display: none; flex: 1; min-height: 0; flex-direction: column; }
+  .workpanel.active { display: flex; }
+  .workhead {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 16px 0; flex: none;
+  }
+  .workhead h2 { font-size: 14px; margin: 0; font-weight: 600; }
+  .workcard {
+    margin: 10px 16px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel); padding: 10px 12px; flex: none;
+  }
+  .wcrow { display: flex; gap: 10px; font-size: 13px; padding: 3px 0; align-items: flex-start; }
+  .wckey { color: var(--muted); font-size: 12px; width: 72px; flex: none; }
+  .wcval { flex: 1; white-space: pre-wrap; word-break: break-word; }
+  .wcactions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  button.danger { border-color: var(--danger); color: var(--danger); }
+  .wide { width: 100%; }
+  .streamwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .newprogress { padding: 6px 16px 0; }
+  .newprogress button { font-size: 12px; }
+  .detailbox {
+    border-top: 1px solid var(--line); padding: 8px 16px 12px; flex: none;
+    max-height: 38vh; overflow-y: auto;
+  }
+  .detailbox summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .toolrow {
+    margin: 0 0 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel); padding: 6px 10px;
+  }
+  .toolrow summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .toolrow .bubble { margin-top: 8px; }
+  .rail { padding: 4px 6px; }
+  .railitem {
+    padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 13px;
+    border: 1px solid transparent;
+  }
+  .railitem:hover { background: var(--panel-2); }
+  .railitem.active { background: var(--panel-2); border-color: var(--accent); }
+  .railhead { padding-bottom: 4px; }
+  #pending-panel { flex: none; max-height: 32vh; overflow-y: auto; margin: 0 16px; }
+  #pending-panel .workcard { margin: 10px 0; }
+  .thread .tname {
+    flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .thread .tstate { color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .thread .tstate.wait { color: var(--warn); }
+  .thread .tstate.ok { color: var(--ok); }
 </style>
 </head>
 <body>
@@ -153,178 +229,84 @@
   <span class="chip">模型 <b id="active-model">-</b></span>
   <span class="chip">后端 <b id="backend">-</b></span>
   <span class="chip">状态库 <b id="dbpath">-</b></span>
-  <span class="chip">线程 <b id="threadcount">0</b></span>
+  <span class="chip">工作 <b id="threadcount">0</b></span>
   <span class="grow"></span>
-  <button onclick="newChat()">新建对话</button>
+  <button id="pending-entry" onclick="openPending()">待我处理 <span id="pending-count">0</span></button>
   <button onclick="loadThreads()">刷新</button>
+  <nav class="topnav">
+    <button class="navbtn active" id="tab-workbench" onclick="switchView('workbench')">工作台</button>
+    <button class="navbtn" id="tab-projects" onclick="switchView('projects')">项目</button>
+    <button class="navbtn" id="tab-settings" onclick="switchView('settings')">设置</button>
+  </nav>
 </header>
 
 <main>
   <aside>
     <div class="section">
-      <h2>模型与接入</h2>
-      <div class="field">
-        <label>服务来源</label>
-        <select id="provider" onchange="onProviderChange()"></select>
-      </div>
-      <div class="field" id="model-field">
-        <label>模型</label>
-        <select id="model" onchange="onModelChange()"></select>
-      </div>
-      <div class="field" id="custom-model-field" style="display:none">
-        <label>模型名（自定义）</label>
-        <input type="text" id="custom-model" placeholder="例如 MiniMax-M2.7 / gpt-4o" />
-      </div>
-      <div class="field">
-        <label>服务地址 base_url</label>
-        <input type="text" id="base-url" placeholder="https://api.minimax.chat/v1" />
-      </div>
-      <div class="field">
-        <label>API Key</label>
-        <input type="password" id="api-key" placeholder="留空则用环境变量里已配的" />
-      </div>
-      <div class="row">
-        <label class="chk"><input type="checkbox" id="persist" /> 记住这个 Key</label>
-      </div>
-      <div class="row">
-        <button id="btn-test" onclick="testModel()">测试连接</button>
-        <button id="btn-save" class="primary" onclick="saveCredential()">保存</button>
-      </div>
-      <div class="testline" id="model-status"></div>
-      <div class="hint" id="key-hint"></div>
+      <button class="primary wide" id="new-work" onclick="newChat()">＋ 新建工作</button>
     </div>
-    <div class="section" id="approval-section" style="display:none">
-      <h2>等待批准</h2>
-      <div id="approvals"></div>
-    </div>
+    <div class="section railhead"><h2>最近工作</h2></div>
+    <div id="threads"></div>
+    <div class="section railhead"><h2>项目</h2></div>
+    <div id="project-rail" class="rail"></div>
     <div class="section">
-      <h2>成本（当前对话）</h2>
+      <h2>成本（当前工作）</h2>
       <div id="cost" class="hint">还没有用量记录。</div>
     </div>
-    <div class="section" style="padding-bottom:6px"><h2>对话</h2></div>
-    <div id="threads"></div>
   </aside>
 
   <section class="content">
-    <div class="tabs">
-      <div class="tab active" onclick="switchTab('stream')" id="tab-stream">对话</div>
-      <div class="tab" onclick="switchTab('replay')" id="tab-replay">回放</div>
-      <div class="tab" onclick="switchTab('constraints')" id="tab-constraints">约束</div>
-      <div class="tab" onclick="switchTab('tokens')" id="tab-tokens">令牌</div>
-      <div class="tab" onclick="switchTab('audit')" id="tab-audit">审计</div>
-      <div class="tab" onclick="switchTab('tenants')" id="tab-tenants">租户</div>
-      <div class="tab" onclick="switchTab('eval')" id="tab-eval">评测</div>
-      <div class="tab" onclick="switchTab('twin')" id="tab-twin">数字分身</div>
-      <div class="tab" onclick="switchTab('preauth')" id="tab-preauth">预授权</div>
-      <div class="tab" onclick="switchTab('projects')" id="tab-projects">项目</div>
-    </div>
-    <div id="stream"><div class="empty">左侧选择模型后，直接在下面发消息。</div></div>
-    <div id="replay"></div>
-    <div class="panel" id="panel-constraints">
-      <div class="toolbar">
-        <button onclick="loadConstraints()">刷新</button>
-        <label class="chk"><input type="checkbox" id="constraint-all" onchange="loadConstraints()" /> 含已撤销</label>
-        <span class="grow"></span>
-        <span class="note" id="constraint-status"></span>
+    <div class="view active" id="panel-workbench">
+      <div class="subtabs">
+        <button class="subtab active" id="tab-work" onclick="switchTab('work')">当前工作</button>
+        <button class="subtab" id="tab-twin" onclick="switchTab('twin')">数字分身</button>
       </div>
-      <div id="constraint-list"></div>
-    </div>
-    <div class="panel" id="panel-tokens">
-      <div class="toolbar">
-        <button onclick="loadTokens()">刷新</button>
-        <span class="grow"></span>
-        <span class="note" id="token-status"></span>
-      </div>
-      <div class="card">
-        <h3>签发新令牌</h3>
-        <div class="grid2">
-          <div class="field">
-            <label>代表谁（principal）</label>
-            <input type="text" id="token-principal" placeholder="例如 调度器 / 控制台" />
-          </div>
-          <div class="field">
-            <label>用途标注</label>
-            <input type="text" id="token-label" placeholder="例如 运营值班" />
-          </div>
-          <div class="field">
-            <label>权限范围（逗号分隔，留空 = 继承租户）</label>
-            <input type="text" id="token-scopes" placeholder="run,read" />
-          </div>
-          <div class="field">
-            <label>有效期（天，0 = 永不过期）</label>
-            <input type="text" id="token-ttl" value="30" />
+
+      <div class="workpanel active" id="panel-work">
+        <div class="workhead">
+          <h2 id="work-title">当前工作</h2>
+          <span class="badge" id="work-status">进行中</span>
+          <span class="grow"></span>
+          <span class="hint" id="work-elapsed" style="margin:0">已用时 —</span>
+        </div>
+        <div id="work-card"></div>
+        <div id="work-changes" style="display:none"></div>
+        <div id="pending-panel" style="display:none">
+          <div class="workcard">
+            <div class="wcrow">
+              <span class="wckey">待我处理</span>
+              <span class="wcval hint">这几件要你出手才动得了。</span>
+            </div>
+            <div id="approvals"></div>
+            <div id="pending-list"></div>
           </div>
         </div>
-        <div class="row">
-          <button class="primary" onclick="issueToken()">签发</button>
-          <span class="note">明文只在这里弹一次，刷新页面就再也拿不到了。</span>
+        <div id="queue-ask" style="display:none"></div>
+        <div class="streamwrap">
+          <div id="new-progress" class="newprogress" style="display:none">
+            <button onclick="scrollToBottom()">有新进展，点这里看最新</button>
+          </div>
+          <div id="stream"><div class="empty">先在下面说清楚要做什么，再点「发送」。</div></div>
         </div>
-        <div id="token-secret"></div>
-      </div>
-      <div id="token-list"></div>
-    </div>
-    <div class="panel" id="panel-audit">
-      <div class="toolbar">
-        <button onclick="loadAudit()">刷新</button>
-        <button onclick="exportAudit('jsonl')">导出 jsonl</button>
-        <button onclick="exportAudit('csv')">导出 csv</button>
-        <button onclick="exportDiagnostics()">导出这一轮的排障材料</button>
-        <button onclick="scanSecrets()">脱敏体检</button>
+    <div class="composer">
+      <textarea id="task" placeholder="说点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
+      <div class="row" style="align-items:center">
+        <label class="chk"><input type="checkbox" id="tools" /> 允许 Agent 调工具</label>
+        <label class="chk"><input type="checkbox" id="dry" /> 离线假模型</label>
+        <select id="composer-project" style="width:220px" onchange="onComposerProjectChange()"></select>
         <span class="grow"></span>
-        <span class="note" id="audit-status"></span>
+        <span class="hint" id="composer-hint" style="margin:0"></span>
+        <button class="primary" id="btn-send" onclick="send()">发送</button>
+        <button id="btn-stop" onclick="stopRun()" disabled>停止</button>
       </div>
-      <div id="audit-summary"></div>
-      <div id="audit-list"></div>
-      <div id="audit-scan"></div>
     </div>
-    <div class="panel" id="panel-tenants">
-      <div class="toolbar">
-        <button onclick="loadTenants()">刷新</button>
-        <span class="grow"></span>
-        <span class="note" id="tenant-status"></span>
+        <details class="detailbox" id="work-detail">
+          <summary>执行详情（工具参数、完整返回、节点与轮次）</summary>
+          <div id="work-counts" class="note"></div>
+          <div id="replay"></div>
+        </details>
       </div>
-      <div class="card">
-        <h3>新建租户</h3>
-        <div class="grid2">
-          <div class="field">
-            <label>租户号</label>
-            <input type="text" id="tenant-id" placeholder="例如 team-b" />
-          </div>
-          <div class="field">
-            <label>名称</label>
-            <input type="text" id="tenant-name" placeholder="例如 B 组" />
-          </div>
-          <div class="field">
-            <label>权限范围（逗号分隔）</label>
-            <input type="text" id="tenant-scopes" placeholder="run,read" />
-          </div>
-          <div class="field">
-            <label>令牌环境变量名（逗号分隔，只登记名字）</label>
-            <input type="text" id="tenant-token-env" placeholder="TEAM_B_TOKEN" />
-          </div>
-        </div>
-        <div class="row">
-          <button class="primary" onclick="createTenant()">新建</button>
-          <span class="note">令牌只登记环境变量名，值永远不落盘。</span>
-        </div>
-      </div>
-      <div id="tenant-list"></div>
-    </div>
-    <div class="panel" id="panel-eval">
-      <div class="toolbar">
-        <button onclick="loadEvalSamples()">刷新样本库</button>
-        <button onclick="runEvalReport()">跑一遍评测</button>
-        <button onclick="collectEvalSamples()">收录真实对话</button>
-        <button onclick="loadEvalCycle()">刷新评测周期</button>
-        <button onclick="runEvalCycle()">到点了就跑一轮</button>
-        <span class="grow"></span>
-        <span class="note" id="eval-status"></span>
-      </div>
-      <div id="eval-cycle"></div>
-      <div id="eval-summary"></div>
-      <div id="eval-report"></div>
-      <div id="eval-list"></div>
-    </div>
+
     <div class="panel" id="panel-twin">
       <div class="toolbar">
         <button onclick="loadTwin()">刷新</button>
@@ -382,6 +364,106 @@
       <div id="twin-rounds"></div>
       <div id="twin-gaps"></div>
     </div>
+    </div>
+
+    <div class="view scrollview" id="panel-projects">
+      <div class="toolbar">
+        <button onclick="loadProjects()">刷新</button>
+        <span class="grow"></span>
+        <span class="note" id="project-status"></span>
+      </div>
+      <div class="card">
+        <h3>新建项目</h3>
+        <div class="body">
+          <div class="note" style="margin-bottom:8px">
+            一个项目 = 一段本地目录。在项目里开的对话，读写都发生在那段目录里。
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label>项目名</label>
+              <input type="text" id="project-name" placeholder="例如 结算服务" />
+            </div>
+            <div class="field">
+              <label>本地目录</label>
+              <input type="text" id="project-root" placeholder="点右边按钮选一个文件夹" readonly />
+              <div class="row" style="margin-top:6px">
+                <button onclick="pickLocalDir()">选择本地目录…</button>
+                <button onclick="browseDirs()">在服务器上浏览</button>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <button class="primary" onclick="createProject()">登记</button>
+            <span class="note">目录必须真实存在；写错了当场拒，不替你建目录。</span>
+          </div>
+          <div id="project-browser"></div>
+        </div>
+      </div>
+      <div id="project-list"></div>
+    </div>
+
+    <div class="view" id="panel-settings">
+      <div class="setnav">
+        <div class="setgroup">
+          <h3>个人</h3>
+          <button class="subtab active" id="tab-conn" onclick="switchTab('conn')">模型与连接</button>
+          <button class="subtab" id="tab-constraints" onclick="switchTab('constraints')">个人规则</button>
+          <button class="subtab" id="tab-preauth" onclick="switchTab('preauth')">授权管理</button>
+        </div>
+        <div class="setgroup" id="group-admin">
+          <h3>管理员</h3>
+          <button class="subtab" id="tab-tokens" onclick="switchTab('tokens')">接口访问</button>
+          <button class="subtab" id="tab-tenants" onclick="switchTab('tenants')">成员与空间</button>
+          <button class="subtab" id="tab-audit" onclick="switchTab('audit')">操作记录</button>
+        </div>
+        <div class="setgroup" id="group-dev" style="display:none">
+          <h3>开发与诊断</h3>
+          <button class="subtab" id="tab-eval" onclick="switchTab('eval')">开发与诊断</button>
+        </div>
+      </div>
+      <div class="setbody">
+        <div class="panel active" id="panel-conn">
+        <h3>模型与连接</h3>
+        <div class="field">
+          <label>服务来源</label>
+          <select id="provider" onchange="onProviderChange()"></select>
+        </div>
+        <div class="field" id="model-field">
+          <label>模型</label>
+          <select id="model" onchange="onModelChange()"></select>
+        </div>
+        <div class="field" id="custom-model-field" style="display:none">
+          <label>模型名（自定义）</label>
+          <input type="text" id="custom-model" placeholder="例如 MiniMax-M2.7 / gpt-4o" />
+        </div>
+        <div class="field">
+          <label>服务地址 base_url</label>
+          <input type="text" id="base-url" placeholder="https://api.minimax.chat/v1" />
+        </div>
+        <div class="field">
+          <label>API Key</label>
+          <input type="password" id="api-key" placeholder="留空则用环境变量里已配的" />
+        </div>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="persist" /> 记住这个 Key</label>
+        </div>
+        <div class="row">
+          <button id="btn-test" onclick="testModel()">测试连接</button>
+          <button id="btn-save" class="primary" onclick="saveCredential()">保存</button>
+        </div>
+        <div class="testline" id="model-status"></div>
+        <div class="hint" id="key-hint"></div>
+
+        </div>
+    <div class="panel" id="panel-constraints">
+      <div class="toolbar">
+        <button onclick="loadConstraints()">刷新</button>
+        <label class="chk"><input type="checkbox" id="constraint-all" onchange="loadConstraints()" /> 含已撤销</label>
+        <span class="grow"></span>
+        <span class="note" id="constraint-status"></span>
+      </div>
+      <div id="constraint-list"></div>
+    </div>
     <div class="panel" id="panel-preauth">
       <div class="toolbar">
         <button onclick="loadPreauth()">刷新</button>
@@ -430,52 +512,105 @@
       </div>
       <div id="preauth-list"></div>
     </div>
-    <div class="panel" id="panel-projects">
+    <div class="panel" id="panel-tokens">
       <div class="toolbar">
-        <button onclick="loadProjects()">刷新</button>
+        <button onclick="loadTokens()">刷新</button>
         <span class="grow"></span>
-        <span class="note" id="project-status"></span>
+        <span class="note" id="token-status"></span>
       </div>
       <div class="card">
-        <h3>新建项目</h3>
-        <div class="body">
-          <div class="note" style="margin-bottom:8px">
-            一个项目 = 一段本地目录。在项目里开的对话，读写都发生在那段目录里。
+        <h3>签发新令牌</h3>
+        <div class="grid2">
+          <div class="field">
+            <label>代表谁（principal）</label>
+            <input type="text" id="token-principal" placeholder="例如 调度器 / 控制台" />
           </div>
-          <div class="grid2">
-            <div class="field">
-              <label>项目名</label>
-              <input type="text" id="project-name" placeholder="例如 结算服务" />
-            </div>
-            <div class="field">
-              <label>本地目录</label>
-              <input type="text" id="project-root" placeholder="点右边按钮选一个文件夹" readonly />
-              <div class="row" style="margin-top:6px">
-                <button onclick="pickLocalDir()">选择本地目录…</button>
-                <button onclick="browseDirs()">在服务器上浏览</button>
-              </div>
-            </div>
+          <div class="field">
+            <label>用途标注</label>
+            <input type="text" id="token-label" placeholder="例如 运营值班" />
           </div>
-          <div class="row">
-            <button class="primary" onclick="createProject()">登记</button>
-            <span class="note">目录必须真实存在；写错了当场拒，不替你建目录。</span>
+          <div class="field">
+            <label>权限范围（逗号分隔，留空 = 继承租户）</label>
+            <input type="text" id="token-scopes" placeholder="run,read" />
           </div>
-          <div id="project-browser"></div>
+          <div class="field">
+            <label>有效期（天，0 = 永不过期）</label>
+            <input type="text" id="token-ttl" value="30" />
+          </div>
+        </div>
+        <div class="row">
+          <button class="primary" onclick="issueToken()">签发</button>
+          <span class="note">明文只在这里弹一次，刷新页面就再也拿不到了。</span>
+        </div>
+        <div id="token-secret"></div>
+      </div>
+      <div id="token-list"></div>
+    </div>
+    <div class="panel" id="panel-tenants">
+      <div class="toolbar">
+        <button onclick="loadTenants()">刷新</button>
+        <span class="grow"></span>
+        <span class="note" id="tenant-status"></span>
+      </div>
+      <div class="card">
+        <h3>新建租户</h3>
+        <div class="grid2">
+          <div class="field">
+            <label>租户号</label>
+            <input type="text" id="tenant-id" placeholder="例如 team-b" />
+          </div>
+          <div class="field">
+            <label>名称</label>
+            <input type="text" id="tenant-name" placeholder="例如 B 组" />
+          </div>
+          <div class="field">
+            <label>权限范围（逗号分隔）</label>
+            <input type="text" id="tenant-scopes" placeholder="run,read" />
+          </div>
+          <div class="field">
+            <label>令牌环境变量名（逗号分隔，只登记名字）</label>
+            <input type="text" id="tenant-token-env" placeholder="TEAM_B_TOKEN" />
+          </div>
+        </div>
+        <div class="row">
+          <button class="primary" onclick="createTenant()">新建</button>
+          <span class="note">令牌只登记环境变量名，值永远不落盘。</span>
         </div>
       </div>
-      <div id="project-list"></div>
+      <div id="tenant-list"></div>
     </div>
-    <div class="composer">
-      <textarea id="task" placeholder="说点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
-      <div class="row" style="align-items:center">
-        <label class="chk"><input type="checkbox" id="tools" /> 允许 Agent 调工具</label>
-        <label class="chk"><input type="checkbox" id="dry" /> 离线假模型</label>
-        <select id="composer-project" style="width:220px" onchange="onComposerProjectChange()"></select>
+    <div class="panel" id="panel-audit">
+      <div class="toolbar">
+        <button onclick="loadAudit()">刷新</button>
+        <button onclick="exportAudit('jsonl')">导出 jsonl</button>
+        <button onclick="exportAudit('csv')">导出 csv</button>
+        <button onclick="exportDiagnostics()">导出这一轮的排障材料</button>
+        <button onclick="scanSecrets()">脱敏体检</button>
         <span class="grow"></span>
-        <span class="hint" id="composer-hint" style="margin:0"></span>
-        <button class="primary" id="btn-send" onclick="send()">发送</button>
+        <span class="note" id="audit-status"></span>
+      </div>
+      <div id="audit-summary"></div>
+      <div id="audit-list"></div>
+      <div id="audit-scan"></div>
+    </div>
+    <div class="panel" id="panel-eval">
+      <div class="toolbar">
+        <button onclick="loadEvalSamples()">刷新样本库</button>
+        <button onclick="runEvalReport()">跑一遍评测</button>
+        <button onclick="collectEvalSamples()">收录真实对话</button>
+        <button onclick="loadEvalCycle()">刷新评测周期</button>
+        <button onclick="runEvalCycle()">到点了就跑一轮</button>
+        <span class="grow"></span>
+        <span class="note" id="eval-status"></span>
+      </div>
+      <div id="eval-cycle"></div>
+      <div id="eval-summary"></div>
+      <div id="eval-report"></div>
+      <div id="eval-list"></div>
+    </div>
       </div>
     </div>
+
     <footer>
       <span id="status">就绪</span>
       <span id="step"></span>
@@ -496,6 +631,19 @@ let es = null;
 let catalog = null;
 let selectedModelKey = '';
 let autoOpened = false;
+// 现在在看哪一段（工作台 / 项目 / 设置），以及这一段的子面板。
+let currentView = 'workbench';
+// 这一轮是不是还在跑（决定「发送」是提交新要求，还是先问清楚）。
+let runningNow = false;
+// 排队中的补充要求：这一轮跑完后自动提交。
+let queuedRequest = '';
+// 「待我处理」的两拨：等着人拍板的对话、等着人批的工具申请。
+let pendingThreads = [];
+let pendingApprovals = [];
+// 最近一次渲染出来的状态（卡片上的「查看改动」要用）。
+let lastState = null;
+// 「待我处理」是不是被主人点开过（点开后一直开着）。
+let pendingOpen = false;
 
 function fmt(t) { return t ? String(t).replace('T', ' ').slice(0, 19) : ''; }
 function esc(s) {
@@ -516,6 +664,61 @@ function setModelStatus(text, cls) {
   const el = document.getElementById('model-status');
   el.textContent = text || '';
   el.className = 'testline ' + (cls || '');
+}
+
+// ------------------------------------------------------------ 页面导航
+// 一级只有三段：工作台 / 项目 / 设置。段内再分二级。
+const SUBPANELS = {
+  workbench: { work: 'panel-work', twin: 'panel-twin' },
+  settings: {
+    conn: 'panel-conn',
+    constraints: 'panel-constraints',
+    preauth: 'panel-preauth',
+    tokens: 'panel-tokens',
+    tenants: 'panel-tenants',
+    audit: 'panel-audit',
+    eval: 'panel-eval',
+  },
+};
+// 「等人出手」的状态：这几个都要主人出手才动得了。
+const PENDING_STATUSES = ['waiting_approval', 'awaiting_user', 'awaiting_acceptance'];
+
+function switchView(name) {
+  currentView = name;
+  ['workbench', 'projects', 'settings'].forEach(v => {
+    const el = document.getElementById('panel-' + v);
+    if (el) el.classList.toggle('active', v === name);
+    const tab = document.getElementById('tab-' + v);
+    if (tab) tab.classList.toggle('active', v === name);
+  });
+  if (name === 'projects') loadProjects();
+  if (name === 'settings') {
+    const conn = document.getElementById('panel-conn');
+    if (conn && !conn.classList.contains('active')) switchTab('conn');
+  }
+}
+
+function switchTab(name) {
+  if (name === 'stream' || name === 'replay') name = 'work';
+  if (name === 'projects') { switchView('projects'); return; }
+  let owner = '';
+  Object.keys(SUBPANELS).forEach(v => { if (SUBPANELS[v][name]) owner = v; });
+  if (!owner) return;
+  if (owner !== currentView) switchView(owner);
+  const group = SUBPANELS[owner];
+  Object.keys(group).forEach(k => {
+    const el = document.getElementById(group[k]);
+    if (el) el.classList.toggle('active', k === name);
+    const tab = document.getElementById('tab-' + k);
+    if (tab) tab.classList.toggle('active', k === name);
+  });
+  if (name === 'constraints') loadConstraints();
+  if (name === 'tokens') loadTokens();
+  if (name === 'audit') loadAudit();
+  if (name === 'tenants') loadTenants();
+  if (name === 'eval') { loadEvalSamples(); loadEvalCycle(); }
+  if (name === 'twin') { loadTwin(); loadTwinPreauth(); }
+  if (name === 'preauth') loadPreauth();
 }
 
 // ------------------------------------------------------------ 模型目录
@@ -585,10 +788,12 @@ function updateActiveModel() {
     document.getElementById('active-model').textContent = typed || '自定义';
     document.getElementById('composer-hint').textContent = match
       ? ''
-      : '自定义模型需先点「保存」注册，再发送';
+      : '自定义模型要先在「设置 → 模型与连接」里保存注册，再发送';
     return;
   }
-  document.getElementById('active-model').textContent = selectedModelKey || '-';
+  const picked = (p.models || []).find(x => x.key === selectedModelKey);
+  document.getElementById('active-model').textContent =
+    (picked && picked.name) ? picked.name : (selectedModelKey || '-');
   document.getElementById('composer-hint').textContent = '';
 }
 
@@ -676,9 +881,8 @@ async function loadApprovals() {
   try {
     const d = await ApClient.approvals();
     const list = d.items || [];
-    const sec = document.getElementById('approval-section');
+    pendingApprovals = list;
     const box = document.getElementById('approvals');
-    sec.style.display = list.length ? 'block' : 'none';
     box.innerHTML = '';
     list.forEach(req => {
       const el = document.createElement('div');
@@ -696,7 +900,52 @@ async function loadApprovals() {
       el.innerHTML = html;
       box.appendChild(el);
     });
+    refreshPending();
   } catch (e) { /* 读不到就先不显示 */ }
+}
+
+// 「待我处理」：等着主人出手的那几件（等拍板的对话 + 等批的工具申请）。
+function refreshPending() {
+  const items = [];
+  pendingThreads.forEach(t => {
+    items.push({
+      thread_id: t.thread_id,
+      title: t.task || t.thread_id,
+      label: t.status_label || '等待你处理',
+      detail: t.detail || '',
+    });
+  });
+  const cnt = document.getElementById('pending-count');
+  if (cnt) cnt.textContent = items.length;
+  const list = document.getElementById('pending-list');
+  if (list) {
+    let html = '';
+    items.slice(0, 20).forEach(it => {
+      html += '<div class="wcrow"><span class="wckey">' + esc(it.label) + '</span><span class="wcval">'
+        + '<button onclick="openThread(\'' + jesc(it.thread_id) + '\')">' + esc(it.title) + '</button>'
+        + (it.detail ? ' <span class="hint">' + esc(it.detail) + '</span>' : '')
+        + '</span></div>';
+    });
+    if (items.length > 20) {
+      html += '<div class="wcrow"><span class="wckey"></span><span class="wcval hint">'
+        + '还有 ' + (items.length - 20) + ' 件，去左栏「最近工作」里按状态找。</span></div>';
+    }
+    list.innerHTML = html;
+  }
+  const panel = document.getElementById('pending-panel');
+  if (panel) {
+    // 有等着批的申请就摆出来；其余情况只在主人点了「待我处理」时展开。
+    panel.style.display = (pendingApprovals.length || pendingOpen) ? 'block' : 'none';
+  }
+}
+
+function openPending() {
+  pendingOpen = true;
+  switchView('workbench');
+  switchTab('work');
+  refreshPending();
+  const panel = document.getElementById('pending-panel');
+  if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 async function decideApproval(id, decision) {
@@ -723,15 +972,24 @@ async function loadThreads() {
     document.getElementById('dbpath').textContent = (d.db || '').split(/[\\\/]/).pop();
     const items = d.items || [];
     document.getElementById('threadcount').textContent = items.length;
+    // 哪些是「待我处理」的（状态由服务端判定，页面不自己猜）。
+    pendingThreads = items.filter(
+      t => PENDING_STATUSES.indexOf(String(t.status || '')) >= 0
+    );
     const box = document.getElementById('threads');
     box.innerHTML = '';
     items.forEach(t => {
       const el = document.createElement('div');
       el.className = 'thread' + (t.thread_id === current ? ' active' : '');
-      el.innerHTML = '<span>' + esc(t.thread_id) + '</span><span>' + t.checkpoints + ' ckpt</span>';
+      const label = t.status_label || '';
+      const cls = (t.status === 'waiting_approval' || t.status === 'awaiting_user')
+        ? ' wait' : (t.status === 'accepted' ? ' ok' : '');
+      el.innerHTML = '<span class="tname">' + esc(t.task ? t.task : t.thread_id) + '</span>'
+        + '<span class="tstate' + cls + '">' + esc(label) + '</span>';
       el.onclick = () => openThread(t.thread_id);
       box.appendChild(el);
     });
+    refreshPending();
     // 打开页面时自动接上最近一次对话，不用手动点
     if (!current && !autoOpened && items.length) {
       autoOpened = true;
@@ -743,23 +1001,44 @@ async function loadThreads() {
 
 function newChat() {
   current = null;
+  runningNow = false;
   // 标记成"用户主动开新对话"，别让页面加载时的自动接续把它顶掉
   autoOpened = true;
   if (es) { es.close(); es = null; }
-  document.getElementById('stream').innerHTML = '<div class="empty">新对话已开始，直接发消息。</div>';
+  document.getElementById('stream').innerHTML =
+    '<div class="empty">新工作已就绪：选个项目，说清要做什么，点发送。</div>';
   document.getElementById('step').textContent = '';
   document.getElementById('tokens').textContent = '';
+  document.getElementById('work-title').textContent = '当前工作';
+  document.getElementById('work-status').textContent = '进行中';
+  document.getElementById('work-elapsed').textContent = '已用时 —';
+  document.getElementById('work-card').innerHTML = '';
+  document.getElementById('work-counts').textContent = '';
+  const changes = document.getElementById('work-changes');
+  if (changes) { changes.style.display = 'none'; changes.innerHTML = ''; }
+  renderCost(null);
   loadThreads();
 }
 
 async function send() {
   const task = document.getElementById('task').value.trim();
   if (!task) { setStatus('请先输入内容', 'warn'); return; }
+  if (runningNow) {
+    // 这一轮还在跑：先问清楚是排队补充，还是先停下再调整。
+    queuedRequest = task;
+    askQueue(task);
+    return;
+  }
   const p = currentProvider();
   const isCustom = p && p.custom;
   const modelKey = selectedModelKey;
   if (!modelKey) {
-    setStatus(isCustom ? '自定义模型要先点「保存」注册，再发送' : '先在左侧选一个模型', 'warn');
+    setStatus(
+      isCustom
+        ? '自定义模型要先在「设置 → 模型与连接」里保存注册，再发送'
+        : '先在「设置 → 模型与连接」里选一个模型',
+      'warn'
+    );
     return;
   }
 
@@ -775,6 +1054,7 @@ async function send() {
       project_id: document.getElementById('composer-project').value || ''
     });
     document.getElementById('task').value = '';
+    runningNow = true;
     openThread(d.thread_id);
     loadThreads();
   } catch (e) {
@@ -795,7 +1075,8 @@ function evPayload(ev) {
 
 function openThread(tid) {
   current = tid;
-  switchTab('stream');
+  switchView('workbench');
+  switchTab('work');
   // 这条对话属于哪个项目（续跑时目录不能变，界面上要看得出来）
   ApClient.projectOfThread(tid).then(d => {
     const p = d && d.project;
@@ -823,6 +1104,7 @@ function openThread(tid) {
   });
   es.addEventListener('run.done', () => {
     setStatus('已回复', 'ok');
+    runningNow = false;
     if (es) { es.close(); es = null; }
     if (current) {
       loadReplay(current);
@@ -831,6 +1113,14 @@ function openThread(tid) {
       refreshThreadView(current);
     }
     loadThreads();
+    // 排队的补充要求：这一轮跑完了，现在提交。
+    if (queuedRequest) {
+      const text = queuedRequest;
+      queuedRequest = '';
+      document.getElementById('task').value = text;
+      setStatus('这一轮结束了，正在提交你排队的补充要求…', 'ok');
+      send();
+    }
   });
   es.addEventListener('run.failed', ev => {
     setStatus('任务失败: ' + (evPayload(ev).error || ''), 'err');
@@ -845,7 +1135,255 @@ function openThread(tid) {
   es.onerror = () => { if (es) setStatus('连接中断', 'err'); };
 }
 
-// ------------------------------------------------------------ 成本面板
+// ------------------------------------------------------------ 当前工作卡片
+function statusClass(status) {
+  if (status === 'running' || status === 'stopping') return '';
+  if (status === 'accepted' || status === 'awaiting_acceptance') return 'ok';
+  if (status === 'stopped' || status === 'failed') return 'danger';
+  return 'warn';
+}
+
+function elapsedText(v) {
+  const s = String(v.started_at || '');
+  if (!s) return '—';
+  const start = new Date(s.replace(' ', 'T')).getTime();
+  if (!start) return '—';
+  const end = v.done
+    ? new Date(String(v.updated_at || s).replace(' ', 'T')).getTime()
+    : Date.now();
+  let sec = Math.max(0, Math.round((end - start) / 1000));
+  if (sec < 60) return sec + ' 秒';
+  const min = Math.floor(sec / 60);
+  sec = sec % 60;
+  if (min < 60) return min + ' 分 ' + sec + ' 秒';
+  return Math.floor(min / 60) + ' 小时 ' + (min % 60) + ' 分';
+}
+
+// 助手最后一段话（结果、进度都用它）。
+function lastAiText(v) {
+  const msgs = v.messages || [];
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m.type === 'ai' && m.content) return String(m.content);
+  }
+  return '';
+}
+
+// 这一轮动过哪些文件（只列名字，不摊开参数）。
+function changesOf(v) {
+  const out = [];
+  (v.messages || []).forEach(m => {
+    (m.tool_calls || []).forEach(tc => {
+      const name = String(tc.name || '');
+      if (!/write|edit|create|patch|move|rename/i.test(name)) return;
+      const a = tc.args || {};
+      const p = a.path || a.file_path || a.filename || a.file || a.target || '';
+      out.push({ tool: name, path: String(p) });
+    });
+  });
+  return out;
+}
+
+function renderWorkCard(v) {
+  const card = document.getElementById('work-card');
+  const status = String(v.status || 'running');
+  const label = String(v.status_label || '进行中');
+  document.getElementById('work-status').textContent = label;
+  document.getElementById('work-status').className = 'badge ' + statusClass(status);
+  document.getElementById('work-elapsed').textContent = '已用时 ' + elapsedText(v);
+  const title = String(v.task || '').trim();
+  document.getElementById('work-title').textContent =
+    title ? title.slice(0, 60) : (current || '当前工作');
+  const running = (status === 'running' || status === 'stopping');
+  runningNow = running;
+  const btn = document.getElementById('btn-stop');
+  if (btn) {
+    btn.disabled = !running || status === 'stopping';
+    btn.textContent = (status === 'stopping') ? '正在停止' : '停止';
+  }
+  card.innerHTML = running ? runningCard(v) : finishedCard(v);
+}
+
+// 还在跑：已完成 / 当前 / 下一步 / 耗时。
+function runningCard(v) {
+  const done = lastAiText(v) || '（还没有产出）';
+  const cap = Number(v.turn_round_cap || 0);
+  const used = Number(v.turn_total_rounds || 0);
+  const left = cap ? Math.max(0, cap - used) : null;
+  const now = String(v.detail || '') || ('第 ' + (v.step || 0) + ' 步');
+  const next = left === null
+    ? '助手继续往下推进。'
+    : (left > 0
+      ? ('助手继续往下推进（这条指令还剩 ' + left + ' 次工具额度）。')
+      : '这条指令的工具额度用完了，等这一轮收尾。');
+  return '<div class="wcrow"><span class="wckey">已完成</span><span class="wcval">'
+      + esc(done).slice(0, 400) + '</span></div>'
+    + '<div class="wcrow"><span class="wckey">当前</span><span class="wcval">'
+      + esc(now) + '</span></div>'
+    + '<div class="wcrow"><span class="wckey">下一步</span><span class="wcval">'
+      + esc(next) + '</span></div>'
+    + '<div class="wcrow"><span class="wckey">耗时</span><span class="wcval">'
+      + esc(elapsedText(v)) + '</span></div>'
+    + '<div class="wcactions"><button onclick="openDetails()">查看详情</button>'
+      + '<button class="danger" onclick="stopRun()">停止</button></div>';
+}
+
+// 结束了：结果 / 改了什么 / 验证情况 / 仍需注意。
+function finishedCard(v) {
+  const result = lastAiText(v) || '（助手没有留下文字结论）';
+  const changes = changesOf(v);
+  const changed = changes.length
+    ? changes.map(c => (c.path ? c.path : c.tool) + '（' + c.tool + '）').join('、')
+    : '这一轮没有改动文件。';
+  const note = String(v.verify_note || '').trim();
+  const verify = note ? note : '未确认（没有可判读的自检结论）';
+  const notes = [];
+  if (v.detail) notes.push(v.detail);
+  if (v.awaiting_note) notes.push(v.awaiting_note);
+  if (v.stop_note) notes.push(v.stop_note);
+  if (v.unverified) notes.push('结果没有核实过，不能当成已经做成。');
+  const attention = notes.length ? notes.join(' ') : '没有特别要注意的。';
+  const canAccept = (v.status === 'awaiting_acceptance');
+  return '<div class="wcrow"><span class="wckey">结果</span><span class="wcval">'
+      + esc(result).slice(0, 600) + '</span></div>'
+    + '<div class="wcrow"><span class="wckey">改了什么</span><span class="wcval">'
+      + esc(changed) + '</span></div>'
+    + '<div class="wcrow"><span class="wckey">验证情况</span><span class="wcval">'
+      + esc(verify) + '</span></div>'
+    + '<div class="wcrow"><span class="wckey">仍需注意</span><span class="wcval">'
+      + esc(attention) + '</span></div>'
+    + '<div class="wcactions">'
+      + '<button onclick="showChanges()">查看改动</button>'
+      + '<button onclick="openDetails()">查看证据</button>'
+      + '<button class="primary" onclick="acceptRun()"' + (canAccept ? '' : ' disabled')
+      + '>确认验收</button>'
+      + '<button onclick="askChange()">提出修改</button>'
+      + '</div>';
+}
+
+function openDetails() {
+  const d = document.getElementById('work-detail');
+  if (!d) return;
+  d.open = true;
+  d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function showChanges() {
+  const box = document.getElementById('work-changes');
+  if (!box) return;
+  const changes = changesOf(lastState || {});
+  let html = '<div class="workcard"><div class="wcrow"><span class="wckey">改了什么</span>'
+    + '<span class="wcval">';
+  if (!changes.length) {
+    html += '这一轮没有改动文件。';
+  } else {
+    html += '<ul>';
+    changes.forEach(c => {
+      html += '<li>' + esc(c.path ? c.path : c.tool)
+        + ' <span class="hint">（' + esc(c.tool) + '）</span></li>';
+    });
+    html += '</ul>';
+  }
+  html += '</span></div></div>';
+  box.innerHTML = html;
+  box.style.display = 'block';
+}
+
+function askChange() {
+  const ta = document.getElementById('task');
+  ta.placeholder = '写清楚要改什么，回车发送。';
+  ta.focus();
+  setStatus('写清楚要改什么，发送后接着做。', 'ok');
+}
+
+// 叫停：点了之后立刻显示「正在停止」，不再派发后续动作、不再调模型。
+async function stopRun() {
+  if (!current) { setStatus('没有正在跑的工作', 'warn'); return; }
+  const btn = document.getElementById('btn-stop');
+  if (btn) { btn.disabled = true; btn.textContent = '正在停止'; }
+  setStatus('已发出停止指令…', 'warn');
+  try {
+    const d = await ApClient.stop(current);
+    setStatus('停止指令已收到：' + (d.status_label || '正在停止'), 'warn');
+    await refreshThreadView(current);
+    loadThreads();
+  } catch (e) {
+    setStatus('停止失败: ' + (e.message || e), 'err');
+    if (btn) { btn.disabled = false; btn.textContent = '停止'; }
+  }
+}
+
+// 确认验收：交付完成 ≠ 已验收，主人点头才算。
+async function acceptRun() {
+  if (!current) { setStatus('没有可以验收的工作', 'warn'); return; }
+  try {
+    const d = await ApClient.accept(current);
+    setStatus('已确认验收：' + (d.status_label || '已验收'), 'ok');
+    await refreshThreadView(current);
+    loadThreads();
+  } catch (e) {
+    setStatus('验收失败: ' + (e.message || e), 'err');
+  }
+}
+
+// 补充要求：先说清楚是排队补充，还是先停下再调整。
+function askQueue() {
+  const box = document.getElementById('queue-ask');
+  box.style.display = 'block';
+  box.innerHTML = '<div class="workcard">'
+    + '<div class="wcrow"><span class="wckey">补充要求</span><span class="wcval">'
+    + '这一轮还在跑。你要「排队补充」（这次跑完后再处理），还是「先停下再调整」'
+    + '（停下后按新要求接着做）？'
+    + '</span></div>'
+    + '<div class="wcactions">'
+    + '<button class="primary" onclick="queueRequest()">排队补充</button>'
+    + '<button onclick="stopThenChange()">先停下再调整</button>'
+    + '<button onclick="hideQueue()">先不补充</button>'
+    + '</div></div>';
+}
+
+function queueRequest() {
+  hideQueue();
+  setStatus('已排队：这一轮跑完后自动提交你的补充要求。', 'ok');
+}
+
+function stopThenChange() {
+  hideQueue();
+  const text = queuedRequest;
+  queuedRequest = '';
+  if (text) document.getElementById('task').value = text;
+  setStatus('正在叫停…停稳后点发送，你的补充要求会接着做。', 'warn');
+  stopRun();
+}
+
+function hideQueue() {
+  const box = document.getElementById('queue-ask');
+  box.style.display = 'none';
+  box.innerHTML = '';
+}
+
+function scrollToBottom() {
+  const box = document.getElementById('stream');
+  box.scrollTop = box.scrollHeight;
+  const np = document.getElementById('new-progress');
+  if (np) np.style.display = 'none';
+}
+
+// 我是谁：管理员、开发与诊断这些区域按权限显示（默认不给看）。
+async function loadMe() {
+  try {
+    const me = await ApClient.me();
+    const scopes = (me && me.scopes) || [];
+    const admin = scopes.indexOf('manage_tokens') >= 0 || scopes.indexOf('manage_tenants') >= 0;
+    const dev = scopes.indexOf('manage_ops') >= 0;
+    const g1 = document.getElementById('group-admin');
+    const g2 = document.getElementById('group-dev');
+    if (g1) g1.style.display = admin ? '' : 'none';
+    if (g2) g2.style.display = dev ? '' : 'none';
+  } catch (e) { /* 读不到就不显示（宁可少给，不越权） */ }
+}
+
+// ------------------------------------------------------------ 成本面板// ------------------------------------------------------------ 成本面板
 function renderCost(nodeUsage) {
   // 按节点看钱花在哪：这一轮任务每一段各花了多少 token、多少钱
   const box = document.getElementById('cost');
@@ -876,39 +1414,69 @@ function renderState(v) {
   const box = document.getElementById('stream');
   if (!v.exists) {
     // 对话区已经有东西时不要冲掉它（可能是事件来得早、状态还没写全）
-    if (!box.innerHTML.trim()) box.innerHTML = '<div class="empty">该对话还没有内容。</div>';
+    if (!box.innerHTML.trim()) box.innerHTML = '<div class="empty">这个工作还没有内容。</div>';
     return;
   }
+  lastState = v;
+  // 主人正在往上翻的时候不要把他拽回底部：只提示「有新进展」。
+  const nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 80;
   const msgs = v.messages || [];
   let html = '';
   msgs.forEach(m => {
     const kind = m.type === 'human' ? 'human' : (m.type === 'tool' ? 'tool' : 'ai');
     const who = m.type === 'human' ? '我' : (m.type === 'tool' ? ('工具 · ' + (m.name || '')) : 'Agent');
+    const calls = m.tool_calls || [];
+    if (kind === 'tool') {
+      // 工具的完整返回默认收起：要看的自己点开。
+      const n = String(m.content || '').length;
+      html += '<details class="toolrow"><summary>' + esc(who)
+        + '（返回 ' + n + ' 字，点开看全文）</summary>'
+        + '<div class="bubble">' + esc(m.content)
+        + (m.truncated ? '\n…（内容已截断）' : '') + '</div></details>';
+      return;
+    }
     html += '<div class="msg ' + kind + '"><div class="who">' + esc(who) + '</div><div class="bubble">'
       + esc(m.content) + (m.truncated ? '\n…（内容已截断）' : '') + '</div>';
-    (m.tool_calls || []).forEach(tc => {
-      html += '<div class="toolcall">→ ' + esc(tc.name) + ' ' + esc(JSON.stringify(tc.args || {})) + '</div>';
-    });
+    if (calls.length) {
+      // 工具参数默认收起（参数 JSON 很长，摊开会把对话盖住）。
+      html += '<details class="toolrow"><summary>这一条调了 ' + calls.length
+        + ' 个工具（点开看参数）</summary>';
+      calls.forEach(tc => {
+        html += '<div class="toolcall">→ ' + esc(tc.name) + ' '
+          + esc(JSON.stringify(tc.args || {})) + '</div>';
+      });
+      html += '</details>';
+    }
     html += '</div>';
   });
   box.innerHTML = html;
-  box.scrollTop = box.scrollHeight;
-  const turn = v.turn_rounds || 0;
-  const cap = v.tool_cap || 0;
-  const total = v.turn_total_rounds || 0;
-  const totalCap = v.turn_round_cap || 0;
-  const seg = v.segments || 0;
-  document.getElementById('step').textContent = '步数 ' + (v.step || 0) + ' · 工具轮 ' + (v.tool_rounds || 0)
-    + (cap ? '（本段 ' + turn + '/' + cap + (seg ? '，第 ' + (seg + 1) + ' 段' : '') + '）' : '')
-    + (totalCap ? ' · 本条指令 ' + total + '/' + totalCap : '');
+  if (nearBottom) {
+    box.scrollTop = box.scrollHeight;
+    const np = document.getElementById('new-progress');
+    if (np) np.style.display = 'none';
+  } else {
+    const np = document.getElementById('new-progress');
+    if (np) np.style.display = 'block';
+  }
+  const step = document.getElementById('step');
+  if (step) step.textContent = '第 ' + (v.step || 0) + ' 步';
   const rep = v.payload_report || {};
   document.getElementById('tokens').textContent = rep.total_tokens ? ('载荷 ' + rep.total_tokens + ' token') : '';
   document.getElementById('last').textContent = fmt(v.updated_at);
+  // 节点名、分段轮次这类内部计数不在主区显示，放「执行详情」里。
+  const counts = document.getElementById('work-counts');
+  if (counts) {
+    const cap = v.tool_cap || 0;
+    const turn = v.turn_rounds || 0;
+    const totalCap = v.turn_round_cap || 0;
+    const total = v.turn_total_rounds || 0;
+    const seg = v.segments || 0;
+    counts.textContent = '步数 ' + (v.step || 0) + ' · 工具轮 ' + (v.tool_rounds || 0)
+      + (cap ? '（本段 ' + turn + '/' + cap + (seg ? '，第 ' + (seg + 1) + ' 段' : '') + '）' : '')
+      + (totalCap ? ' · 本条指令 ' + total + '/' + totalCap : '');
+  }
   renderCost(v.node_usage);
-  if (!v.done) setStatus('运行中…');
-  else if (v.needs_human) setStatus('它停下来等你的话（这一轮需要你拍板）', 'warn');
-  else if (totalCap && total >= totalCap) setStatus('这条指令的额度已用完，你回一句话就能让它接着做', 'warn');
-  else if (cap && turn >= cap) setStatus('本段额度已用完，正在自动开下一段接着做', 'warn');
+  renderWorkCard(v);
 }
 
 // 把这条对话当前的真实内容渲染到对话区（内容以磁盘上的状态为准）。
@@ -945,30 +1513,6 @@ async function loadReplay(tid) {
   } catch (e) {
     document.getElementById('replay').innerHTML = '<div class="empty">回放读取失败</div>';
   }
-}
-
-function switchTab(name) {
-  // 对话 / 回放是两个大视图；治理类面板走 .panel 容器
-  const panels = ['stream', 'replay', 'constraints', 'tokens', 'audit', 'tenants', 'eval', 'twin', 'preauth', 'projects'];
-  panels.forEach(p => {
-    const el = document.getElementById(p === 'stream' ? 'stream' : (p === 'replay' ? 'replay' : 'panel-' + p));
-    if (!el) return;
-    el.style.display = p === name ? (p === 'stream' || p === 'replay' ? 'block' : 'block') : 'none';
-  });
-  ['stream', 'replay', 'constraints', 'tokens', 'audit', 'tenants', 'eval', 'twin', 'preauth', 'projects'].forEach(p => {
-    const tab = document.getElementById('tab-' + p);
-    if (tab) tab.classList.toggle('active', p === name);
-  });
-  // 治理类面板不显示输入框（那里发不了消息）
-  document.querySelector('.composer').style.display = (name === 'stream') ? '' : 'none';
-  if (name === 'constraints') loadConstraints();
-  if (name === 'tokens') loadTokens();
-  if (name === 'audit') loadAudit();
-  if (name === 'tenants') loadTenants();
-  if (name === 'eval') { loadEvalSamples(); loadEvalCycle(); }
-  if (name === 'twin') { loadTwin(); loadTwinPreauth(); }
-  if (name === 'preauth') loadPreauth();
-  if (name === 'projects') loadProjects();
 }
 
 // ------------------------------------------------------------ 约束台账
@@ -1295,6 +1839,7 @@ async function loadProjects() {
     });
     box.innerHTML = html || '<div class="empty">还没有项目。先在上面新建一个。</div>';
     projectOptions('composer-project', currentProjectId);
+    renderProjectRail();
   } catch (e) {
     status.textContent = '';
     box.innerHTML = '<div class="empty">读取失败：' + esc(e.message || e) + '</div>';
@@ -1305,9 +1850,27 @@ function selectProject(id) {
   currentProjectId = id;
   projectOptions('composer-project', id);
   newChat();
-  switchTab('stream');
+  switchView('workbench');
+  switchTab('work');
+  renderProjectRail();
   const p = projectList.find(x => x.id === id);
-  setStatus('新对话已就绪，工作目录：' + (p ? p.root : id), 'ok');
+  setStatus('新工作已就绪，工作目录：' + (p ? p.root : id), 'ok');
+}
+
+// 左栏的项目快捷入口：点一下就在这个项目里开新工作。
+function renderProjectRail() {
+  const rail = document.getElementById('project-rail');
+  if (!rail) return;
+  if (!projectList.length) {
+    rail.innerHTML = '<div class="hint" style="padding:4px 8px">还没有项目。到「项目」里登记一个。</div>';
+    return;
+  }
+  let html = '';
+  projectList.forEach(p => {
+    html += '<div class="railitem' + (p.id === currentProjectId ? ' active' : '') + '"'
+      + ' onclick="selectProject(\'' + jesc(p.id) + '\')">' + esc(p.name) + '</div>';
+  });
+  rail.innerHTML = html;
 }
 
 async function createProject() {
@@ -1942,8 +2505,10 @@ async function checkPageVersion() {
 loadCatalog();
 loadThreads();
 loadProjects();
-switchTab('stream');
+switchView('workbench');
+switchTab('work');
 checkPageVersion();
+loadMe();
 setInterval(loadThreads, 8000);
 setInterval(loadApprovals, 5000);
 </script>

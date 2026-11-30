@@ -283,6 +283,13 @@ class ThreadSummary(BaseModel):
     checkpoints: int = 0
     last_ts: str = ""
     last_checkpoint_id: str = ""
+    # 这一项现在什么处境（页面据此在列表上显示「进行中」「等待你处理」等，
+    # 并统计「待我处理」有几件）。跟 run 的状态是同一套词。
+    status: str = ""
+    status_label: str = ""
+    detail: str = ""
+    # 这一项是做什么的（一句话，来自主人那条指令）
+    task: str = ""
 
 
 class MessageView(BaseModel):
@@ -320,6 +327,14 @@ class ThreadState(BaseModel):
     detail: str = ""
     checkpoint_id: str = ""
     updated_at: str = ""
+    # 这一轮是什么时候开始的（页面据此显示「已用时」）
+    started_at: str = ""
+    # 目标自检的结论（页面据此显示「验证情况」；认不出来就是「未确认」）
+    verify_note: str = ""
+    # 这一轮在等什么（人话，进「仍需注意」）
+    awaiting_note: str = ""
+    # 停下来时的补充说明（人话，进「仍需注意」）
+    stop_note: str = ""
     payload_report: dict[str, Any] = Field(default_factory=dict)
     node_usage: dict[str, Any] = Field(default_factory=dict)
     messages: list[MessageView] = Field(default_factory=list)

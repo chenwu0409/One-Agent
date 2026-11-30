@@ -73,6 +73,8 @@ const ApClient = (() => {
 
     // --- 契约 v1 --------------------------------------------------------
     meta: () => request('GET', '/v1/meta'),
+    // 我是谁（租户 + 权限）：页面据此决定「管理员」「开发与诊断」给不给我看。
+    me: () => request('GET', '/v1/me'),
     run: payload => request('POST', '/v1/runs', { body: payload }),
     getRun: id => request('GET', '/v1/runs/' + encodeURIComponent(id)),
     resume: id => request('POST', '/v1/runs/' + encodeURIComponent(id) + '/resume'),

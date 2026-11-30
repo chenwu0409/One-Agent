@@ -135,3 +135,53 @@ def test_thin_client_can_read_thread_state():
     """重渲染要用薄客户端读状态，页面不自己拼 URL。"""
     js = client_js()
     assert "threadState" in js
+
+
+# --------------------------------------------------------------------------
+# 4. 三段式骨架（工作台 / 项目 / 设置）
+# --------------------------------------------------------------------------
+
+
+def test_page_has_three_top_level_sections():
+    """一级只有三段：工作台、项目、设置。十个菜单不再平铺。"""
+    html = console_page()
+    for view in ("workbench", "projects", "settings"):
+        assert f'id="panel-{view}"' in html, f"缺 {view} 这一段"
+        assert f'id="tab-{view}"' in html, f"缺 {view} 这一段的入口"
+    assert "switchView('workbench')" in html
+    assert "switchView('projects')" in html
+    assert "switchView('settings')" in html
+
+
+def test_page_offers_the_four_actions_of_a_finished_work():
+    """结束后固定四项 + 四个按钮：改动、证据、验收、修改。"""
+    html = console_page()
+    for label in ("查看改动", "查看证据", "确认验收", "提出修改"):
+        assert label in html, f"缺「{label}」这个动作"
+    for row in ("改了什么", "验证情况", "仍需注意"):
+        assert row in html, f"缺「{row}」这一项"
+
+
+def test_page_offers_stop_while_a_work_is_running():
+    """进行中的工作要能叫停（停止 / 正在停止两态）。"""
+    html = console_page()
+    assert 'id="btn-stop"' in html
+    assert "正在停止" in html
+    assert "stopRun" in html
+
+
+def test_pending_entries_are_shown_with_a_count():
+    """顶部「待我处理」要有计数，列表最多 20 条。"""
+    html = console_page()
+    assert 'id="pending-count"' in html
+    assert 'id="pending-entry"' in html
+    assert "items.slice(0, 20)" in html, "待处理列表没有限量，会把页面撑爆"
+
+
+def test_admin_sections_are_hidden_unless_allowed():
+    """管理员 / 开发与诊断默认不给看（按服务端给的权限决定）。"""
+    html = console_page()
+    assert 'id="group-admin"' in html
+    assert 'id="group-dev"' in html
+    assert "manage_tokens" in html and "manage_ops" in html
+    assert "loadMe" in html

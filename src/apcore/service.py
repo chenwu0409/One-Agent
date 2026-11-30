@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import threading
 import uuid
+from datetime import datetime
 from typing import Any, Callable, Iterator
 
 from . import contract
@@ -135,24 +136,52 @@ def run_status(run_id: str) -> str:
     return status
 
 
-def _accepted_on_disk(run_id: str, tenant_id: str) -> bool:
-    """这一轮是不是已经被主人验收过（验收记录在审计流水里，跨进程还在）。"""
+def _accepted_threads_on_disk(tenant_id: str) -> set[str]:
+    """这个租户里，已经被主人验收过的那些轮次。
+
+    验收记录写在审计流水里（跨进程还在）。一次读完一整批，
+    不要每个对话都去翻一遍流水。
+    """
     from . import audit as audit_mod
 
     try:
         items = audit_mod.read(tenant_id, limit=0, event="run.accepted")
     except Exception:  # noqa: BLE001  读不到就当没验收过（宁保守，不谎报）
-        return False
-    return any(str(item.get("thread_id") or "") == str(run_id) for item in items)
+        return set()
+    return {
+        str(item.get("thread_id") or "")
+        for item in items
+        if str(item.get("thread_id") or "")
+    }
 
 
-def _status_from_view(run_id: str, view: dict[str, Any]) -> tuple[str, str]:
+def _accepted_on_disk(run_id: str, tenant_id: str) -> bool:
+    """这一轮是不是已经被主人验收过（验收记录在审计流水里，跨进程还在）。"""
+    return str(run_id) in _accepted_threads_on_disk(tenant_id)
+
+
+def _status_from_view(
+    run_id: str,
+    view: dict[str, Any],
+    has_pending: bool = False,
+    has_accepted: bool = False,
+) -> tuple[str, str]:
     """从状态快照判定处境（进程重启后走的这条路）。
 
     验收这一件事要跨进程记住：内存里的运行记录会随进程消失，
     审计流水不会——所以这里补一次核对。
+
+    `has_pending`：这条对话还挂着一份没批完的申请（工具在等主人拍板）。
+    这种「挂起」在状态快照里看不出来（它既没做完也没报错），
+    所以要单独告诉它——不然页面会以为它还在跑。
+
+    `has_accepted`：主人已经点头验收过了（记录在审计流水里）。
     """
+    if has_pending:
+        return contract.STATUS_WAITING_APPROVAL, "这一步要你批一下才继续。"
     status, detail = runstate.classify_view(view)
+    if status == contract.STATUS_AWAITING_ACCEPTANCE and has_accepted:
+        return contract.STATUS_ACCEPTED, "已确认验收。"
     if status == contract.STATUS_AWAITING_ACCEPTANCE:
         from .tenancy import current_tenant_id
 
@@ -220,6 +249,8 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -
             {
                 "messages": [HumanMessage(content=task_text)],
                 "task": task_text,
+                # 这一轮什么时候开始的（页面显示「已用时」用；续跑不覆盖它）。
+                "started_at": datetime.now().isoformat(timespec="seconds"),
                 # 运行凭据随状态落盘：续跑按原来的条件，不换场景
                 "run_credentials": runcfg.build(
                     profile=req.profile or None,
@@ -468,7 +499,15 @@ def stop_run(run_id: str, identity: Identity) -> RunResponse:
     require_scope(identity, contract.SCOPE_RUN)
     rec = _get_run(run_id)
     if rec is None:
-        raise ServiceError(contract.ERROR_NOT_FOUND, f"run 不存在：{run_id}")
+        # 没有内存记录（服务重启过）：按状态库里的快照判定它现在是什么处境。
+        # 查得到就照实回报，查不到才说"不存在"。
+        from .webui import thread_view
+
+        view = thread_view(run_id)
+        if not view.get("exists"):
+            raise ServiceError(contract.ERROR_NOT_FOUND, f"run 不存在：{run_id}")
+        current, _ = _status_from_view(run_id, view)
+        rec = {"status": current}
     from . import cancel as cancel_mod
 
     cancel_mod.request_stop(run_id)
@@ -490,6 +529,7 @@ def stop_run(run_id: str, identity: Identity) -> RunResponse:
         # 已经停过或做完了：不假装还能停，如实回报当前处境。
         _set_run(
             run_id,
+            status=current,
             detail=f"这一轮已经结束（{contract.status_label(current)}），停止指令没有产生新的动作。",
         )
     return _run_response(run_id, _get_run(run_id) or rec)
@@ -499,14 +539,23 @@ def accept_run(run_id: str, identity: Identity) -> RunResponse:
     """确认验收：主人看过结果、认可了，才算「已验收」。
 
     没到「完成待验收」这一步的不许验收——不能让主人给一个还在跑的活儿签字。
+
+    内存里的运行记录会随进程消失，所以没有记录时按**磁盘上的真实状态**判定：
+    不然服务重启后，页面明明写着「完成待验收」，点「确认验收」却报"run 不存在"。
     """
     require_scope(identity, contract.SCOPE_RUN)
     rec = _get_run(run_id)
-    if rec is None:
-        raise ServiceError(contract.ERROR_NOT_FOUND, f"run 不存在：{run_id}")
-    current = str(rec.get("status") or contract.STATUS_RUNNING)
+    current = str(rec.get("status") or contract.STATUS_RUNNING) if rec else ""
+    if not rec:
+        # 没有内存记录：按状态库里的快照判定它现在是什么处境。
+        from .webui import thread_view
+
+        view = thread_view(run_id)
+        if not view.get("exists"):
+            raise ServiceError(contract.ERROR_NOT_FOUND, f"run 不存在：{run_id}")
+        current, _ = _status_from_view(run_id, view)
     if current == contract.STATUS_ACCEPTED:
-        return _run_response(run_id, rec)
+        return _run_response(run_id, rec or {"status": contract.STATUS_ACCEPTED})
     if current not in (contract.STATUS_AWAITING_ACCEPTANCE, contract.STATUS_UNVERIFIED):
         raise ServiceError(
             contract.ERROR_CONFLICT,
@@ -644,20 +693,48 @@ def decide_approval(
 
 
 def list_threads(identity: Identity) -> list[ThreadSummary]:
-    """本租户的线程列表。"""
+    """本租户的线程列表。
+
+    每一项都带它现在的处境（状态词 + 人话标签 + 一句话说明）——
+    页面要在列表上直接显示「进行中」「等待你处理」，还要统计「待我处理」几件，
+    这些不能靠页面自己猜。
+    """
     require_scope(identity, contract.SCOPE_READ)
+    from .approvals import pending
     from .checkpoint.store import get_store
+    from .webui import thread_view
+
+    # 还挂着的申请（等主人拍板）先算好：一份文件读一次，别每个对话读一遍。
+    pending_threads = {r.thread_id for r in pending()}
+    # 验收过的也先算好（审计流水读一遍就够）。
+    accepted_threads = _accepted_threads_on_disk(identity.tenant_id)
 
     store = get_store()
-    return [
-        ThreadSummary(
+    items: list[ThreadSummary] = []
+    for t in store.list_threads():
+        summary = ThreadSummary(
             thread_id=t["thread_id"],
             checkpoints=int(t.get("checkpoints", 0)),
             last_ts=str(t.get("last_ts", "")),
             last_checkpoint_id=str(t.get("last_checkpoint_id", "")),
         )
-        for t in store.list_threads()
-    ]
+        # 状态查不到就别硬填（宁缺勿假）。
+        try:
+            view = thread_view(t["thread_id"], store=store)
+            status, detail = _status_from_view(
+                t["thread_id"],
+                view,
+                has_pending=t["thread_id"] in pending_threads,
+                has_accepted=t["thread_id"] in accepted_threads,
+            )
+            summary.status = status
+            summary.status_label = contract.status_label(status)
+            summary.detail = detail
+            summary.task = str(view.get("task", "") or "")
+        except Exception:  # noqa: BLE001 状态查不到不影响列表本身
+            pass
+        items.append(summary)
+    return items
 
 
 def thread_state(thread_id: str, identity: Identity) -> ThreadState:
@@ -668,6 +745,13 @@ def thread_state(thread_id: str, identity: Identity) -> ThreadState:
     view = thread_view(thread_id)
     if not view.get("exists"):
         raise ServiceError(contract.ERROR_NOT_FOUND, f"线程不存在：{thread_id}")
+    status = str(view.get("status", "") or "")
+    detail = str(view.get("detail", "") or "")
+    # 验收过了就是「已验收」——哪怕这次是重启后才看的（记录在审计流水里）。
+    if status == contract.STATUS_AWAITING_ACCEPTANCE and _accepted_on_disk(
+        thread_id, identity.tenant_id
+    ):
+        status, detail = contract.STATUS_ACCEPTED, "已确认验收。"
     return ThreadState(
         thread_id=thread_id,
         exists=True,
@@ -682,11 +766,15 @@ def thread_state(thread_id: str, identity: Identity) -> ThreadState:
         turn_round_cap=int(view.get("turn_round_cap", 0)),
         needs_human=bool(view.get("needs_human", False)),
         done=bool(view.get("done", False)),
-        status=str(view.get("status", "") or ""),
-        status_label=str(view.get("status_label", "") or ""),
-        detail=str(view.get("detail", "") or ""),
+        status=status,
+        status_label=contract.status_label(status),
+        detail=detail,
         checkpoint_id=str(view.get("checkpoint_id", "")),
         updated_at=str(view.get("updated_at", "")),
+        started_at=str(view.get("started_at", "") or ""),
+        verify_note=str(view.get("verify_note", "") or ""),
+        awaiting_note=str(view.get("awaiting_note", "") or ""),
+        stop_note=str(view.get("stop_note", "") or ""),
         payload_report=dict(view.get("payload_report", {}) or {}),
         node_usage=dict(view.get("node_usage", {}) or {}),
         messages=view.get("messages", []) or [],

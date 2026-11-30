@@ -108,8 +108,14 @@ def thread_view(thread_id: str, store=None) -> dict[str, Any]:
         "unverified": bool(values.get("unverified", False)),
         # 这一轮是不是停在"要人来拍板"上（页面据此提示主人回话）。
         "needs_human": _needs_human_flag(messages),
+        # 目标自检的结论（页面据此显示「验证情况」）、等什么、为什么停。
+        "verify_note": str(values.get("verify_note", "") or ""),
+        "awaiting_note": str(values.get("awaiting_note", "") or ""),
+        "stop_note": str(values.get("stop_note", "") or ""),
         "checkpoint_id": str(latest.checkpoint.get("id", "")),
         "updated_at": str(latest.checkpoint.get("ts", "")),
+        # 这一轮是什么时候开始的（页面据此显示「已用时」）
+        "started_at": str(values.get("started_at", "") or ""),
         "payload_report": values.get("payload_report", {}),
         # 按节点的用量与成本（可观测：钱花在哪一段）
         "node_usage": values.get("node_usage", {}),

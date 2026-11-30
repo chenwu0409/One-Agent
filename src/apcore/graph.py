@@ -101,6 +101,8 @@ class AgentState(TypedDict, total=False):
     awaiting_note: str
     # 这一轮的结果有没有核实过（自检没能确认就不许当成完成）。
     unverified: bool
+    # 这一轮是什么时候开始的（页面据此显示「已用时」，随 checkpoint 落盘）。
+    started_at: str
     payload_report: dict[str, Any]
     done: bool
     # 可观测：按节点记账（随 checkpoint 落盘，换进程也还在）

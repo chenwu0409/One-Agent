@@ -165,6 +165,17 @@ def v1_meta() -> dict[str, Any]:
     }
 
 
+@app.get("/v1/me")
+def v1_me(request: Request) -> dict[str, Any]:
+    """我是谁：我属于哪个租户、我有什么权限。
+
+    页面据此决定「管理员」「开发与诊断」这类区域给不给我看——
+    不能只靠前端猜（猜错就是越权露出去）。
+    """
+    identity = current_identity(request)
+    return identity.as_dict()
+
+
 @app.post("/v1/runs", response_model=RunResponse)
 def v1_create_run(req: RunRequest, request: Request) -> RunResponse:
     identity = current_identity(request)

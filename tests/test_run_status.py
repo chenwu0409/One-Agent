@@ -332,6 +332,77 @@ def test_acceptance_is_remembered_across_processes(home, admin):
         assert status == contract.STATUS_ACCEPTED
 
 
+def _stored_thread(thread_id: str, *, done: bool) -> None:
+    """在状态库里造一条对话（模拟服务重启后的现场：只剩磁盘上的事实）。"""
+    from apcore.checkpoint.store import get_store
+
+    store = get_store()
+    store.saver.put(
+        {
+            "configurable": {"thread_id": thread_id, "checkpoint_ns": ""},
+            "type": "empty",
+        },
+        {
+            "v": 4,
+            "id": "22222222-2222-5222-8222-222222222222",
+            "ts": "2026-01-01T00:00:00+00:00",
+            "channel_values": {"task": "一条工作", "done": done, "messages": []},
+            "channel_versions": {},
+            "versions_seen": {},
+        },
+        {},
+    )
+
+
+def _finished_thread(thread_id: str) -> None:
+    """造一条"跑完了、等人验收"的对话。"""
+    _stored_thread(thread_id, done=True)
+
+
+def test_accept_works_when_the_memory_record_is_gone(home, admin):
+    """服务重启后，页面上还写着「完成待验收」，点「确认验收」必须有用。
+
+    内存里的运行记录会随进程消失——没有它的时候按磁盘上的真实状态判定，
+    不许报"run 不存在"（那等于让主人点不动也签不了）。
+    """
+    with tenant_scope("default"):
+        _finished_thread("acc-disk-1")
+        assert service._get_run("acc-disk-1") is None, "这一条要的就是没有内存记录"
+        resp = service.accept_run("acc-disk-1", admin)
+        assert resp.status == contract.STATUS_ACCEPTED
+        assert resp.status_label == "已验收"
+        # 验收记录落到审计流水（跨进程还记得）。
+        assert service._accepted_on_disk("acc-disk-1", "default")
+
+
+def test_thread_state_shows_accepted_after_acceptance(home, admin):
+    """验收之后，状态快照要跟着变「已验收」（页面靠它上屏）。"""
+    with tenant_scope("default"):
+        _finished_thread("acc-disk-2")
+        service.accept_run("acc-disk-2", admin)
+        state = service.thread_state("acc-disk-2", admin)
+        assert state.status == contract.STATUS_ACCEPTED
+        assert state.status_label == "已验收"
+
+
+def test_accept_is_refused_when_the_stored_task_is_not_finished(home, admin):
+    """没做完的活儿不许签字（磁盘上的状态说了算）。"""
+    with tenant_scope("default"):
+        _stored_thread("acc-disk-3", done=False)
+        with pytest.raises(service.ServiceError) as exc:
+            service.accept_run("acc-disk-3", admin)
+        assert exc.value.code == contract.ERROR_CONFLICT
+
+
+def test_stop_works_when_the_memory_record_is_gone(home, admin):
+    """服务重启后也能叫停（按磁盘上的状态判定，不报"run 不存在"）。"""
+    with tenant_scope("default"):
+        _stored_thread("stop-disk-1", done=False)
+        resp = service.stop_run("stop-disk-1", admin)
+        assert resp.status == contract.STATUS_STOPPING
+        cancel.clear_stop("stop-disk-1")
+
+
 # --------------------------------------------------------------------------
 # 对外接口
 # --------------------------------------------------------------------------
@@ -368,3 +439,15 @@ def test_meta_exposes_the_status_vocabulary():
     assert set(meta["statuses"]) == set(contract.STATUSES)
     assert meta["status_labels"]["awaiting_acceptance"] == "完成待验收"
     assert contract.STATUS_ACCEPTED in meta["terminal_statuses"]
+
+
+def test_api_tells_me_who_i_am(home):
+    """页面据此决定「管理员」「开发与诊断」给不给看（不靠前端猜）。"""
+    from starlette.testclient import TestClient
+
+    from apcore.api import app
+
+    with TestClient(app) as tc:
+        body = tc.get("/v1/me").json()
+    assert body["tenant"] == "default"
+    assert "run" in body["scopes"]
