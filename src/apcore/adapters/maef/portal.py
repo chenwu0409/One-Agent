@@ -749,19 +749,38 @@ class MaefPortal:
 
     # -- 3. 计划 ----------------------------------------------------------
 
-    def plan(self, round_key: str, *, preauth_id: str = "") -> MaefActionResult:
+    def plan(
+        self,
+        round_key: str,
+        *,
+        preauth_id: str = "",
+        owner_approval: guard_mod.OwnerApproval | None = None,
+    ) -> MaefActionResult:
         """检查这一轮（无副作用：不启动进程、不开端口、不读凭证）。"""
         return self._round_action(
             round_key,
             "plan",
             preauth_id=preauth_id,
+            owner_approval=owner_approval,
         )
 
     # -- 4. 执行 ----------------------------------------------------------
 
-    def run(self, round_key: str, *, preauth_id: str = "") -> MaefActionResult:
-        """跑**一次**尝试（同一轮次只有一次；发过就不许再发）。"""
-        return self._round_action(round_key, "run", preauth_id=preauth_id)
+    def run(
+        self,
+        round_key: str,
+        *,
+        preauth_id: str = "",
+        owner_approval: guard_mod.OwnerApproval | None = None,
+    ) -> MaefActionResult:
+        """跑**一次**尝试（同一轮次只有一次；发过就不许再发）。
+
+        `owner_approval`：主人这次当场点头的凭据（没有预授权时也能跑，
+        但范围必须盖住 `maef.run`）。
+        """
+        return self._round_action(
+            round_key, "run", preauth_id=preauth_id, owner_approval=owner_approval
+        )
 
     # -- 5. 续跑 ----------------------------------------------------------
 
@@ -783,6 +802,46 @@ class MaefPortal:
         return self._round_action(round_key, "resume", preauth_id=preauth_id, note=note)
 
     # -- 6. 查状态 --------------------------------------------------------
+
+    def report(self, round_key: str) -> MaefActionResult:
+        """读这一轮的结论（**只读**：不改写结论、不重新判定）。
+
+        证据指针（`ledger://...`）不是一个文件——要读到内容得问 MAEF 要报告。
+        """
+        handle = self.handles.get(round_key)
+        if handle is None:
+            return MaefActionResult(
+                outcome="refused",
+                reason=f"没有这一轮：{round_key}",
+                round_key=round_key,
+                problems=[f"没有这一轮：{round_key}"],
+            )
+        if not handle.spec_path:
+            return MaefActionResult(
+                outcome="refused",
+                reason="这一轮还没有冻结材料（先发起）",
+                round_key=round_key,
+                state=handle.state,
+                problems=["这一轮还没有冻结材料（先发起）"],
+            )
+        result = self.client.report(
+            spec_file=handle.spec_path,
+            run_id=handle.run_id or None,
+        )
+        return MaefActionResult(
+            outcome=result.outcome,
+            reason=result.reason,
+            round_key=round_key,
+            state=handle.state,
+            run_id=handle.run_id,
+            problems=[] if result.ok else self._action_problems(result),
+            detail={
+                "report": dict(result.data or {}),
+                "evidence_path": handle.evidence_path,
+                "report_pointer": handle.report_pointer,
+                "spec_path": handle.spec_path,
+            },
+        )
 
     def status(self, round_key: str) -> MaefActionResult:
         """查这一轮现在什么状态（**先查原轮次**，不新建）。"""
@@ -820,6 +879,7 @@ class MaefPortal:
         *,
         preauth_id: str = "",
         note: str = "",
+        owner_approval: guard_mod.OwnerApproval | None = None,
     ) -> MaefActionResult:
         """计划 / 执行 / 续跑：同一段逻辑，不同的入口与动作名。"""
         handle = self.handles.get(round_key)
@@ -856,6 +916,7 @@ class MaefPortal:
             authorization = self._authorize(
                 action,
                 preauth_id=preauth_id,
+                owner_approval=owner_approval,
                 cost_cny=None,
                 calls=1,
                 meter=f"round_{entry}",

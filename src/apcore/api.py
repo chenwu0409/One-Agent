@@ -43,6 +43,7 @@ from .adapters.maef.portal import (
     MaefSubmitRequest,
 )
 from .adapters.maef.roundinputs import RoundInputError
+from .adapters.maef.taskcard import MaefTaskConfirmRequest, MaefTaskPrepareRequest
 from .tenancy import Identity, TenantError, authenticate, require_scope
 from .webui import console_version
 
@@ -939,6 +940,162 @@ def v1_maef_entries(request: Request) -> dict[str, Any]:
     from .adapters.maef.portal import MaefPortal
 
     return {"items": MaefPortal.entries()}
+
+
+# --------------------------------------------------------------------------
+# 任务确认卡（主人先看清要做什么，点头才执行）
+# --------------------------------------------------------------------------
+
+
+def _maef_home(identity: Identity):
+    """本租户的数字分身目录（卡片落在这里，跨进程还在）。"""
+    from .tenancy import tenant_home
+
+    return tenant_home(identity.tenant_id)
+
+
+@app.post("/v1/maef/tasks")
+def v1_maef_task_prepare(
+    request: Request, req: MaefTaskPrepareRequest
+) -> dict[str, Any]:
+    """准备一张任务确认卡（**不执行**：一个字节都不发给 MAEF）。
+
+    卡上写清：要做什么、缺哪几项输入、将要执行哪三个动作。
+    """
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_RUN)
+    from .adapters.maef import taskcard
+
+    card = taskcard.prepare(_maef_home(identity), req)
+    return card.as_dict()
+
+
+@app.get("/v1/maef/tasks")
+def v1_maef_tasks(request: Request) -> dict[str, Any]:
+    """本租户的任务确认卡（新的在前）。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_READ)
+    from .adapters.maef import taskcard
+
+    cards = taskcard.list_cards(_maef_home(identity))
+    return {"items": [c.as_dict() for c in cards]}
+
+
+@app.get("/v1/maef/tasks/{task_id}")
+def v1_maef_task(request: Request, task_id: str) -> dict[str, Any]:
+    """看一张确认卡（现在什么处境）。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_READ)
+    from .adapters.maef import taskcard
+
+    card = taskcard.load_card(_maef_home(identity), task_id)
+    if card is None:
+        raise service.ServiceError(contract.ERROR_NOT_FOUND, f"没有这张确认卡：{task_id}")
+    return card.as_dict()
+
+
+@app.post("/v1/maef/tasks/{task_id}/confirm")
+def v1_maef_task_confirm(
+    request: Request, task_id: str, req: MaefTaskConfirmRequest | None = None
+) -> dict[str, Any]:
+    """主人点头 → 执行（提交 → 生成批准记录 → 跑一次尝试）。
+
+    `inputs`：主人在卡上补填的宿主输入（填了才带，不填按配置走）。
+    """
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_RUN)
+    from .adapters.maef import taskcard
+
+    home = _maef_home(identity)
+    card = taskcard.load_card(home, task_id)
+    if card is None:
+        raise service.ServiceError(contract.ERROR_NOT_FOUND, f"没有这张确认卡：{task_id}")
+    if card.accepted:
+        raise service.ServiceError(contract.ERROR_CONFLICT, "这一轮已经验收过了。")
+    portal = _maef_portal(identity)
+    inputs = dict(req.inputs or {}) if req is not None else {}
+    card = taskcard.confirm(home, portal, card, inputs)
+    return card.as_dict()
+
+
+@app.get("/v1/maef/tasks/{task_id}/evidence")
+def v1_maef_task_evidence(request: Request, task_id: str) -> dict[str, Any]:
+    """看这一轮的证据（读 MAEF 那边的报告；读多少说多少，读不到就如实说读不到）。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_READ)
+    from .adapters.maef import taskcard
+
+    card = taskcard.load_card(_maef_home(identity), task_id)
+    if card is None:
+        raise service.ServiceError(contract.ERROR_NOT_FOUND, f"没有这张确认卡：{task_id}")
+    pointer = card.evidence_path or card.report_pointer
+    report: dict[str, Any] = {}
+    reason = ""
+    if card.round_key:
+        portal = _maef_portal(identity)
+        result = portal.report(card.round_key)
+        if result.outcome == "ok":
+            detail = result.detail or {}
+            report = dict(detail.get("report") or {})
+            pointer = pointer or str(detail.get("evidence_path") or "")
+        else:
+            reason = result.reason or "读不到这一轮的报告"
+    return {
+        "pointer": pointer,
+        "report_pointer": card.report_pointer,
+        "report": report,
+        "text": _report_text(report),
+        "reason": reason,
+        "readable": bool(report),
+    }
+
+
+def _report_text(report: dict[str, Any]) -> str:
+    """把报告整理成给人看的一段话（读到什么写什么，不加工）。"""
+    if not report:
+        return ""
+    lines = []
+    for label, key in (
+        ("结论", "conclusion"),
+        ("摘要", "summary"),
+        ("轮次", "run_id"),
+        ("尝试", "attempt_used"),
+        ("续跑次数", "resumes"),
+    ):
+        value = report.get(key)
+        if value not in (None, "", [], {}):
+            lines.append(f"{label}：{value}")
+    extra = {
+        k: v
+        for k, v in report.items()
+        if k not in ("conclusion", "summary", "run_id", "attempt_used", "resumes", "ok")
+    }
+    if extra:
+        lines.append("明细：" + json.dumps(extra, ensure_ascii=False))
+    return "\n".join(lines)
+
+
+@app.post("/v1/maef/tasks/{task_id}/accept")
+def v1_maef_task_accept(request: Request, task_id: str) -> dict[str, Any]:
+    """主人验收：跑完了，主人点头才算完。"""
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_RUN)
+    from .adapters.maef import taskcard
+    from . import audit as audit_mod
+
+    home = _maef_home(identity)
+    card = taskcard.load_card(home, task_id)
+    if card is None:
+        raise service.ServiceError(contract.ERROR_NOT_FOUND, f"没有这张确认卡：{task_id}")
+    card = taskcard.accept(home, card)
+    if card.accepted:
+        audit_mod.record(
+            "maef.task.accepted",
+            tenant_id=identity.tenant_id,
+            thread_id=card.round_key,
+            task_id=card.task_id,
+        )
+    return card.as_dict()
 
 
 # --------------------------------------------------------------------------

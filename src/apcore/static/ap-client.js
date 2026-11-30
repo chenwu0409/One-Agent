@@ -160,6 +160,14 @@ const ApClient = (() => {
     maefResume: (key, note, preauthId) => request('POST', '/v1/maef/rounds/' + encodeURIComponent(key) + '/resume', { body: { preauth_id: preauthId || '', note: note || '' } }),
     maefStatus: key => request('GET', '/v1/maef/rounds/' + encodeURIComponent(key) + '/status'),
 
+    // --- 任务确认卡（主人先看清要做什么，点头才执行）----------------------
+    maefTaskPrepare: payload => request('POST', '/v1/maef/tasks', { body: payload }),
+    maefTasks: () => request('GET', '/v1/maef/tasks'),
+    maefTask: id => request('GET', '/v1/maef/tasks/' + encodeURIComponent(id)),
+    maefTaskConfirm: (id, inputs) => request('POST', '/v1/maef/tasks/' + encodeURIComponent(id) + '/confirm', { body: { inputs: inputs || {} } }),
+    maefTaskAccept: id => request('POST', '/v1/maef/tasks/' + encodeURIComponent(id) + '/accept', { body: {} }),
+    maefTaskEvidence: id => request('GET', '/v1/maef/tasks/' + encodeURIComponent(id) + '/evidence'),
+
     // --- 预授权（身份 ≠ 授权）-------------------------------------------
     // 登记 = 给权限；查看 = 读。撤销立刻生效。
     preauthList: opts => request('GET', '/v1/preauths', { params: opts || {} }),

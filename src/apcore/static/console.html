@@ -313,6 +313,18 @@
         <span class="grow"></span>
         <span class="note" id="twin-status"></span>
       </div>
+      <h3>任务确认卡（先看清，点头才执行）</h3>
+      <div class="card">
+        <div class="body">
+          <textarea id="taskcard-request" style="width:100%;min-height:60px"
+            placeholder="说清这一轮要做什么（逐字写，别润色）…"></textarea>
+          <div style="margin-top:8px">
+            <button class="primary" onclick="prepareTaskCard()">准备确认卡</button>
+            <span class="note" id="taskcard-status"></span>
+          </div>
+          <div id="taskcard" style="margin-top:10px"></div>
+        </div>
+      </div>
       <h3>发起一次（原话逐字 + 补齐）</h3>
       <div class="card">
         <div class="body">
@@ -1383,6 +1395,213 @@ async function loadMe() {
   } catch (e) { /* 读不到就不显示（宁可少给，不越权） */ }
 }
 
+// ------------------------------------------------------------ 任务确认卡
+// 主人的要求 → 一张卡（要做什么、缺什么、将要执行哪几步）→ 点头才执行。
+// 这一步之前不会碰 MAEF：卡片只是给主人看的。
+const TASKCARD_INPUT_LABELS = {
+  profile: '常设授权档（文件路径）',
+  project_dir: '项目目录',
+  task_ref: '任务卡',
+  provider: '模型来源（provider）',
+  model: '模型',
+  instance_port: '实例端口',
+  core_port: 'Core 端口',
+  native_binary: '原生运行时（文件路径）',
+  instruction_file: '指令文件（文件路径）',
+  choice_source: '模型选择的来源（为什么选它）',
+  runtime_root: '运行数据根',
+  install_root: '安装根',
+  project_ref: '项目标识',
+  accepted_risks: '本轮接受的风险（逗号分隔）',
+};
+let taskCard = null;
+
+// 卡上"缺什么"（后端已经给好了字段名，不用页面自己猜）。
+function taskCardMissingFields(card) {
+  if (card && card.missing_fields && card.missing_fields.length) {
+    return card.missing_fields.slice();
+  }
+  const out = [];
+  (card.missing_inputs || []).forEach(p => {
+    const m = String(p).match(/：([a-z_]+)\s*$/);
+    if (m && out.indexOf(m[1]) < 0) out.push(m[1]);
+  });
+  return out;
+}
+
+function taskCardRow(key, value) {
+  return '<div class="wcrow"><span class="wckey">' + esc(key) + '</span>'
+    + '<span class="wcval">' + esc(value) + '</span></div>';
+}
+
+function renderTaskCard(card) {
+  taskCard = card;
+  const box = document.getElementById('taskcard');
+  if (!box) return;
+  const state = String(card.state || '');
+  let stateWord = {
+    prepared: '已备好，等你点头',
+    running: '正在执行',
+    done: '跑完了，等你验收',
+    refused: '没有执行',
+    unknown: '读不到：保留现场',
+  }[state] || state;
+  if (card.accepted) stateWord = '已验收';
+  let html = '<div class="workcard">';
+  html += taskCardRow('处境', stateWord);
+  html += taskCardRow('要做什么', card.request_text || '');
+  if ((card.gaps || []).length) {
+    let gaps = '';
+    card.gaps.forEach(g => {
+      gaps += '缺：' + (g.missing || '') + ' → 补：' + (g.filled || '')
+        + '（依据：' + (g.basis || '') + '）\n';
+    });
+    html += taskCardRow('补齐（只补事实）', gaps.trim());
+  }
+  const hi = card.host_inputs || {};
+  html += taskCardRow('在哪里做',
+    (hi.project_dir ? hi.project_dir + '（目录）' : '（未填）')
+    + ' · 任务卡 ' + (hi.task_ref || '（未填）'));
+  const missing = taskCardMissingFields(card);
+  if (missing.length) {
+    let inputs = '';
+    missing.forEach(f => {
+      inputs += '<div style="margin-top:6px">'
+        + '<label class="note">' + esc(TASKCARD_INPUT_LABELS[f] || f) + '</label>'
+        + '<input id="tc-' + esc(f) + '" style="width:100%" placeholder="'
+        + esc(f) + '" /></div>';
+    });
+    html += '<div class="wcrow"><span class="wckey">还缺</span>'
+      + '<span class="wcval">' + esc(missing.map(f => f).join('、'))
+      + '<div style="margin-top:6px">' + inputs + '</div></span></div>';
+  }
+  const actions = card.actions || [];
+  if (actions.length) {
+    let acts = '';
+    actions.forEach(a => { acts += a.name + '：' + a.label + '\n'; });
+    html += taskCardRow('将要执行', acts.trim());
+  }
+  if ((card.problems || []).length) {
+    html += taskCardRow('还差什么', card.problems.join('\n'));
+  }
+  if (card.reason) html += taskCardRow('说明', card.reason);
+  if (card.round_key) html += taskCardRow('轮次', card.round_key + '（run ' + card.run_id + '）');
+  if (card.accepted) html += taskCardRow('验收', '你已确认（' + (card.accepted_at || '') + '）');
+  if (card.evidence_path || card.report_pointer) {
+    html += taskCardRow('证据', card.evidence_path || card.report_pointer);
+  }
+  if (taskCard && taskCard.evidence_text) {
+    html += '<details class="toolrow" open><summary>证据（'
+      + esc(taskCard.evidence_pointer || card.evidence_path || '') + '）</summary>'
+      + '<div class="bubble">' + esc(taskCard.evidence_text) + '</div></details>';
+  }
+  html += '<div class="wcactions">';
+  if (state === 'prepared' || state === 'refused') {
+    html += '<button class="primary" onclick="confirmTaskCard()">确认并执行</button>';
+  }
+  if (state === 'done' && !card.accepted) {
+    html += '<button class="primary" onclick="acceptTaskCard()">确认验收</button>';
+  }
+  if (card.evidence_path || card.report_pointer) {
+    html += '<button onclick="viewTaskEvidence()">查看证据</button>';
+  }
+  html += '</div></div>';
+  box.innerHTML = html;
+}
+
+async function prepareTaskCard() {
+  const ta = document.getElementById('taskcard-request');
+  const status = document.getElementById('taskcard-status');
+  const text = ta.value.trim();
+  if (!text) {
+    status.textContent = '先写清楚这一轮要做什么。';
+    status.className = 'note err';
+    return;
+  }
+  status.textContent = '准备中…';
+  status.className = 'note';
+  try {
+    const card = await ApClient.maefTaskPrepare({
+      request_text: text,
+      answer_source: '控制台确认 ' + new Date().toLocaleString(),
+    });
+    renderTaskCard(card);
+    status.textContent = '确认卡已备好（还没执行）';
+    status.className = 'note';
+  } catch (e) {
+    status.textContent = '准备失败：' + (e.message || e);
+    status.className = 'note err';
+  }
+}
+
+// 点头：把卡上补填的输入一起带过去，然后执行（提交 → 批准 → 跑）。
+async function confirmTaskCard() {
+  if (!taskCard) return;
+  const status = document.getElementById('taskcard-status');
+  const inputs = {};
+  taskCardMissingFields(taskCard).forEach(f => {
+    const el = document.getElementById('tc-' + f);
+    if (el && el.value.trim()) inputs[f] = el.value.trim();
+  });
+  status.textContent = '执行中…';
+  status.className = 'note';
+  try {
+    const card = await ApClient.maefTaskConfirm(taskCard.task_id, inputs);
+    renderTaskCard(card);
+    if (card.state === 'done') {
+      status.textContent = '跑完了，看完证据再验收。';
+    } else if (card.state === 'refused') {
+      status.textContent = '没有执行：' + (card.reason || '被拒');
+      status.className = 'note err';
+    } else {
+      status.textContent = '已提交，结果回头再看。';
+    }
+  } catch (e) {
+    status.textContent = '执行失败：' + (e.message || e);
+    status.className = 'note err';
+  }
+}
+
+async function viewTaskEvidence() {
+  if (!taskCard) return;
+  const status = document.getElementById('taskcard-status');
+  try {
+    const d = await ApClient.maefTaskEvidence(taskCard.task_id);
+    if (!d.readable) {
+      status.textContent = '证据读不到（' + (d.pointer || '没有指针') + '）';
+      status.className = 'note err';
+      return;
+    }
+    // 证据读回来重画整张卡（不往里追加，免得把主人填的输入冲掉）。
+    taskCard.evidence_text = d.text;
+    taskCard.evidence_pointer = d.pointer;
+    renderTaskCard(taskCard);
+    status.textContent = '证据在上面。';
+    status.className = 'note';
+  } catch (e) {
+    status.textContent = '读证据失败：' + (e.message || e);
+    status.className = 'note err';
+  }
+}
+
+async function acceptTaskCard() {
+  if (!taskCard) return;
+  const status = document.getElementById('taskcard-status');
+  try {
+    const card = await ApClient.maefTaskAccept(taskCard.task_id);
+    renderTaskCard(card);
+    status.textContent = '已验收。';
+    status.className = 'note';
+  } catch (e) {
+    status.textContent = '验收失败：' + (e.message || e);
+    status.className = 'note err';
+  }
+}
+
+// ------------------------------------------------------------ 成本面板
+// ------------------------------------------------------------ 成本面板
+// ------------------------------------------------------------ 成本面板
+// ------------------------------------------------------------ 成本面板
 // ------------------------------------------------------------ 成本面板// ------------------------------------------------------------ 成本面板
 function renderCost(nodeUsage) {
   // 按节点看钱花在哪：这一轮任务每一段各花了多少 token、多少钱
