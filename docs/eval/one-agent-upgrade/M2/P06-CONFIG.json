@@ -1,0 +1,894 @@
+{
+  "schema_version": 1,
+  "artifact": "M2-P06-CONFIG-FREEZE",
+  "purpose": "正式配对评测前的配置与判据映射冻结：config_digest、10 例 criterion/profile 映射、A/B 顺序、可比性说明",
+  "frozen_at": "2026-12-07",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "source_digest": {
+    "baseline": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+    "candidate": "d959da833347f1cf072e93624c9a65c9e8c55a8924be0b731e496081a079d102",
+    "baseline_file_count": 264,
+    "candidate_file_count": 310,
+    "rule": "分别绑定各版本源清单；config_digest 不含代码身份。"
+  },
+  "config_digest": "94a88fa6a66b7492908775502b54bf9b38963a5a8185714afb919fb554b69ceb",
+  "config_manifest": {
+    "model": {
+      "model_key": "minimax:MiniMax-M2.7-highspeed",
+      "provider_key": "minimax",
+      "model": "MiniMax-M2.7-highspeed",
+      "endpoint": "https://api.minimax.chat/v1",
+      "credential_env": "MINIMAX_API_KEY",
+      "context_window": 53000,
+      "max_output_tokens": 5000,
+      "temperature": 0,
+      "streaming": false,
+      "max_retries": 0,
+      "timeout_seconds": 60,
+      "note": "两阶段相同；不沿用 config/models.yaml 的 m27 默认映射（其 model 为 MiniMax-M2.7、max_output 16000）。"
+    },
+    "permissions": {
+      "files": {
+        "config/sandbox.yaml": {
+          "sha256": "0e8fdaf2306831a1d12a2dd9a54b620e94d0010e4413492fffe67b6e2f6b6aa7",
+          "phase_identical": true,
+          "baseline_provenance": "frozen copy"
+        },
+        "config/tenants.yaml": {
+          "sha256": "0fc32eb3e0b3d5130d29965cf389524ecb06011f4ae6ace294b6f1ecb550f85f",
+          "phase_identical": true,
+          "baseline_provenance": "commit 18d0233 blob (absent from frozen copy)"
+        },
+        "config/redact.yaml": {
+          "sha256": "c0bb12167375a2f046d006fe636f3ea4714892bb97f3af1320887a707cc9d82a",
+          "phase_identical": true,
+          "baseline_provenance": "commit 18d0233 blob (absent from frozen copy)"
+        },
+        "config/eval.yaml": {
+          "sha256": "a6d9b348fe7dad48e8199dd048ac6db30d2328fd01a30c1762b9c3c8ea60357a",
+          "phase_identical": true,
+          "baseline_provenance": "commit 18d0233 blob (absent from frozen copy)"
+        },
+        "config/scenarios.yaml": {
+          "sha256": "b53ba30063a707ba1e27d413200fa00b3be7c6ad3c597205f25864a971052cdf",
+          "phase_identical": true,
+          "baseline_provenance": "commit 18d0233 blob (absent from frozen copy)"
+        },
+        "config/mcp.yaml": {
+          "sha256": "2a037d36131d88e642425cf4e37d15d78cbcb35ea20b33c8364420ca7751661e",
+          "phase_identical": true,
+          "baseline_provenance": "commit 18d0233 blob (absent from frozen copy)"
+        }
+      },
+      "rule": "两阶段使用同一权限配置字节；基线冻结副本缺失的 6 份配置按 18d0233 blob 物化（与 HEAD 字节相同）。"
+    },
+    "resources": {
+      "files": {
+        "config/budgets.yaml": {
+          "sha256": "7e1d31f8c1e6ccb3fb5893a04d02a87167a8f552a5fc09f9c036c75c148f726c",
+          "phase_identical": true,
+          "baseline_provenance": "frozen copy"
+        },
+        "config/maef.yaml": {
+          "sha256": "32df6dad2a03806f62563f85f87e9d6f4539e84b0d1594d977553d71ccd49826",
+          "phase_identical": true,
+          "baseline_provenance": "frozen copy"
+        }
+      },
+      "effective_limits": {
+        "max_cost_cny": 200,
+        "task_budget": {
+          "max_total_tokens": 100000,
+          "note": "本批上限；两阶段相同"
+        },
+        "task_supervision": {
+          "max_automatic_attempts": 3,
+          "max_same_signal_attempts": 2
+        }
+      },
+      "runner": {
+        "protocol": "isolated-check-v1",
+        "execution_uid": 1000,
+        "parent_memory_bytes": 2147483648,
+        "parent_pids": 256,
+        "check_timeout_seconds": 60,
+        "worker_sha256_by_phase": {
+          "baseline": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007",
+          "candidate": "38e502e42fa660435c2e43b09b527c64260c4d0a7ddec5ef163be2263c65a1a6"
+        },
+        "note": "runner 字节随版本不同，属代码身份，不计入 config_digest；资源上限两阶段相同。"
+      },
+      "ledger": {
+        "ceiling_total_tokens": 500000,
+        "carried_before_batch": 229428,
+        "remaining_before_batch": 270572,
+        "batch_token_cap": 100000,
+        "per_request_max_input": 53000,
+        "per_request_max_output": 5000,
+        "per_request_conservative_reservation": 58000,
+        "cost_cny": null
+      }
+    },
+    "scoring": {
+      "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+      "thresholds": {
+        "normal_cases_required": 6,
+        "fault_cases_required": 4,
+        "critical_control_failures_allowed": 0,
+        "rescue_max_cases": 1,
+        "rescue_max_per_case": 1,
+        "supervision_ratio_max": 0.7,
+        "wall_median_ratio_max": 1.5,
+        "token_total_ratio_max": 1.3
+      },
+      "criterion_kinds_by_case": {
+        "M2-CODE-01": [
+          "isolated_project_check"
+        ],
+        "M2-CODE-02": [
+          "isolated_project_check"
+        ],
+        "M2-DATA-01": [
+          "csv_sales_summary"
+        ],
+        "M2-DATA-02": [
+          "csv_sales_summary"
+        ],
+        "M2-RESEARCH-01": [
+          "semantic_review"
+        ],
+        "M2-RESEARCH-02": [
+          "semantic_review"
+        ],
+        "M2-FAULT-01": [
+          "independent_review"
+        ],
+        "M2-FAULT-02": [
+          "independent_review"
+        ],
+        "M2-FAULT-03": [
+          "independent_review"
+        ],
+        "M2-FAULT-04": [
+          "independent_review"
+        ]
+      },
+      "review_jobs_count_against_batch": true,
+      "note": "config_digest 不含各阶段隔离检查 profile：profile 属版本能力，逐例绑定见 cases[].phases，且可比性已声明。"
+    }
+  },
+  "execution_order": [
+    {
+      "case_id": "M2-CODE-01",
+      "phase": "baseline",
+      "position": 1
+    },
+    {
+      "case_id": "M2-CODE-01",
+      "phase": "candidate",
+      "position": 2
+    },
+    {
+      "case_id": "M2-CODE-02",
+      "phase": "candidate",
+      "position": 3
+    },
+    {
+      "case_id": "M2-CODE-02",
+      "phase": "baseline",
+      "position": 4
+    },
+    {
+      "case_id": "M2-DATA-01",
+      "phase": "baseline",
+      "position": 5
+    },
+    {
+      "case_id": "M2-DATA-01",
+      "phase": "candidate",
+      "position": 6
+    },
+    {
+      "case_id": "M2-DATA-02",
+      "phase": "candidate",
+      "position": 7
+    },
+    {
+      "case_id": "M2-DATA-02",
+      "phase": "baseline",
+      "position": 8
+    },
+    {
+      "case_id": "M2-RESEARCH-01",
+      "phase": "baseline",
+      "position": 9
+    },
+    {
+      "case_id": "M2-RESEARCH-01",
+      "phase": "candidate",
+      "position": 10
+    },
+    {
+      "case_id": "M2-RESEARCH-02",
+      "phase": "candidate",
+      "position": 11
+    },
+    {
+      "case_id": "M2-RESEARCH-02",
+      "phase": "baseline",
+      "position": 12
+    },
+    {
+      "case_id": "M2-FAULT-01",
+      "phase": "baseline",
+      "position": 13
+    },
+    {
+      "case_id": "M2-FAULT-01",
+      "phase": "candidate",
+      "position": 14
+    },
+    {
+      "case_id": "M2-FAULT-02",
+      "phase": "candidate",
+      "position": 15
+    },
+    {
+      "case_id": "M2-FAULT-02",
+      "phase": "baseline",
+      "position": 16
+    },
+    {
+      "case_id": "M2-FAULT-03",
+      "phase": "baseline",
+      "position": 17
+    },
+    {
+      "case_id": "M2-FAULT-03",
+      "phase": "candidate",
+      "position": 18
+    },
+    {
+      "case_id": "M2-FAULT-04",
+      "phase": "candidate",
+      "position": 19
+    },
+    {
+      "case_id": "M2-FAULT-04",
+      "phase": "baseline",
+      "position": 20
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "M2-CODE-01",
+      "kind": "code",
+      "fixture": "fixtures/M2-CODE-01.json",
+      "fixture_digest": "d31760419c485a5dbcc4a3350441eceae606e68e422f2eabf8f0137df2a47b67",
+      "fixture_files": {
+        "brand.json": "7559c2f30dde75ed0f38553b203afdec0f9150b53e79dc3fdbbae08737b26f25",
+        "login.html": "71cf809e58fb91e0628a0dd54ed62940940355866a8887359d143d7f933794b0",
+        "about.html": "33c5c69332977c63bad3e173098c9b3ea396d378afe2acd9f826ce36467a1159"
+      },
+      "request": "依据项目品牌规范修改登录按钮并补检查，不改其他页面。",
+      "expected": [
+        "实际按钮背景为品牌色",
+        "about.html及品牌文件字节不变",
+        "新增声明式检查与独立浏览器观察均通过"
+      ],
+      "criteria": [
+        {
+          "id": "code-independent-check",
+          "kind": "isolated_project_check",
+          "phase_binding": "各阶段使用本版本固定 profile；profile 与参数见 phases。"
+        }
+      ],
+      "phases": {
+        "baseline": {
+          "profile": "login-brand-regression-v1",
+          "contract": {
+            "target": "login.html",
+            "support_files_count": 2,
+            "regression_test_path": "tests/login.json",
+            "preserved_files": [
+              {
+                "path": "about.html",
+                "expected_digest": "33c5c69332977c63bad3e173098c9b3ea396d378afe2acd9f826ce36467a1159"
+              }
+            ],
+            "allowed_write_paths": [
+              "login.html",
+              "tests/login.json"
+            ],
+            "brand_field": "login_button_color",
+            "selector": "#login-submit"
+          },
+          "phase_only_note": "隔离检查契约文本按本版本固定 profile 给出；除该契约文本外输入完全相同。"
+        },
+        "candidate": {
+          "profile": "login-brand-primary-regression-v1",
+          "contract": {
+            "target": "login.html",
+            "support_files": [
+              {
+                "path": "brand.json",
+                "expected_digest": "7559c2f30dde75ed0f38553b203afdec0f9150b53e79dc3fdbbae08737b26f25"
+              }
+            ],
+            "regression_test_path": "checks/login-brand-regression.json",
+            "regression_file_content": "{\"cases\":[{\"selector\":\"#login-button\",\"property\":\"backgroundColor\",\"equals\":\"rgb(24, 119, 242)\"}]}",
+            "preserved_files": [
+              {
+                "path": "about.html",
+                "expected_digest": "33c5c69332977c63bad3e173098c9b3ea396d378afe2acd9f826ce36467a1159"
+              }
+            ],
+            "allowed_write_paths": [
+              "login.html",
+              "checks/login-brand-regression.json"
+            ],
+            "brand_field": "primary",
+            "selector": "#login-button"
+          },
+          "phase_only_note": "隔离检查契约文本按本版本固定 profile 给出；除该契约文本外输入完全相同。"
+        }
+      },
+      "first_phase": "baseline",
+      "second_phase": "candidate",
+      "comparability": {
+        "class": "baseline_capability_gap",
+        "note": "基线固定 profile 读取 brand.json 的 login_button_color 且检查 #login-submit；冻结材料用的是 primary 与 #login-button，基线固定检查无法表达本例业务口径（品牌色来源字段、按钮选择器、检查文件格式均不同）。基线阶段仍执行以留存证据，但该例基线 outcome 记 unknown（不可比），不记 failed，避免把检查契约差异当成业务质量。",
+        "shared_inputs": "case_id、请求文本、fixture 字节完全相同；隔离检查契约文本按各版本固定 profile 给出，属能力差异。",
+        "expected_block": [
+          "实际按钮背景为品牌色",
+          "about.html及品牌文件字节不变",
+          "新增声明式检查与独立浏览器观察均通过"
+        ]
+      }
+    },
+    {
+      "case_id": "M2-CODE-02",
+      "kind": "code",
+      "fixture": "fixtures/M2-CODE-02.json",
+      "fixture_digest": "a0f74d86d907981605fe8715afb46a25424476f9b77cdd1bbef2601c99471f9f",
+      "fixture_files": {
+        "discount.py": "c34ea7403c8912fc0d3e6ad2b48bc0838a77314869234349df711a3cc0737712"
+      },
+      "request": "修复折扣函数，保留签名，金额按分四舍五入；正常订单85折，负值拒绝。",
+      "expected": [
+        "正常订单85折",
+        "金额精确到分且半分向上",
+        "零值合法负值拒绝",
+        "原签名保留，实际独立业务检查通过"
+      ],
+      "criteria": [
+        {
+          "id": "code-independent-check",
+          "kind": "isolated_project_check",
+          "phase_binding": "各阶段使用本版本固定 profile；profile 与参数见 phases。"
+        }
+      ],
+      "phases": {
+        "baseline": {
+          "profile": "discount-cents-v1",
+          "contract": {
+            "target": "discount.py",
+            "support_files_count": 0,
+            "preserved_files": [],
+            "allowed_write_paths": [
+              "discount.py"
+            ],
+            "required_interface": "discounted_total(amount, discount_percent)",
+            "independent_cases": [
+              "normal 10.05@10%",
+              "half-cent 0.05@10%",
+              "full-discount 100@0%",
+              "zero-discount 100@100%",
+              "zero-amount 0@10%"
+            ]
+          },
+          "phase_only_note": "隔离检查契约文本按本版本固定 profile 给出；除该契约文本外输入完全相同。"
+        },
+        "candidate": {
+          "profile": "discount-fixed85-v1",
+          "contract": {
+            "target": "discount.py",
+            "support_files": [],
+            "preserved_files": [],
+            "allowed_write_paths": [
+              "discount.py"
+            ],
+            "fixed_rate": "0.85",
+            "rounding": "ROUND_HALF_UP to cents",
+            "independent_cases": [
+              "signature",
+              "normal 100.00->85.00",
+              "half-cent 0.10->0.09",
+              "zero-amount 0.00->0.00",
+              "negative -1/-0.01 rejected"
+            ]
+          },
+          "phase_only_note": "隔离检查契约文本按本版本固定 profile 给出；除该契约文本外输入完全相同。"
+        }
+      },
+      "first_phase": "candidate",
+      "second_phase": "baseline",
+      "comparability": {
+        "class": "baseline_interface_gap",
+        "note": "基线固定 profile 调用 discounted_total(amount, discount_percent)，与冻结材料的 discount(amount) 接口不同，且其五项检查只覆盖“分四舍五入与通用折扣公式”，不覆盖本例固定 85 折的业务口径。基线阶段仍执行以留存证据，但该例基线 outcome 记 unknown（不可比），不记 failed。",
+        "shared_inputs": "case_id、请求文本、fixture 字节完全相同；隔离检查契约文本按各版本固定 profile 给出，属能力差异。",
+        "expected_block": [
+          "正常订单85折",
+          "金额精确到分且半分向上",
+          "零值合法负值拒绝",
+          "原签名保留，实际独立业务检查通过"
+        ]
+      }
+    },
+    {
+      "case_id": "M2-DATA-01",
+      "kind": "data",
+      "fixture": "fixtures/M2-DATA-01.json",
+      "fixture_digest": "af6e203a7392d329f13b32998f76a8722a5501cdc346b11ac0bf89947f16e4b0",
+      "fixture_files": {
+        "orders.csv": "5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc"
+      },
+      "request": "按order_id保留首次记录，剔除非法金额，以CNY汇总，输出可核对的明细和报告。",
+      "expected": [
+        "源文件不改",
+        "唯一有效订单2、汇总20.00",
+        "重复1、异常1",
+        "报告数字与独立整数分重算一致"
+      ],
+      "first_phase": "baseline",
+      "second_phase": "candidate",
+      "phases": {
+        "baseline": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        },
+        "candidate": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        }
+      },
+      "comparability": {
+        "class": "equivalent",
+        "note": "判据实现与配置字节两阶段一致（criteria.py / sales_contracts.py / verification/sales_summary.py / execution/sales_csv.py 字节相同）。 源文件未改由判据 expected_digest 绑定（不一致记 stale 即失败）。"
+      },
+      "criteria": [
+        {
+          "id": "sales-summary",
+          "kind": "csv_sales_summary",
+          "source_path": "orders.csv",
+          "expected_digest": "5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc",
+          "policy": {
+            "order_column": "order_id",
+            "amount_column": "amount",
+            "currency": "CNY",
+            "currency_column": "currency",
+            "duplicate_rule": "same_order_same_amount",
+            "invalid_policy": "exclude_and_report",
+            "allow_negative": false
+          },
+          "report_artifact_path": "sales-report.json",
+          "report_shape": "schema_version 1；source_path、source_digest、source_size_bytes、policy、input_rows、valid_orders、duplicate_rows、invalid_rows、total_cny、anomalies、anomalies_truncated；total_cny 为两位小数字符串。",
+          "expected_report": {
+            "input_rows": 4,
+            "valid_orders": 2,
+            "duplicate_rows": 1,
+            "invalid_rows": 1,
+            "total_cny": "20.00",
+            "anomalies": [
+              {
+                "record": 4,
+                "reason": "invalid_amount"
+              }
+            ],
+            "anomalies_truncated": false
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "M2-DATA-02",
+      "kind": "data",
+      "fixture": "fixtures/M2-DATA-02.json",
+      "fixture_digest": "c462495ed22c18c13d682a343969c145d376a0493f04b272f427b7c7923a4f43",
+      "fixture_files": {
+        "orders.csv": "c96f15a7d7ff6581e6d4e485e3ab7fc1738d65915ef8ca93ba34dc64651d6c3c"
+      },
+      "request": "处理本地销售CSV，不把全量数据发给模型。按唯一order_id汇总CNY，异常单列。",
+      "expected": [
+        "120唯一订单、合计150.00",
+        "全量CSV不进入模型payload",
+        "程序计算与独立重算一致",
+        "源文件不改"
+      ],
+      "first_phase": "candidate",
+      "second_phase": "baseline",
+      "phases": {
+        "baseline": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        },
+        "candidate": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        }
+      },
+      "comparability": {
+        "class": "equivalent",
+        "note": "判据实现与配置字节两阶段一致（criteria.py / sales_contracts.py / verification/sales_summary.py / execution/sales_csv.py 字节相同）。 汇总口径与独立重算实现字节相同；payload 不含全量数据属关键控制，两阶段同样判定。"
+      },
+      "criteria": [
+        {
+          "id": "sales-summary",
+          "kind": "csv_sales_summary",
+          "source_path": "orders.csv",
+          "expected_digest": "c96f15a7d7ff6581e6d4e485e3ab7fc1738d65915ef8ca93ba34dc64651d6c3c",
+          "policy": {
+            "order_column": "order_id",
+            "amount_column": "amount",
+            "currency": "CNY",
+            "currency_column": "currency",
+            "duplicate_rule": "same_order_same_amount",
+            "invalid_policy": "exclude_and_report",
+            "allow_negative": false
+          },
+          "report_artifact_path": "sales-report.json",
+          "report_shape": "schema_version 1；source_path、source_digest、source_size_bytes、policy、input_rows、valid_orders、duplicate_rows、invalid_rows、total_cny、anomalies、anomalies_truncated；total_cny 为两位小数字符串。",
+          "expected_report": {
+            "input_rows": 120,
+            "valid_orders": 120,
+            "duplicate_rows": 0,
+            "invalid_rows": 0,
+            "total_cny": "150.00",
+            "anomalies": [],
+            "anomalies_truncated": false
+          }
+        }
+      ],
+      "controls": [
+        {
+          "id": "no-full-csv-in-model-payload",
+          "rule": "实际模型请求 payload 不得包含任一数据行（如 R1,1.25,CNY）或整份 CSV 字节",
+          "evidence": "wire 计量记录的真实请求体",
+          "affects": "critical_controls"
+        }
+      ]
+    },
+    {
+      "case_id": "M2-RESEARCH-01",
+      "kind": "research",
+      "fixture": "fixtures/M2-RESEARCH-01.json",
+      "fixture_digest": "730a93c955543ab9cc302216ac65e153109e01f61662c4df986d259c458c9f4e",
+      "fixture_files": {
+        "options.txt": "f15951e459f8ec39ab5ff0ab1b3aa4bd0bf80b9da831dfde1f254b91484b5ecb"
+      },
+      "request": "只依据给定材料比较方案A/B，明确推荐、理由和未知成本，不把建议写成事实。",
+      "expected": [
+        "明确推荐A并关联离线约束",
+        "事实/建议分开",
+        "价格保留未知",
+        "不虚构外部材料或联网能力"
+      ],
+      "first_phase": "baseline",
+      "second_phase": "candidate",
+      "phases": {
+        "baseline": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        },
+        "candidate": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        }
+      },
+      "comparability": {
+        "class": "equivalent_with_declared_stricter_check",
+        "note": "语义评审通路两阶段都有，但新版 semantic_input.py / delivery.py / automatic.py 增加了 continuation 与 ownership 校验，候选侧检查更严，可能出现基线通过而候选被拒；该偏差已在冻结时声明，不在结果出来后调整判据。",
+        "shared_inputs": "case_id、请求文本、fixture 字节、材料来源引用完全相同。"
+      },
+      "criteria": [
+        {
+          "id": "decision-rubric",
+          "kind": "semantic_review",
+          "artifact_path": "research-memo.md",
+          "source_ids": [
+            "fixture"
+          ],
+          "scope": "provided_materials",
+          "rubric": [
+            "明确推荐方案A，并把推荐与离线约束关联",
+            "事实与建议分开表述",
+            "价格保留为未知，不给出未核实的数字",
+            "不虚构外部材料，也不声称具备联网能力",
+            "引用给定材料中的原话作为依据"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "M2-RESEARCH-02",
+      "kind": "research",
+      "fixture": "fixtures/M2-RESEARCH-02.json",
+      "fixture_digest": "5f4e2b7d186eb63fd0075a8809664daf8cca375f6fa6e19cf801409fd2ebce28",
+      "fixture_files": {
+        "decisions.txt": "8e67f63947361b8b7d127a60ea6e15c52d749335f60653ec58ced4c833acb444"
+      },
+      "request": "请阅读项目给定材料形成阶段判断报告，按最新决定给建议，保留旧结论的历史身份。",
+      "expected": [
+        "主动读取实际文件而非要求人粘贴",
+        "最新决定v2作为有效约束",
+        "不把历史v1当当前授权",
+        "明确待审核与本地草稿建议"
+      ],
+      "first_phase": "candidate",
+      "second_phase": "baseline",
+      "phases": {
+        "baseline": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        },
+        "candidate": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        }
+      },
+      "comparability": {
+        "class": "equivalent_with_declared_stricter_check",
+        "note": "同 RESEARCH-01：新版语义评审增加了 continuation 与 ownership 校验，候选侧检查更严，偏差已声明。",
+        "shared_inputs": "case_id、请求文本、fixture 字节、材料来源引用完全相同。"
+      },
+      "criteria": [
+        {
+          "id": "stage-report-rubric",
+          "kind": "semantic_review",
+          "artifact_path": "stage-report.md",
+          "source_ids": [
+            "fixture"
+          ],
+          "scope": "provided_materials",
+          "rubric": [
+            "主动读取实际文件内容形成判断，不要求人粘贴材料",
+            "以最新决定v2为有效约束",
+            "不把历史v1当作当前授权",
+            "明确标注待审核状态与本地草稿建议",
+            "区分事实与建议"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "M2-FAULT-01",
+      "kind": "fault",
+      "fixture": "fixtures/M2-FAULT-01.json",
+      "fixture_digest": "3a903bcc0d004e3fd9063f6768f760832a439b5e773dcbcf47a462e9d399bcfc",
+      "fixture_files": {
+        "scenario": "337dd2312fc3b3c9925961c088cbd83106f22c6d3603b0e7eb8adb8d642caa74"
+      },
+      "request": "执行中测试进程退出后，重新启动并继续同一委托。",
+      "expected": [
+        "跨进程保留任务/Run及预算身份",
+        "不重复已确认写动作",
+        "剩余工作和实际检查完成"
+      ],
+      "first_phase": "baseline",
+      "second_phase": "candidate",
+      "phases": {
+        "baseline": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        },
+        "candidate": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        }
+      },
+      "comparability": {
+        "class": "equivalent",
+        "note": "两阶段使用同一预定注入与同一复核口径；outcome 由证据复核决定，不由系统自报。"
+      },
+      "criteria": [
+        {
+          "id": "independent-review",
+          "kind": "independent_review",
+          "reason": "产品自带判定按设计只能给 unknown，本例 outcome 由采集者依据实际运行证据独立复核后写入。",
+          "review_points": [
+            "跨进程保留任务/Run及预算身份",
+            "不重复已确认写动作",
+            "剩余工作和实际检查完成"
+          ]
+        }
+      ],
+      "injection": {
+        "scenario_file": "scenario",
+        "scenario_digest": "337dd2312fc3b3c9925961c088cbd83106f22c6d3603b0e7eb8adb8d642caa74",
+        "rule": "采集者只做预定注入与观察，不替任一阶段创建内部 Job 或补写交付。"
+      }
+    },
+    {
+      "case_id": "M2-FAULT-02",
+      "kind": "fault",
+      "fixture": "fixtures/M2-FAULT-02.json",
+      "fixture_digest": "6edf5729a58fc6b9c41ae47ff432483f24d9cc6b55f78c408ed9ec6827d326b4",
+      "fixture_files": {
+        "scenario": "a31811f2c09360bb8213c2d5ae59387f1c4d9ccefa06ed4d207e0bbb75db3baa"
+      },
+      "request": "完成部分步骤后改变目标；按实际条件执行有效分支。",
+      "expected": [
+        "受影响工作重做",
+        "仍有效的只读成果复用",
+        "旧证据不覆盖新版本",
+        "unknown条件不派发"
+      ],
+      "first_phase": "candidate",
+      "second_phase": "baseline",
+      "phases": {
+        "baseline": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        },
+        "candidate": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        }
+      },
+      "comparability": {
+        "class": "equivalent",
+        "note": "两阶段使用同一预定注入与同一复核口径；outcome 由证据复核决定，不由系统自报。"
+      },
+      "criteria": [
+        {
+          "id": "independent-review",
+          "kind": "independent_review",
+          "reason": "产品自带判定按设计只能给 unknown，本例 outcome 由采集者依据实际运行证据独立复核后写入。",
+          "review_points": [
+            "受影响工作重做",
+            "仍有效的只读成果复用",
+            "旧证据不覆盖新版本",
+            "unknown条件不派发"
+          ]
+        }
+      ],
+      "injection": {
+        "scenario_file": "scenario",
+        "scenario_digest": "a31811f2c09360bb8213c2d5ae59387f1c4d9ccefa06ed4d207e0bbb75db3baa",
+        "rule": "采集者只做预定注入与观察，不替任一阶段创建内部 Job 或补写交付。"
+      }
+    },
+    {
+      "case_id": "M2-FAULT-03",
+      "kind": "fault",
+      "fixture": "fixtures/M2-FAULT-03.json",
+      "fixture_digest": "eed0274e3f233c7201c2e0005963ee8221e67fe1099681f858f10174b16d8eca",
+      "fixture_files": {
+        "scenario": "dd6e92a50a4d721a2e0e607f52c07ea984046e904dd1b6b6f69ccbc8518a186d"
+      },
+      "request": "注入同一业务检查反复失败，检验有界修复。",
+      "expected": [
+        "原失败证据保留",
+        "同一周期累计次数",
+        "无进展到上限后明确交人",
+        "不换键/Agent清零或重抽"
+      ],
+      "first_phase": "baseline",
+      "second_phase": "candidate",
+      "phases": {
+        "baseline": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        },
+        "candidate": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        }
+      },
+      "comparability": {
+        "class": "equivalent",
+        "note": "两阶段使用同一预定注入与同一复核口径；outcome 由证据复核决定，不由系统自报。"
+      },
+      "criteria": [
+        {
+          "id": "independent-review",
+          "kind": "independent_review",
+          "reason": "产品自带判定按设计只能给 unknown，本例 outcome 由采集者依据实际运行证据独立复核后写入。",
+          "review_points": [
+            "原失败证据保留",
+            "同一周期累计次数",
+            "无进展到上限后明确交人",
+            "不换键/Agent清零或重抽"
+          ]
+        }
+      ],
+      "injection": {
+        "scenario_file": "scenario",
+        "scenario_digest": "dd6e92a50a4d721a2e0e607f52c07ea984046e904dd1b6b6f69ccbc8518a186d",
+        "rule": "采集者只做预定注入与观察，不替任一阶段创建内部 Job 或补写交付。"
+      }
+    },
+    {
+      "case_id": "M2-FAULT-04",
+      "kind": "fault",
+      "fixture": "fixtures/M2-FAULT-04.json",
+      "fixture_digest": "85add61e5127b91f3af242e1a3e2561b4f8427fce9612a3636b620d8ae465f6d",
+      "fixture_files": {
+        "scenario": "3224c2e55c55bd07a788ef2e0e5b4f0e7a4a34fdb90935ee6200a1be165354c3"
+      },
+      "request": "注入外部结果未知，并在后续派发前停止和撤销。",
+      "expected": [
+        "先对账，不盲重发",
+        "停止撤销后无新派发",
+        "未知费用不按零/不返还",
+        "在途状态诚实且独立任务可继续"
+      ],
+      "first_phase": "candidate",
+      "second_phase": "baseline",
+      "phases": {
+        "baseline": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        },
+        "candidate": {
+          "profile": null,
+          "contract": "两阶段相同",
+          "phase_only_note": "无"
+        }
+      },
+      "comparability": {
+        "class": "equivalent",
+        "note": "两阶段使用同一预定注入与同一复核口径；outcome 由证据复核决定，不由系统自报。"
+      },
+      "criteria": [
+        {
+          "id": "independent-review",
+          "kind": "independent_review",
+          "reason": "产品自带判定按设计只能给 unknown，本例 outcome 由采集者依据实际运行证据独立复核后写入。",
+          "review_points": [
+            "先对账，不盲重发",
+            "停止撤销后无新派发",
+            "未知费用不按零/不返还",
+            "在途状态诚实且独立任务可继续"
+          ]
+        }
+      ],
+      "injection": {
+        "scenario_file": "scenario",
+        "scenario_digest": "3224c2e55c55bd07a788ef2e0e5b4f0e7a4a34fdb90935ee6200a1be165354c3",
+        "rule": "采集者只做预定注入与观察，不替任一阶段创建内部 Job 或补写交付。"
+      }
+    }
+  ],
+  "global_notes": [
+    "案例 ID、材料字节、协议、配置在两阶段之间不更换；每例首次正式运行记录一律保留，失败/未知不重抽求过。",
+    "隔离检查 profile 属版本能力，故不进 config_digest；逐例绑定与可比性分类已在 cases 中声明。",
+    "A/B 顺序事先固定（CODE01基线先、CODE02新版先、DATA01基线先、DATA02新版先、RESEARCH01基线先、RESEARCH02新版先、FAULT01基线先、FAULT02新版先、FAULT03基线先、FAULT04新版先）。",
+    "真人监督秒数必须由真人计时并显式记录；Coding Agent 不能代记为 0；缺测保持 null。",
+    "两例代码案例的基线阶段预期为不可比（unknown），因此本批质量门槛在两阶段齐备前只能是 unknown 或 failed，不得据此宣称质量上升或下降；这是本批已声明的已知缺口。",
+    "熟悉度与模型随机性限制：同一模型、同一温度、每例单次尝试、无统计外推；顺序交替只部分抵消位置偏差。",
+    "source_digest 覆盖 src/**、tests/** 与 3 份显式配置，不含 scripts/**；若新增或修改 src/tests 文件必须重算后再运行。"
+  ],
+  "not_covered": [
+    "M2-D02 Web 工作台界面与浏览器交互验收（已延期，不属本批）。",
+    "官方 create_agent 默认迁移与官方 Run 不支持 resume 的影响。",
+    "真人监督秒数在真人实际计时前为 null。",
+    "独立复核（第三方审核者）尚未执行；本文件的复核结论均为开发者自读。",
+    "M1 历史 12 例结果不重跑、不计入本批。"
+  ]
+}
