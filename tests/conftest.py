@@ -11,3 +11,12 @@ def _reset_settings_cache():
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def initialized_memory(tmp_path, monkeypatch):
+    """Memory fidelity tests require a real L0, isolated from user state."""
+    from apcore.memory import layers
+    monkeypatch.setenv("AP_HOME", str(tmp_path / "memory"))
+    get_settings.cache_clear()
+    layers.bootstrap()

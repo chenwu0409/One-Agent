@@ -52,6 +52,7 @@ def admin():
         ("finalize_error", contract.STATUS_FAILED),
         ("verify_failed", contract.STATUS_UNVERIFIED),
         ("verify_unclear", contract.STATUS_UNVERIFIED),
+        ("execution_limit", contract.STATUS_UNVERIFIED),
     ],
 )
 def test_stop_reasons_map_to_the_right_status(reason, expected):
@@ -61,10 +62,44 @@ def test_stop_reasons_map_to_the_right_status(reason, expected):
     assert detail, "状态必须带一句人话说明"
 
 
-def test_done_is_awaiting_acceptance_not_accepted():
-    """做完了只是「完成待验收」——没经主人确认就不许叫「已验收」。"""
+def test_executor_done_without_evidence_is_unverified():
+    """执行结束及模型自检文本不能替代产物证据。"""
     status, _ = runstate.classify({"done": True})
-    assert status == contract.STATUS_AWAITING_ACCEPTANCE
+    assert status == contract.STATUS_UNVERIFIED
+
+
+def test_text_verdict_cannot_promote_delivery():
+    status, _ = runstate.classify({"done": True, "verify_note": "【达成】测试通过"})
+    assert status == contract.STATUS_UNVERIFIED
+
+
+def test_no_tool_answer_is_unverified_through_graph(home):
+    from apcore.fake import ScriptedChatModel
+    from apcore.graph import run_task
+
+    model = ScriptedChatModel(script=[AIMessage(content="已完成，测试全部通过。")])
+    state = run_task(
+        "生成交付物并检查", thread_id="self-report-only",
+        model_factory=lambda key, with_tools: model,
+        tools_enabled=False, snapshot=False,
+    )
+    assert state["done"]
+    assert runstate.classify(state)[0] == contract.STATUS_UNVERIFIED
+
+
+def test_successful_finalize_preserves_limit_reason(home):
+    from apcore.fake import ScriptedChatModel
+    from apcore.graph import make_nodes
+    from apcore.trace import TraceWriter
+
+    model = ScriptedChatModel(script=[AIMessage(content="阶段性总结：已完成。")])
+    nodes = make_nodes(
+        TraceWriter("finalize-limit"), tools_enabled=False,
+        model_factory=lambda key, with_tools: model, thread_id="finalize-limit",
+    )
+    result = nodes["finalize"]({"task": "未完成的任务", "messages": []})
+    assert result["stop_reason"] == "execution_limit"
+    assert runstate.classify(result)[0] == contract.STATUS_UNVERIFIED
 
 
 def test_waiting_for_human_is_reported_as_waiting():
@@ -319,6 +354,16 @@ def test_cannot_accept_a_running_task(home, admin):
         assert exc.value.code == contract.ERROR_CONFLICT
 
 
+def test_cannot_accept_unverified_task(home, admin):
+    with tenant_scope("default"):
+        service._set_run("acc-unknown", status=contract.STATUS_UNVERIFIED)
+        with pytest.raises(service.ServiceError) as exc:
+            service.accept_run("acc-unknown", admin)
+        assert exc.value.code == contract.ERROR_CONFLICT
+        assert service._get_run("acc-unknown")["status"] == contract.STATUS_UNVERIFIED
+        assert not service._accepted_on_disk("acc-unknown", "default")
+
+
 def test_acceptance_is_remembered_across_processes(home, admin):
     """验收这件事跨进程还记得（记在审计流水里，不靠内存）。"""
     from apcore import audit as audit_mod
@@ -329,7 +374,7 @@ def test_acceptance_is_remembered_across_processes(home, admin):
         status, _ = service._status_from_view(
             "acc-persist-1", {"exists": True, "done": True}
         )
-        assert status == contract.STATUS_ACCEPTED
+        assert status == contract.STATUS_UNVERIFIED
 
 
 def _stored_thread(thread_id: str, *, done: bool) -> None:
@@ -355,34 +400,40 @@ def _stored_thread(thread_id: str, *, done: bool) -> None:
 
 
 def _finished_thread(thread_id: str) -> None:
-    """造一条"跑完了、等人验收"的对话。"""
+    """造一条只有执行结束标志、没有验证证据的旧对话。"""
     _stored_thread(thread_id, done=True)
 
 
-def test_accept_works_when_the_memory_record_is_gone(home, admin):
-    """服务重启后，页面上还写着「完成待验收」，点「确认验收」必须有用。
+def test_legacy_event_stream_does_not_claim_verified_delivery(home):
+    from apcore.webui import stream_thread
 
-    内存里的运行记录会随进程消失——没有它的时候按磁盘上的真实状态判定，
-    不许报"run 不存在"（那等于让主人点不动也签不了）。
-    """
+    _finished_thread("legacy-stream")
+    events = list(stream_thread("legacy-stream", interval=0, max_seconds=2))
+    ended = [event for event in events if event["event"] == "done"]
+    assert len(ended) == 1
+    assert ended[0]["data"]["status"] == contract.STATUS_UNVERIFIED
+
+
+def test_legacy_done_cannot_be_accepted_after_restart(home, admin):
+    """没有产物验证证据的历史 done，重启后仍拒绝验收。"""
     with tenant_scope("default"):
         _finished_thread("acc-disk-1")
         assert service._get_run("acc-disk-1") is None, "这一条要的就是没有内存记录"
-        resp = service.accept_run("acc-disk-1", admin)
-        assert resp.status == contract.STATUS_ACCEPTED
-        assert resp.status_label == "已验收"
-        # 验收记录落到审计流水（跨进程还记得）。
-        assert service._accepted_on_disk("acc-disk-1", "default")
+        with pytest.raises(service.ServiceError) as exc:
+            service.accept_run("acc-disk-1", admin)
+        assert exc.value.code == contract.ERROR_CONFLICT
+        assert not service._accepted_on_disk("acc-disk-1", "default")
 
 
-def test_thread_state_shows_accepted_after_acceptance(home, admin):
-    """验收之后，状态快照要跟着变「已验收」（页面靠它上屏）。"""
+def test_thread_state_keeps_unverified_after_rejected_acceptance(home, admin):
+    """缺少产物检查证据的历史 done 不向界面冒报完成。"""
     with tenant_scope("default"):
         _finished_thread("acc-disk-2")
-        service.accept_run("acc-disk-2", admin)
+        with pytest.raises(service.ServiceError):
+            service.accept_run("acc-disk-2", admin)
         state = service.thread_state("acc-disk-2", admin)
-        assert state.status == contract.STATUS_ACCEPTED
-        assert state.status_label == "已验收"
+        assert state.status == contract.STATUS_UNVERIFIED
+        assert state.status_label == "结果待核实"
 
 
 def test_accept_is_refused_when_the_stored_task_is_not_finished(home, admin):

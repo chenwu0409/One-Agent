@@ -132,6 +132,27 @@ def test_build_chat_model_accepts_overrides():
     model = build_chat_model("m27", api_key="sk-override", base_url="http://127.0.0.1:1/v1")
     assert model.openai_api_key.get_secret_value() == "sk-override"
     assert str(model.openai_api_base).startswith("http://127.0.0.1:1")
+    assert model.max_retries == 0
+    assert model.root_client.max_retries == 0
+
+
+def test_provider_failure_is_not_retried_inside_the_sdk(monkeypatch):
+    import httpx
+    from apcore import models as module
+
+    dispatched = []
+    def provider(request):
+        dispatched.append(request)
+        return httpx.Response(500, json={"error": {"message": "synthetic unknown result", "type": "server_error"}})
+
+    constructor = module.ChatOpenAI
+    with httpx.Client(transport=httpx.MockTransport(provider)) as transport:
+        monkeypatch.setattr(module, "ChatOpenAI", lambda **kwargs: constructor(http_client=transport, **kwargs))
+        model = build_chat_model("m27", api_key="sk-synthetic", base_url="https://offline.invalid/v1")
+        from openai import InternalServerError
+        with pytest.raises(InternalServerError):
+            model.invoke("synthetic request; no network transport")
+    assert len(dispatched) == 1
 
 
 # ---------------------------------------------------------------- 强制模型

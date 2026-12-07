@@ -21,6 +21,8 @@ from apcore.eval.runner import run_eval
 from apcore.eval.selftest import self_check
 from apcore.eval.spec import KIND_EVIDENCE, KIND_INTENT, EvalCase, KeyFact
 
+pytestmark = pytest.mark.usefixtures("initialized_memory")
+
 
 # ---------------------------------------------------------------- 尺子要准
 

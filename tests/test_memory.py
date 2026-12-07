@@ -1,6 +1,10 @@
 """最小回归集：保护四层记忆与压缩阶梯的关键不变量。"""
 from __future__ import annotations
 
+import pytest
+
+pytestmark = pytest.mark.usefixtures("initialized_memory")
+
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from apcore.memory import compress as comp
