@@ -18,10 +18,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import p06_ledger
 
 REPO = Path(__file__).resolve().parents[1]
-PLAN_PATH = REPO / "docs/eval/one-agent-upgrade/M2/P06-CONFIG.json"
+PLAN_PATH = REPO / "docs/eval/one-agent-upgrade/M2/P06-CONFIG-R2.json"
 FROZEN = Path(r"C:\Users\<user>\Documents\Codex\oneagent-eval\m2-baseline-19eaf66375634aeab0a429b66dee8d1f\frozen")
 BASELINE_COMMIT = "18d0233"
-RECORDS_DIR = REPO / "docs/eval/one-agent-upgrade/M2/P06-RECORDS"
+RECORDS_DIR = REPO / "docs/eval/one-agent-upgrade/M2/P06-RECORDS-R2"
 PYTHON = str(REPO / ".venv/Scripts/python.exe")
 
 
@@ -84,34 +84,32 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=0, help="stop after N case-phase runs")
     parser.add_argument("--only", default="", help="comma separated case ids to run")
     parser.add_argument("--run-home", default="")
+    parser.add_argument("--config", default="", help="frozen configuration file (default: round 2)")
+    parser.add_argument("--records", default="", help="records directory (default: round 2 records)")
     parser.add_argument("--batch-cap", type=int, default=0,
-                        help="0 = use the frozen batch cap from P06-CONFIG.json")
+                        help="0 = use the frozen batch cap from the configuration")
     args = parser.parse_args()
 
-    plan = json.loads(PLAN_PATH.read_text(encoding="utf-8"))
+    plan_path = Path(args.config) if args.config else PLAN_PATH
+    records_dir = Path(args.records) if args.records else RECORDS_DIR
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
     run_home = Path(args.run_home) if args.run_home else (
         Path.home() / "Documents/Codex/oneagent-eval" / ("m2-p06-" + os.urandom(6).hex()))
     run_home.mkdir(parents=True, exist_ok=True)
-    RECORDS_DIR.mkdir(parents=True, exist_ok=True)
+    records_dir.mkdir(parents=True, exist_ok=True)
 
     frozen_ledger = plan["config_manifest"]["resources"]["ledger"]
     spend = p06_ledger.load()
-    spent_total = p06_ledger.spent_tokens(spend)
-    # 口径：carried 是本批开始前承接的累计（冻结值 229428），ceiling 是总上限 500000；
-    # batch_cap 是本批的完整额度（冻结值 270572），batch_used 是本批已花。
-    # 两者等价地约束准入：carried + 本批已花 + 本批新花 <= ceiling。
-    carried = int(spend["opening_carried_tokens"])
-    ceiling = int(spend["ceiling_total_tokens"])
-    # batch_cap 是本批的完整额度（冻结值）；batch_used 是本批已花。
-    # 子进程按 batch_used + 本阶段新增 + 预留 与 batch_cap 比较；
-    # 累计上限按 carried(承接) + batch_used + 本阶段新增 + 预留 与 ceiling 比较。
-    # 两者等价，因为冻结的 batch_cap 恰为 ceiling 减承接值。
+    # 口径（第二轮）：承接 = 第一轮之前的承接值 + 第一轮实际支出（台账只追加）；
+    # ceiling = 所有者授权的总上限；batch_cap = 本轮可用余额；batch_used = 本轮已花。
+    # 准入判据：承接 + 本轮已花 + 本次预留 ≤ ceiling，且 本轮已花 + 本次预留 ≤ batch_cap。
+    carried = int(frozen_ledger["carried_before_batch"])
+    ceiling = int(frozen_ledger["ceiling_total_tokens"])
     batch_cap = args.batch_cap or int(frozen_ledger["batch_token_cap"])
     args.batch_cap = batch_cap
-    # 传下去的 carried 是"本阶段开始前已消耗的累计"（承接值 + 本批已花），
-    # 配合 ceiling 做累计上限准入；batch_used 单独约束本批额度。
     args.carried = carried
     args.ceiling = ceiling
+    batch_used = 0
 
     baseline_root = prepare_baseline(run_home)
     baseline_digest, baseline_count = source_digest(baseline_root)
@@ -119,6 +117,7 @@ def main() -> int:
     ledger = {
         "schema_version": 1,
         "run_home": str(run_home),
+        "config_path": str(plan_path),
         "baseline_product_root": str(baseline_root),
         "baseline_source_digest": baseline_digest,
         "candidate_source_digest": candidate_digest,
@@ -129,7 +128,7 @@ def main() -> int:
         "carried": carried,
         "ceiling": ceiling,
         "batch_cap": batch_cap,
-        "batch_used": p06_ledger.spent_tokens(spend),
+        "batch_used": batch_used,
         "runs": [],
         "started_at": time.time(),
     }
@@ -158,7 +157,7 @@ def main() -> int:
 
     for item in order:
         case_id, phase = item["case_id"], item["phase"]
-        target = RECORDS_DIR / f"{case_id}-{phase}.json"
+        target = records_dir / f"{case_id}-{phase}.json"
         if target.exists():
             ledger["runs"].append({"case_id": case_id, "phase": phase, "status": "already_recorded",
                                    "record": str(target)})
@@ -173,7 +172,8 @@ def main() -> int:
         command = [PYTHON, str(REPO / "scripts/evaluate_p06_paired.py"), "--case", case_id,
                    "--phase", phase, "--run-home", str(run_home), "--batch-used",
                    str(ledger["batch_used"]), "--batch-cap", str(args.batch_cap),
-                   "--carried", str(args.carried), "--ceiling", str(args.ceiling)]
+                   "--carried", str(args.carried), "--ceiling", str(args.ceiling),
+                   "--config", str(plan_path)]
         started = time.time()
         completed = subprocess.run(command, env=env, cwd=str(REPO), capture_output=True, text=True,
                                    encoding="utf-8", errors="replace")

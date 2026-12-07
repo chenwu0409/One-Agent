@@ -372,3 +372,47 @@ G → S → W 对应：同 P06（O02／O04／O05／O06）；契约 m2-effects v1
 - 采集器缺陷：四类（字段类型判读、数据行按字节比对、缺澄清答复路径、请求钩子编码错误）全部修正并留档，正式样本目录只保留修正后的运行，缺陷运行花费照记台账。
 
 不在本包内的内容、未确定项及处理方式：四个故障案例未运行（预定注入流程未实现，且剩余额度不足）；真人监督秒数未测；基线澄清答复口径造成的不对称已在报告公开披露，未用重跑抹平；独立审核为 AI 第二遍自审，不是人类第三方审计；推送、部署、Web 工作台、M3／M4、混币种均不在本轮。
+
+### 2026-12-07 开工：P06 第二轮配对评测（修复后退化复评 + 故障案例 + 真人监督）
+
+清单修订及源文件 ID／修订：DEV-ROOT1.17→1.18（本轮开工同步，见 DEVELOPMENT.md 第 2.4 节变更记录；只登记本轮执行位置与授权变化，不改产品目标、架构契约、验收阈值与权限边界）、EXEC-ORDER1.3、M-TWO-PLAN0.4、TARGET-MAP1.1、ACCEPTANCE1.1、DOMAIN-TERMS1.1、CONTRACT-RULES1.1、TECH-CONSTRAINTS1.2 均不变；评测契约 `docs/contracts/m2-effects.md`（m2-effects v1）不变，`src/apcore/eval/delegation_effects.py` 的六门槛与 outcome 三态规则不变。HEAD 0599b4e；工作区在本轮开始时含第一轮复盘后的产品修复改动（未提交），见下「本轮实际改动」。
+
+现行执行顺序与所选阻断项：所有者 2026-12-07 决定的合并推进七步中，本轮选定的是「①修候选版计划产出退化 → ②写并冻结故障案例预期/注入口径与新一轮配置 → ③新一轮 6 正常例×2 阶段 → ④故障案例 4 例×2 阶段 → ⑤真人监督轮 → ⑥人类第三方独立审核 → ⑦补齐 O01–O08 报告与 R/AC 覆盖表」。当前阻断项与处理：
+
+- 真人监督秒数必须由真人显式计时，Agent 不得代记为 0，缺测保持 null → 本轮产出「逐例操作与计时脚本」交所有者手工执行，回填前该项保持 unknown。
+- 人类第三方独立审核与最终验收必须由人完成，Agent 不能替代 → 本轮只能做到 AI 第二遍自审，人类第三方审核与所有者接受分别另记。
+- 冻结门槛的 quality 聚合口径是否改为候选侧 6/6 属验收语义变更，未获所有者决定 → 维持冻结实现（`assess()` 的两阶段 12 观察聚合）不改，另以诊断读数报告候选侧单侧质量。
+
+所有者 2026-12-07 的三项决定（本轮直接依据）：
+
+1. 评测额度上限由 500000 提升到 1100000，一次跑完，不分批。
+2. 第二轮冻结「两阶段都能表达」的代码案例检查口径：同一份独立业务检查实现跑旧版与新版各自产物；不改旧版副本、不改材料与判据；口径在开跑前定死并披露。
+3. 真人监督计时由所有者手工操作旧版 6 例；Agent 提供逐例操作说明与计时脚本。
+
+用户授权范围／本次可执行动作：按本轮冻结口径调用真实付费模型跑 6 正常例×2 阶段与 4 故障例×2 阶段；只写只追加证据、台账、冻结文件与报告；不部署、不改 MAEF 发行包、不外发私有材料、不替产品创建内部 Job、不补写任一阶段的交付物、不擅自扩大权限。
+
+G → S → W 对应：同 P06（O02／O04／O05／O06）；契约 m2-effects v1 的六门槛与 outcome 三态规则不变。
+
+实体、字段、接口契约位置及状态不变量：`docs/contracts/m2-effects.md`；唯一类型 `src/apcore/eval/delegation_effects.py`；不变量：config_digest 两阶段必须相同、每例每阶段只留首次正式记录、失败与未知不重抽求过、缺测不改为通过、冻结口径文件运行后不改写（运行前改写须在 `P06-AMENDMENTS.md` 披露）。
+
+代码位置、调用方、消费者、存储及迁移影响：
+
+- 第二轮冻结：`scripts/freeze_p06_config_r2.py`（新增）→ `M2/P06-CONFIG-R2.json` 与 `M2/P06-FAULT-BATCH.json`（各带自身 digest）。消费者为第二轮采集器、第二轮评估器、报告与本记录。
+- 采集器：`scripts/evaluate_p06_paired.py` 改为读取 `P06-CONFIG-R2.json`、模型档案对齐产品自身默认档位（max_output 16000、关闭思考，两阶段完全相同）、代码案例 outcome 改由独立业务检查结论判定（版本自带检查结论另存字段）；`scripts/run_p06_paired.py` 改为可指定轮次配置与记录目录。
+- 独立业务检查：`scripts/p06_code_business_check.py`（已新增，版本无关，不导入产品、不调模型、不改产物）。两阶段同一实现、同一份冻结预期。
+- 故障案例注入：新增于 `scripts/evaluate_p06_paired.py` 的故障分支（预定注入与观察，采集者不替任一阶段创建内部 Job、不补写交付）。
+- 计时脚本：新增 `scripts/p06_supervision_timing.py`（只做计时与记录模板，不代替真人判断）。
+- 产品侧：只保留第一轮复盘的退化修复（`src/apcore/tasks/planning.py`、`planner.py`、`proposal_runtime.py`、`src/apcore/models.py`），本轮不再改产品行为；除修复外不改产品源码。
+
+本轮实际改动（第一轮复盘后的产品修复，本轮随评测一起验证）：候选版计划产出退化修在四处——条件事实契约与归一（`src/apcore/tasks/planning.py`）、计划格式规则与边界拒绝（`src/apcore/tasks/planner.py`）、纠正轮附带格式规则（`src/apcore/tasks/proposal_runtime.py`）、运行时模型登记支持关闭思考（`src/apcore/models.py`）；新增回归测试 `tests/test_planning_condition_normalization.py`，并更新 `tests/test_planning_jobs.py` 中与 JSON 布尔/整数不等价语义相关的旧断言。全仓回归已跑通（1742 passed）。
+
+本轮实际核对的事实：
+
+- 协议与材料不变：`M2/cases.json` 原字节 SHA256 仍为 `c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417`；10 个 fixture 字节与登记值逐个一致；案例 ID、材料、请求文本、判据均不按结果更换。
+- 源身份：基线冻结副本 source_digest = `28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7`（264 项）；候选工作区 source_digest = `0cd341c2f9cc01d3e6b2575db20fe857e621cfb41e4a2fe86fb1eef9639f93af`（311 项，含本轮修复）。
+- 第一轮退化根因（已定位到代码）：评估侧 `register_runtime_model` 原硬编码 `disable_thinking=False`，候选侧关闭思考的档位未生效，且冻结的 5000 输出上限使计划输出被截断（CODE-01／RESEARCH-01／RESEARCH-02 候选侧 completion=5000、reasoning_tokens 3295–4999）。第二轮把模型档案对齐产品自身默认档位（max_output 16000、关闭思考），两阶段完全相同。
+- 已实测确认：langchain-openai 1.8.5 的 `bind(extra_body=...)` 会覆盖构造期 extra_body，但产品 `structured_model` 在合并后仍同时带 `thinking` 与 `reasoning_split`（MockTransport 实测 payload 为 `{"thinking":{"type":"disabled"},"reasoning_split":true}`）。因此关闭思考必须在模型登记处传入并让 `build_chat_model` 构造期写入 `thinking`，不能只在 bind 阶段加。
+- 独立业务检查的可表达范围：`python_call`（实际调用产出函数）、`python_signature`（原签名保留）、`file_digest`（受保护文件字节不变）、`html_background`（产出页面声明的品牌背景色）、`declarative_check_file`（新增声明式检查指向真实存在的元素与要求值）。限制：无真实浏览器渲染观察（基线自带检查无法表达本轮业务口径），此限制在报告中披露。
+- 已知需要在报告中披露的口径：CODE-01 基线按其冻结检查口径写出的声明式检查指向 `#login-submit`，而材料按钮为 `#login-button`，独立业务检查据此判未达成——属版本能力差异，不是随机波动；两例代码案例的基线自带检查结论与独立业务检查结论要同时留档，不能用其中之一覆盖另一。
+
+不在本包内的内容、未确定项及处理方式：真人监督秒数未测（须真人计时，回填前为 null／unknown）；人类第三方独立审核与所有者最终接受须由人完成；冻结门槛的 quality 聚合语义是否改为候选侧 6/6 待所有者决定（当前按冻结实现执行）；推送（仓库无远程地址）、部署、Web 工作台（仍延期）、M3／M4、混币种均不在本轮。

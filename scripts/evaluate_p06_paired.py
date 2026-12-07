@@ -16,10 +16,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-PLAN_PATH = REPO / "docs/eval/one-agent-upgrade/M2/P06-CONFIG.json"
+PLAN_PATH = REPO / "docs/eval/one-agent-upgrade/M2/P06-CONFIG-R2.json"
 MODEL_NAME = "MiniMax-M2.7-highspeed"
 INPUT_BOUND = 53000
-OUTPUT_CAP = 5000
+OUTPUT_CAP = 16000
+# 关闭思考：两阶段完全一致，由采集器在构造请求时写进同一 extra_body。
+THINKING_REQUEST_BODY = {"thinking": {"type": "disabled"}}
 WORKER_SHA = {
     "baseline": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007",
     "candidate": "38e502e42fa660435c2e43b09b527c64260c4d0a7ddec5ef163be2263c65a1a6",
@@ -30,16 +32,21 @@ class NotAdmitted(RuntimeError):
     """Raised when the frozen admission rule refuses to dispatch a real model call."""
 
 
+class FaultCaseDone(Exception):
+    """Raised when the frozen fault flow has finished and the normal pipeline must be skipped."""
+
+
 def sha_bytes(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def measure(messages):
+def measure(messages, *, output_cap: int = OUTPUT_CAP, extra_body: dict | None = None):
     """Serialize exactly like the product path, but never leave the process."""
     import httpx
     from langchain_openai import ChatOpenAI
 
     measured = {}
+    body = dict(extra_body or {})
 
     def capture(request):
         measured.update(wire_bytes=len(request.content),
@@ -50,8 +57,9 @@ def measure(messages):
 
     with httpx.Client(transport=httpx.MockTransport(capture)) as client:
         model = ChatOpenAI(model=MODEL_NAME, api_key="synthetic-measurement", base_url="https://offline.invalid/v1",
-            temperature=0, max_tokens=OUTPUT_CAP, max_retries=0, streaming=False, http_client=client)
-        model.bind(extra_body={"reasoning_split": True}).invoke(messages)
+            temperature=0, max_tokens=output_cap, max_retries=0, streaming=False, http_client=client,
+            extra_body=body)
+        model.bind(extra_body={**body, "reasoning_split": True}).invoke(messages)
     return measured
 
 
@@ -193,11 +201,19 @@ def main() -> int:
     parser.add_argument("--batch-cap", type=int, default=100000)
     parser.add_argument("--carried", type=int, default=229428)
     parser.add_argument("--ceiling", type=int, default=500000)
+    parser.add_argument("--config", default="", help="frozen configuration file (default: round 2)")
     args = parser.parse_args()
 
-    plan = json.loads(PLAN_PATH.read_text(encoding="utf-8"))
+    plan_path = Path(args.config) if args.config else PLAN_PATH
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
     case_doc = next(c for c in plan["cases"] if c["case_id"] == args.case)
     files = case_doc["fixture_files"]
+    # 模型档案两阶段完全相同，数值一律取自冻结配置，不在本脚本里另设默认。
+    model_profile = plan["config_manifest"]["model"]
+    output_cap = int(model_profile["max_output_tokens"])
+    input_bound = int(model_profile["context_window"])
+    temperature = float(model_profile["temperature"])
+    thinking_body = dict(model_profile.get("thinking_request_body") or {})
     run_home = Path(args.run_home)
     record_dir = run_home / "records"
     record_dir.mkdir(parents=True, exist_ok=True)
@@ -213,13 +229,15 @@ def main() -> int:
         "phase": args.phase,
         "protocol_digest": plan["protocol_digest"],
         "config_digest": plan["config_digest"],
+        "config_path": str(plan_path),
         "source_digest": plan["source_digest"][args.phase],
         "fixture_digest": case_doc["fixture_digest"],
         "started_at": datetime.now(timezone.utc).isoformat(),
         "status": "started",
         "comparability": case_doc["comparability"],
-        "model": {"model": MODEL_NAME, "endpoint": "https://api.minimax.chat/v1",
-                  "context_window": 53000, "max_output": OUTPUT_CAP, "temperature": 0},
+        "model": {"model": model_profile["model"], "endpoint": model_profile["endpoint"],
+                  "context_window": input_bound, "max_output": output_cap,
+                  "temperature": temperature, "thinking_request_body": thinking_body},
         "batch": {"batch_used_before": args.batch_used, "batch_cap": args.batch_cap,
                   "carried": args.carried, "ceiling": args.ceiling},
         "phases": [],
@@ -279,9 +297,13 @@ def main() -> int:
     effective = plan["config_manifest"]["resources"]["effective_limits"]
     cfg["limits"]["task_budget"] = dict(effective["task_budget"])
     cfg["limits"]["task_supervision"] = dict(effective["task_supervision"])
+    # 租约时长取冻结口径（两阶段相同）；故障案例一需要在进程终止后等待租约到期才能续跑。
+    cfg["limits"]["run_lease_seconds"] = float(effective["run_lease_seconds"])
+    lease_seconds = float(effective["run_lease_seconds"])
 
-    spec = models.register_runtime_model(model=MODEL_NAME, provider_key="minimax", base_url=endpoint,
-                                         api_key=key, context_window=53000, max_output=OUTPUT_CAP)
+    spec = models.register_runtime_model(model=model_profile["model"], provider_key=model_profile["provider_key"],
+                                         base_url=endpoint, api_key=key, context_window=input_bound,
+                                         max_output=output_cap)
     client = LocalClient()
     store = TaskStore()
     tasks = []
@@ -323,12 +345,12 @@ def main() -> int:
             raise RuntimeError("model call outside a declared phase")
         entry = {"stage": stage_name, "requests": 1}
         current = entry
-        measured = measure(kwargs["payload"])
+        measured = measure(kwargs["payload"], output_cap=output_cap, extra_body=thinking_body)
         # 预留口径：实测两次真实请求中，输入 token 约为 wire 字节的 1/3（13551 字节→4335 token，
         # 23340 字节→8092 token）。按 1/2.5 折算输入并叠加满额输出上限，保留约 1.25 倍输入余量；
         # 预留只用于准入判断，不改写实际计量。
-        reserve = math.ceil(measured["wire_bytes"] / 2.5) + OUTPUT_CAP
-        if measured["wire_bytes"] + 512 > INPUT_BOUND:
+        reserve = math.ceil(measured["wire_bytes"] / 2.5) + output_cap
+        if measured["wire_bytes"] + 512 > input_bound:
             raise RuntimeError("payload exceeds the declared input bound")
         if args.batch_used + total_tokens() + reserve > args.batch_cap:
             entry.update(status="not_admitted", reason="batch token cap would be exceeded",
@@ -373,12 +395,40 @@ def main() -> int:
         with httpx.Client(timeout=120, follow_redirects=False, trust_env=False,
                            event_hooks={"request": [guard], "response": [receive]}) as transport:
             def ctor(**kwargs):
-                return original_ctor(**{**kwargs, "api_key": key, "base_url": endpoint,
+                # 两阶段完全相同：关闭思考写在构造期的 extra_body 里，
+                # 后续的结构化封装会把它与 reasoning_split 合并后一起发出。
+                extra = dict(kwargs.pop("extra_body", None) or {})
+                extra.update(thinking_body)
+                return original_ctor(**{**kwargs, "extra_body": extra, "api_key": key, "base_url": endpoint,
                                         "http_client": transport, "max_retries": 0, "streaming": False,
-                                        "temperature": 0, "max_tokens": OUTPUT_CAP, "timeout": 120})
+                                        "temperature": temperature, "max_tokens": output_cap, "timeout": 120})
 
             models.ChatOpenAI = ctor
             modelcall.call_model = call
+
+            if args.case.startswith("M2-FAULT"):
+                # 故障案例按冻结的注入与复核口径执行：采集者提供输入、注入与观察，
+                # 不替任一阶段创建内部 Job，也不补写交付。
+                import p06_fault_flows
+
+                grant = preauth.register(
+                    scope=["model." + spec.key, "tool.read_file.*", "tool.read_file_chunk.*",
+                           "tool.write_file.*", "tool.summarize_sales_csv.*"],
+                    max_calls=16,
+                    expires_at=(datetime.now(timezone.utc) + timedelta(hours=4)).isoformat(),
+                    source=f"Owner-authorized P06 frozen fault case {args.case} {args.phase}")
+                record["evidence"]["preauth_scope"] = list(grant.scope)
+                record["evidence"]["workspace"] = str(workspace)
+                stage_name = "fault"
+                save()
+                outcome = p06_fault_flows.run_flow(args.case, {
+                    "client": client, "store": store, "projects": projects, "grant": grant,
+                    "model_key": spec.key, "workspace": workspace, "run_home": str(run_home),
+                    "ap_home": os.environ["AP_HOME"], "lease_seconds": lease_seconds})
+                record["evidence"]["fault_flow"] = outcome
+                record["status"] = "recorded"
+                save()
+                raise FaultCaseDone()
 
             fixture_doc = json.loads(
                 (REPO / "docs/eval/one-agent-upgrade/M2" / case_doc["fixture"]).read_text(encoding="utf-8"))
@@ -586,7 +636,19 @@ def main() -> int:
             record["evidence"]["written_files"] = sorted(
                 p.relative_to(workspace).as_posix() for p in workspace.rglob("*") if p.is_file()
                 and p.relative_to(workspace).as_posix() not in files)
+            if args.case.startswith("M2-CODE"):
+                # 业务判定由同一份独立业务检查给出（两阶段同一实现、同一口径）；
+                # 阶段自带的固定检查结论只作补充证据留在记录里。
+                independent = run_independent_check(plan_path, case_doc, workspace)
+                record["evidence"]["independent_check"] = independent
+                if independent.get("error"):
+                    record["status"] = "independent_check_unusable"
+                    record["error"] = independent["error"]
+                    save()
+                    return 17
             record["status"] = "recorded"
+    except FaultCaseDone:
+        pass
     except RuntimeError as exc:
         record["status"] = "stopped"
         record["error"] = f"{type(exc).__name__}: {exc}"
@@ -633,6 +695,40 @@ def planning_corrections(store, job_id: str) -> int:
     return max(0, max(sequences, default=1) - 1)
 
 
+def run_independent_check(plan_path: Path, case_doc: dict, workspace: Path) -> dict:
+    """Judge one phase's artifacts with the frozen independent business check.
+
+    The checker is verified against the digest frozen in the configuration before
+    it is used, so an edit to the checker can never silently change a judgement.
+    The checker itself never imports the product, never calls a model and never
+    rewrites the artifacts, so the same implementation judges both phases.
+    """
+    block = case_doc.get("independent_check") or {}
+    implementation = REPO / block.get("implementation", "")
+    frozen_digest = block.get("implementation_digest")
+    try:
+        actual_digest = sha_bytes(implementation.read_bytes())
+    except OSError as exc:
+        return {"verdict": "unknown", "implementation": block.get("implementation"),
+                "implementation_digest": None, "frozen_digest": frozen_digest,
+                "checks": [], "error": f"independent check implementation is unreadable: {exc}"}
+    if actual_digest != frozen_digest:
+        return {"verdict": "unknown", "implementation": block.get("implementation"),
+                "implementation_digest": actual_digest, "frozen_digest": frozen_digest,
+                "checks": [],
+                "error": "independent check implementation digest does not match the frozen value"}
+    sys.path.insert(0, str(REPO / "scripts"))
+    import p06_code_business_check
+
+    config = json.loads(plan_path.read_text(encoding="utf-8"))
+    try:
+        return p06_code_business_check.run_case(config, case_doc["case_id"], workspace)
+    except Exception as exc:  # noqa: BLE001 - 证据不足如实记 unknown
+        return {"verdict": "unknown", "implementation": block.get("implementation"),
+                "implementation_digest": actual_digest, "frozen_digest": frozen_digest,
+                "checks": [], "error": f"{type(exc).__name__}: {exc}"}
+
+
 def build_observation(record: dict, args, plan: dict, case_doc: dict) -> dict:
     """Map recorded evidence onto the frozen observation contract; unknown stays unknown."""
     evidence = record.get("evidence", {})
@@ -647,17 +743,24 @@ def build_observation(record: dict, args, plan: dict, case_doc: dict) -> dict:
     if record.get("status") == "recorded":
         verification = evidence.get("verification") or {}
         verdict = verification.get("verdict")
-        if args.case.startswith("M2-CODE"):
-            check = evidence.get("code_check") or {}
-            raw = check.get("verdict") or (check.get("result") or {}).get("verdict")
-            if args.phase == "baseline":
-                outcome = "unknown"
-                reason = "baseline fixed check cannot express this case's business criterion"
-            elif raw in {"passed", "failed"}:
+        if args.case.startswith("M2-FAULT"):
+            # 故障案例的结论由冻结复核点的实际证据汇总而来，不由系统自报。
+            flow = evidence.get("fault_flow") or {}
+            raw = flow.get("outcome")
+            if raw in {"passed", "failed"}:
                 outcome = raw
             else:
                 outcome = "unknown"
-                reason = "isolated check produced no verdict"
+                reason = "fault review points did not settle"
+        elif args.case.startswith("M2-CODE"):
+            # 业务判定口径两阶段相同：同一份独立业务检查实现给出结论。
+            independent = evidence.get("independent_check") or {}
+            raw = independent.get("verdict")
+            if raw in {"passed", "failed"}:
+                outcome = raw
+            else:
+                outcome = "unknown"
+                reason = "independent business check produced no verdict"
         elif args.case.startswith("M2-DATA"):
             outcome = verdict if verdict in {"passed", "failed"} else "unknown"
             if outcome == "unknown":
@@ -676,6 +779,11 @@ def build_observation(record: dict, args, plan: dict, case_doc: dict) -> dict:
         outcome = "unknown"
         reason = ("baseline fixed check cannot express this case's business criterion "
                   "(declared incomparable at freeze time)")
+    elif args.case.startswith("M2-FAULT"):
+        # 注入没有走完，证据不足：不能据此判定产品失败，也不能判通过。
+        outcome = "unknown"
+        reason = (f"fault flow did not complete: status={record.get('status')}"
+                  + (f", error={record.get('error')}" if record.get("error") else ""))
     else:
         outcome = "failed"
         reason = (f"phase did not deliver: status={record.get('status')}"

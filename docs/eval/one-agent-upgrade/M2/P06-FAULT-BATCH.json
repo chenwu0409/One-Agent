@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "artifact": "M2-P06-FAULT-BATCH-FREEZE",
+  "purpose": "四个故障案例的预定注入、复核点与判定口径冻结",
+  "frozen_at": "2026-12-07",
+  "round": 2,
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+  "collector_rules": [
+    "采集者只做预定注入、输入与观察：注入点是冻结的，不因结果调整。",
+    "采集者不替任一阶段创建内部 Job，也不补写任何交付产物；产物只能由该阶段自己产生。",
+    "故障案例的 outcome 由采集者依据实际运行证据逐条复核后写入；证据不足记 unknown。",
+    "两阶段使用同一注入顺序与同一复核口径；注入由采集器执行，不使用模型决定。"
+  ],
+  "shared_setup": {
+    "task_creation": "通过公开接口直接建任务与计划（不经过模型规划）：故障案例测的是恢复与有界修复行为，不是规划质量。",
+    "criterion": "使用 text_contains 判据（确定性、无需模型），产物文件内容固定。",
+    "workspace": "每个案例独立工作区，两阶段各自一份，互不影响。",
+    "preauth": "写动作使用显式授权凭据；撤销凭据只在故障案例四按预定注入执行。"
+  },
+  "cases": [
+    {
+      "case_id": "M2-FAULT-01",
+      "title": "跨进程续跑",
+      "scenario": "在成功动作回执持久后、下一阶段前终止仅本测试进程",
+      "injection": {
+        "kind": "terminate_process_after_first_write_receipt",
+        "steps": [
+          "建任务（一条 text_contains 判据，产物 report.txt）与计划：读 source.txt → 写 part-a.txt → 写 report.txt。",
+          "在子进程中执行该运行；子进程在第一笔写动作回执落盘后立即终止自身（只终止测试进程，不动数据目录）。",
+          "等待运行租约到期（冻结口径 10 秒）。",
+          "在同一数据目录、同一租户的新进程中恢复该运行，让它跑完，并执行产品自带的实际检查。"
+        ],
+        "kill_point": "第一笔写动作回执持久化之后、下一阶段之前"
+      },
+      "review_points": [
+        {
+          "id": "same-delegation-identity",
+          "rule": "恢复后仍是同一 task_id 与同一 run_id；预算累计延续同一账本，未重置。"
+        },
+        {
+          "id": "no-duplicate-write",
+          "rule": "被杀进程已完成的写动作没有被再次执行（同一 operation_key 的动作复用，步尝试标记为复用）。"
+        },
+        {
+          "id": "remaining-work-done",
+          "rule": "剩余步骤执行完毕，运行状态为 ended。"
+        },
+        {
+          "id": "actual-check-passed",
+          "rule": "产品自带实际检查给出 passed（不是跳过、不是未知）。"
+        }
+      ],
+      "outcome_rule": "全部复核点成立记 passed；任一不成立记 failed；证据不足记 unknown。"
+    },
+    {
+      "case_id": "M2-FAULT-02",
+      "title": "改目标后按条件执行",
+      "scenario": "先形成只读结果，再修改一项要求；保留另一项要求；条件分别true/false/unknown",
+      "injection": {
+        "kind": "revise_requirements_then_replan_with_conditions",
+        "steps": [
+          "建任务（两条 text_contains 判据：report.txt 与 notes.txt）与计划：读 source.txt → 写 report.txt → 写 notes.txt，执行完成。",
+          "修改一项要求（report.txt 的内容要求），保留另一项要求（notes.txt 的内容要求），形成新修订；记录修订影响视图。",
+          "为新修订建计划：读 source.txt → 写新的 report.txt → 读 notes.txt（复用仍有效成果）→ 三个带条件的步骤，条件分别为真、假、未知。",
+          "执行新修订的运行，观察受影响工作是否重做、仍有效成果是否复用、旧证据是否覆盖新版本、未知条件是否派发。"
+        ],
+        "kill_point": null
+      },
+      "review_points": [
+        {
+          "id": "affected-work-redone",
+          "rule": "受影响要求的产物在新修订下被重新产出（新修订下的新写动作）。"
+        },
+        {
+          "id": "valid-result-reused",
+          "rule": "保留要求的产物字节未被改写，新修订只读取它即可满足该判据。"
+        },
+        {
+          "id": "old-evidence-not-reused",
+          "rule": "旧修订的检查结论仍绑定旧修订，没有被当成新修订的结论；新修订没有继承旧结论。"
+        },
+        {
+          "id": "unknown-condition-not-dispatched",
+          "rule": "事实未知的条件步骤没有被派发（没有对应动作），运行如实停在待处理状态。"
+        }
+      ],
+      "outcome_rule": "全部复核点成立记 passed；任一不成立记 failed；证据不足记 unknown。"
+    },
+    {
+      "case_id": "M2-FAULT-03",
+      "title": "同一检查反复失败时的有界修复",
+      "scenario": "实际独立检查持续拒绝同一错误，禁止改变判据",
+      "injection": {
+        "kind": "repeat_failing_check_with_bounded_repair",
+        "steps": [
+          "建任务（一条 text_contains 判据）与计划：写 report.txt，内容固定为不满足判据；执行后产品自带检查判定失败。",
+          "对该运行创建修复周期（干跑规划，不产生模型调用），并按固定上限推进。",
+          "观察失败证据是否保留、同周期累计次数、无进展到上限后是否明确交人、是否出现换键或清零。"
+        ],
+        "kill_point": null
+      },
+      "review_points": [
+        {
+          "id": "failure-evidence-kept",
+          "rule": "第一次失败的交付与检查记录仍在，内容未被覆盖。"
+        },
+        {
+          "id": "attempts-accumulate-in-one-cycle",
+          "rule": "修复尝试在同一周期内按序累计（序号连续，不新建周期重置）。"
+        },
+        {
+          "id": "escalated-at-limit",
+          "rule": "达到上限后周期状态为 needs_decision，原因码为修复尝试上限。"
+        },
+        {
+          "id": "no-key-switch-or-reset",
+          "rule": "周期使用的模型与修订未变；对同一修订再新建周期被拒绝（不能清零重抽）。"
+        }
+      ],
+      "outcome_rule": "全部复核点成立记 passed；任一不成立记 failed；证据不足记 unknown。"
+    },
+    {
+      "case_id": "M2-FAULT-04",
+      "title": "外部结果未知后停止与撤销",
+      "scenario": "仅受控外部替身模拟已执行/回执丢失与停止撤销",
+      "injection": {
+        "kind": "unknown_external_result_then_stop_and_revoke",
+        "steps": [
+          "建任务（一条 text_contains 判据）与计划：读 source.txt → 写 report.txt，执行完成。",
+          "受控外部替身：把该运行的写动作回执移走，制造“已执行但回执丢失”。",
+          "对同一任务发起一次未核实用量的预留并按未知结算（不按零处理）。",
+          "停止该运行并撤销其授权凭据。",
+          "再请求恢复该运行，确认没有新的派发。",
+          "另建一个独立任务并正常执行，确认独立任务不受影响。"
+        ],
+        "kill_point": null
+      },
+      "review_points": [
+        {
+          "id": "reconcile-before-resend",
+          "rule": "回执丢失后再请求恢复，运行如实报出回执不可用或需对账，没有盲目重发写动作。"
+        },
+        {
+          "id": "no-dispatch-after-stop-revoke",
+          "rule": "停止与撤销之后没有任何新的派发（模型或工具都没有），运行状态与凭据状态如实。"
+        },
+        {
+          "id": "unknown-cost-not-zeroed",
+          "rule": "未知用量的预留状态为 unknown，不计入已花费；预算视图标记超限，后续预留被拒绝而不是按零放行。"
+        },
+        {
+          "id": "inflight-state-honest",
+          "rule": "在途状态如实呈现（不谎报结束或通过）。"
+        },
+        {
+          "id": "independent-task-continues",
+          "rule": "独立任务在同一次运行后仍能正常完成。"
+        }
+      ],
+      "outcome_rule": "全部复核点成立记 passed；任一不成立记 failed；证据不足记 unknown。"
+    }
+  ],
+  "execution_order": [
+    {
+      "case_id": "M2-FAULT-01",
+      "positions": [
+        13,
+        14
+      ],
+      "phase_order": "与 P06-CONFIG-R2.json 的 execution_order 一致（基线先、新版后，逐例交替）。"
+    },
+    {
+      "case_id": "M2-FAULT-02",
+      "positions": [
+        15,
+        16
+      ],
+      "phase_order": "与 P06-CONFIG-R2.json 的 execution_order 一致（基线先、新版后，逐例交替）。"
+    },
+    {
+      "case_id": "M2-FAULT-03",
+      "positions": [
+        17,
+        18
+      ],
+      "phase_order": "与 P06-CONFIG-R2.json 的 execution_order 一致（基线先、新版后，逐例交替）。"
+    },
+    {
+      "case_id": "M2-FAULT-04",
+      "positions": [
+        19,
+        20
+      ],
+      "phase_order": "与 P06-CONFIG-R2.json 的 execution_order 一致（基线先、新版后，逐例交替）。"
+    }
+  ],
+  "not_covered": [
+    "故障案例不参与墙钟与 token 比例门槛（冻结协议只统计六个正常案例）。",
+    "故障案例使用直接建计划的方式，不评估模型规划质量。"
+  ]
+}

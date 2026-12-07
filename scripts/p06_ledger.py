@@ -15,7 +15,9 @@ from pathlib import Path
 
 M2 = Path(__file__).resolve().parents[1] / "docs/eval/one-agent-upgrade/M2"
 LEDGER_PATH = M2 / "P06-LEDGER.json"
-CEILING_TOTAL_TOKENS = 500000
+# 所有者于 2026-12-07 把评测额度上限提到 110 万（第一轮冻结值为 500000）。
+# 上限是授权事实，写在台账头部；entries 仍然只追加，不改写、不删除。
+CEILING_TOTAL_TOKENS = 1100000
 
 
 def load(path: Path | None = None) -> dict:

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "artifact": "M2-P06-SPEND-LEDGER",
   "purpose": "M2-P06 真实调用的实际支出累计台账（append-only，不清账、不改写）",
-  "ceiling_total_tokens": 500000,
+  "ceiling_total_tokens": 1100000,
   "opening_carried_tokens": 229428,
   "opening_note": "本批开始前从既往批次承接的累计用量（与 P06-CONFIG.json 的 carried_before_batch 同源）。",
   "entries": [
@@ -366,5 +366,6 @@
       "spent_total_after": 225231,
       "remaining_after": 45341
     }
-  ]
+  ],
+  "ceiling_note": "所有者于 2026-12-07 授权把评测额度上限提到 1100000（原 500000），变更发生在第二轮任何一次正式运行之前；entries 未改动。"
 }
