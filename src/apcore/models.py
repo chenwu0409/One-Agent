@@ -62,6 +62,7 @@ def register_runtime_model(
     display_name: str = "",
     context_window: int = 131072,
     max_output: int = 8192,
+    disable_thinking: bool = False,
 ) -> ModelSpec:
     """登记一个网页上临时添加的模型。
 
@@ -80,7 +81,7 @@ def register_runtime_model(
         price_cache_in=0.0,
         price_cache_write=0.0,
         local=provider_key == "ollama",
-        disable_thinking=False,
+        disable_thinking=disable_thinking,
         display_name=display_name or model,
         provider_key=provider_key,
         runtime=True,

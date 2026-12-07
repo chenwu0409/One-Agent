@@ -405,21 +405,25 @@ def test_reconciliation_does_not_equate_json_boolean_and_integer(setup,monkeypat
     import sys
     client,task,request,grant=setup
     payload=json.loads(proposal())
-    payload["steps"][0]["condition"]={"fact":"ready","equals":True}
+    # 条件事实必须是依赖祖先的精确键，写入步骤因此依赖一个读取步骤。
+    payload["steps"].insert(0,{"id":"read","objective":"读源文件","capability":"read_file",
+        "acceptance_ids":["criterion-1"],"inputs":{"path":{"kind":"literal","value":"source.txt"}}})
+    payload["steps"][1]["depends_on"]=["read"]
+    payload["steps"][1]["condition"]={"fact":"read.succeeded","equals":True}
     monkeypatch.setattr(sys.modules[__name__],"proposal",lambda:json.dumps(payload))
     ticket,plan=legacy_committed_window(task,request,monkeypatch)
-    assert type(plan.steps[0].condition.equals) is bool
+    assert type(plan.steps[1].condition.equals) is bool
     with TaskStore()._connection(write=True) as conn:
         operation,key="create_plan:"+task.task_id,"planning:"+ticket.job_id
         if location=="plan":
             data=json.loads(conn.execute("SELECT data FROM plans WHERE plan_id=?",(plan.plan_id,)).fetchone()[0])
-            data["steps"][0]["condition"]["equals"]=1
+            data["steps"][1]["condition"]["equals"]=1
             conn.execute("UPDATE plans SET data=? WHERE plan_id=?",(json.dumps(data),plan.plan_id))
         else:
             column="request_json" if location=="request" else "response_json"
             data=json.loads(conn.execute(f"SELECT {column} FROM requests WHERE operation=? AND request_key=?",(operation,key)).fetchone()[0])
             content=data[1] if location=="request" else data
-            content["steps"][0]["condition"]["equals"]=1
+            content["steps"][1]["condition"]["equals"]=1
             conn.execute(f"UPDATE requests SET {column}=? WHERE operation=? AND request_key=?",(json.dumps(data),operation,key))
     with pytest.raises(ServiceError) as error:
         client.create_planning_job(task.task_id,request)
