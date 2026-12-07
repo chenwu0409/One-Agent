@@ -27,6 +27,20 @@ eval/samples/auto/
 .idea/
 .vscode/
 
+# 第二个本地虚拟环境（隔离复现用；与 .venv/ 同类，不入库）
+.venv312/
+# 本地模型切换临时脚本（个人工具，与本仓无关）
+.sop_tmp_switch_m3.py
+
+# work/ 下的脚本是评测/复现入口（部分证据按 SHA 引用它们），要入库；
+# 但运行产物不入库：
+work/__pycache__/
+work/verify-crossprocess-*/
+work/b12-crossprocess-*/
+work/_b12_copy.sqlite
+work/_probe_patch.txt
+work/_enc_probe*.txt
+
 # 注意：.agent/ 下的 L0 宪法与 L1 账本（constitution/goal/decisions/progress/refuted/constraints）
 # 是项目资产，必须纳入版本管理——它们是最高层约束，改动应留痕。
 # 宪法条款提议台账（constitution_proposals.md）同样是资产：提议与确认都留痕。
