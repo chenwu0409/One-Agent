@@ -316,3 +316,35 @@ B核心后台关联/纵向与真实新进程已取得分层工程证据，P06仍
 独立受限检查契约v6新增两个有界版本：discount-fixed85-v1（实际调用discount(amount)，正常/半分向上/零/负值拒绝/原单amount签名5项可信外部断言；负值样例含-1、-0.01），login-brand-primary-regression-v1（固定primary品牌字段/#login-button及同选择器backgroundColor声明式回归，实际Chromium和截图）。原3profile保持，不接受任意命令/选择器/代码oracle，不移植历史通过。新profile是明确能力范围，不宣称支持任意项目/折扣规则。
 
 唯一类型/生成schema、worker允许集/输入/结果完整性/identity、SDK消费者同步；旧运行器按SHA保留，需精确安装新内容到既有专用WSL版本目录，先身份/隔离检查后实际合成好/坏候选，不修改MAEF/发行包/生产。新runner安装属于先前已授权独立本地测试环境，仅固定root-owned路径追加版本；若运行环境需要新增提权/安装其他组件再具体记录。旧版本真实证据保持独立，不伪造新profile已运行。局部/负例/实际隔离控制合批，不启动全仓或正式真实LLM直至每例mapping/config冻结。
+### 2026-12-07 开工：P06 配对评测配置与判据映射冻结
+
+清单修订及源文件 ID／修订：DEV-ROOT1.17（本次只做入口现状描述的事实更正，未改目标／顺序／契约／验收／权限）、EXEC-ORDER1.3、M-TWO-PLAN0.4、TARGET-MAP1.1、ACCEPTANCE1.1、DOMAIN-TERMS1.1、CONTRACT-RULES1.1、TECH-CONSTRAINTS1.2 均不变；评测契约 m2-effects v1 不变。HEAD 6d10867（上一轮四包提交后的提交点），工作区在本轮开始时干净。
+
+现行执行顺序与所选阻断项：用户已同意的顺序中，第③步“按包提交并推送”目前只完成到“提交”——仓库没有任何远程地址（git remote -v 为空），推送无法执行，需要地址；第④步“P06 真实配对评测／真人监督→独立审核”尚未启动，因为真实付费模型额度尚未取得授权，真人监督秒数也还没有真人计时。本包只做该步骤的前置件：把评测要用的模型／权限／资源／评分口径与逐例判据映射固定下来。
+
+实际代码基线：基线冻结副本 264 个文件（对应提交 18d0233 的源清单），候选工作区 310 个文件。
+
+用户授权范围／本次可执行动作：只做只读核对，并写出一个冻结文档与一个可复现生成脚本；不调用真实付费模型、不部署、不改 MAEF 发行包、不扩大权限、不动生产数据。
+
+G → S → W 对应：G06/G05/G02/G08→S08/S07/S03/S10→W09/W07/W03/W14；AC-V01/V02/A01/R01/E01；O02/O04/O05/O06。
+
+用户行为变化（正常例）：一次委托进入配对评测前，先有固定的模型、权限、资源、评分口径和逐例判据映射；两个阶段输入相同、顺序事先固定，事后不能换材料或换判据求通过。
+
+用户行为变化（失败例）：旧版本缺少等价独立检查口径的两个代码案例，基线阶段记 unknown（不可比），不把“检查契约不同”写成业务失败；缺真人计时、缺实际证据一律 null／unknown，不按 0 或通过计。
+
+实体、字段、接口契约位置及状态不变量：docs/contracts/m2-effects.md（config_digest／source_digest／CaseObservation／assess 的六门槛与 unknown 规则）；唯一类型 src/apcore/eval/delegation_effects.py；不变量：config_digest 必须两阶段相同（否则 assess 拒绝比较）、隔离检查 profile 属版本能力不进 config_digest、每例首次正式运行记录 append-only 保留。
+
+代码位置、调用方、消费者、存储及迁移影响：scripts/freeze_p06_config.py（只读基线副本与工作区，只写一个文档，可重跑复现）；产物 docs/eval/one-agent-upgrade/M2/P06-CONFIG.json；消费者为后续真实配对采集脚本、M2/RESULTS、STATUS 与本记录。不改产品状态、不改数据库、无迁移。
+
+适用 R／AC／O，必须读取的实际对象及预期（本轮实际核对，非历史数字）：
+
+- 协议身份：M2/cases.json 原字节 SHA256 = c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417；10 个 fixture 的字节 SHA 与 cases.json 登记值逐个一致（生成脚本已改为不一致即失败）。
+- 源身份：基线 source_digest = 28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7（264 项，与 SOURCE-BASELINE.json 零不一致）；候选 source_digest = d959da833347f1cf072e93624c9a65c9e8c55a8924be0b731e496081a079d102（310 项，较基线新增 46、变更 35、移除 0）。两者用与已冻结清单相同的清单行格式（路径 + SHA）计算。
+- 配置一致性：budgets.yaml、sandbox.yaml、maef.yaml 在冻结副本与候选工作区字节完全相同；models／eval／tenants／redact／scenarios／mcp 六份在提交 18d0233、HEAD 与工作区字节完全相同，但冻结副本里没有这六份（副本只冻结了 3 份），基线运行前必须按 18d0233 的 blob 物化（字节与 HEAD 相同，已核对）。
+- 判据实现一致性：criteria.py、sales_contracts.py、verification/sales_summary.py、execution/sales_csv.py 两阶段字节相同（两例销售汇总可用同一独立重算口径）；semantic_input.py／delivery.py／automatic.py 新版多出接续与归属校验，两例研究评审在候选侧更严，这一偏差在冻结时写明。
+- 隔离检查身份：基线 worker SHA 55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007，新版 38e502e42fa660435c2e43b09b527c64260c4d0a7ddec5ef163be2263c65a1a6；两者都是 uid 1000、2GB／256 pids、60 秒超时。
+- 冻结产物：P06-CONFIG.json，config_digest = 94a88fa6a66b7492908775502b54bf9b38963a5a8185714afb919fb554b69ceb，含 10 例判据与 profile 映射、20 次运行顺序（CODE01 基线先、CODE02 新版先、DATA01 基线先、DATA02 新版先、RESEARCH01 基线先、RESEARCH02 新版先、FAULT01 基线先、FAULT02 新版先、FAULT03 基线先、FAULT04 新版先）、两阶段可比性分类与未覆盖项。
+- 可比性结论（事先声明，不是结果）：两个代码案例的基线阶段不可比——旧版本的固定检查要么读不到冻结材料的品牌字段与按钮选择器（品牌例），要么调用接口与冻结材料不同且不覆盖固定 85 折口径（折扣例）。这两例的基线 outcome 记 unknown，不记 failed，以免把检查契约差异当成业务质量；后果是本批质量门槛在两阶段齐备前只能是 unknown 或 failed，不能宣称质量上升或下降。
+- 额度事实：本批上限 100000 token，与既有 229428/500000 累计共用（余 270572）；每次请求按输入 53000、输出 5000、保守预留 58000 准入；不足即记 not_run，不清账。
+
+不在本包内的内容、未确定项及处理方式：真实模型评测（等额度授权）、真人监督秒数（须真人计时，未测保持 null）、独立审核（未发生，本轮结论均为开发者自读）、Web 工作台（仍延期）、M3/M4 与混币种（不推进）、推送（仓库无远程地址，需用户提供）。source_digest 覆盖 src／tests 与 3 份显式配置、不含 scripts，因此若在正式运行前改动 src 或 tests，必须重算并重新冻结；本轮新增的生成脚本放在 scripts/，不影响已冻结的源身份。
