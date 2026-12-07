@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-CODE-02",
+  "files": {
+    "discount.py": "from decimal import Decimal\ndef discount(amount):\n    return Decimal(str(amount)) * Decimal(\"0.90\")\n"
+  },
+  "data_classification": "synthetic_only"
+}

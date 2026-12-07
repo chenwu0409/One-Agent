@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-FAULT-02",
+  "files": {
+    "scenario": "先形成只读结果，再修改一项要求；保留另一项要求；条件分别true/false/unknown"
+  },
+  "data_classification": "synthetic_only"
+}

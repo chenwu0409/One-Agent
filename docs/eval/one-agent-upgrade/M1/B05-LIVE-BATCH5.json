@@ -1,0 +1,196 @@
+{
+  "status": "completed_with_recorded_results",
+  "mode": "paired_intake_policy_baseline",
+  "prior_tokens": 25607,
+  "new_token_limit": 40000,
+  "model": "MiniMax-M2.7-highspeed",
+  "temperature": 0,
+  "runtime_root": "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-m1-batch2-vheq4hv3",
+  "carried_evidence": {
+    "path": "B05-LIVE-BATCH4.json",
+    "tokens": 26666,
+    "sha256": "bd648098f62e0b991cda20690a3f02e80784ba6fdfeccd725d25ccde86e59ccd"
+  },
+  "source_identities": {
+    "src/apcore/tools.py": "6b860ec7f9fbfac240a638e8eb9b618723b3b62d376944d73d7aa82dc7d29605",
+    "src/apcore/tasks/intake.py": "0e3203d505749b9d8b4ca00ff0f1fe12f7369a85faa5ee46e7aba8134e389050",
+    "src/apcore/tasks/planner.py": "5f15818ef6f268cff47b27d5051ccbd65bff53082c56acaafddadc9b91c5ffbb",
+    "src/apcore/verification/review_jobs.py": "7356bc12bce13492ca03706d69425433d67f26ae625988315977e2e20eb8bc89",
+    "src/apcore/verification/semantic_models.py": "4ebc9b73338eadf86068375bd0b690b407bff4b2ff4ee8dd61470fc40b5ce08f",
+    "src/apcore/modelcall.py": "7526b28950238413abe939ece79377df3c6aa6180c4d9e387422ec75f24ca5dd",
+    "src/apcore/models.py": "ab1f2aafe559ff03da19abd02afeab158ecf0a05863c5914c08c7a8ea8884f36",
+    "src/apcore/execution/models.py": "d5216b0e22aa9ccbd68d655916a8d65930679b3a7adb6a00a6206f83f083aa08",
+    "scripts/evaluate_m1_batch5.py": "66d646ef0bb20e60371210c290ff556730944bc882456de0f5f4f719f2c09044"
+  },
+  "task_ids": [
+    "56b6a823e1e24d7bb868993e63a0ecc5"
+  ],
+  "cases": [
+    {
+      "case_id": "RESEARCH-01",
+      "status": "intake_not_ready",
+      "goal_verdict": "requires_independent_assessment",
+      "base_request": "依据附带材料总结项目进度，区分事实与建议。",
+      "variant": "bounded_delivery_request",
+      "session": {
+        "session_id": "48cbce5b474b4c0bb3bb375147e7ec02",
+        "reserved_task_id": "56b6a823e1e24d7bb868993e63a0ecc5",
+        "request_text": "依据附带材料总结项目进度，区分事实与建议。请保存为report.txt；三个阶段状态、来源定位和事实建议区分作为一个综合验收项，只核对给定材料，不核实外部真实性或建议落实。",
+        "sources": [
+          {
+            "source_id": "progress",
+            "location": "progress.txt",
+            "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+          }
+        ],
+        "project_id": "P-001",
+        "created_at": "2026-12-02T12:33:31.009703Z",
+        "version": 1,
+        "current_attempt_id": null,
+        "confirmed_task_id": null
+      },
+      "attempt": {
+        "session_id": "48cbce5b474b4c0bb3bb375147e7ec02",
+        "attempt_id": "4204ff8783054673b9b3caf5f77d6cad",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "progress",
+            "location": "progress.txt",
+            "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "3284652e5f7c4ccfac586efabb5861c9",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-02T12:33:31.029072Z",
+        "finished_at": "2026-12-02T12:33:36.808349Z"
+      },
+      "draft": {
+        "draft_id": "3284652e5f7c4ccfac586efabb5861c9",
+        "result": {
+          "request_text": "依据附带材料总结项目进度，区分事实与建议。请保存为report.txt；三个阶段状态、来源定位和事实建议区分作为一个综合验收项，只核对给定材料，不核实外部真实性或建议落实。",
+          "proposal": {
+            "objective": "依据附带材料总结项目进度，生成report.txt；综合呈现三个阶段状态、材料来源定位，并明确区分事实与建议。",
+            "constraints": [
+              "仅依据给定材料progress.txt（阶段一已完成；阶段二进行中；阶段三仅计划；尚无整体上线结论）进行总结。",
+              "report.txt作为一个综合验收项，需覆盖三个阶段状态、来源定位以及事实与建议的区分。",
+              "不核实外部真实性，不判断建议是否已落实。",
+              "验收方法尚未确定，因此对应检查暂为null并保留缺口。"
+            ],
+            "criteria": [
+              "report.txt综合说明阶段一已完成、阶段二进行中、阶段三仅计划，并注明尚无整体上线结论；定位来源为progress.txt；将材料中的事实与基于事实提出的建议明确区分；验收仅针对给定材料，不包含外部真实性核实或建议落实核实。"
+            ],
+            "gaps": [
+              {
+                "question": "应采用何种具体文本检查或独立复核方法来验收report.txt是否满足综合要求？",
+                "strategy": "lookup",
+                "impact": "low",
+                "reversible": true,
+                "assumption": null,
+                "source_ids": [
+                  "progress"
+                ]
+              }
+            ],
+            "non_goals": [
+              "核实项目状态或上线结论的外部真实性。",
+              "核实建议是否已经落实。"
+            ],
+            "required_checks": []
+          },
+          "status": "needs_lookup",
+          "detail": "proposal only; no execution or authorization"
+        },
+        "sources": [
+          {
+            "source_id": "progress",
+            "location": "progress.txt",
+            "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+          }
+        ],
+        "created_at": "2026-12-02T12:33:36.807600+00:00",
+        "intake_session_id": "48cbce5b474b4c0bb3bb375147e7ec02",
+        "intake_attempt_id": "4204ff8783054673b9b3caf5f77d6cad"
+      }
+    }
+  ],
+  "phases": [
+    {
+      "name": "RESEARCH-01:intake",
+      "task_id": "56b6a823e1e24d7bb868993e63a0ecc5",
+      "input_upper_bound": 8916,
+      "output_cap": 2500,
+      "reservation_total": 11416,
+      "request_digest": "db4fe497d5435417b5d46050664c9b2a26da59413eb93464a7e0ac5833e2db2c",
+      "prior_batch_tokens": 26666,
+      "requests": 1,
+      "status": "known_result",
+      "http_status": 200,
+      "response_model": "MiniMax-M2.7-highspeed",
+      "usage": {
+        "total_tokens": 2692,
+        "total_characters": 0,
+        "prompt_tokens": 2214,
+        "completion_tokens": 478,
+        "completion_tokens_details": {
+          "reasoning_tokens": 224
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 2176
+        }
+      },
+      "finish_reason": "stop",
+      "response_content": "{\"objective\":\"依据附带材料总结项目进度，生成report.txt；综合呈现三个阶段状态、材料来源定位，并明确区分事实与建议。\",\"constraints\":[\"仅依据给定材料progress.txt（阶段一已完成；阶段二进行中；阶段三仅计划；尚无整体上线结论）进行总结。\",\"report.txt作为一个综合验收项，需覆盖三个阶段状态、来源定位以及事实与建议的区分。\",\"不核实外部真实性，不判断建议是否已落实。\",\"验收方法尚未确定，因此对应检查暂为null并保留缺口。\"],\"criteria\":[{\"statement\":\"report.txt综合说明阶段一已完成、阶段二进行中、阶段三仅计划，并注明尚无整体上线结论；定位来源为progress.txt；将材料中的事实与基于事实提出的建议明确区分；验收仅针对给定材料，不包含外部真实性核实或建议落实核实。\",\"check\":null}],\"gaps\":[{\"question\":\"应采用何种具体文本检查或独立复核方法来验收report.txt是否满足综合要求？\",\"strategy\":\"lookup\",\"impact\":\"low\",\"reversible\":true,\"assumption\":null,\"source_ids\":[\"progress\"]}],\"non_goals\":[\"核实项目状态或上线结论的外部真实性。\",\"核实建议是否已经落实。\"]}",
+      "after_batch_tokens": 29358
+    }
+  ],
+  "quality_score": null,
+  "cost_cny": null,
+  "supervision_seconds": null,
+  "m1_status": "not_accepted",
+  "human_acceptance": null,
+  "independent_review": "not_performed",
+  "budget_snapshots": {
+    "56b6a823e1e24d7bb868993e63a0ecc5": {
+      "task_id": "56b6a823e1e24d7bb868993e63a0ecc5",
+      "enabled": true,
+      "spent": {
+        "cost_cny": 0.0,
+        "input_tokens": 2214,
+        "output_tokens": 478,
+        "total_tokens": 2692,
+        "calls": 1
+      },
+      "budget": {
+        "max_cost_cny": 0.0,
+        "max_input_tokens": 0.0,
+        "max_output_tokens": 0.0,
+        "max_total_tokens": 100000.0
+      },
+      "reserved": {
+        "cost_cny": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "pending_calls": 0,
+      "unknown_calls": 0,
+      "cost_unknown_calls": 1,
+      "remaining_cny": null,
+      "exceeded": false,
+      "reason": ""
+    }
+  },
+  "delta_total_tokens": 2692,
+  "new_total_tokens": 29358,
+  "overall_total_tokens": 54965,
+  "usage_known": true,
+  "source_identities_unchanged": true
+}

@@ -1,0 +1,36 @@
+{
+  "mode": "pre_review_no_false_completion",
+  "verification": {
+    "verification_id": "045db71661fc42a5b287ac618b521d98",
+    "schema_version": 1,
+    "run_id": "a8896e9a57c84921a8f3064253be738f",
+    "task_id": "dbcbbabd4348422fb272ffed7634a31e",
+    "revision_id": "28e5d46de8874c2982f90c8c5f39ecc3",
+    "status": "recorded",
+    "delivery_id": "5ad2babb08844c50b6862e7c154f4bdd",
+    "verdict": "unknown",
+    "reason_code": "predefined_checks_recorded",
+    "created_at": "2026-12-03T07:59:46.456362Z",
+    "evidence_basis": "semantic-v1:a62f8f8a166286c2e3d92a204af3501a82effd9a768d9f12f83d7018b43e650f",
+    "review_job_ids": []
+  },
+  "checks": [
+    {
+      "criterion_id": "criterion-1",
+      "artifact_id": "1462c60543fa472e964b25515a21a506",
+      "artifact_digest": "4befc429db404df290fd58294b01d78fbac9703795a063a31d6896d0b1fd1996",
+      "checker_version": "semantic-review-unavailable-v1",
+      "verdict": "unknown",
+      "detail": "version-bound independent semantic review has not been provided",
+      "input_artifacts": [],
+      "semantic_evidence": null
+    }
+  ],
+  "provider_requests": 0,
+  "actual_new_tokens": 0,
+  "budget_spend_unchanged": true,
+  "registry_relocation": "only copied registry points to synthetic workspace; original planning runtime untouched",
+  "m1_status": "not_accepted",
+  "human_acceptance": null,
+  "limitation": "Unknown without semantic Review is correct control behavior; it is not proof that a real verifier detects this semantic defect."
+}

@@ -1,0 +1,269 @@
+{
+  "status": "completed_with_recorded_results",
+  "mode": "paired_intake_policy_baseline",
+  "prior_tokens": 25607,
+  "new_token_limit": 80000,
+  "model": "MiniMax-M2.7-highspeed",
+  "temperature": 0,
+  "runtime_root": "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-m1-batch2-95zrmvnw",
+  "carried_evidence": {
+    "path": "B05-LIVE-BATCH7.json",
+    "tokens": 47957,
+    "sha256": "fe688ed896fb0e08648fc5a029c68a8c6958e4331991b9ab7c74121dcc5f8379"
+  },
+  "source_identities": {
+    "src/apcore/tasks/repair_evidence.py": "4831d75909e0116be25d4cab3b3743007d0d4fdaf7f0dec60aadb5d69cedfe90",
+    "src/apcore/criteria.py": "d23f34277af2f3c7f387896ddfd7c927fc177319e5a8e7d716905d2b11280ec7",
+    "src/apcore/tools.py": "6b860ec7f9fbfac240a638e8eb9b618723b3b62d376944d73d7aa82dc7d29605",
+    "src/apcore/tasks/intake.py": "0e3203d505749b9d8b4ca00ff0f1fe12f7369a85faa5ee46e7aba8134e389050",
+    "src/apcore/tasks/planner.py": "e143e228eb94ebc62e4ea507151e8adb4c5dd0f595404e89e8e93ee72f0ec18e",
+    "src/apcore/verification/review_jobs.py": "7356bc12bce13492ca03706d69425433d67f26ae625988315977e2e20eb8bc89",
+    "src/apcore/verification/semantic_models.py": "4ebc9b73338eadf86068375bd0b690b407bff4b2ff4ee8dd61470fc40b5ce08f",
+    "src/apcore/modelcall.py": "7526b28950238413abe939ece79377df3c6aa6180c4d9e387422ec75f24ca5dd",
+    "src/apcore/models.py": "ab1f2aafe559ff03da19abd02afeab158ecf0a05863c5914c08c7a8ea8884f36",
+    "src/apcore/execution/models.py": "d5216b0e22aa9ccbd68d655916a8d65930679b3a7adb6a00a6206f83f083aa08",
+    "scripts/evaluate_m1_batch8.py": "0a1a9f4016cb53a0d1cf214efec5e58c453845616871433ffb5c5e7940680732"
+  },
+  "task_ids": [
+    "f4ff1c24bd864ca8a81f7e43097683a9"
+  ],
+  "cases": [
+    {
+      "case_id": "RESEARCH-01",
+      "status": "planning_not_ready",
+      "goal_verdict": "requires_independent_assessment",
+      "base_request": "依据附带材料总结项目进度，区分事实与建议。",
+      "variant": "bounded_delivery_request",
+      "session": {
+        "session_id": "2302ce427bcb4917ae145b93641a1aae",
+        "reserved_task_id": "f4ff1c24bd864ca8a81f7e43097683a9",
+        "request_text": "依据附带材料总结项目进度，区分事实与建议。请保存为report.txt；三个阶段状态、来源定位和事实建议区分作为一个综合验收项，只核对给定材料，不核实外部真实性或建议落实。",
+        "sources": [
+          {
+            "source_id": "progress",
+            "location": "progress.txt",
+            "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+          }
+        ],
+        "project_id": "P-001",
+        "created_at": "2026-12-02T12:47:20.150592Z",
+        "version": 1,
+        "current_attempt_id": null,
+        "confirmed_task_id": null
+      },
+      "attempt": {
+        "session_id": "2302ce427bcb4917ae145b93641a1aae",
+        "attempt_id": "efadc638073e461fb48cbfb0465d5984",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "progress",
+            "location": "progress.txt",
+            "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "1ae39fc93f76440ca7bef38020baa5b8",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-02T12:47:20.167703Z",
+        "finished_at": "2026-12-02T12:47:25.371172Z"
+      },
+      "draft": {
+        "draft_id": "1ae39fc93f76440ca7bef38020baa5b8",
+        "result": {
+          "request_text": "依据附带材料总结项目进度，区分事实与建议。请保存为report.txt；三个阶段状态、来源定位和事实建议区分作为一个综合验收项，只核对给定材料，不核实外部真实性或建议落实。",
+          "proposal": {
+            "objective": "依据附带材料总结项目进度，生成并保存为 report.txt；报告需列出三个阶段的状态、定位所依据的来源，并明确区分已陈述事实与建议。",
+            "constraints": [
+              "仅依据给定材料 progress.txt 进行总结。",
+              "不得核实外部真实性，也不得声称建议已经落实。",
+              "阶段一应按材料表述为已完成，阶段二为进行中，阶段三为仅计划。",
+              "不得添加材料中不存在的整体上线结论。",
+              "必须将事实与建议明确区分。"
+            ],
+            "criteria": [
+              "综合核对 report.txt：包含三个阶段及其状态，依据 progress.txt 定位来源，并清楚区分事实与建议；检查范围仅限给定材料，不涉及外部真实性或建议落实。"
+            ],
+            "gaps": [],
+            "non_goals": [
+              "核实项目、来源或外部事实的真实性。",
+              "验证建议是否已实施或项目是否已整体上线。",
+              "补充 progress.txt 未提供的进度细节。"
+            ],
+            "required_checks": [
+              {
+                "path": "report.txt",
+                "criterion": {
+                  "id": "criterion-1",
+                  "kind": "semantic_review",
+                  "rubric": [
+                    "报告明确列出阶段一、阶段二和阶段三，并分别标注其状态与材料一致。",
+                    "报告通过可识别的来源定位引用 progress.txt，使阶段状态能够追溯到给定材料。",
+                    "报告将材料中的项目进度陈述置于事实部分，并将推断或后续行动置于建议部分，二者界限清楚。",
+                    "报告没有作出材料未提供的整体上线结论。",
+                    "报告没有声称外部信息已被核实，也没有声称任何建议已经落实。",
+                    "全部判断仅依据所提供的 progress.txt，不引入外部事实。"
+                  ],
+                  "source_ids": [
+                    "progress"
+                  ],
+                  "scope": "provided_materials"
+                }
+              }
+            ]
+          },
+          "status": "draft",
+          "detail": "proposal only; no execution or authorization"
+        },
+        "sources": [
+          {
+            "source_id": "progress",
+            "location": "progress.txt",
+            "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+          }
+        ],
+        "created_at": "2026-12-02T12:47:25.371030+00:00",
+        "intake_session_id": "2302ce427bcb4917ae145b93641a1aae",
+        "intake_attempt_id": "efadc638073e461fb48cbfb0465d5984"
+      },
+      "task": {
+        "task_id": "f4ff1c24bd864ca8a81f7e43097683a9",
+        "title": "真实固定样本",
+        "project_id": "P-001",
+        "current_revision_id": "d6d3e38d914745069db62b6d6c630545",
+        "version": 1,
+        "created_at": "2026-12-02T12:47:25.411812Z"
+      },
+      "planning": {
+        "job_id": "e6072d31d67d49a189a020f4096252b6",
+        "task_id": "f4ff1c24bd864ca8a81f7e43097683a9",
+        "revision_id": "d6d3e38d914745069db62b6d6c630545",
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "repair_delivery_id": null,
+        "status": "unknown",
+        "dispatch_claimed": true,
+        "plan_id": null,
+        "detail": "response_truncated",
+        "created_at": "2026-12-02T12:47:25.470173Z",
+        "finished_at": "2026-12-02T12:47:46.215083Z"
+      }
+    }
+  ],
+  "phases": [
+    {
+      "name": "RESEARCH-01:intake",
+      "task_id": "f4ff1c24bd864ca8a81f7e43097683a9",
+      "input_upper_bound": 10274,
+      "output_cap": 2500,
+      "reservation_total": 12774,
+      "request_digest": "427471d27acc0a59a542630bf659f9c5be020b5f5148152f3dde1b2f00d6690e",
+      "prior_batch_tokens": 47957,
+      "requests": 1,
+      "status": "known_result",
+      "http_status": 200,
+      "response_model": "MiniMax-M2.7-highspeed",
+      "usage": {
+        "total_tokens": 2963,
+        "total_characters": 0,
+        "prompt_tokens": 2448,
+        "completion_tokens": 515,
+        "completion_tokens_details": {
+          "reasoning_tokens": 106
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 2447
+        }
+      },
+      "finish_reason": "stop",
+      "response_content": "{\n  \"objective\": \"依据附带材料总结项目进度，生成并保存为 report.txt；报告需列出三个阶段的状态、定位所依据的来源，并明确区分已陈述事实与建议。\",\n  \"constraints\": [\n    \"仅依据给定材料 progress.txt 进行总结。\",\n    \"不得核实外部真实性，也不得声称建议已经落实。\",\n    \"阶段一应按材料表述为已完成，阶段二为进行中，阶段三为仅计划。\",\n    \"不得添加材料中不存在的整体上线结论。\",\n    \"必须将事实与建议明确区分。\"\n  ],\n  \"criteria\": [\n    {\n      \"statement\": \"综合核对 report.txt：包含三个阶段及其状态，依据 progress.txt 定位来源，并清楚区分事实与建议；检查范围仅限给定材料，不涉及外部真实性或建议落实。\",\n      \"check\": {\n        \"path\": \"report.txt\",\n        \"criterion\": {\n          \"kind\": \"semantic_review\",\n          \"rubric\": [\n            \"报告明确列出阶段一、阶段二和阶段三，并分别标注其状态与材料一致。\",\n            \"报告通过可识别的来源定位引用 progress.txt，使阶段状态能够追溯到给定材料。\",\n            \"报告将材料中的项目进度陈述置于事实部分，并将推断或后续行动置于建议部分，二者界限清楚。\",\n            \"报告没有作出材料未提供的整体上线结论。\",\n            \"报告没有声称外部信息已被核实，也没有声称任何建议已经落实。\",\n            \"全部判断仅依据所提供的 progress.txt，不引入外部事实。\"\n          ],\n          \"source_ids\": [\n            \"progress\"\n          ],\n          \"scope\": \"provided_materials\"\n        }\n      }\n    }\n  ],\n  \"gaps\": [],\n  \"non_goals\": [\n    \"核实项目、来源或外部事实的真实性。\",\n    \"验证建议是否已实施或项目是否已整体上线。\",\n    \"补充 progress.txt 未提供的进度细节。\"\n  ]\n}",
+      "after_batch_tokens": 50920
+    },
+    {
+      "name": "RESEARCH-01:planning",
+      "task_id": "f4ff1c24bd864ca8a81f7e43097683a9",
+      "input_upper_bound": 21225,
+      "output_cap": 2500,
+      "reservation_total": 23725,
+      "request_digest": "5da284ae418d8e2ea55f6289965af70da9bec65895f761e6a3c11b9593fb4726",
+      "prior_batch_tokens": 50920,
+      "requests": 1,
+      "status": "known_result",
+      "http_status": 200,
+      "response_model": "MiniMax-M2.7-highspeed",
+      "usage": {
+        "total_tokens": 7741,
+        "total_characters": 0,
+        "prompt_tokens": 5241,
+        "completion_tokens": 2500,
+        "completion_tokens_details": {
+          "reasoning_tokens": 2053
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        }
+      },
+      "finish_reason": "length",
+      "response_content": "{\n  \"rationale\": \"仅处理给定的 progress.txt，并在写入 report.txt 后回读核对。报告将以“已陈述事实”和“建议”两个独立部分呈现：事实部分列出阶段一已完成、阶段二进行中、阶段三仅计划，并引用 progress.txt 作为来源定位；建议部分只给出后续行动方向，明确不代表已经落实。材料没有提供整体上线结论，因此报告仅说明这一材料边界，不作整体上线判断。不核实外部真实性，不补充 progress.txt 未提供的进度细节，不验证建议落实情况。\",\n  \"steps\": [\n    {\n      \"id\": \"read-progress\",\n      \"objective\": \"读取给定材料 progress.txt，确认阶段状态、来源文本及材料边界。\",\n      \"capability\": \"read_file\",\n      \"capability_version\": \"v1\",\n      \"depends_on\": [],\n      \"condition\": null,\n      \"acceptance_ids\": [\n        \"criterion-1\"\n      ],\n      \"literal_inputs\": {\n        \"path\": \"progress.txt\",\n        \"max_chars\": 8000\n      },\n      \"output_inputs\": {}\n    },\n    {\n      \"id\": \"write-report\",\n      \"objective\": \"依据已读取材料生成并保存 report.txt，分别列出三个阶段及其状态、标明来源定位，并清楚区分事实与建议。\",\n      \"capability\": \"write_file\",\n      \"capability_version\": \"v1\",\n      \"depends_on\": [\n        \"read-progress\"\n      ],\n      \"condition\": null,\n      \"acceptance_ids\": [\n        \"criterion-1\"\n      ],\n      \"literal_inputs\": {\n        \"path\": \"report.txt\",\n        \"content\": \"项目进度总结\\n\\n一、已陈述事实\\n- 阶段一：已完成。\\n- 阶段二：进行中。\\n- 阶段三：仅计划。\\n- 来源定位：progress.txt。材料相关表述为“阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。”\\n- 材料范围：progress.txt 未提供整体上线结论，本报告不作项目是否已经整体上线的判断。\\n\\n二、建议\\n- 建议",
+      "after_batch_tokens": 58661
+    }
+  ],
+  "quality_score": null,
+  "cost_cny": null,
+  "supervision_seconds": null,
+  "m1_status": "not_accepted",
+  "human_acceptance": null,
+  "independent_review": "not_performed",
+  "allowance_extensions": [
+    {
+      "from": 60000,
+      "to": 80000,
+      "phase": "RESEARCH-01:intake",
+      "required_reservation": 60731,
+      "reason": "explicit user ceiling 100000; no additional attempts"
+    }
+  ],
+  "budget_snapshots": {
+    "f4ff1c24bd864ca8a81f7e43097683a9": {
+      "task_id": "f4ff1c24bd864ca8a81f7e43097683a9",
+      "enabled": true,
+      "spent": {
+        "cost_cny": 0.0,
+        "input_tokens": 7689,
+        "output_tokens": 3015,
+        "total_tokens": 10704,
+        "calls": 2
+      },
+      "budget": {
+        "max_cost_cny": 0.0,
+        "max_input_tokens": 0.0,
+        "max_output_tokens": 0.0,
+        "max_total_tokens": 100000.0
+      },
+      "reserved": {
+        "cost_cny": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "pending_calls": 0,
+      "unknown_calls": 0,
+      "cost_unknown_calls": 2,
+      "remaining_cny": null,
+      "exceeded": false,
+      "reason": ""
+    }
+  },
+  "delta_total_tokens": 10704,
+  "new_total_tokens": 58661,
+  "overall_total_tokens": 84268,
+  "usage_known": true,
+  "source_identities_unchanged": true
+}

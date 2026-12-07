@@ -1,0 +1,26 @@
+{
+  "purpose": "Final B03 related source/test/config content identities; not a full-suite snapshot",
+  "head": "18d023310f1c204dd569a1d09828f6eb08b88a32",
+  "files": {
+    "src/apcore/sales_contracts.py": "c4a754221d279af175c5358f07dbdcc8451ccfd3d27f38bbf0d532f79c65c455",
+    "src/apcore/execution/sales_csv.py": "da231d75a0f7deccbb705dcb93ac70f86c6821e09ee33633ff2271859fb5b0cd",
+    "src/apcore/verification/sales_summary.py": "51a7e877fefa778123f90d0ea87da21f1d3bd0dfa347af4f6f412a0e03e44151",
+    "src/apcore/criteria.py": "ef94d2629c461f88e64a1b58c78222aa0b902bf046f81f53a6df2b22cd008362",
+    "src/apcore/tools.py": "01a81031a095cf58ab2f7643449a9f63002b9d45bd819c88166eb87db7d86e7b",
+    "src/apcore/capabilities.py": "be0ffbe40d5d7565d835152bd495485704ef5da09db276f3760313d5ea721f47",
+    "src/apcore/execution/tools.py": "3977a72de45fd05670d87fdfe9030c7ee81b498c452bcbc4f1b2d9fd11384f1e",
+    "src/apcore/execution/legacy.py": "d85744a126b3b1ff8f39d62f54785a21079f2269ff1182f2410773c81992fd7f",
+    "src/apcore/execution/langchain_agent.py": "1230ed2bfe1f485049c44af1e6412ae497db49c3e7d70809eb417052310270f0",
+    "src/apcore/verification/artifacts.py": "aec3ddb8e7eb373fe82b08be3c06202c3584dba97bc085ea3728999283563fd9",
+    "src/apcore/verification/review_evidence.py": "8c18662e561ba8f6de86e15496f993372d17eab524ae3f41dfa0131e7e389728",
+    "src/apcore/verification/delivery.py": "6f083fc7a9709e614e673c7e27d67f105b772459b8aaf9a2ac52f983e81324f5",
+    "src/apcore/eval/task_readiness.py": "18b631e12acc9c6a804e1e7831ee3b1feb6a1608aaf591a56355ea4b60da8927",
+    "src/apcore/static/task-workbench.js": "a4e878eb12d130099b8bb29fa01fc6028b08439621cf6a10c138fa5cd310f34e",
+    "config/sandbox.yaml": "0e8fdaf2306831a1d12a2dd9a54b620e94d0010e4413492fffe67b6e2f6b6aa7",
+    "tests/test_sales_csv.py": "6cb178ebaa19efc44598bec6518389ef306912c62d8e0f372ae338725fe9fdbb",
+    "tests/test_capabilities.py": "59b5b04ca50275e9e35f29063b110f06804d1e4ab34d7743e14ffaf6ddb2a9f5",
+    "tests/test_task_api.py": "d21f3b06c63b4e1980cbfd25c403199ceff86bf52be8693f8b4d3fb70119f79b",
+    "tests/test_semantic_review_delivery.py": "9560597230bb98382d8b99475230c48c915dd7b777eb4ea6730d1cfe7f8320ce",
+    "tests/test_m1_readiness.py": "4d0f6d8677c5d72de4792afdac8a31354fe69f32c46bf7901e96421697be1a4d"
+  }
+}

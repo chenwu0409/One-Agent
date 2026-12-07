@@ -1,0 +1,24 @@
+{
+  "run_id": "P02-INTAKE-LOOKUP-DELTA",
+  "session_id": 62454,
+  "exit_code": 0,
+  "finished_at": "2026-12-04T19:10:11.988784+00:00",
+  "tests": 16,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "seconds": 134.942,
+  "input_count": 361,
+  "changed_inputs": [],
+  "source_unchanged": true,
+  "input_snapshot": "P02-INTAKE-LOOKUP-DELTA-INPUTS.json",
+  "report_sha256": "92e51e1aac6c5c7fbee0f959cd65eb77cb8bdc353ea940dfaacc3522ea77f72b",
+  "real_model_tokens_added": 0,
+  "independent_review": "not_run",
+  "reused": "P02-INTAKE-LOOKUP original 54 passed; unrelated original consumers reused, overlaps not summed.",
+  "limitations": [
+    "Synthetic interpretation, actual native files/receipts/new child process and real HTTP/SDK contracts.",
+    "Only explicitly disclosed local UTF8 text lookup; CSV needs existing explicit business method.",
+    "Editable targets/A-B acceptance/effects/independent review still incomplete."
+  ]
+}

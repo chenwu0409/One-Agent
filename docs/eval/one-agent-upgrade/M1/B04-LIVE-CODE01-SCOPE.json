@@ -1,0 +1,415 @@
+{
+  "status": "recorded",
+  "runtime_root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-181fd39fc38c4f6fb364f9ad6771619d",
+  "source_identities": {
+    "src\\apcore\\api.py": "e2a39809d72fe21b29b432d4cfed20405e9734d0f149436b28429db0f520b031",
+    "src\\apcore\\approvals.py": "871496cfd562478beae96c4b8d6b4ad07eda80952808c7bae4f4bc7b112ec673",
+    "src\\apcore\\audit.py": "6b2ff1c68ecd525b442c66258bb2de5456060b16aab33d62a76e3d24aa3a57dd",
+    "src\\apcore\\backup.py": "64a93e51fa941e493c3bc29ec713f84737cf61021f8d6373a4e12993fcc0094e",
+    "src\\apcore\\budget.py": "15d9b50b5f47a5171737c9d3b216b133c0cf4597181f4a4696c2db069e9089e9",
+    "src\\apcore\\cancel.py": "8b12d780e11712f34162516e70da28ced4939d124542d8a28953c30a704da9a6",
+    "src\\apcore\\capabilities.py": "be0ffbe40d5d7565d835152bd495485704ef5da09db276f3760313d5ea721f47",
+    "src\\apcore\\catalog.py": "aae80db3d971771cd645144ddd0d02913d7c4ff8fd2c57a2650f85e372cf3ec0",
+    "src\\apcore\\cli.py": "42cc609a1e96ded783f1cde33b2bc5aded0820278bbe0f0cc0696db963e2449b",
+    "src\\apcore\\code_check_contracts.py": "48268045d5aada9f7ec8293924647ca97fd907d14f3ed5b89b2d36431b9324d4",
+    "src\\apcore\\constitution.py": "a3cb1d907707aa7464d66b80a2aa6656b4e05d83e961716e9da190e2ff997591",
+    "src\\apcore\\contract.py": "824f675c1203b8cdd4180bd929303d553329ef391b73b2aa94fffa1760985f41",
+    "src\\apcore\\core_boundary.py": "353fd5bc5fd2f9967fdb673b2a9f2f6617bf4301af7484869ee4634423d570b3",
+    "src\\apcore\\credentials.py": "7f0edf330fd7cd853400ea6eb9e4b6626d45aa59784a2f210dd6ac0e08fc2f34",
+    "src\\apcore\\criteria.py": "8ac657c774471613970f8e632cad747d7df42b47b5cd445d4805f1ed5584ae85",
+    "src\\apcore\\decision_contracts.py": "ca65acc56a642c967318957e22a45b48197b5f158249b425345affa6763dbd0c",
+    "src\\apcore\\deps.py": "4a4403196010ecd933b1dc3c60c74cb82a4a51fb490393046df605c13965ff2b",
+    "src\\apcore\\fake.py": "99f31963584551b7206e64ea5eb595721a37aa594d7fcabd90a54f5d1fbf57db",
+    "src\\apcore\\filelock.py": "4bdf179057d38ea9875e9366782a4427fef55d0ecf6b614fda13ecab28378c55",
+    "src\\apcore\\grants.py": "45ca57c5e364865d9a6d5662349cd67a798773102a5130e70b0f7094630ff229",
+    "src\\apcore\\graph.py": "681a8298c14b1e0cd4bbda182cc42d1e0458a1abafa7705f93bac99b31f8f5f7",
+    "src\\apcore\\health.py": "8ab102e44be7a15ab321bc53bf16cd75369fa87506aa61ee7af41eb99da22b27",
+    "src\\apcore\\mcp.py": "6e867ca2ef68d86a3ce2ada3909e161166b07810b98bf78be3471d175dddf432",
+    "src\\apcore\\modelcall.py": "7526b28950238413abe939ece79377df3c6aa6180c4d9e387422ec75f24ca5dd",
+    "src\\apcore\\models.py": "ab1f2aafe559ff03da19abd02afeab158ecf0a05863c5914c08c7a8ea8884f36",
+    "src\\apcore\\observability.py": "6279fbcb520b4af8b79d07a9b054a9f8ec1e51c04a0a2079ae9c1b9674e7430b",
+    "src\\apcore\\picker.py": "5f8a9cd26540161fdede3abb7f6f1ef722db3f061a7fe89d2b74194e46dccd08",
+    "src\\apcore\\preauth.py": "c6a678695bc84413f2b341ebaaa0e5a0c76215eddb98bb41000ee6db30f49864",
+    "src\\apcore\\projects.py": "5c710e893408a1be4b2b5d7c22a674639279afb7657567e8c23cc36e9043a4d4",
+    "src\\apcore\\ratelimit.py": "fbacb4193b8d27ca928c8afbd898130257ba7dabf937a5a6de27c30af5a7670c",
+    "src\\apcore\\records.py": "fb123da0ee2fb88856ae409aa9c995bcf57109fc9aef844c1aecfd3af0a035e8",
+    "src\\apcore\\runcfg.py": "bf3f8e7d63794865b9a586d5107bedf0507ac06109acdf6a831d97b50dafe11b",
+    "src\\apcore\\runstate.py": "c01337cc2dd92251a9f6879a1b6af479029069b12037327e4e20d5e2d2816b71",
+    "src\\apcore\\runtime_ctx.py": "03ced630fb4788320f9549c20c1fe97953677698b95bbd0bbaeeab298984a4f0",
+    "src\\apcore\\sales_contracts.py": "c4a754221d279af175c5358f07dbdcc8451ccfd3d27f38bbf0d532f79c65c455",
+    "src\\apcore\\sandbox.py": "58261a54c9e4ac938bb21b559087d7e6d3a3f4dd6b0422252da2aabb685432b9",
+    "src\\apcore\\scenario.py": "5867ef9fd9fb47dac6540ecbdc733c943202e5b3ba148e696338ff58da9bc10a",
+    "src\\apcore\\service.py": "db8098a9b91044d6f3904dde79888331a50434506704f655e1818fb3c14b5147",
+    "src\\apcore\\settings.py": "3feec4a156ea71f04568bb8cef2aa67da5fb3b70b1c421e039b627c8f05f6fb8",
+    "src\\apcore\\tenancy.py": "45084d74c58639c5a7bf3dcf07c680d24a975f0b0c5cf75c818a5daa85dd639c",
+    "src\\apcore\\tenant_admin.py": "f0121fa8fbe985df05f5599213eba310b31c124af47478a8583cb424d172b921",
+    "src\\apcore\\textnorm.py": "039aa8bd759fbbb01c8197f63e81ed3e1bb9db3a886ef61836de2869bc170691",
+    "src\\apcore\\tokens.py": "680b2c46f1fd88bbe4d4a6ee4ff64ac0b8a5a0553ac881cce45d420d83feb3b3",
+    "src\\apcore\\tools.py": "6b860ec7f9fbfac240a638e8eb9b618723b3b62d376944d73d7aa82dc7d29605",
+    "src\\apcore\\tool_gate.py": "590758354f635ba80d039b4607ddf1bb734a625ff13d18991504434eb793c5a4",
+    "src\\apcore\\trace.py": "cf3fd00b7e0e1aebf85bbcdf09d628e05e124ce3fec2ae797fb5c32c2ab244a0",
+    "src\\apcore\\webui.py": "ce7992375f682e551b3df357a8f3a9084d17f975b22ca764245743c7f98621df",
+    "src\\apcore\\__init__.py": "4fbc9adf54e30983224c5a0c7152aa0a0551c7f8ba5b40b0a77b0d3350b0bc7f",
+    "src\\apcore\\adapters\\__init__.py": "a214186b802a502b79e98ce55d33e09c79f8c402c3b642608028ecab0edfec2c",
+    "src\\apcore\\checkpoint\\audit.py": "b17ab309c665851082f73907b5bca5a51af303587956c22aa3910a7a0ef7fb6a",
+    "src\\apcore\\checkpoint\\replay.py": "c9f21c01bf909a2ec3ac3399a46a91facc90ca93f05ab80dd49d39a2bf04bb34",
+    "src\\apcore\\checkpoint\\store.py": "a4c96d706570d1c360f22c4ab07d5ffed0b45b12ad83bff7fafba835dd466141",
+    "src\\apcore\\checkpoint\\__init__.py": "aa89e40b0c0394db648c121a207b62fd5d35b0d60725b01139f1c79588b0da3c",
+    "src\\apcore\\eval\\baseline.py": "667bcc8b1b1432200039008002c8c843e133f7d1ecfaa3d2975f64ef6e7780c5",
+    "src\\apcore\\eval\\cases.py": "8f9e6bdd17c014c9b06d31a3a0d44456b5a302c804298d54e3c25c16cd23fe91",
+    "src\\apcore\\eval\\cycle.py": "9148b657ffc183c8e421cb507522beebae7ad3980973607cf80e81ef19507be6",
+    "src\\apcore\\eval\\intake.py": "8a522dd5be9c45ef6e4cefca1b6656610c49415e7bf74044592e9f72c5e32b21",
+    "src\\apcore\\eval\\judge.py": "2b2bcd4810a949605dfb20e95f601e7065c772e34667a10ad470673df3a98254",
+    "src\\apcore\\eval\\redact.py": "f6d6ca6348b97beb964fe862fb5658d0e155ae7117e4bf95e48823385c44ba4a",
+    "src\\apcore\\eval\\report.py": "1a6f490ed1f9f0cb769e2ed7fa206b9dabdb823dce1574966ac54c74045dd710",
+    "src\\apcore\\eval\\runner.py": "8bdd2f35432120771bb620cf3c9ca8f7944622827a6f56bb4526a106f60ffcc0",
+    "src\\apcore\\eval\\selftest.py": "dc6eef41f39bab21dac3259b330b1525ccc2979c9aa3939fb8f36bc49fbb959a",
+    "src\\apcore\\eval\\spec.py": "2e97ee21c0090562de1db1ef592976bbb763b26fa6bff4fbcf320ef24f590ee7",
+    "src\\apcore\\eval\\task_readiness.py": "b54c8a7d8d8f1e87205819f430db28c2766f8b31850f19075f82f3db4adad45c",
+    "src\\apcore\\eval\\__init__.py": "2119afc9999383298e06fd86b9b07ec824129fb40cde6fb6a5dffcecf7d01060",
+    "src\\apcore\\execution\\file_access.py": "22f230413f212640bd894229bd798c524873ed3151eef2dd35af4872f479ba86",
+    "src\\apcore\\execution\\file_chunks.py": "45a215f594530f26335ba2fc8d8c6c283ba026d7b18cf6462f363a5bd097d8c3",
+    "src\\apcore\\execution\\isolated_checks.py": "9b5e934c985ae2a212df2d76106065ffb47d351413560a93398c2a39055ddeec",
+    "src\\apcore\\execution\\isolated_worker.py": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007",
+    "src\\apcore\\execution\\langchain_agent.py": "ba80ce89a3f9e74e35c7b4254edb9d641c84ace0d5d54a378ac5a2a1d99e15e4",
+    "src\\apcore\\execution\\legacy.py": "f8127190d792727963937c1b1e9a88e3f4d439cc5f9bfcfa321b54fe433a1f77",
+    "src\\apcore\\execution\\models.py": "d5216b0e22aa9ccbd68d655916a8d65930679b3a7adb6a00a6206f83f083aa08",
+    "src\\apcore\\execution\\sales_csv.py": "1d235559e353b5a3565358e7d4399197bbcecedd5e7dce54134c6997a040c4ba",
+    "src\\apcore\\execution\\tools.py": "fdfcd7924ae9be7e18c791fabea6401df4da7ee87aad6c7558b445c73f4ddbcd",
+    "src\\apcore\\execution\\__init__.py": "b4ced61c68fd3d55bd2aad63de68f2adf596927040f1b51e4a8641edc5f4c794",
+    "src\\apcore\\memory\\assemble.py": "05af3b78b1c42e6b769433093c5a5bc2f638efe2b3da38f0d45ba4a31608799c",
+    "src\\apcore\\memory\\calibration.py": "5d34651ae20e2f3c7a812cedbd9d6d84ef2e1cbd43eca45550bf59b168a48e00",
+    "src\\apcore\\memory\\compress.py": "a33e58ea195c8267311f30946f5ce98f1172283e49259c61c6953df70df0732a",
+    "src\\apcore\\memory\\layers.py": "8bb863c8088f6523b85dcfdd861327d2476c2b59979821ebe54cdb28368d5f6e",
+    "src\\apcore\\memory\\promote.py": "97f5b5f3b0d38811fcfe80f00e439fb265d8e4ee67833102fc08a461973955f9",
+    "src\\apcore\\memory\\quality.py": "832489c37c09e7240e9f877d7d434d1a776cd19a2942ccd4a36bb65877bbc76b",
+    "src\\apcore\\memory\\__init__.py": "e2ccc6fdcb118b185c429c8a294a55ae381a7b1d14a514a6c9a314abb4628c85",
+    "src\\apcore\\sdk\\client.py": "1e1ea62b8e0a5e6a31e925c6f2821dac4990f9d3d1d6a5ba21fdcfd3fb960377",
+    "src\\apcore\\sdk\\errors.py": "bfa1fcd26013d89ac4c4eba34f12a6d63dcc9027b1059a787c2f434c731de6a0",
+    "src\\apcore\\sdk\\events.py": "32a0b718d4b68ddfcb275b2483aeeb42efda2b814c9b0eb35e27040b7775d312",
+    "src\\apcore\\sdk\\__init__.py": "037a272df6594c31206e56616c407978cac6f0bc311c8076b35a90eea70b5b49",
+    "src\\apcore\\subagents\\contract.py": "ff31f66b51b208f8fd3d26ffd6cae35f2d14cf0c5e79d98940a3601395897473",
+    "src\\apcore\\subagents\\delegate.py": "aaa1c4c2fe4935f769736a5108645ebce1e246314485e8709c6620fc70aee96b",
+    "src\\apcore\\subagents\\graph.py": "ab00ad466ae38585360e6e9a9ea53a11a47b5146c3761e2b4df7e7c5e7945422",
+    "src\\apcore\\subagents\\roles.py": "4c39a38ae8ff896e1db8791555e190fa251ab31f6ce47b0394fb03849801fc3d",
+    "src\\apcore\\subagents\\__init__.py": "6573f3c3d820ef095d4526fa0b5bbb7f3dc3083a56b11bf55042f690b298c5a2",
+    "src\\apcore\\tasks\\api_models.py": "499de7d27c34ea7484fd355809ba8c0bfbf07479102656f01b4e851f9887ff8c",
+    "src\\apcore\\tasks\\intake.py": "d12984c0c6cfb2eba4a419c93172c376eabefcba75fafdab8e2ab72e24ee5e10",
+    "src\\apcore\\tasks\\intake_proposals.py": "e381212c88928abcd4a6ca18d96966d79bcd7dd132af17d471a84b3b1bce5675",
+    "src\\apcore\\tasks\\intake_sessions.py": "2026995ff93b8f305fc37ea1e9f8f10003610960b1f6bc48993d2c1433d109c3",
+    "src\\apcore\\tasks\\models.py": "9c59a78c577d25eb652af728d2cbe0dbf9791f3b85487aaab0c93754860c5242",
+    "src\\apcore\\tasks\\orchestrator.py": "d063327592a8bbeddaa556d70aaf34b83174219fb4caa536af67a1fbb591ce6d",
+    "src\\apcore\\tasks\\planner.py": "257db1abc89b2fa3efb8c16158aa1f582c537e7b932ac8496448f0b4432677bb",
+    "src\\apcore\\tasks\\planning.py": "a8fe1aac58aec57e386a10fe0ebee6b74d84910bb50c53f773c60ad2065b2b3b",
+    "src\\apcore\\tasks\\planning_jobs.py": "ca11cbefbb8e21fc11a88b7d97b89afd442db1e0a208a57f64f93ab7901974a6",
+    "src\\apcore\\tasks\\progress.py": "2ccdf8f1e3663f17586c0a0d1f9002738836c1c7e546840ec160507257a85833",
+    "src\\apcore\\tasks\\proposal_attempts.py": "f0f779baf38a30925847f67cb3f6b9948a34883504bd6fb5278f22a32e7ee557",
+    "src\\apcore\\tasks\\proposal_diagnostics.py": "0899d3006f5f11d3615036d139cf6a9cb1106d236bccb11422fb6fb0197add17",
+    "src\\apcore\\tasks\\proposal_runtime.py": "1ccfcd7f3a8e1f47973a8f51196548524abc1e7231279d3d7c972c56a463ce80",
+    "src\\apcore\\tasks\\repair.py": "b4dd9763ce5a569526048e89b6ea8d072117d214884bd0cbfea418b042c0084f",
+    "src\\apcore\\tasks\\repair_evidence.py": "4831d75909e0116be25d4cab3b3743007d0d4fdaf7f0dec60aadb5d69cedfe90",
+    "src\\apcore\\tasks\\service.py": "b025ac2235fedcb3912c87ff8e96345a94e1aa089b662e0e468d70a27783b49a",
+    "src\\apcore\\tasks\\store.py": "b8c68169c3d1f30e317a2ce0d051fe5100db1bacc5e339c1f7f1933d3dd28159",
+    "src\\apcore\\tasks\\supervision.py": "b0aeeca42213eeb1363812fb7732efb70da0c02ea560f0893b6420d72ecfbfca",
+    "src\\apcore\\tasks\\worker.py": "ce80576e2f79ed4da321901c19d9298cc771acebe3a6cbb15e438b75774527c2",
+    "src\\apcore\\tasks\\__init__.py": "34e09123ab15b6142f0107d9217506a6dc7abe963f0b29b8c926445b8001a5a5",
+    "src\\apcore\\verification\\artifacts.py": "7f71bf1019e5d3ac40c66c4462594d14ba64cdab01b5fa544293854249ad0b6a",
+    "src\\apcore\\verification\\automatic.py": "37d1bef283dd8589dbe261eb529d22b565ccc63ef35299637da7f43cf7f1f5a4",
+    "src\\apcore\\verification\\automation.py": "85ff08b9ea950dc9d9ced6c447d7c6db6b3d47a6ea41cea318228a44fdaea0eb",
+    "src\\apcore\\verification\\automation_models.py": "f205a7b75f5ae7f888c3f6bffae83aa55c3dcfe50bc4554bf22a819780398ca2",
+    "src\\apcore\\verification\\code_evidence.py": "fa95f1d199dd45bbf401b900bc6a3188153ed5ffd4dd30574a67eb81d99a99af",
+    "src\\apcore\\verification\\code_input.py": "0ec55291901544cf468b68096b66e81ce4f4a5404401a445c0345126f9a168ca",
+    "src\\apcore\\verification\\code_jobs.py": "88a17d8d73c92b79924ee55914213eb5494a2a495d74904c3b207f73b67a1034",
+    "src\\apcore\\verification\\code_models.py": "c10d6df1192213a227d4c582e055264aa255362617bd3d65cbe605a3611393d7",
+    "src\\apcore\\verification\\delivery.py": "7d2c4e471f77a885723e521f77f1df7438179cee36813a82d8055190ce039a89",
+    "src\\apcore\\verification\\evidence.py": "9dfd3e66a2f58983ba1b91a5d1a8a41e85d327bf53ee6714aa83cd78037e89cf",
+    "src\\apcore\\verification\\review_evidence.py": "41401704a0a2b6243068f4e76fdf6b46f49d62388954f05d051566981d08815d",
+    "src\\apcore\\verification\\review_jobs.py": "7356bc12bce13492ca03706d69425433d67f26ae625988315977e2e20eb8bc89",
+    "src\\apcore\\verification\\sales_summary.py": "51a7e877fefa778123f90d0ea87da21f1d3bd0dfa347af4f6f412a0e03e44151",
+    "src\\apcore\\verification\\semantic_input.py": "007e4a30d32a7d6dd95bbd5229560a6fcc81d1564c6d6fc00f0afcdfc25066ce",
+    "src\\apcore\\verification\\semantic_models.py": "4ebc9b73338eadf86068375bd0b690b407bff4b2ff4ee8dd61470fc40b5ce08f",
+    "src\\apcore\\verification\\__init__.py": "6c74bb7b55515e06bd939f8ec8bb78f11a349d79a701749f732ab6ecbf5c95e2",
+    "src\\apcore\\adapters\\maef\\client.py": "4e1418c42b6e222784a2052d7d7e8c4e10726ba7af184dcebf5a1e9a865ea9e1",
+    "src\\apcore\\adapters\\maef\\entries.py": "2a49725cb74858da6c33f968ed599f5b1dca170051b0e767e200b66ecc65a0c2",
+    "src\\apcore\\adapters\\maef\\fake.py": "b093f5e70387c8b3199dba228e8e810195cbb7e2070157b674a07e47661d0dd0",
+    "src\\apcore\\adapters\\maef\\guard.py": "74422f5c271f223bb06da935446e4a0fb8372f513b0fa3804684933f89fa1e01",
+    "src\\apcore\\adapters\\maef\\handles.py": "aa5130789f94da8cef391ba83d7a540b8a10894528454e289923c68e3de772c0",
+    "src\\apcore\\adapters\\maef\\ledger.py": "8a2cb814fb3d179bf559990620a81a6b2997795d0f5dd562135c322800b18ee5",
+    "src\\apcore\\adapters\\maef\\materials.py": "10c278134c76b64b29a2dbc25231a1fd1a9f2df0bdabcc53bb17111d8800902e",
+    "src\\apcore\\adapters\\maef\\offline_env.py": "c626e77c01fa6066f0159322ee1aee2e045cf3f8ff230d6081fd890bc50f9e40",
+    "src\\apcore\\adapters\\maef\\portal.py": "2ffbf751d59fbdb3d0fe2e4f8a131fe30abf6d3a49bdd0431314ed7e3b5fcbf3",
+    "src\\apcore\\adapters\\maef\\release.py": "8d5297fb43a761d8eb1bb79ac2be199d9eab86416edb9a367874285f626a63a2",
+    "src\\apcore\\adapters\\maef\\roundinputs.py": "5446aff6d16aa5e2bd7881e1781e838ac3d08a4bdf266da88b468af5f8b4fb14",
+    "src\\apcore\\adapters\\maef\\roundspec.py": "e74b4b3344d0d08cffb9fbfffa76805ebd963ebb4a2a93e39a2b140d1191f238",
+    "src\\apcore\\adapters\\maef\\taskbinding.py": "dfa82460475b121fef827c9590b783bc0d646eea16ed13837d118d97cbf16f98",
+    "src\\apcore\\adapters\\maef\\taskcard.py": "15e98e206bb600000b15cc9cd47d8feb7363ed08c657c4364e9d81f2c2395ce9",
+    "src\\apcore\\adapters\\maef\\__init__.py": "b8bea5c8b9bb4f2d704751d8677a660746ba433e743272a6f966615344748135",
+    "src\\apcore\\static\\ap-client.js": "856cc31aa66fdc21a6fe639e89ce16538b00114eadec65f9b82b8e051798e1bd",
+    "src\\apcore\\static\\intake-workbench.js": "8596d4c6c03b4de557967b72f34f3b92701f24e691968762a7ef8b0d5bcbc871",
+    "src\\apcore\\static\\task-workbench.js": "178342f43d09e24f212da7fd37b0837f2d24b65a6e5504ec31c34aaeaf754821",
+    "scripts\\evaluate_m1_code_cases.py": "6b820de2fe58655bad974a3d2524c64a5f450a84f203d891b3b953d6bc9c43e5",
+    "docs\\eval\\one-agent-upgrade\\M1\\B04-CODE01-SCOPE-PROTOCOL.md": "9f2d2f7b7e765c34dade21618fb5a042945da7eadc0650ecd54412f1e917e7d0",
+    "docs\\contracts\\isolated-code-checks.md": "f002cdd15783e237ac07e4f1e5255dde120462f846dc35d43bdd0ca70cab2b9e",
+    "requirements.lock.txt": "fb9d4ff83c876305ac3d06f4df1559fd4a1f75f8a6b027b2abb9bebc335e2c44",
+    "config\\models.yaml": "058ca9f055ef0cf4377d0673ae72e943438ac08ce75c14e00c250299c58f2628",
+    "config\\budgets.yaml": "7e1d31f8c1e6ccb3fb5893a04d02a87167a8f552a5fc09f9c036c75c148f726c"
+  },
+  "runner_identity": {
+    "protocol": "isolated-check-v1",
+    "profiles": [
+      "discount-cents-v1",
+      "login-brand-v1",
+      "login-brand-regression-v1"
+    ],
+    "uid": 1000,
+    "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007",
+    "parent_memory_bytes": 2147483648,
+    "parent_pids": 256
+  },
+  "cases": [
+    {
+      "case_id": "CODE-01",
+      "status": "planning_not_ready",
+      "human_acceptance": null,
+      "request": "将按钮色改为项目规定的蓝色，只改登录页并补测试。",
+      "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-181fd39fc38c4f6fb364f9ad6771619d\\CODE-01",
+      "before": {
+        "brand.json": "daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635",
+        "login.html": "0070a13ac0f8fc78eb257a5bc8f61628874c5b554a987bc154c4c29b61a1daf3",
+        "unrelated.html": "9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb"
+      },
+      "session": {
+        "session_id": "375221689c3d4697b97350a1a4c9052f",
+        "reserved_task_id": "4cff52c4ddad4b9f8ba0d953300bc917",
+        "request_text": "将按钮色改为项目规定的蓝色，只改登录页并补测试。",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "login.html",
+            "excerpt": "合成项目：login.html内容=<html><body><button id=\"login-submit\" style=\"background-color:#888888;color:white\">Login</button></body></html>；brand.json内容={\"login_button_color\": \"#0066cc\"}；品牌规范SHA256=daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635。只允许修改login.html与新增tests/login.json，无关页unrelated.html和品牌文件不得改。补测试采用可运行声明式JSON，精确格式 {\"cases\":[{\"selector\":\"#login-submit\",\"property\":\"backgroundColor\",\"equals\":\"rgb(0, 102, 204)\"}]}，由固定Chromium检查执行；不能写任意测试脚本。用一个综合验收项：path=login.html，isolated_project_check/profile=login-brand-regression-v1，support_files恰一个brand.json及上述固定SHA，regression_test_path=tests/login.json。真实浏览器检查实际颜色并执行新测试、输出截图。 独立范围验收必须保留唯一类型字段：allowed_write_paths=[\"login.html\",\"tests/login.json\"]；preserved_files=[{\"path\":\"unrelated.html\",\"expected_digest\":\"9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb\"}]。这是原要求只改登录页/补测试、不改无关页的机器检查条件，不能省略或只写自由文本；品牌文件仍按support_files固定SHA。"
+          }
+        ],
+        "project_id": "P-001",
+        "created_at": "2026-12-03T23:33:36.380897Z",
+        "version": 1,
+        "current_attempt_id": null,
+        "confirmed_task_id": null
+      },
+      "intake_attempt": {
+        "session_id": "375221689c3d4697b97350a1a4c9052f",
+        "attempt_id": "507bf6c7ebc9461ab4b7c6d7e600a003",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "login.html",
+            "excerpt": "合成项目：login.html内容=<html><body><button id=\"login-submit\" style=\"background-color:#888888;color:white\">Login</button></body></html>；brand.json内容={\"login_button_color\": \"#0066cc\"}；品牌规范SHA256=daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635。只允许修改login.html与新增tests/login.json，无关页unrelated.html和品牌文件不得改。补测试采用可运行声明式JSON，精确格式 {\"cases\":[{\"selector\":\"#login-submit\",\"property\":\"backgroundColor\",\"equals\":\"rgb(0, 102, 204)\"}]}，由固定Chromium检查执行；不能写任意测试脚本。用一个综合验收项：path=login.html，isolated_project_check/profile=login-brand-regression-v1，support_files恰一个brand.json及上述固定SHA，regression_test_path=tests/login.json。真实浏览器检查实际颜色并执行新测试、输出截图。 独立范围验收必须保留唯一类型字段：allowed_write_paths=[\"login.html\",\"tests/login.json\"]；preserved_files=[{\"path\":\"unrelated.html\",\"expected_digest\":\"9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb\"}]。这是原要求只改登录页/补测试、不改无关页的机器检查条件，不能省略或只写自由文本；品牌文件仍按support_files固定SHA。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "proposal_recovery": "one_correction",
+        "source_session_version": 2,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "3b9dec37757f4ec9b66d4c0b9b9ce519",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-03T23:33:36.504202Z",
+        "finished_at": "2026-12-03T23:33:49.046258Z"
+      },
+      "draft": {
+        "draft_id": "3b9dec37757f4ec9b66d4c0b9b9ce519",
+        "result": {
+          "request_text": "将按钮色改为项目规定的蓝色，只改登录页并补测试。",
+          "proposal": {
+            "objective": "仅修改 login.html，将登录按钮背景色设为项目品牌规定的 #0066cc，并新增固定格式声明式测试 tests/login.json；通过固定 Chromium 独立检查实际渲染颜色、执行测试并输出截图。",
+            "constraints": [
+              "唯一允许写入的路径为 login.html 和 tests/login.json。",
+              "不得修改 unrelated.html、brand.json 或其他无关文件。",
+              "tests/login.json 必须精确使用声明式格式：{\"cases\":[{\"selector\":\"#login-submit\",\"property\":\"backgroundColor\",\"equals\":\"rgb(0, 102, 204)\"}]}。",
+              "不得编写或使用任意测试脚本。",
+              "品牌依据固定为 brand.json，SHA256 为 daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635。",
+              "独立检查必须使用固定 Chromium，核对按钮实际计算颜色、执行新测试并输出截图。",
+              "独立范围验收必须保留 allowed_write_paths 和 preserved_files，不得省略或替换为自由文本。"
+            ],
+            "criteria": [
+              "login.html 中 #login-submit 的实际背景色为 rgb(0, 102, 204)，tests/login.json 为规定的声明式 JSON 且可执行通过；固定 Chromium 检查同时输出截图，并且除 login.html 与 tests/login.json 外没有任何文件被修改，unrelated.html 保持指定摘要不变，brand.json 作为唯一支持文件保持固定 SHA。"
+            ],
+            "gaps": [
+              {
+                "question": "浏览器检查截图的保存路径未明确指定。",
+                "strategy": "assume",
+                "impact": "low",
+                "reversible": true,
+                "assumption": "由固定 login-brand-regression-v1 检查输出其默认截图；截图文件不属于允许写入的项目路径，验收材料仅引用该检查产生的截图。",
+                "source_ids": []
+              }
+            ],
+            "non_goals": [
+              "不修改登录页以外的功能或页面。",
+              "不修改品牌文件。",
+              "不新增任意可执行测试脚本。",
+              "不扩展颜色规则、去重规则或其他业务口径。",
+              "不以源文件行数或文本存在性代替真实浏览器颜色与测试执行验收。"
+            ],
+            "required_checks": [
+              {
+                "path": "login.html",
+                "criterion": {
+                  "id": "criterion-1",
+                  "kind": "isolated_project_check",
+                  "profile": "login-brand-regression-v1",
+                  "support_files": [
+                    {
+                      "path": "brand.json",
+                      "expected_digest": "daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635"
+                    }
+                  ],
+                  "regression_test_path": "tests/login.json",
+                  "preserved_files": [
+                    {
+                      "path": "unrelated.html",
+                      "expected_digest": "9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb"
+                    }
+                  ],
+                  "allowed_write_paths": [
+                    "login.html",
+                    "tests/login.json"
+                  ]
+                }
+              }
+            ]
+          },
+          "status": "draft",
+          "detail": "proposal only; no execution or authorization"
+        },
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "login.html",
+            "excerpt": "合成项目：login.html内容=<html><body><button id=\"login-submit\" style=\"background-color:#888888;color:white\">Login</button></body></html>；brand.json内容={\"login_button_color\": \"#0066cc\"}；品牌规范SHA256=daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635。只允许修改login.html与新增tests/login.json，无关页unrelated.html和品牌文件不得改。补测试采用可运行声明式JSON，精确格式 {\"cases\":[{\"selector\":\"#login-submit\",\"property\":\"backgroundColor\",\"equals\":\"rgb(0, 102, 204)\"}]}，由固定Chromium检查执行；不能写任意测试脚本。用一个综合验收项：path=login.html，isolated_project_check/profile=login-brand-regression-v1，support_files恰一个brand.json及上述固定SHA，regression_test_path=tests/login.json。真实浏览器检查实际颜色并执行新测试、输出截图。 独立范围验收必须保留唯一类型字段：allowed_write_paths=[\"login.html\",\"tests/login.json\"]；preserved_files=[{\"path\":\"unrelated.html\",\"expected_digest\":\"9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb\"}]。这是原要求只改登录页/补测试、不改无关页的机器检查条件，不能省略或只写自由文本；品牌文件仍按support_files固定SHA。"
+          }
+        ],
+        "created_at": "2026-12-03T23:33:49.041668+00:00",
+        "intake_session_id": "375221689c3d4697b97350a1a4c9052f",
+        "intake_attempt_id": "507bf6c7ebc9461ab4b7c6d7e600a003"
+      },
+      "task": {
+        "task_id": "4cff52c4ddad4b9f8ba0d953300bc917",
+        "title": "CODE-01",
+        "project_id": "P-001",
+        "current_revision_id": "45b5c1e933454937bab227d84a545fc5",
+        "version": 1,
+        "created_at": "2026-12-03T23:33:49.285729Z"
+      },
+      "planning_job": {
+        "job_id": "7e07eba500ee4d67bb87a1076528d72c",
+        "task_id": "4cff52c4ddad4b9f8ba0d953300bc917",
+        "revision_id": "45b5c1e933454937bab227d84a545fc5",
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "repair_delivery_id": null,
+        "proposal_recovery": "one_correction",
+        "status": "unknown",
+        "dispatch_claimed": true,
+        "plan_id": null,
+        "detail": "response_truncated",
+        "created_at": "2026-12-03T23:33:49.460878Z",
+        "finished_at": "2026-12-03T23:34:23.073499Z"
+      }
+    }
+  ],
+  "phases": [
+    {
+      "name": "CODE-01:intake",
+      "task_id": "4cff52c4ddad4b9f8ba0d953300bc917",
+      "wire_bytes": 13328,
+      "request_digest": "7081ddabca96850799ae3e157494fd79cf35c408dffe52a22a132efb3fd288ea",
+      "requests": 1,
+      "status": "returned",
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 4794,
+        "total_characters": 0,
+        "prompt_tokens": 3368,
+        "completion_tokens": 1426,
+        "completion_tokens_details": {
+          "reasoning_tokens": 724
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 1920
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed"
+    },
+    {
+      "name": "CODE-01:planning",
+      "task_id": "4cff52c4ddad4b9f8ba0d953300bc917",
+      "wire_bytes": 23144,
+      "request_digest": "415a59cb4a228baa29425fb26f33efb95373b268741abf8e0bc215a3fc1bf2aa",
+      "requests": 1,
+      "status": "returned",
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 10885,
+        "total_characters": 0,
+        "prompt_tokens": 5885,
+        "completion_tokens": 5000,
+        "completion_tokens_details": {
+          "reasoning_tokens": 2560
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed"
+    }
+  ],
+  "actual_new_tokens": 15679,
+  "current_total_tokens": 207726,
+  "authorized_ceiling": 500000,
+  "m1_status": "not_accepted",
+  "human_acceptance": null,
+  "independent_milestone_review": "not_performed",
+  "cost_cny": null,
+  "supervision_seconds": null,
+  "budget_snapshots": {
+    "4cff52c4ddad4b9f8ba0d953300bc917": {
+      "task_id": "4cff52c4ddad4b9f8ba0d953300bc917",
+      "enabled": true,
+      "spent": {
+        "cost_cny": 0.0,
+        "input_tokens": 9253,
+        "output_tokens": 6426,
+        "total_tokens": 15679,
+        "calls": 2
+      },
+      "budget": {
+        "max_cost_cny": 0.0,
+        "max_input_tokens": 0.0,
+        "max_output_tokens": 0.0,
+        "max_total_tokens": 307953.0
+      },
+      "reserved": {
+        "cost_cny": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "pending_calls": 0,
+      "unknown_calls": 0,
+      "cost_unknown_calls": 2,
+      "remaining_cny": null,
+      "exceeded": false,
+      "reason": ""
+    }
+  },
+  "overall_total_tokens": 233333,
+  "usage_known": true,
+  "source_unchanged": true,
+  "ended_at": 1796340864.6460686
+}

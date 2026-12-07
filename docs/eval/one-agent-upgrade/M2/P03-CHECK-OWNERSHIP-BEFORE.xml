@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="2" time="10.966" timestamp="2026-12-04T16:20:42.068066+08:00" hostname="ci-runner"><testcase classname="tests.test_continuation_check_ownership" name="test_raw_review_creation_cannot_escape_managed_revision[False]" time="3.495"><failure message="Failed: DID NOT RAISE Conflict">material = (&lt;apcore.tasks.store.TaskStore object at 0x0000027043A76870&gt;, Task(task_id='5709065fff514c839096f1711b5fc8e5', title='...1', kind='semantic_review', rubric=('Match the given total',), source_ids=('ledger',), scope='provided_materials')),)))
+stopped = False
+
+    @pytest.mark.parametrize("stopped",[False,True])
+    def test_raw_review_creation_cannot_escape_managed_revision(material,stopped):
+        store,task,run,root,_,_=material
+        item,grant=parent(store,task)
+        item=enable_continuation(store,item.continuation_id,command(item,"enable"))
+        assert item.enabled
+        if stopped:item=stop_continuation(store,item.continuation_id,command(item,"stop"))
+&gt;       with pytest.raises(Conflict,match="revision_is_managed_by_continuation"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Conflict
+
+tests\test_continuation_check_ownership.py:46: Failed</failure></testcase><testcase classname="tests.test_continuation_check_ownership" name="test_raw_review_creation_cannot_escape_managed_revision[True]" time="1.589"><failure message="Failed: DID NOT RAISE Conflict">material = (&lt;apcore.tasks.store.TaskStore object at 0x0000027044AA5760&gt;, Task(task_id='ea44cb83808049dbb347b3866fc95388', title='...1', kind='semantic_review', rubric=('Match the given total',), source_ids=('ledger',), scope='provided_materials')),)))
+stopped = True
+
+    @pytest.mark.parametrize("stopped",[False,True])
+    def test_raw_review_creation_cannot_escape_managed_revision(material,stopped):
+        store,task,run,root,_,_=material
+        item,grant=parent(store,task)
+        item=enable_continuation(store,item.continuation_id,command(item,"enable"))
+        assert item.enabled
+        if stopped:item=stop_continuation(store,item.continuation_id,command(item,"stop"))
+&gt;       with pytest.raises(Conflict,match="revision_is_managed_by_continuation"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Conflict
+
+tests\test_continuation_check_ownership.py:46: Failed</failure></testcase></testsuite></testsuites>

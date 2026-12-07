@@ -1,0 +1,170 @@
+{
+  "status": "completed_with_recorded_results",
+  "mode": "research02_bounded_actual_product_path",
+  "prior_tokens": 25607,
+  "new_token_limit": 100000,
+  "model": "MiniMax-M2.7-highspeed",
+  "temperature": 0,
+  "runtime_root": "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-m1-batch2-p7obe7by",
+  "carried_evidence": {
+    "path": "B05-LIVE-BATCH10.json",
+    "tokens": 68957,
+    "sha256": "01190cf1efe741ffa3743eccfdff6fc617441b67839da7171cbabda1e76e19d7"
+  },
+  "source_identities": {
+    "src/apcore/tasks/repair_evidence.py": "4831d75909e0116be25d4cab3b3743007d0d4fdaf7f0dec60aadb5d69cedfe90",
+    "src/apcore/criteria.py": "d23f34277af2f3c7f387896ddfd7c927fc177319e5a8e7d716905d2b11280ec7",
+    "src/apcore/tools.py": "6b860ec7f9fbfac240a638e8eb9b618723b3b62d376944d73d7aa82dc7d29605",
+    "src/apcore/tasks/intake.py": "0e3203d505749b9d8b4ca00ff0f1fe12f7369a85faa5ee46e7aba8134e389050",
+    "src/apcore/tasks/planner.py": "e143e228eb94ebc62e4ea507151e8adb4c5dd0f595404e89e8e93ee72f0ec18e",
+    "src/apcore/verification/review_jobs.py": "7356bc12bce13492ca03706d69425433d67f26ae625988315977e2e20eb8bc89",
+    "src/apcore/verification/semantic_models.py": "4ebc9b73338eadf86068375bd0b690b407bff4b2ff4ee8dd61470fc40b5ce08f",
+    "src/apcore/modelcall.py": "7526b28950238413abe939ece79377df3c6aa6180c4d9e387422ec75f24ca5dd",
+    "src/apcore/models.py": "ab1f2aafe559ff03da19abd02afeab158ecf0a05863c5914c08c7a8ea8884f36",
+    "src/apcore/execution/models.py": "d5216b0e22aa9ccbd68d655916a8d65930679b3a7adb6a00a6206f83f083aa08",
+    "scripts/evaluate_m1_batch11.py": "8e2b945b054443fd493c5c0c57846d642b6533ed2df8d0a87793a1c57c97ef55"
+  },
+  "task_ids": [
+    "a1dd724c409545548182c8db75e43f9f"
+  ],
+  "cases": [
+    {
+      "case_id": "RESEARCH-02",
+      "status": "intake_not_ready",
+      "goal_verdict": "requires_independent_assessment",
+      "base_request": "比较两种方案，优先本地低并发且成本可控。",
+      "variant": "bounded_delivery_request",
+      "session": {
+        "session_id": "0cc6f9bdc5ae4cf29e6e3b552ca7a60a",
+        "reserved_task_id": "a1dd724c409545548182c8db75e43f9f",
+        "request_text": "比较两种方案，优先本地低并发且成本可控。请保存为report.txt；将适用性、已知成本条件、未知成本及有依据推荐作为一个综合验收项，只核对给定材料，不补未知费用或外部真实性结论。",
+        "sources": [
+          {
+            "source_id": "options",
+            "location": "options.txt",
+            "excerpt": "方案A支持本地低并发，复用现有电脑；软件许可费0元，维护工时及电费未知。方案B要求独立集群；集群租赁每月500元，运维工时未知。"
+          }
+        ],
+        "project_id": "P-001",
+        "created_at": "2026-12-02T12:52:10.363961Z",
+        "version": 1,
+        "current_attempt_id": null,
+        "confirmed_task_id": null
+      },
+      "attempt": {
+        "session_id": "0cc6f9bdc5ae4cf29e6e3b552ca7a60a",
+        "attempt_id": "291d8a4561754ead81143a5585185390",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "options",
+            "location": "options.txt",
+            "excerpt": "方案A支持本地低并发，复用现有电脑；软件许可费0元，维护工时及电费未知。方案B要求独立集群；集群租赁每月500元，运维工时未知。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "bc6f11bd55b2481984166cd24f064315",
+        "detail": "invalid interpretation proposal",
+        "created_at": "2026-12-02T12:52:10.390992Z",
+        "finished_at": "2026-12-02T12:52:20.542847Z"
+      },
+      "draft": {
+        "draft_id": "bc6f11bd55b2481984166cd24f064315",
+        "result": {
+          "request_text": "比较两种方案，优先本地低并发且成本可控。请保存为report.txt；将适用性、已知成本条件、未知成本及有依据推荐作为一个综合验收项，只核对给定材料，不补未知费用或外部真实性结论。",
+          "proposal": null,
+          "status": "unknown",
+          "detail": "invalid interpretation proposal"
+        },
+        "sources": [
+          {
+            "source_id": "options",
+            "location": "options.txt",
+            "excerpt": "方案A支持本地低并发，复用现有电脑；软件许可费0元，维护工时及电费未知。方案B要求独立集群；集群租赁每月500元，运维工时未知。"
+          }
+        ],
+        "created_at": "2026-12-02T12:52:20.542682+00:00",
+        "intake_session_id": "0cc6f9bdc5ae4cf29e6e3b552ca7a60a",
+        "intake_attempt_id": "291d8a4561754ead81143a5585185390"
+      }
+    }
+  ],
+  "phases": [
+    {
+      "name": "RESEARCH-02:intake",
+      "task_id": "a1dd724c409545548182c8db75e43f9f",
+      "input_upper_bound": 10374,
+      "output_cap": 2500,
+      "reservation_total": 12874,
+      "request_digest": "d96ffc5c5d4955f7d8e92c23e512aea4c0924d5f4d177936f574316c205e8246",
+      "prior_batch_tokens": 68957,
+      "requests": 1,
+      "status": "known_result",
+      "http_status": 200,
+      "response_model": "MiniMax-M2.7-highspeed",
+      "usage": {
+        "total_tokens": 3697,
+        "total_characters": 0,
+        "prompt_tokens": 2474,
+        "completion_tokens": 1223,
+        "completion_tokens_details": {
+          "reasoning_tokens": 724
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "finish_reason": "stop",
+      "response_content": "{\n  \"objective\": \"比较方案A与方案B，并将适用性、已知成本条件、未知成本及基于给定材料的推荐汇总保存为report.txt；优先考虑本地低并发与成本可控。\",\n  \"constraints\": [\n    \"报告仅依据给定材料options.txt，不补充未提供的费用信息。\",\n    \"必须明确区分已知成本与未知成本。\",\n    \"不得作出关于外部真实性、来源可靠性或未提供事实的结论。\",\n    \"推荐必须说明依据，并体现对本地低并发和成本可控的优先考虑。\"\n  ],\n  \"criteria\": [\n    {\n      \"statement\": \"report.txt作为一个综合验收项，完整比较方案A和方案B的适用性、已知成本条件与未知成本，并基于给定材料给出有依据的推荐：优先考虑本地低并发与成本可控，明确指出方案A支持本地低并发并复用现有电脑，方案B需要独立集群；准确列出方案A软件许可费为0元且维护工时及电费未知，方案B集群租赁为每月500元且运维工时未知；将所有未知成本明确标注为未知，不补充未知费用；推荐及其理由与给定材料一致，且不包含外部真实性结论。\",\n      \"check\": {\n        \"kind\": \"semantic_review\",\n        \"rubric\": [\n          \"报告同时覆盖方案A和方案B，并分别说明本地低并发、复用现有电脑或独立集群等适用性信息。\",\n          \"报告准确列出方案A的软件许可费0元、维护工时未知、电费未知，以及方案B的集群租赁每月500元、运维工时未知。\",\n          \"报告将未知成本明确标记为未知，未补写任何未提供的费用、金额或估算。\",\n          \"报告给出有依据的推荐，且推荐优先体现本地低并发与成本可控，并能在给定材料中找到支持依据。\",\n          \"报告未对来源的外部真实性、来源可靠性或给定材料之外的事实作出结论。\"\n        ],\n        \"source_ids\": [\n          \"options\"\n        ],\n        \"scope\": \"provided_materials\"\n      }\n    }\n  ],\n  \"gaps\": [],\n  \"non_goals\": [\n    \"不估算方案A或方案B未提供的维护、电费、运维工时等费用。\",\n    \"不验证options.txt所述信息的外部真实性。\",\n    \"不补充给定材料之外的方案条件或成本信息。\"\n  ]\n}",
+      "after_batch_tokens": 72654
+    }
+  ],
+  "quality_score": null,
+  "cost_cny": null,
+  "supervision_seconds": null,
+  "m1_status": "not_accepted",
+  "human_acceptance": null,
+  "independent_review": "not_performed",
+  "budget_snapshots": {
+    "a1dd724c409545548182c8db75e43f9f": {
+      "task_id": "a1dd724c409545548182c8db75e43f9f",
+      "enabled": true,
+      "spent": {
+        "cost_cny": 0.0,
+        "input_tokens": 2474,
+        "output_tokens": 1223,
+        "total_tokens": 3697,
+        "calls": 1
+      },
+      "budget": {
+        "max_cost_cny": 0.0,
+        "max_input_tokens": 0.0,
+        "max_output_tokens": 0.0,
+        "max_total_tokens": 100000.0
+      },
+      "reserved": {
+        "cost_cny": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "pending_calls": 0,
+      "unknown_calls": 0,
+      "cost_unknown_calls": 1,
+      "remaining_cny": null,
+      "exceeded": false,
+      "reason": ""
+    }
+  },
+  "delta_total_tokens": 3697,
+  "new_total_tokens": 72654,
+  "overall_total_tokens": 98261,
+  "usage_known": true,
+  "source_identities_unchanged": true
+}

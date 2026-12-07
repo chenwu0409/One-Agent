@@ -1,0 +1,33 @@
+# 任务模型预算 v1
+
+G05/G03/G04/G08、S07、W07/W08/W13、I03。类型与实现唯一来源budget.py；定义先于实现，当前状态以I03/BUDGET记录和STATUS为准。
+
+## 实体与不变量
+
+BudgetAmount：cost_cny有限非负浮点元或null（定价未知），input_tokens/output_tokens严格非负整数；total为二者之和。金额null不能当零；本地明确零价可为0。BudgetReservation由S07生成UUID id，绑定同租户task_id及model_key（非空）、bounds必填BudgetAmount、status=held/settled/released/unknown、actual可空BudgetAmount、UTC created_at、reason可空。仅本地控制入口写入，模型不得提供额度和ID。actual=null表示无可核对的用量，不能表示免费；保留历史，无自动过期清理。未知金额的已结算实际用量不能支持后续有限金额派发。
+
+reserved按held/unknown累计，spent仍是已确认实际量。相同Task跨Run、澄清、修复和子Agent共用key；租户物理隔离。每次有限预算放行必须同锁计算spent+在途预留+新预留≤每个已启用上限；恰好容纳可放行、余额不足拒绝。未知结果/损坏账阻止调用，不能换授权或重启清零。价格/规格是受信任配置依据，不是供应商计费担保。
+
+预算内部成本保留按usage与配置折算的小数，不按展示用6位小数逐次舍入成零；spent/remaining以数值保留精度，CLI可格式化显示。费用预留向上取至百万分之一元，避免预留舍入低估；历史已舍入账不能据新代码重建缺失精度，不伪称补齐历史账。
+
+record的cost_cny新增允许null，保存无预留调用的cost_unknown_calls累计；缺省仍0以兼容原明确已知零的调用。Task未设上限时仍记录定价未知，不伪造预留；之后启用金额上限先阻止未核实历史消费。spent.cost_cny只是已知折算消费小计，存在cost_unknown_calls时不是总消费已确定为该数值。
+
+## 内部接口
+
+reserve_call(task_id,model_key,offline=False)→BudgetReservation|null；无上限或可信离线可不创建预留，但仍拒绝未对账事实。按登记context_window/max_output保守预留，不使用调用者文本估值。未知规格/无有效上界、无金额依据、有限上限不足或未知记录抛BudgetUnavailable/BudgetExceeded；不能吞账本I/O异常。
+
+settle_call(id,actual|null)→BudgetReservation，同ID同actual重放不重记；异参拒绝。实际用量完整且未越预留为settled，释放差额并原子加入tasks累计；无usage或越界为unknown，已知实际仍只记一次，不自动释放。release_call(id)仅明确未派发的held可变released，重放安全；unknown不释放。进程死前held保留，不能据时间自动重发。
+
+record/check/snapshot/reset/tenant_summary保留原参数及spent/budget结构；新增reserved、pending_calls、unknown_calls、cost_unknown_calls及原因，租户汇总另有reserved_cost_cny。remaining_cny扣除已占用预留；exceeded现在也表示在途占用或未知导致无法继续，不代表spent已实际超支；unknown时check拒绝。全部读改写共用跨进程锁，原子替换JSON，旧tasks兼容，新增reservations空缺视为空，类型错误拒绝。reset存在任何相关held/unknown时拒绝，不静默删账。
+
+## 调用方与兼容
+
+modelcall保留CallOutcome结构；不足为budget_exhausted；存储/规格不可核实、调用后结算不可确认为control_unavailable，不返回可继续执行的正常模型结果。取消或preflight失败在invoke前释放；invoke开始后的任何异常保持未知。原record_usage在预留调用路径不再重复记Task预算，其余租户计量不在同一事务，不能据此称全局费用账已原子化。
+
+可信AuthorizedModel在进入底层invoke前的授权拒绝抛ModelNotDispatched（PreAuthError子类），该证明允许释放本次Task预留；底层异常或授权结算失败均不得冒用这一分类。缺少此明确证明的自定义模型异常仍为unknown。CLI及租户预算汇总显示在途/未知计数；任务工作台尚无本包新增的逐预留查询界面。
+
+旧subagent工作与收尾共同消费modelcall，移除第二套check/record。主图通过runtime_ctx.register_budget_task(thread,business_task)登记受信任父预算身份，delegate按父运行上下文读取，不能由模型交接单的task_id另起账；独立旧线程无业务Task时沿用原线程账。该映射只作运行时供给，不替代持久任务/预留账；重建主图时从服务器参数重新绑定。诊断连通性与显式评测probe不属于本包Task委托入口，不能据此宣称全部模型调用均纳入Task账。
+
+内置ChatOpenAI构造固定max_retries=0，禁止在统一入口内隐式重发；自定义模型适配也须遵守单次invoke不隐藏重试。仅按本地登记规格预留，不对任意插件代码或供应商超规格计费提供硬性隔离担保。
+
+JSON增加可忽略字段不能使旧软件安全执行新在途任务；包含预留的新账不支持降级到旧调用代码。备份须保留实际JSON；无运行锁期间恢复。类型schema由Pydantic生成，无新增HTTP修改预算权限接口。测试/证据见I03/BUDGET-RESULTS.md（完成后建立）。

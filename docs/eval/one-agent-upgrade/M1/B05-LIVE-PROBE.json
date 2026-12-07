@@ -1,0 +1,22 @@
+{
+  "mode": "explicit_connectivity_probe",
+  "requested_model": "MiniMax-M2.7-highspeed",
+  "endpoint_host": "api.minimax.chat",
+  "batch_token_limit": 20000,
+  "reserved_input_upper_bound": 512,
+  "reserved_output_tokens": 64,
+  "status": "response_received",
+  "created_at": "2026-12-02T07:44:30.950383+00:00",
+  "actual_usage": {
+    "prompt_tokens": 206,
+    "completion_tokens": 3,
+    "total_tokens": 209
+  },
+  "model_cost_cny": null,
+  "goal_verdict": "not_evaluated",
+  "http_status": 200,
+  "response_model": "MiniMax-M2.7-highspeed",
+  "response_content": "OK",
+  "finish_reason": "stop",
+  "elapsed_seconds": 1.646
+}

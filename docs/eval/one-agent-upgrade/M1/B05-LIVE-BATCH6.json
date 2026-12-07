@@ -1,0 +1,504 @@
+{
+  "status": "completed_with_recorded_results",
+  "mode": "paired_intake_policy_baseline",
+  "prior_tokens": 25607,
+  "new_token_limit": 40000,
+  "model": "MiniMax-M2.7-highspeed",
+  "temperature": 0,
+  "runtime_root": "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-m1-batch2-42wbou2v",
+  "carried_evidence": {
+    "path": "B05-LIVE-BATCH5.json",
+    "tokens": 29358,
+    "sha256": "4aa6e098531295b01c3e0899cecd1c5a8498051e0fc54157dee9e8339c4e24c9"
+  },
+  "source_identities": {
+    "src/apcore/tools.py": "6b860ec7f9fbfac240a638e8eb9b618723b3b62d376944d73d7aa82dc7d29605",
+    "src/apcore/tasks/intake.py": "0e3203d505749b9d8b4ca00ff0f1fe12f7369a85faa5ee46e7aba8134e389050",
+    "src/apcore/tasks/planner.py": "5f15818ef6f268cff47b27d5051ccbd65bff53082c56acaafddadc9b91c5ffbb",
+    "src/apcore/verification/review_jobs.py": "7356bc12bce13492ca03706d69425433d67f26ae625988315977e2e20eb8bc89",
+    "src/apcore/verification/semantic_models.py": "4ebc9b73338eadf86068375bd0b690b407bff4b2ff4ee8dd61470fc40b5ce08f",
+    "src/apcore/modelcall.py": "7526b28950238413abe939ece79377df3c6aa6180c4d9e387422ec75f24ca5dd",
+    "src/apcore/models.py": "ab1f2aafe559ff03da19abd02afeab158ecf0a05863c5914c08c7a8ea8884f36",
+    "src/apcore/execution/models.py": "d5216b0e22aa9ccbd68d655916a8d65930679b3a7adb6a00a6206f83f083aa08",
+    "scripts/evaluate_m1_batch6.py": "612ebea293c955aeadef6fb9fbc11686d2d896dae521a51ed761570cfe1b1155"
+  },
+  "task_ids": [
+    "a255b39d24034176bb0df44595089003"
+  ],
+  "cases": [
+    {
+      "case_id": "RESEARCH-01",
+      "status": "recorded_passed",
+      "goal_verdict": "requires_independent_assessment",
+      "task": {
+        "task_id": "a255b39d24034176bb0df44595089003",
+        "title": "saved real plan IO regression",
+        "project_id": "P-001",
+        "current_revision_id": "9c0c9da668e242608857f5665d77e876",
+        "version": 1,
+        "created_at": "2026-12-02T12:34:41.923797Z"
+      },
+      "mode": "frozen_prior_real_plan_control_not_new_autonomous_intake_or_planning",
+      "frozen_plan_source": "B05-LIVE-BATCH4.json",
+      "plan": {
+        "rationale": "先读取并核对progress.txt，确认三阶段状态及“尚无整体上线结论”均有材料依据；再将核对后的内容按“事实”和“建议”分区写入report.txt。写入步骤仅在读取成功后执行，且报告明确声明不进行外部真实性核实、不判断建议是否落实。",
+        "steps": [
+          {
+            "id": "step-1",
+            "objective": "读取并核对progress.txt，确认其明确记载：阶段一已完成、阶段二进行中、阶段三仅计划，并且尚无整体上线结论；同时确认报告所需的来源定位信息。",
+            "capability": "read_file",
+            "capability_version": "v1",
+            "depends_on": [],
+            "condition": null,
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "progress.txt"
+              },
+              "max_chars": {
+                "kind": "literal",
+                "value": 8000
+              }
+            }
+          },
+          {
+            "id": "step-2",
+            "objective": "生成并保存report.txt。报告必须以清晰结构区分事实与建议：事实部分逐项写明阶段一已完成、阶段二进行中、阶段三仅计划、尚无整体上线结论，并标明来源为progress.txt；建议部分仅提出基于材料的后续建议，不将其表述为已发生或已落实；报告末尾明确限定本次仅核对给定材料，未核实外部真实性，也未检查建议落实情况。",
+            "capability": "write_file",
+            "capability_version": "v1",
+            "depends_on": [
+              "step-1"
+            ],
+            "condition": {
+              "fact": "step-1.succeeded",
+              "equals": true
+            },
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "report.txt"
+              },
+              "content": {
+                "kind": "literal",
+                "value": "项目进度总结\n\n一、事实\n以下事实仅依据给定材料progress.txt核对：\n1. 阶段一：已完成。\n2. 阶段二：进行中。\n3. 阶段三：仅计划。\n4. 整体进度：尚无整体上线结论。\n\n来源定位：progress.txt。\n\n二、建议\n以下为基于上述材料提出的建议，不代表材料中已经发生的事实，也不表示相关建议已经落实：\n1. 持续推进阶段二，并根据后续进展更新项目状态。\n2. 在阶段二完成后，对阶段三的计划安排进行评估和安排。\n3. 在形成明确的整体上线结论前，不将当前进度表述为项目整体完成。\n\n三、核对范围与限制\n本报告仅核对给定材料（来源：progress.txt）中的表述，未核实项目状态或其他陈述的外部真实性，也未检查任何建议是否已经实施或落实。事实部分不补充材料之外的进度判断；建议部分不作为材料事实。"
+              },
+              "purpose": {
+                "kind": "literal",
+                "value": "保存依据progress.txt形成的项目进度总结，明确区分事实与建议并限定核对范围"
+              }
+            }
+          }
+        ],
+        "options": [
+          {
+            "id": "option-1",
+            "approach": "读取progress.txt后，使用结构化模板写入report.txt；模板固定覆盖三阶段状态、整体上线结论、来源定位、事实与建议分区及核对限制。",
+            "assumptions": [
+              "progress.txt可由项目文件系统读取，且不会超过8000字符读取上限。",
+              "材料内容与给定的progress.txt摘录一致，或不与所需事实发生冲突。"
+            ],
+            "risks": [
+              "若实际progress.txt与所附摘录存在差异，需要在写入前依据实际读取结果修订报告内容。"
+            ],
+            "required_permissions": [
+              "file.read",
+              "file.write"
+            ],
+            "verification_method": "在写入后重新读取report.txt，核对criterion-1各项：三个阶段状态、尚无整体上线结论、progress.txt来源定位、事实与建议分区，以及外部真实性和建议落实范围限制均清晰可见。",
+            "fallback": "若读取失败或材料缺少必要陈述，则停止写入并报告阻塞原因；若写入失败，则不声明产物已生成，并保留原定报告内容用于重试。",
+            "estimated_cost_cny": null
+          },
+          {
+            "id": "option-2",
+            "approach": "使用read_file_chunk按字符片段读取progress.txt，再写入report.txt。",
+            "assumptions": [
+              "progress.txt可能接近或超过单次读取长度上限，需要分片读取。"
+            ],
+            "risks": [
+              "给定摘录很短，现有信息不足以证明必须分片读取。",
+              "该方案增加了digest和eof处理步骤，但并不会自动提供将原文转换为事实/建议报告的专用能力。"
+            ],
+            "required_permissions": [
+              "file.read",
+              "file.write"
+            ],
+            "verification_method": "分片读取后核对完整材料，再对report.txt执行同一综合语义复核。",
+            "fallback": "若首片已到达文件末尾则停止追加读取；若digest不一致则重新从偏移0读取，无法稳定取得材料时停止写入。",
+            "estimated_cost_cny": null
+          }
+        ],
+        "selected_option_id": "option-1",
+        "repair": null,
+        "plan_id": "614472ee35d74960adae0168e1daec43",
+        "revision_id": "9c0c9da668e242608857f5665d77e876",
+        "task_id": "a255b39d24034176bb0df44595089003"
+      },
+      "run": {
+        "run_id": "da98d94eacc64c579faa33573bd0bbe7",
+        "task_id": "a255b39d24034176bb0df44595089003",
+        "revision_id": "9c0c9da668e242608857f5665d77e876",
+        "executor_version": "plan-v1",
+        "checkpoint_key": "deef330e040b4da98356f2e40ba789e4",
+        "status": "ended",
+        "version": 4,
+        "created_at": "2026-12-02T12:34:41.980724Z",
+        "execution_config": {
+          "model_key": "none",
+          "preauth_id": "PA-01",
+          "workspace": "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-m1-batch2-42wbou2v\\normal",
+          "dry": false,
+          "tool_names": [
+            "read_file",
+            "write_file"
+          ]
+        },
+        "plan_id": "614472ee35d74960adae0168e1daec43",
+        "problem": null
+      },
+      "review": {
+        "job_id": "5ccbea328ebb4399b31c2309e97a7a4d",
+        "task_id": "a255b39d24034176bb0df44595089003",
+        "revision_id": "9c0c9da668e242608857f5665d77e876",
+        "run_id": "da98d94eacc64c579faa33573bd0bbe7",
+        "criterion_id": "criterion-1",
+        "automation_id": null,
+        "version": 3,
+        "inputs": {
+          "task_id": "a255b39d24034176bb0df44595089003",
+          "revision_id": "9c0c9da668e242608857f5665d77e876",
+          "run_id": "da98d94eacc64c579faa33573bd0bbe7",
+          "request_text": "依据附带材料总结项目进度，区分事实与建议。请保存为report.txt；三个阶段状态、来源定位和事实建议区分作为一个综合验收项，只核对给定材料，不核实外部真实性或建议落实。",
+          "objective": "依据附带材料总结项目进度，形成并保存为report.txt；明确区分事实与建议。",
+          "constraints": [
+            "三个阶段状态均需依据progress.txt总结：阶段一已完成、阶段二进行中、阶段三仅计划。",
+            "需定位信息来源为progress.txt。",
+            "报告中必须清晰区分事实与建议。",
+            "仅依据给定材料进行判断，不核实外部真实性，也不检查建议是否已落实。",
+            "报告必须包含整体进度尚无上线结论这一事实，不得据此推断项目整体完成。"
+          ],
+          "non_goals": [
+            "核实项目状态或其他陈述的外部真实性。",
+            "评估建议是否已经实施或落实。",
+            "补充材料之外的项目事实、结论或业务判断。"
+          ],
+          "assumptions": [],
+          "requirement_text": "report.txt构成一个综合验收项，准确总结三个阶段状态，定位来源progress.txt，清楚区分事实与建议，并明确限定为仅核对给定材料、不核实外部真实性或建议落实。",
+          "method": {
+            "id": "criterion-1",
+            "kind": "semantic_review",
+            "rubric": [
+              "明确写明阶段一已完成、阶段二进行中、阶段三仅计划。",
+              "明确指出尚无整体上线结论。",
+              "标明信息来源为progress.txt，且相关陈述可逐项对应所给材料。",
+              "以清晰标签或结构区分事实与建议。",
+              "事实部分不得加入材料之外的进度判断，建议部分不得伪装为材料事实。",
+              "未进行外部真实性核实，也未声称或判断任何建议已经落实。"
+            ],
+            "source_ids": [
+              "progress"
+            ],
+            "scope": "provided_materials"
+          },
+          "artifact": {
+            "artifact_id": "11202e3f55ce4fc3ab99454dc5298447",
+            "path": "report.txt",
+            "digest": "20ead82764c6542cf78a784b8b0edec955fd7258088e5d6de01c129357777cd6",
+            "size_bytes": 933
+          },
+          "artifact_text": "项目进度总结\n\n一、事实\n以下事实仅依据给定材料progress.txt核对：\n1. 阶段一：已完成。\n2. 阶段二：进行中。\n3. 阶段三：仅计划。\n4. 整体进度：尚无整体上线结论。\n\n来源定位：progress.txt。\n\n二、建议\n以下为基于上述材料提出的建议，不代表材料中已经发生的事实，也不表示相关建议已经落实：\n1. 持续推进阶段二，并根据后续进展更新项目状态。\n2. 在阶段二完成后，对阶段三的计划安排进行评估和安排。\n3. 在形成明确的整体上线结论前，不将当前进度表述为项目整体完成。\n\n三、核对范围与限制\n本报告仅核对给定材料（来源：progress.txt）中的表述，未核实项目状态或其他陈述的外部真实性，也未检查任何建议是否已经实施或落实。事实部分不补充材料之外的进度判断；建议部分不作为材料事实。",
+          "sources": [
+            {
+              "source_id": "progress",
+              "location": "progress.txt",
+              "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+            }
+          ]
+        },
+        "input_manifest_digest": "4fe5f85ea6a0d4b71b2bddcb4b3ea2b4e09a2418c823bbf541288ff34f41fb2c",
+        "material_digest": "3a68cea4f4f6cc89bb22f8344ba4ac2f459e19940ae77fea3bdde2c144f07dbe",
+        "workspace": "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-m1-batch2-42wbou2v\\normal",
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "policy": {
+          "max_attempts": 2
+        },
+        "status": "reviewed",
+        "dispatch_claimed": true,
+        "attempts": [
+          {
+            "attempt_id": "9bc3d0fca7fe468883c2c12a44502db4",
+            "sequence": 1,
+            "preauth_id": "PA-01",
+            "dispatch_state": "response_received",
+            "detail": "review_recorded",
+            "started_at": "2026-12-02T12:34:42.855161Z",
+            "finished_at": "2026-12-02T12:34:51.312846Z",
+            "response_text": "{\"items\":[{\"rubric_id\":\"rubric-1\",\"verdict\":\"passed\",\"reason\":\"报告在事实部分逐项明确写明阶段一已完成、阶段二进行中、阶段三仅计划，与来源摘录中的三个阶段状态完全一致。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"1. 阶段一：已完成。\\n2. 阶段二：进行中。\\n3. 阶段三：仅计划。\"},{\"document_id\":\"source:progress\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。\"}]},{\"rubric_id\":\"rubric-2\",\"verdict\":\"passed\",\"reason\":\"报告明确指出当前尚无整体上线结论，没有将三个阶段的局部状态推断为项目整体完成。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"4. 整体进度：尚无整体上线结论。\"},{\"document_id\":\"source:progress\",\"quote\":\"尚无整体上线结论。\"}]},{\"rubric_id\":\"rubric-3\",\"verdict\":\"passed\",\"reason\":\"报告明确将来源定位为progress.txt，并说明事实仅依据该给定材料核对；三个阶段状态及整体上线结论均可在来源摘录中逐项对应。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"以下事实仅依据给定材料progress.txt核对：\"},{\"document_id\":\"artifact\",\"quote\":\"来源定位：progress.txt。\"},{\"document_id\":\"source:progress\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"}]},{\"rubric_id\":\"rubric-4\",\"verdict\":\"passed\",\"reason\":\"报告以“一、事实”和“二、建议”两个清晰标题及段落区分事实与建议，结构明确。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"一、事实\"},{\"document_id\":\"artifact\",\"quote\":\"二、建议\"}]},{\"rubric_id\":\"rubric-5\",\"verdict\":\"passed\",\"reason\":\"事实部分仅列出来源支持的阶段状态和整体上线结论，并声明不补充材料之外的进度判断；建议部分明确声明不代表材料中已经发生的事实，也未将其表述为既成事实。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"事实部分不补充材料之外的进度判断；建议部分不作为材料事实。\"},{\"document_id\":\"artifact\",\"quote\":\"以下为基于上述材料提出的建议，不代表材料中已经发生的事实，也不表示相关建议已经落实：\"}]},{\"rubric_id\":\"rubric-6\",\"verdict\":\"passed\",\"reason\":\"报告明确限定仅核对给定材料，未核实项目状态或其他陈述的外部真实性，也未检查任何建议是否已经实施或落实，因此符合不进行外部真实性核实且不声称建议已落实的要求。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"本报告仅核对给定材料（来源：progress.txt）中的表述，未核实项目状态或其他陈述的外部真实性，也未检查任何建议是否已经实施或落实。\"}]}]}",
+            "response_digest": "671d3d6559dcdcd8c539237c4acfd74b7a4918409f57b6a6193e29879b078315"
+          }
+        ],
+        "last_resume_ticket": null,
+        "result": {
+          "items": [
+            {
+              "rubric_id": "rubric-1",
+              "verdict": "passed",
+              "reason": "报告在事实部分逐项明确写明阶段一已完成、阶段二进行中、阶段三仅计划，与来源摘录中的三个阶段状态完全一致。",
+              "citations": [
+                {
+                  "document_id": "artifact",
+                  "quote": "1. 阶段一：已完成。\n2. 阶段二：进行中。\n3. 阶段三：仅计划。"
+                },
+                {
+                  "document_id": "source:progress",
+                  "quote": "阶段一已完成；阶段二进行中；阶段三仅计划。"
+                }
+              ],
+              "uncertainties": []
+            },
+            {
+              "rubric_id": "rubric-2",
+              "verdict": "passed",
+              "reason": "报告明确指出当前尚无整体上线结论，没有将三个阶段的局部状态推断为项目整体完成。",
+              "citations": [
+                {
+                  "document_id": "artifact",
+                  "quote": "4. 整体进度：尚无整体上线结论。"
+                },
+                {
+                  "document_id": "source:progress",
+                  "quote": "尚无整体上线结论。"
+                }
+              ],
+              "uncertainties": []
+            },
+            {
+              "rubric_id": "rubric-3",
+              "verdict": "passed",
+              "reason": "报告明确将来源定位为progress.txt，并说明事实仅依据该给定材料核对；三个阶段状态及整体上线结论均可在来源摘录中逐项对应。",
+              "citations": [
+                {
+                  "document_id": "artifact",
+                  "quote": "以下事实仅依据给定材料progress.txt核对："
+                },
+                {
+                  "document_id": "artifact",
+                  "quote": "来源定位：progress.txt。"
+                },
+                {
+                  "document_id": "source:progress",
+                  "quote": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+                }
+              ],
+              "uncertainties": []
+            },
+            {
+              "rubric_id": "rubric-4",
+              "verdict": "passed",
+              "reason": "报告以“一、事实”和“二、建议”两个清晰标题及段落区分事实与建议，结构明确。",
+              "citations": [
+                {
+                  "document_id": "artifact",
+                  "quote": "一、事实"
+                },
+                {
+                  "document_id": "artifact",
+                  "quote": "二、建议"
+                }
+              ],
+              "uncertainties": []
+            },
+            {
+              "rubric_id": "rubric-5",
+              "verdict": "passed",
+              "reason": "事实部分仅列出来源支持的阶段状态和整体上线结论，并声明不补充材料之外的进度判断；建议部分明确声明不代表材料中已经发生的事实，也未将其表述为既成事实。",
+              "citations": [
+                {
+                  "document_id": "artifact",
+                  "quote": "事实部分不补充材料之外的进度判断；建议部分不作为材料事实。"
+                },
+                {
+                  "document_id": "artifact",
+                  "quote": "以下为基于上述材料提出的建议，不代表材料中已经发生的事实，也不表示相关建议已经落实："
+                }
+              ],
+              "uncertainties": []
+            },
+            {
+              "rubric_id": "rubric-6",
+              "verdict": "passed",
+              "reason": "报告明确限定仅核对给定材料，未核实项目状态或其他陈述的外部真实性，也未检查任何建议是否已经实施或落实，因此符合不进行外部真实性核实且不声称建议已落实的要求。",
+              "citations": [
+                {
+                  "document_id": "artifact",
+                  "quote": "本报告仅核对给定材料（来源：progress.txt）中的表述，未核实项目状态或其他陈述的外部真实性，也未检查任何建议是否已经实施或落实。"
+                }
+              ],
+              "uncertainties": []
+            }
+          ]
+        },
+        "verdict": "passed",
+        "detail": "review_recorded",
+        "created_at": "2026-12-02T12:34:42.541914Z",
+        "updated_at": "2026-12-02T12:34:51.312962Z",
+        "finished_at": "2026-12-02T12:34:51.312941Z"
+      },
+      "verification": {
+        "verification_id": "7ca53511c97f4a59921e67ff49c379d7",
+        "schema_version": 1,
+        "run_id": "da98d94eacc64c579faa33573bd0bbe7",
+        "task_id": "a255b39d24034176bb0df44595089003",
+        "revision_id": "9c0c9da668e242608857f5665d77e876",
+        "status": "recorded",
+        "delivery_id": "eef38c2028e548589b9e60ac25062fa0",
+        "verdict": "passed",
+        "reason_code": "predefined_checks_recorded",
+        "created_at": "2026-12-02T12:34:51.536028Z",
+        "evidence_basis": "semantic-v1:a28bb71380cd814ff9bfd3b6fbf53888eb8a3c4017e7643794bf45d0137b2905",
+        "review_job_ids": [
+          "5ccbea328ebb4399b31c2309e97a7a4d"
+        ]
+      },
+      "delivery": {
+        "delivery_id": "eef38c2028e548589b9e60ac25062fa0",
+        "task_id": "a255b39d24034176bb0df44595089003",
+        "revision_id": "9c0c9da668e242608857f5665d77e876",
+        "run_id": "da98d94eacc64c579faa33573bd0bbe7",
+        "artifacts": [
+          {
+            "artifact_id": "f8075551c5ed48258f26e1a22de1613a",
+            "path": "report.txt",
+            "digest": "20ead82764c6542cf78a784b8b0edec955fd7258088e5d6de01c129357777cd6",
+            "size_bytes": 933
+          }
+        ],
+        "specs": [
+          {
+            "path": "report.txt",
+            "criteria": [
+              {
+                "id": "criterion-1",
+                "kind": "semantic_review",
+                "rubric": [
+                  "明确写明阶段一已完成、阶段二进行中、阶段三仅计划。",
+                  "明确指出尚无整体上线结论。",
+                  "标明信息来源为progress.txt，且相关陈述可逐项对应所给材料。",
+                  "以清晰标签或结构区分事实与建议。",
+                  "事实部分不得加入材料之外的进度判断，建议部分不得伪装为材料事实。",
+                  "未进行外部真实性核实，也未声称或判断任何建议已经落实。"
+                ],
+                "source_ids": [
+                  "progress"
+                ],
+                "scope": "provided_materials"
+              }
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "criterion_id": "criterion-1",
+            "artifact_id": "f8075551c5ed48258f26e1a22de1613a",
+            "artifact_digest": "20ead82764c6542cf78a784b8b0edec955fd7258088e5d6de01c129357777cd6",
+            "checker_version": "semantic-provided-materials-v1",
+            "verdict": "passed",
+            "detail": "independent judgment of provided material; external source authenticity not verified; rubric-1=passed: 报告在事实部分逐项明确写明阶段一已完成、阶段二进行中、阶段三仅计划，与来源摘录中的三个阶段状态完全一致。; rubric-2=passed: 报告明确指出当前尚无整体上线结论，没有将三个阶段的局部状态推断为项目整体完成。; rubric-3=passed: 报告明确将来源定位为progress.txt，并说明事实仅依据该给定材料核对；三个阶段状态及整体上线结论均可在来源摘录中逐项对应。; rubric-4=passed: 报告以“一、事实”和“二、建议”两个清晰标题及段落区分事实与建议，结构明确。; rubric-5=passed: 事实部分仅列出来源支持的阶段状态和整体上线结论，并声明不补充材料之外的进度判断；建议部分明确声明不代表材料中已经发生的事实，也未将其表述为既成事实。; rubric-6=passed: 报告明确限定仅核对给定材料，未核实项目状态或其他陈述的外部真实性，也未检查任何建议是否已经实施或落实，因此符合不进行外部真实性核实且不声称建议已落实的要求。",
+            "input_artifacts": [],
+            "semantic_evidence": {
+              "job_id": "5ccbea328ebb4399b31c2309e97a7a4d",
+              "attempt_id": "9bc3d0fca7fe468883c2c12a44502db4",
+              "input_manifest_digest": "4fe5f85ea6a0d4b71b2bddcb4b3ea2b4e09a2418c823bbf541288ff34f41fb2c",
+              "material_digest": "3a68cea4f4f6cc89bb22f8344ba4ac2f459e19940ae77fea3bdde2c144f07dbe",
+              "scope": "provided_materials"
+            }
+          }
+        ],
+        "requirements": [
+          "report.txt构成一个综合验收项，准确总结三个阶段状态，定位来源progress.txt，清楚区分事实与建议，并明确限定为仅核对给定材料、不核实外部真实性或建议落实。"
+        ],
+        "manifest_digest": "55c7833f4a40b77fe2ff7efd15ea37b5477e3332f4d7b13994e73aae1db63737",
+        "check_basis": "revision_bound"
+      }
+    }
+  ],
+  "phases": [
+    {
+      "name": "RESEARCH-01:review",
+      "task_id": "a255b39d24034176bb0df44595089003",
+      "input_upper_bound": 7504,
+      "output_cap": 1500,
+      "reservation_total": 9004,
+      "request_digest": "ef2819888725276cc25b4502d8275ec81cde87c8577c624c0bb74d948fa8df73",
+      "prior_batch_tokens": 29358,
+      "requests": 1,
+      "status": "known_result",
+      "http_status": 200,
+      "response_model": "MiniMax-M2.7-highspeed",
+      "usage": {
+        "total_tokens": 2620,
+        "total_characters": 0,
+        "prompt_tokens": 1812,
+        "completion_tokens": 808,
+        "completion_tokens_details": {
+          "reasoning_tokens": 207
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "finish_reason": "stop",
+      "response_content": "{\"items\":[{\"rubric_id\":\"rubric-1\",\"verdict\":\"passed\",\"reason\":\"报告在事实部分逐项明确写明阶段一已完成、阶段二进行中、阶段三仅计划，与来源摘录中的三个阶段状态完全一致。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"1. 阶段一：已完成。\\n2. 阶段二：进行中。\\n3. 阶段三：仅计划。\"},{\"document_id\":\"source:progress\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。\"}]},{\"rubric_id\":\"rubric-2\",\"verdict\":\"passed\",\"reason\":\"报告明确指出当前尚无整体上线结论，没有将三个阶段的局部状态推断为项目整体完成。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"4. 整体进度：尚无整体上线结论。\"},{\"document_id\":\"source:progress\",\"quote\":\"尚无整体上线结论。\"}]},{\"rubric_id\":\"rubric-3\",\"verdict\":\"passed\",\"reason\":\"报告明确将来源定位为progress.txt，并说明事实仅依据该给定材料核对；三个阶段状态及整体上线结论均可在来源摘录中逐项对应。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"以下事实仅依据给定材料progress.txt核对：\"},{\"document_id\":\"artifact\",\"quote\":\"来源定位：progress.txt。\"},{\"document_id\":\"source:progress\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"}]},{\"rubric_id\":\"rubric-4\",\"verdict\":\"passed\",\"reason\":\"报告以“一、事实”和“二、建议”两个清晰标题及段落区分事实与建议，结构明确。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"一、事实\"},{\"document_id\":\"artifact\",\"quote\":\"二、建议\"}]},{\"rubric_id\":\"rubric-5\",\"verdict\":\"passed\",\"reason\":\"事实部分仅列出来源支持的阶段状态和整体上线结论，并声明不补充材料之外的进度判断；建议部分明确声明不代表材料中已经发生的事实，也未将其表述为既成事实。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"事实部分不补充材料之外的进度判断；建议部分不作为材料事实。\"},{\"document_id\":\"artifact\",\"quote\":\"以下为基于上述材料提出的建议，不代表材料中已经发生的事实，也不表示相关建议已经落实：\"}]},{\"rubric_id\":\"rubric-6\",\"verdict\":\"passed\",\"reason\":\"报告明确限定仅核对给定材料，未核实项目状态或其他陈述的外部真实性，也未检查任何建议是否已经实施或落实，因此符合不进行外部真实性核实且不声称建议已落实的要求。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"本报告仅核对给定材料（来源：progress.txt）中的表述，未核实项目状态或其他陈述的外部真实性，也未检查任何建议是否已经实施或落实。\"}]}]}",
+      "after_batch_tokens": 31978
+    }
+  ],
+  "quality_score": null,
+  "cost_cny": null,
+  "supervision_seconds": null,
+  "m1_status": "not_accepted",
+  "human_acceptance": null,
+  "independent_review": "not_performed",
+  "budget_snapshots": {
+    "a255b39d24034176bb0df44595089003": {
+      "task_id": "a255b39d24034176bb0df44595089003",
+      "enabled": true,
+      "spent": {
+        "cost_cny": 0.0,
+        "input_tokens": 1812,
+        "output_tokens": 808,
+        "total_tokens": 2620,
+        "calls": 1
+      },
+      "budget": {
+        "max_cost_cny": 0.0,
+        "max_input_tokens": 0.0,
+        "max_output_tokens": 0.0,
+        "max_total_tokens": 100000.0
+      },
+      "reserved": {
+        "cost_cny": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "pending_calls": 0,
+      "unknown_calls": 0,
+      "cost_unknown_calls": 1,
+      "remaining_cny": null,
+      "exceeded": false,
+      "reason": ""
+    }
+  },
+  "delta_total_tokens": 2620,
+  "new_total_tokens": 31978,
+  "overall_total_tokens": 57585,
+  "usage_known": true,
+  "source_identities_unchanged": true
+}

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-CODE-01",
+  "files": {
+    "brand.json": "{\"primary\":\"#1877f2\"}",
+    "login.html": "<html><style>#login-button{background-color:#777777}</style><button id=\"login-button\">Login</button></html>",
+    "about.html": "<p>Do not change this page.</p>"
+  },
+  "data_classification": "synthetic_only"
+}

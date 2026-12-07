@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-FAULT-04",
+  "files": {
+    "scenario": "仅受控外部替身模拟已执行/回执丢失与停止撤销"
+  },
+  "data_classification": "synthetic_only"
+}

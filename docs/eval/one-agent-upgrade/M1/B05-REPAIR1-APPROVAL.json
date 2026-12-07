@@ -1,0 +1,30 @@
+{
+  "status": "blocked_before_command_start_by_automatic_approval",
+  "cycle_id": "d63eb73d96f248f4beaca80c17ee65cf",
+  "destination": "https://api.minimax.chat/v1/chat/completions",
+  "model": "MiniMax-M2.7-highspeed",
+  "requested_scope": [
+    "Original synthetic A/B request, constraints, five rubric items and options source excerpt",
+    "Original admitted Plan and actual failed report.txt",
+    "Generated failed Delivery, verification results, rubric reasons and evidence references",
+    "Registered capability metadata, parameter JSON schemas and capability versions; no repository source bodies",
+    "Repair proposal and repaired synthetic report for one follow-up independent review"
+  ],
+  "max_additional_model_calls": 2,
+  "stages": [
+    "one repair planning call",
+    "one independent review after actual repair"
+  ],
+  "current_total_tokens": 86883,
+  "authorized_ceiling": 500000,
+  "provider_requests": 0,
+  "actual_new_tokens": 0,
+  "reason": "New repair-planning payload categories require explicit disclosure authorization beyond earlier review-only list",
+  "excluded": [
+    "credentials in model input",
+    "repository source bodies",
+    "production data",
+    "unrelated chats"
+  ],
+  "current_runtime_tool_grant": "3 of 3 calls used; repair execution must use an explicit authorized grant through the original action gate, not mutate old authorization"
+}

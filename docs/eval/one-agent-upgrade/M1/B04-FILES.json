@@ -1,0 +1,11 @@
+{
+  "purpose": "B04 release query source identities, not a full-suite baseline",
+  "head": "18d023310f1c204dd569a1d09828f6eb08b88a32",
+  "files": {
+    "src/apcore/adapters/maef/client.py": "4e1418c42b6e222784a2052d7d7e8c4e10726ba7af184dcebf5a1e9a865ea9e1",
+    "src/apcore/adapters/maef/release.py": "8d5297fb43a761d8eb1bb79ac2be199d9eab86416edb9a367874285f626a63a2",
+    "config/maef.yaml": "32df6dad2a03806f62563f85f87e9d6f4539e84b0d1594d977553d71ccd49826",
+    "scripts/probe_maef_release.py": "d18ddf37e17ca50c7d5485eb33a227bc3c1f99948cb59cda737b8d20d02aa16e",
+    "tests/test_maef_release.py": "fca74ac83febadef53a7df967d5ee7188dcfeeb1b60d5563bf90225374805467"
+  }
+}

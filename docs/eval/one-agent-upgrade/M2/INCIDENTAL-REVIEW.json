@@ -1,0 +1,37 @@
+{
+  "recorded_at": "2026-12-04T07:31:41.820187+00:00",
+  "classification": "incidental_real_request_in_intended_offline_test",
+  "cause": "review_jobs imported build_chat_model by value; test patched models.build_chat_model only",
+  "runtime_root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-incidental-review-bedeee395b8940f1b8fe0c560a37712d",
+  "task_id": "89fd139f25344dedaf6ee1ec0666491b",
+  "review_job_id": "86328c40b76d4588b2c88cd11e207283",
+  "model_key": "m27",
+  "registered_model_mapping_observed": "MiniMax-M2.7",
+  "registered_base_url": "https://api.minimax.chat/v1",
+  "http_model_echo": null,
+  "model_identity_limit": "No independent HTTP capture from this unit run; do not label as the frozen Highspeed evaluation",
+  "actual_input_tokens": 1151,
+  "actual_output_tokens": 168,
+  "actual_new_tokens": 1319,
+  "previous_current_tokens": 228109,
+  "current_total_tokens": 229428,
+  "authorized_ceiling": 500000,
+  "remaining_tokens": 270572,
+  "earlier_batches_tokens": 25607,
+  "historical_total_tokens": 255035,
+  "cost_cny": null,
+  "configured_price_estimate_cny": 0.0038282999999999998,
+  "inflight_or_unknown_calls": 0,
+  "formal_M2_case_credit": false,
+  "evidence_files": [
+    {
+      "path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-incidental-review-bedeee395b8940f1b8fe0c560a37712d\\preauth.json",
+      "sha256": "8c6c77964ce7942b11ba25385432b3b1ade7b280d1934b62c676a00424aff391"
+    },
+    {
+      "path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-incidental-review-bedeee395b8940f1b8fe0c560a37712d\\task_budget.json",
+      "sha256": "c054ef2cc7aed4b9044637dbf6037c4971ba30515afbd58d482591209a4547c3"
+    }
+  ],
+  "remediation": "Patch both construction aliases; shared M2 offline test fixture blocks real sync/async HTTP transports; explicit MockTransport remains allowed"
+}

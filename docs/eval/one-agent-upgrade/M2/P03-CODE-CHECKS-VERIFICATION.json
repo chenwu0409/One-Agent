@@ -1,0 +1,22 @@
+{
+  "report": "P03-CODE-CHECKS.xml",
+  "sha256": "add86721b813762e2113ef6b52a0be114d91c42371178bfaede1b7b6cfd05fad",
+  "counts": {
+    "tests": 52,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "seconds": 369.805,
+  "session_id": 40165,
+  "exit_code": 0,
+  "input_snapshot": "P03-CODE-CHECKS-INPUTS.json",
+  "changed_since_in_flight_snapshot": [],
+  "input_limitation": "Snapshot was observed in flight, not captured at test start. No backdated start identity is claimed.",
+  "level": "offline engineering control; isolated transport/captures explicitly synthetic",
+  "real_model_tokens_new": 0,
+  "real_model_aggregate": 229428,
+  "full_regression": "not reached: M2-A not stable",
+  "effect_acceptance": "not_run",
+  "independent_review": "not_run"
+}

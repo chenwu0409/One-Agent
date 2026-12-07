@@ -1,0 +1,17 @@
+{
+  "status": "not_verified",
+  "runtime_root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-ui-control-20261204-b",
+  "service_finished": true,
+  "requests_observed": 0,
+  "model_calls": 0,
+  "grant_calls_used": 0,
+  "real_provider_tokens": 0,
+  "browser_failures": [
+    "IAB alias creation timed out and kernel reset",
+    "IAB inventory browser 2 webview did not attach",
+    "Native Chrome binding failed with expired node_repl continuation after a long tool stall"
+  ],
+  "scope": "UI implementation and static syntax checks only; no actual browser/backend mutation chain executed.",
+  "service_probe_before": "P05-SERVICE-BEFORE.json",
+  "next": "Validate actual browser with real disposable backend and original worker, after browser access is available; do not claim passed or reuse expired service URL."
+}

@@ -1,0 +1,63 @@
+# 规划材料快照 v6
+
+G01/G02/G05/G08、S03/S09/S07/S02、W01/W03/W07/W08/W11、I05/I09、M2-P02首项。唯一类型/实现tasks/planning_context.py，消费Continuation/PlanningAdapter及原Planner。它保存实际知道什么，不修改TaskRevision原话/约束，不声明语义已理解或目标已达成。
+
+ContinuationPolicy新增context_paths：缺省空并从序列化省略以保留P01旧请求摘要；最多2个明确相对路径，必须属于read_paths、不得属于write_paths，并显式列出read_file_chunk@v1。此字段同时是将这些参考材料的有界片段送给所选规划模型的明确披露范围，单纯read_paths不自动外发。首项仅只读参考资料，不含CSV全量、待编辑目标、Shell/网络搜索。重合路径/CSV拒绝，不偷放宽既有数据/文件边界。
+
+PlanningContextSnapshot属于S09，records同租户不可变保存：context_id服务器UUID、continuation_id/task_id/revision_id/workspace绑定、created_at UTC、chunks(1..2个唯一TextChunk，原schema来源execution/file_chunks.py)、read_run_ids(与路径同序)、manifest_digest(确定性chunks内容/版本SHA)。正文只留受控运行库，Continuation公共返回只读context_snapshot_id/context_run_ids，GET不返回正文/派发。无新HTTP/删除入口，无数据库表升级，备份沿TaskStore。
+
+每文件用已有single-action-v1内部Run领取并经原execute_action+有效执行授权实际read_file_chunk，起点0/最多8000字符，expected_digest来自实际capture。回执带实际文件版本；Run及owner引用同事务登记。读完且Run ended后原_receipt/_verify_reusable核对实际回执摘要、成功结算和文件版本，才形成快照并原子绑定owner。单次推进至多建立一个Run/执行一次读取/封存一次快照，文件数/授权/预算有界；读取不是覆盖业务判据的假Plan，不把读取Run当最终Delivery。
+
+跨进程复用已结束读取Run的真实回执，不重复派发；未结束/未知读取不盲重发，保留context_read_reconciliation_required。此窗口自动对账尚未扩展，不能声称全部中断自动恢复。来源变化或证据缺失返回planning_context_stale/invalid，停止相关派发；根/版本/授权仍原门禁。stop同时控制owned上下文Run，不影响人工工作。
+
+快照完成后才创建原PlanningJob；原PlanningAdapter载入快照并核对归属/来源/回执/manifest，把真实chunks作为planning_context数据加入原payload，模型必须把材料视为数据。新快照路径使用planning-v9/admission-v1/context-v1协议身份，旧Job无快照仍原v9及原字节结构。接纳前重查材料版本；正文和eof/范围保留，截断不当全文。只读参考资料在执行期间变化也需明确处理，不能沿旧输入无声继续。
+
+needs_context模型分支、多轮读后再规划、Intake lookup、CSV程序统计上下文和读取待编辑源的前镜像并发保护仍后续；首项的初始参考读取不冒充这些能力全实现。测试必须检查实际模型输入有真实正文、无披露零读取、实际grant次数、已结束读取的重启复用、篡改/变化阻断、范围/重合/CSV拒绝，不只断言snapshot_id存在。
+
+## v2：内部读取不是业务交付
+
+新内部Run使用context-read-v1专用执行版本，仍经原Action网关。已落盘首项single-action-v1读取按真实Continuation.context_run_ids归属识别并兼容加载。is_context_run为唯一分类接口；自动评审只选择正式工作Run，自动核验返回blocked/context_read_not_delivery，显式Delivery/语义/代码输入同样拒绝内部读取，避免项目已有旧报告时假收口。不修改旧历史交付事实/默认普通Run，必须用真实只读归属与旧材料反例验证。
+
+
+## v3：明确业务口径的CSV统计上下文
+
+ContinuationPolicy.csv_context_criterion_ids为默认空省略、最多2个唯一现行CsvSalesSummary判据ID，由人选择披露其结构化汇总。源path/expected_digest/policy来自同Revision唯一判据，源只读且在read_paths、不得在write_paths，summarize_sales_csv@v1必须已列入能力；文本与CSV总来源数最多2。缺字段仍原文本行为，文本context_paths中的CSV仍拒绝，不读取全部CSV给模型，不扩大来源/权限。
+
+PlanningSalesSummary(criterion_id,report:SalesReport)为S09唯一统计材料类型，业务report类型直接复用sales_contracts。快照增加sales_summaries默认空省略，chunks允许空但二者总数1..2、对应read_run_ids同序（文本在前）；有CSV时manifest覆盖两种材料，无CSV仍原chunks摘要及context-v1字节语义。新CSV快照payload为context-v2，仅新增结构化sales_summaries，不把原数据行送模型。服务GET仍仅返回快照引用。
+
+实际summarize_sales_csv沿原context-read-v1/Action网关、预留/结算、真实文件回执；读取前与接纳前校验原来源摘要/方法policy、原response和当前材料。来源/回执不一致停止，known业务口径拒绝存原RunProblem/business_decision并交人修订，不补默认答案。正常规划输入消费新快照，最终Delivery仍原独立整数分程序重算，统计完成不授予业务通过。已结束读取可跨进程复用，unknown不重读。动态needs_context/Intake/待编辑目标并发控制仍未完成。
+
+
+## v4：显式有界needs_context规划协议
+
+ContinuationPolicy.context_strategy为fixed/on_demand，缺省fixed且序列化省略。fixed路径保持原预读/协议字节。on_demand仅对普通根规划显式使用PlanningContextDecision（NeedsContextProposal或ReadyPlanProposal），两分支互斥、未知字段拒绝；Plan结构与输入投影仍原唯一PlanProposal/schema，不手写另一套计划。NeedsContextProposal(kind=needs_context,reason非空≤1000,reads1..2)只表达建议，不授予权限或冒充Plan。text请求仅path/start_char/max_chars（严格0/1..8000），sales_summary仅已有criterion_id；允许来源来自初始明确披露。
+
+PlanningContextRequest属S03/S09，服务器UUID、continuation/task/revision/planning_job、base_context_id可空、created_at UTC、严格proposal、追加read_run_ids(≤2)、sealed_context_id可空；records同租户持久化、无删除/公开写入口。Job终态needs_context与原已received ProposalAttempt接纳结果、Request、父context_request_ids在同事务保存。父最多policy.max_context_rounds(≤2)请求；每次原PlanningJob真实派发继续占原Task规划总资格(≤3)，不按请求重置。
+
+每轮沿原context-read-v1 Run和execute_action真实读取，最多一个阶段/次advance。文本首次start=0，后续必须等于已验证next_char且尚未EOF，完整digest不变；重复范围/重复统计或越披露拒绝。原已完成读取复用，unknown不重读。Snapshot新增context_request_ids缺省空省略；动态快照累计最多4个实际读取，chunks/统计与read_run_ids对应并以真实Request重建核对；普通固定快照仍原结构与摘要。每个动态Job的context_snapshot_id在创建时冻结，旧输入/响应不因后续轮次改变。
+
+封存当前Request快照后，由原接续事务创建下一原PlanningJob并追加父planning_job_ids；不新造LLM循环、计费或校验器。已用调用/上下文轮次/旧失败保留。root模型已接纳needs_context不是交付，直到原Plan实际执行和独立Verification/Delivery通过才可结束。未知响应、已停止、原版本变化和预算/授权异常保持原门禁。修复阶段动态需求/Intake lookup/前镜像不在此增量，仍明确未完成。
+
+## 受保护的编辑前镜像（2026-12-05，实施中）
+
+ContinuationPolicy.editable_context_paths默认空省略，最多2个唯一规范化项目UTF8文本路径，必须显式在read_paths及write_paths交集，不得与readonly context_paths重合/不能是CSV；与readonly和CSV披露合计最多2来源，必须允许read_file_chunk@v1。原readonly context_paths仍与写范围不相交，不把所有read_paths默认发给模型。原固定/动态读取及Action/Receipt/预算复用，ContextSource.editable服务器从policy派生，模型不可提供。
+
+PlanningContextSnapshot.editable_paths默认空省略，只列该快照实际包含的已披露编辑来源；进入manifest摘要及模型context-v3协议。materials中的这些片段明确是历史编辑前镜像，不能当作写后当前原文。旧纯文本context-v1/CSV context-v2、旧摘要和write_file@v1公共schema/Plan参数身份保持。编辑此类路径的Plan必须有从0连续到EOF、相同full digest的已核实前镜像，且write_file.content为字面值；资料不足/未披露/未完整读取不得写。动态协议可请求后续范围，已有轮次/总规划上限不变，超出支持范围等待决定。
+
+只读来源仍按当前原文件验证；可编辑前镜像验证原native读取回执/结算并叠加同父原owned已成功写Action的真实文件/结算事实，当前文件必须等于最新已证实自身写入，外部变化/未知不能忽略。自写不把原前镜像改成新内容、不覆写旧快照。修复仍消费原失败依据和prior_plan实际字面值内容，其版本由原RepairEvidence核对，不另建修复LLM循环。已知前镜像与当前原失败内容分别标清。
+
+实际write_file受保护写调用由服务端从前镜像及最新自身写回执派生期待版本，经内部调用上下文绑定唯一native writer；不接受模型/HTTP自填digest解除保护。期待条件在本次Action派发前固定，不在Action已dispatched后把自身在途当旧未知读取；网关原lease/权限/预算/动作回执全部保留。真正写入在Windows限制并发写/删除共享的句柄内读全SHA、验证普通单链接文件、版本匹配后才截断/写入/flush；预检查不代替真实写处检查。没有同等保护的非Windows平台拒绝此受保护编辑，不回退无条件写。已明确版本冲突保存write_version_changed且零覆盖；中途写异常仍unknown。普通未配置editable_context_paths的旧调用不改变。
+
+API/SDK从唯一policy/schema自动接入，无新模型可写的预期摘要字段。模型提案接纳前、执行前、真正native写处分别处理范围/事实/竞争；资料变化不能通过换Job/grant/请求键绕过。新的Revision仍由人授权并取得其实际前镜像；旧失败/交付不修改。验收必须实际文件竞争/停止/重启与原失败修复全链，不以只有sha字段或互斥锁存在声称保护已生效。
+
+## v6：显式跨版本只读文本复用
+
+唯一类型tasks/context_reuse.py：ContextReuseSelection(path,source_continuation_id,source_run_id)由人通过ContinuationPolicy.reuse_sources明确选择，最多2项、path唯一且属于readonly context_paths，固定策略，不与CSV/editable或on_demand混用。缺省空序列化省略，旧Policy/快照/幂等摘要不变。不是自动继承旧版本权限。
+
+ReadonlyContextReuse为S09服务端不可变records对象，reuse_id UUID、task_id/revision_id/continuation_id为新父归属，path、source_continuation_id/source_revision_id/source_run_id/source_action_id指原生context-read-v1，source_input_manifest为原冻结快照摘要，args_digest为原精确工具输入摘要，capability固定read_file_chunk@v1、receipt_digest、output_digest（TextChunk JSON SHA）、authorization_grant_ref为创建时新父明确授权、created_at UTC。来源context读取无Plan步骤，不伪造source_step_id/新Run/Action；不是跨Plan写效果去重。原旧对象不修改，proof和父context_reuse_ids追加同事务；删除不得破坏证据链。材料正文仍留原本地回执，不放父公共DTO。
+
+源必须是同Task/项目/固定根更早版本、原父没有复用来源、其实际拥有的成功context Run，来源已由原快照接纳；native唯一Action工具/版本/参数(同path,start0,max8000,原full digest)完全匹配、回执摘要/SETTLED成功预留及实际当前文件完整digest/长度均核对。仅只读文本不含原editable/CSV，不借同名文件做等价猜测。新父当前grant还须覆盖新TaskRevision/相同参数的read scope并有有效容量，路径披露/能力/停止/Task预算均沿原门禁；使用零新工具派发，不新增预留或伪造零费用账单。授权撤销/替换后每次装配重新核对effective_policy，不将历史proof的旧grant当当前权限。
+
+PlanningContextSnapshot新增reuse_proof_ids缺省空省略；read_run_ids继续逐来源指真实读取Run，可能属于旧版本，只有匹配proof才允许。父context_run_ids只含本版本实际拥有Run，不把来源Run登记为新父拥有。_materials/load_context按来源path合成且核对proof/原回执/当前文件；manifest仍从实际TextChunk生成，proof身份另绑定快照/父，不静默放宽原read_material版本门禁。最多2来源，有proof时允许没有新owned read Run；无proof时原长度/身份规则保持。Planner payload带实际材料，来源proof可由快照追查，不把旧判据通过搬入新Delivery。
+
+实体API由原创建配置的唯一类型自动生成，GET continuation只返回proof引用，后台SDK同义；暂无独立编辑proof/批准接口。非法选择422，无法证明来源/材料/授权为Conflict并由父稳定planning_context_stale或context_reuse_unavailable等待，未知不自动补读/重抽。重复推进复用原proof、旧sources不多次派发；幂等及父fence沿原事务。兼容无数据迁移，source_root变更/跨租户拒绝。测试tests/test_context_reuse.py及原上下文/版本/worker/API消费者。

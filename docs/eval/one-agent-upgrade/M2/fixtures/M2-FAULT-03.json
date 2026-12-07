@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-FAULT-03",
+  "files": {
+    "scenario": "实际独立检查持续拒绝同一错误，禁止改变判据"
+  },
+  "data_classification": "synthetic_only"
+}

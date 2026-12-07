@@ -1,0 +1,95 @@
+{
+  "captured_at": "2026-12-04T16:18:11.200987+00:00",
+  "status": "source_interpretation_and_dependency_sync_error",
+  "basis": "User reaffirmed deferring Web workbench and preserving backend API contracts on 2026-12-05.",
+  "before": {
+    "DEVELOPMENT.md": {
+      "sha256": "321dcd15f0c34a08bb590cfcdae7f6dd2f96390486ff046fc0c19ae0597d6bfd",
+      "evidence": [
+        {
+          "line": 63,
+          "text": "| 2026-12-04／DEV-ROOT 1.15 | M-TWO-PLAN0.3明确P05仅共享契约和最小Web产品入口，重Web建设暂缓；Electron为后续候选 | 用户提出未来桌面端方向后的实施范围澄清；原A/B顺序和真实UI最低验收不变，未开工Electron |"
+        }
+      ]
+    },
+    "docs/plans/2026-12-04-One-Agent-M2实施方案-待审核.md": {
+      "sha256": "d5b6b506e7c97d57be56708e42152669aaf9c04d2117f1951cb45a9da69d3fe2",
+      "evidence": [
+        {
+          "line": 231,
+          "text": "P05必须使用真实本地服务端和浏览器：输入／确认／启用后由产品worker推进；读当前状态、查看实际产物与证据、作一次必要决定、停止并恢复允许的等待。允许供应商用明确离线模型验证控制，但这类证据不算真实语义效果。写操作响应不得以替身替代本项产品链验证。"
+        },
+        {
+          "line": 306,
+          "text": "- P05最小Web入口现在做：复用现有页面，仅补任务启用、必要决定/授权、停止、真实状态/失败/待对账、证据和交付的必要操作。维持7.1的真实服务端+实际浏览器纵向验证，不用API通过替代全部交互证据。"
+        },
+        {
+          "line": 307,
+          "text": "- 重Web建设暂缓：页面整体重构、复杂可视化编排、丰富仪表盘、全面视觉改版、多窗口/桌面打包及发布。这些不是当前M2退出前提，不因未来Electron而先抽象一套通用前端框架。"
+        }
+      ]
+    },
+    "docs/eval/one-agent-upgrade/M1/CLOSURE.md": {
+      "sha256": "05ae9f65357259741f74390b1556989cbbd9e676b4cd545ce319c00bc40ac9e2",
+      "evidence": []
+    },
+    "docs/contracts/task-continuation.md": {
+      "sha256": "23492ee46c464cdac460d5cfe4d26f597ce9b2f206d1265edafd4cff6fd6f2ae",
+      "evidence": [
+        {
+          "line": 140,
+          "text": "源码消费者static/continuation-workbench.js、task-workbench.js、console.html、ap-client.js。状态字段仍唯一continuation_models/既有Delivery类型；没有新持久化/API/授权语义。界面验证需真实服务端/浏览器/实际产物，明确离线模型不计真实质量和真人用时。"
+        }
+      ]
+    },
+    "docs/eval/one-agent-upgrade/M2/HANDOVER.md": {
+      "sha256": "c9eacbc2eab46c1a33456d98fd7081f5cdb7cbbaf6072c310c98afe3876b5f55",
+      "evidence": [
+        {
+          "line": 11,
+          "text": "下一优先：先在可用浏览器测试环境验证/修正P05真实UI链（真实写响应、原worker、实际文件与Delivery、必要恢复和停止）；浏览器不可用先保留阻断，推进独立P02动态needs_context/多轮、Intake lookup、待编辑文件前镜像/并发保护，以及P03原已保存规划响应在父暂停时安全接纳和已证明not_dispatched代码Job的显式接续。此后A完整纵向稳定才进入P04/P05-B条件/改口影响/有效复用，再P06真实配对效果、真人监督测量与独立审核；不把UI或局部控制测试代为A/M2验收，不提前全仓或进入M3/M4。"
+        }
+      ]
+    },
+    "docs/eval/one-agent-upgrade/STATUS.md": {
+      "sha256": "e16c21dbf1f0c79433d8b1c1420026c04ba997060825c47bba090a02d07e4516",
+      "evidence": [
+        {
+          "line": 11,
+          "text": "下一优先：先在可用浏览器测试环境验证/修正P05真实UI链（真实写响应、原worker、实际文件与Delivery、必要恢复和停止）；浏览器不可用先保留阻断，推进独立P02动态needs_context/多轮、Intake lookup、待编辑文件前镜像/并发保护，以及P03原已保存规划响应在父暂停时安全接纳和已证明not_dispatched代码Job的显式接续。此后A完整纵向稳定才进入P04/P05-B条件/改口影响/有效复用，再P06真实配对效果、真人监督测量与独立审核；不把UI或局部控制测试代为A/M2验收，不提前全仓或进入M3/M4。"
+        }
+      ]
+    }
+  },
+  "causal_chain": [
+    "Plan narrowed workbench deferral to heavy Web work and retained mandatory minimal Web/browser gate.",
+    "Root registry repeated minimal Web as required; execution order did not remove the client dependency.",
+    "Contract v13 and current handover promoted actual workbench browser testing to next priority.",
+    "Static registry checker checks identity, revisions and links, not semantic scope or acceptance dependency consistency."
+  ],
+  "limitations": [
+    "No complete wall-clock accounting for the entire day; three recent pytest rounds account for about 27 minutes, browser tool one recorded stall about 43 minutes.",
+    "Historical initial 0.3 approval is retained; this correction does not rewrite earlier conversation or attribute fabricated instructions to the user."
+  ],
+  "correction": {
+    "decision_id": "M2-D02",
+    "versions": {
+      "DEV-ROOT": "1.16",
+      "EXEC-ORDER": "1.3",
+      "M-TWO-PLAN": "0.4",
+      "task-continuation": "14",
+      "M2-PROTOCOL": "2"
+    },
+    "document_registry": "passed",
+    "current_scope_references": "source/order/contract/status/handover aligned by manual semantic review",
+    "comparison_baseline": "CURRENT-INPUTS.json, prior window handover, not current test start",
+    "compared_non_document_files": 297,
+    "changed_non_document_files": [],
+    "browser_work": "deferred_not_verified",
+    "backend_api_contract": "retained_required",
+    "code_task_browser_checks": "retained_if_required",
+    "automatic_semantic_guarantee": false,
+    "product_tests_rerun": false,
+    "real_model_tokens_added": 0
+  }
+}

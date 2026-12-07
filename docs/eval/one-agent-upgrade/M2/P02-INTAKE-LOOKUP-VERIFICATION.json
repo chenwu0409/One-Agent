@@ -1,0 +1,23 @@
+{
+  "run_id": "P02-INTAKE-LOOKUP",
+  "session_id": 68231,
+  "exit_code": 0,
+  "finished_at": "2026-12-04T19:00:14.703874+00:00",
+  "tests": 54,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "seconds": 223.576,
+  "input_count": 360,
+  "changed_inputs": [],
+  "source_unchanged": true,
+  "input_snapshot": "P02-INTAKE-LOOKUP-INPUTS.json",
+  "report_sha256": "b13e10b42e8e62b6549b0c91377e96835e93f5c96451a15b8e703c8da0509004",
+  "real_model_tokens_added": 0,
+  "independent_review": "not_run",
+  "limitations": [
+    "Synthetic interpretation, actual native files/receipts/new process tested.",
+    "Post-run source review identified policy-denial/settlement-proof and concurrent-manual-input gates requiring additional negative cases before closure.",
+    "Editable target/A-B acceptance/effects remain incomplete."
+  ]
+}

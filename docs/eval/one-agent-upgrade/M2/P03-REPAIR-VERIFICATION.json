@@ -1,0 +1,70 @@
+{
+  "scope": "M2 P03 repair, independent-check ownership and bounded scope; partial engineering evidence",
+  "reports": [
+    {
+      "path": "docs\\eval\\one-agent-upgrade\\M2\\P03-OWNERSHIP.xml",
+      "sha256": "9067294334aed7db8130c8690cf4e67c2334762fd8b134e81ace16631e8648f7",
+      "counts": {
+        "tests": 123,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "seconds": 318.769
+    },
+    {
+      "path": "docs\\eval\\one-agent-upgrade\\M2\\P03-REPAIR.xml",
+      "sha256": "9f2424082d0dff2c443b690bfdb8ddec3ddef88909749a5757d818d1ae1aec70",
+      "counts": {
+        "tests": 67,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "seconds": 976.898
+    },
+    {
+      "path": "docs\\eval\\one-agent-upgrade\\M2\\P03-CHECK-OWNERSHIP-BEFORE.xml",
+      "sha256": "b467b6107caccf70ad38c98bd3ad4ca4ea3a637a2930b972896ab6b985b424ec",
+      "counts": {
+        "tests": 2,
+        "failures": 2,
+        "errors": 0,
+        "skipped": 0
+      },
+      "seconds": 10.966
+    },
+    {
+      "path": "docs\\eval\\one-agent-upgrade\\M2\\P03-CHECK-OWNERSHIP.xml",
+      "sha256": "d1ed6c568a8c4a6220907191289092186ffba6ed8d523d8795af144740b37da7",
+      "counts": {
+        "tests": 74,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "seconds": 941.913
+    },
+    {
+      "path": "docs\\eval\\one-agent-upgrade\\M2\\P03-CHECK-BINDING.xml",
+      "sha256": "230a16106ecf012989f7869e1ded648dba821ea3397245ab7c1b8aa299db144e",
+      "counts": {
+        "tests": 9,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "seconds": 85.315
+    }
+  ],
+  "source_head": "18d023310f1c204dd569a1d09828f6eb08b88a32",
+  "input_limitation": "Historical test-start source digests were not captured for these reports; current hashes must not be backdated. Repair report precedes later review_jobs/code_jobs/continuation guard changes; affected increment separately passed 74 checks.",
+  "process_note": "Original exec sessions are no longer retained; final XML files inspected. Original command exit codes unavailable after recovery, not reconstructed.",
+  "real_model_tokens_new": 0,
+  "real_model_aggregate": 229428,
+  "real_model_ceiling": 500000,
+  "full_regression": "not reached: M2-A not yet stable",
+  "effect_acceptance": "not_run",
+  "independent_review": "not_run",
+  "remaining": "automatic code-check binding integration, resume decisions, remaining P02 lookup/context, minimal real UI, M2-B, paired effects and human timing"
+}

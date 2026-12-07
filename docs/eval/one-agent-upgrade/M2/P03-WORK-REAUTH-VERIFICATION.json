@@ -1,0 +1,21 @@
+{
+  "run_id": "P03-WORK-REAUTH",
+  "session_id": 15014,
+  "exit_code": 0,
+  "finished_at": "2026-12-04T13:23:37.471242+00:00",
+  "tests": 56,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "seconds": 560.643,
+  "input_snapshot": "P03-WORK-REAUTH-INPUTS.json",
+  "changed_inputs": [],
+  "source_unchanged": true,
+  "report_sha256": "967de77b55a1fb1065029b5ffa4d8f619e9113f9410a4ce0ba3c00f83e609eb3",
+  "real_model_tokens_added": 0,
+  "independent_review": "not_run",
+  "limitations": [
+    "Offline synthetic models and code-check responses; no new real model, OS or UI evidence.",
+    "Established review/code authorization and late response handling remain next increment."
+  ]
+}

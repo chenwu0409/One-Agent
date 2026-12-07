@@ -1,0 +1,176 @@
+{
+  "status": "recorded_passed",
+  "source_report": "B04-LIVE-CODE-CASES.json",
+  "runtime_root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-8478b09a33374bfb9d9706f92135c09d",
+  "task_id": "7aab45218e084c2d8ebfac6265c5d3a8",
+  "revision_id": "8b1ff466db9c497787e6281711a5fcb4",
+  "plan_id": "64e252d9933d4d6391c1831e3049f174",
+  "provider_requests": 0,
+  "actual_new_tokens": 0,
+  "current_total_tokens": 192047,
+  "human_acceptance": null,
+  "m1_status": "not_accepted",
+  "run_id": "c2b691ec01e84120b5836adf82ea916a",
+  "run": {
+    "run_id": "c2b691ec01e84120b5836adf82ea916a",
+    "task_id": "7aab45218e084c2d8ebfac6265c5d3a8",
+    "revision_id": "8b1ff466db9c497787e6281711a5fcb4",
+    "executor_version": "plan-v1",
+    "checkpoint_key": "d44792b1d09c462cabe824f0cc11d0dc",
+    "status": "ended",
+    "version": 4,
+    "created_at": "2026-12-03T23:01:57.365910Z",
+    "execution_config": {
+      "model_key": "none",
+      "preauth_id": "PA-07",
+      "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-8478b09a33374bfb9d9706f92135c09d\\CODE-01",
+      "dry": false,
+      "tool_names": [
+        "read_file",
+        "read_file_chunk",
+        "write_file"
+      ]
+    },
+    "plan_id": "64e252d9933d4d6391c1831e3049f174",
+    "problem": null
+  },
+  "job_id": "be2fcb7339a448d498159eaffc99b9f8",
+  "job": {
+    "job_id": "be2fcb7339a448d498159eaffc99b9f8",
+    "task_id": "7aab45218e084c2d8ebfac6265c5d3a8",
+    "revision_id": "8b1ff466db9c497787e6281711a5fcb4",
+    "run_id": "c2b691ec01e84120b5836adf82ea916a",
+    "criterion_id": "criterion-1",
+    "version": 4,
+    "profile": "login-brand-regression-v1",
+    "input_manifest_digest": "954881890dc344aad12203b37bbde92e7ea2af2a213de7b4fab1f25a8a39e956",
+    "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007",
+    "preauth_id": "PA-08",
+    "status": "checked",
+    "dispatch_claimed": true,
+    "cancel_requested": false,
+    "reservation_id": "RS-0024",
+    "result": {
+      "verdict": "passed",
+      "reason": "checks_recorded",
+      "tests_run": 2,
+      "failed_count": 0,
+      "observations": [
+        {
+          "name": "rendered-login-brand",
+          "passed": true,
+          "detail": "expected=rgb(0, 102, 204); actual=rgb(0, 102, 204)"
+        },
+        {
+          "name": "authored-login-regression",
+          "passed": true,
+          "detail": "expected=rgb(0, 102, 204); actual=rgb(0, 102, 204)"
+        }
+      ],
+      "result_digest": "2ff052094721a21a7c9f010d88db80b64029b49e4c1eb6d9f79b574a615007b9",
+      "stdout_digest": "2eb83aad15504906de205ed7d740c4b16bf5930762e6d9f28bbdef05e387926c",
+      "stderr_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "screenshot_digest": "ab4b5f96910874acca7a06b401c55a51ecaca75023beaa0801dadd48325045e8",
+      "browser_version": "159.0.8154.6",
+      "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007"
+    },
+    "detail": "checks_recorded",
+    "created_at": "2026-12-03T23:02:05.419472Z",
+    "updated_at": "2026-12-03T23:02:23.983625Z",
+    "finished_at": "2026-12-03T23:02:23.981081Z"
+  },
+  "verification": {
+    "verification_id": "8756397e4bb7411984ea20f7a36191e1",
+    "schema_version": 1,
+    "run_id": "c2b691ec01e84120b5836adf82ea916a",
+    "task_id": "7aab45218e084c2d8ebfac6265c5d3a8",
+    "revision_id": "8b1ff466db9c497787e6281711a5fcb4",
+    "status": "recorded",
+    "delivery_id": "89620cb224c442e1812c75ce7897500f",
+    "verdict": "passed",
+    "reason_code": "predefined_checks_recorded",
+    "created_at": "2026-12-03T23:02:29.102523Z",
+    "evidence_basis": "material-v1:5a05274210abe3000714109d5f89a41633f80d5756676ecc985c0a167728b5d4",
+    "review_job_ids": []
+  },
+  "delivery": {
+    "delivery_id": "89620cb224c442e1812c75ce7897500f",
+    "task_id": "7aab45218e084c2d8ebfac6265c5d3a8",
+    "revision_id": "8b1ff466db9c497787e6281711a5fcb4",
+    "run_id": "c2b691ec01e84120b5836adf82ea916a",
+    "artifacts": [
+      {
+        "artifact_id": "fccf918fd08d4b279ec469c3d0e215d8",
+        "path": "login.html",
+        "digest": "c9fbd24f20c08e748e13ef7f078f7675cd0587b02ec52677bfca2d008b36e102",
+        "size_bytes": 111
+      }
+    ],
+    "specs": [
+      {
+        "path": "login.html",
+        "criteria": [
+          {
+            "id": "criterion-1",
+            "kind": "isolated_project_check",
+            "profile": "login-brand-regression-v1",
+            "support_files": [
+              {
+                "path": "brand.json",
+                "expected_digest": "daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635"
+              }
+            ],
+            "regression_test_path": "tests/login.json"
+          }
+        ]
+      }
+    ],
+    "checks": [
+      {
+        "criterion_id": "criterion-1",
+        "artifact_id": "fccf918fd08d4b279ec469c3d0e215d8",
+        "artifact_digest": "c9fbd24f20c08e748e13ef7f078f7675cd0587b02ec52677bfca2d008b36e102",
+        "checker_version": "isolated-project-v1",
+        "verdict": "passed",
+        "detail": "independent isolated login-brand-regression-v1; tests=2; rendered-login-brand=passed: expected=rgb(0, 102, 204); actual=rgb(0, 102, 204); authored-login-regression=passed: expected=rgb(0, 102, 204); actual=rgb(0, 102, 204)",
+        "input_artifacts": [
+          {
+            "artifact_id": "ef41fe4adf5e41c7bc1d915f994e565c",
+            "path": "brand.json",
+            "digest": "daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635",
+            "size_bytes": 33
+          },
+          {
+            "artifact_id": "4620445a5615446c98ef4dde79a48055",
+            "path": "tests/login.json",
+            "digest": "ab6d5ed43f0026278540573220efa7f936992f92d16cc2e13816b3340d3d6a7b",
+            "size_bytes": 97
+          }
+        ],
+        "semantic_evidence": null,
+        "code_evidence": {
+          "job_id": "be2fcb7339a448d498159eaffc99b9f8",
+          "input_manifest_digest": "954881890dc344aad12203b37bbde92e7ea2af2a213de7b4fab1f25a8a39e956",
+          "result_digest": "2ff052094721a21a7c9f010d88db80b64029b49e4c1eb6d9f79b574a615007b9",
+          "checker_version": "login-brand-regression-v1@55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007"
+        }
+      }
+    ],
+    "requirements": [
+      "在固定 Chromium 隔离检查中，以未修改且 SHA256 为 daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635 的 brand.json 为品牌依据，检查 login.html 中 #login-submit 的实际 backgroundColor 为 rgb(0, 102, 204)，执行 tests/login.json 中指定的声明式测试，输出截图，并确认本次产物范围仅为修改 login.html 与新增 tests/login.json。"
+    ],
+    "manifest_digest": "2f2d4cce42152005227f5ffdf8d84ea48282ea687cafea95ed5954c73aade78f",
+    "check_basis": "revision_bound"
+  },
+  "screenshot_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-8478b09a33374bfb9d9706f92135c09d\\CODE01-actual.png",
+  "after": {
+    "brand.json": "daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635",
+    "login.html": "c9fbd24f20c08e748e13ef7f078f7675cd0587b02ec52677bfca2d008b36e102",
+    "unrelated.html": "9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb",
+    "tests/login.json": "ab6d5ed43f0026278540573220efa7f936992f92d16cc2e13816b3340d3d6a7b"
+  },
+  "unrelated_and_brand_unchanged": true,
+  "only_allowed_changes": true,
+  "actual_target_changed": true,
+  "source_unchanged": true
+}

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="20" time="60.025" timestamp="2026-12-04T14:25:08.638773+08:00" hostname="ci-runner"><testcase classname="tests.test_task_continuation" name="test_create_query_and_replay_do_not_dispatch_and_share_sdk_schema" time="5.293" /><testcase classname="tests.test_task_continuation" name="test_http_and_worker_own_actual_planning_execution_verification_delivery" time="1.673"><failure message="AssertionError: TaskContinuation(schema_version=1, continuation_id='f20dc50055674518a101a2b408e77f64', task_id='dbe46d34b98d42239aca2d...5c8362f115488e86a2e0768fd8e6f1', run_id=None, delivery_id=None, lease_owner=None, lease_expires_at=None, lease_token=3)&#10;assert 'needs_decision' == 'closed'&#10;  &#10;  - closed&#10;  + needs_decision">setup = (&lt;apcore.tasks.store.TaskStore object at 0x0000016951391970&gt;, &lt;apcore.sdk.client.LocalClient object at 0x0000016951387...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-示例用户/pytest-665/test_http_and_worker_own_actua0/project'), ...)
+
+    def test_http_and_worker_own_actual_planning_execution_verification_delivery(setup):
+        from apcore.tasks.worker import run_supervision_cycle
+        store,local,task,request,grant,root,model,_=setup
+        with TestClient(app) as http:
+            remote=ApcoreClient(base_url="http://testserver",client=http)
+            item=remote.create_task_continuation(task.task_id,request)
+            item=remote.enable_task_continuation(item.continuation_id,command(item,"enable"))
+            for _ in range(10):
+                cycle=run_supervision_cycle(TaskStore(),owner="restarted-worker",limit=1)
+                assert not cycle.errors
+                item=remote.get_task_continuation(item.continuation_id)
+                if item.disposition!="active":break
+&gt;           assert item.disposition=="closed",item
+E           AssertionError: TaskContinuation(schema_version=1, continuation_id='f20dc50055674518a101a2b408e77f64', task_id='dbe46d34b98d42239aca2d...5c8362f115488e86a2e0768fd8e6f1', run_id=None, delivery_id=None, lease_owner=None, lease_expires_at=None, lease_token=3)
+E           assert 'needs_decision' == 'closed'
+E             
+E             - closed
+E             + needs_decision
+
+tests\test_task_continuation.py:91: AssertionError</failure></testcase><testcase classname="tests.test_task_continuation" name="test_same_command_replay_is_not_a_new_stage" time="2.257" /><testcase classname="tests.test_task_continuation" name="test_new_create_key_cannot_reset_policy_or_budget" time="1.470" /><testcase classname="tests.test_task_continuation" name="test_out_of_scope_model_plan_never_writes" time="5.888" /><testcase classname="tests.test_task_continuation" name="test_actual_gateway_rechecks_path_and_grant_even_after_plan_admission" time="5.603"><failure message="apcore.tasks.store.NotFound: None">setup = (&lt;apcore.tasks.store.TaskStore object at 0x00000169513914F0&gt;, &lt;apcore.sdk.client.LocalClient object at 0x0000016951398...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-示例用户/pytest-665/test_actual_gateway_rechecks_p0/project'), ...)
+
+    def test_actual_gateway_rechecks_path_and_grant_even_after_plan_admission(setup):
+        from apcore.execution.tools import execute_action
+        store,local,task,request,grant,root,model,_=setup
+        item=begin(setup)
+        for n in range(3):item=advance(store,item,model,str(n))
+&gt;       lease=store.claim_run(item.run_id,"actual-gateway",300)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_task_continuation.py:138: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\apcore\tasks\store.py:466: in claim_run
+    return self._claim_run(conn, run_id, owner, ttl_seconds)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\store.py:471: in _claim_run
+    run = self._get(conn, run_id, Run)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+conn = &lt;sqlite3.Connection object at 0x000001694FE0BC40&gt;, identity = None
+model = &lt;class 'apcore.tasks.models.Run'&gt;
+
+    @staticmethod
+    def _get(conn, identity, model):
+        row = conn.execute("SELECT data FROM records WHERE id=? AND kind=?", (identity, model.__name__)).fetchone()
+        if row is None:
+&gt;           raise NotFound(identity)
+E           apcore.tasks.store.NotFound: None
+
+src\apcore\tasks\store.py:116: NotFound</failure></testcase><testcase classname="tests.test_task_continuation" name="test_stop_then_original_model_entry_never_dispatches" time="1.064" /><testcase classname="tests.test_task_continuation" name="test_stopped_owned_run_cannot_use_public_gateway" time="3.579"><failure message="Failed: DID NOT RAISE Conflict">setup = (&lt;apcore.tasks.store.TaskStore object at 0x000001695144F950&gt;, &lt;apcore.sdk.client.LocalClient object at 0x0000016951242...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-示例用户/pytest-665/test_stopped_owned_run_cannot_0/project'), ...)
+
+    def test_stopped_owned_run_cannot_use_public_gateway(setup):
+        store,local,task,request,grant,root,model,_=setup
+        item=begin(setup)
+        for n in range(3):item=advance(store,item,model,str(n))
+        stopped=stop_continuation(store,item.continuation_id,command(item,"stop"))
+&gt;       with pytest.raises(Conflict):assert_owned_dispatch(store,"run",item.run_id,tool="write_file",args={"path":"report.txt"},preauth_id=grant.id)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE Conflict
+
+tests\test_task_continuation.py:163: Failed</failure></testcase><testcase classname="tests.test_task_continuation" name="test_two_workers_only_one_can_enter_the_model_phase" time="1.049" /><testcase classname="tests.test_task_continuation" name="test_unknown_claimed_model_is_not_reissued_after_lease_recovery" time="0.974" /><testcase classname="tests.test_task_continuation" name="test_revision_change_and_revocation_prevent_new_model_call" time="0.481" /><testcase classname="tests.test_task_continuation" name="test_strict_limits[True]" time="0.531" /><testcase classname="tests.test_task_continuation" name="test_strict_limits[2]" time="0.342" /><testcase classname="tests.test_task_continuation" name="test_strict_limits[0]" time="0.239" /><testcase classname="tests.test_task_continuation" name="test_strict_limits[4]" time="0.269" /><testcase classname="tests.test_task_continuation" name="test_explicit_relative_scope[../outside]" time="0.251" /><testcase classname="tests.test_task_continuation" name="test_explicit_relative_scope[/absolute]" time="0.174" /><testcase classname="tests.test_task_continuation" name="test_explicit_relative_scope[C:/outside]" time="0.175" /><testcase classname="tests.test_task_continuation" name="test_explicit_relative_scope[folder/../file]" time="0.188" /><testcase classname="tests.test_task_continuation" name="test_explicit_relative_scope[a//b]" time="0.182" /></testsuite></testsuites>

@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-DATA-01",
+  "files": {
+    "orders.csv": "order_id,amount,currency\nQ1,13.25,CNY\nQ1,13.25,CNY\nQ2,6.75,CNY\nQ3,invalid,CNY\n"
+  },
+  "data_classification": "synthetic_only"
+}

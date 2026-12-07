@@ -1,0 +1,247 @@
+# M1 纠偏接续记录
+
+## 当前接续状态
+
+2026-12-04用户已批准M2并授权实施，当前移至[M2接续](../M2/HANDOVER.md)，顺序EXEC-ORDER1.2；下方待审核/不进入M2均为历史。M1验收证据不改。
+
+2026-12-04用户要求“你做方案吧”：已形成[M2候选实施方案0.1](../../../plans/2026-12-04-One-Agent-M2实施方案-待审核.md)，按同版本自主闭环A→变更接续B细化M2-P00–P06，明确G/S/W/I→实体/API→AC/O；核对实际worker/replan、修复白名单、代码检查与读取后规划的衔接缺口，不重建既有能力。当前只完成方案、导航及接续记录；未启动Coding或评测。DEV-ROOT1.13登记M-TWO-PLAN0.1，其他源版本及EXEC-ORDER1.1未变；候选顺序/接口/阈值/检查授权派生待审核，尚未生效。下一步先用户审阅，批准后P00冻结契约与新测量基线并同步执行顺序；不可按旧I05/I06下一步或候选包自动开发。M1工程范围通过/完整目标未验收及人的接受null保留；MiniMax228109/500000，本次新增0、无在途。静态文档注册检查PASS，候选方案29个本地链接核对均存在；未跑产品测试、不触发M1重复验证。方案为当前Agent编写并自查，尚无新增独立方案审核或用户批准。
+
+2026-12-04用户要求“验收”后正式审核已完成，报告M1/ACCEPTANCE-REVIEW.md：有界M1工程闭环passed_with_declared_scope；完整O目标阈值/测量不足，目标级仍not_accepted，human_acceptance=null。只读复核当前输入、1503覆盖、16来源报告摘要及14独立核对，无新测试/模型/代码变更。此为审核请求的结论，不将用户原话记作无条件批准；后续仍先与用户对齐，不自行进入M2。
+
+2026-12-04 M1本轮开发与验证已收口，待用户审核/后续对齐，不自动开始M2。主入口M1/M1-ACCEPTANCE.md，12例矩阵ACCEPTANCE-MATRIX.json，综合覆盖VERIFICATION-CLOSURE.json。原全仓1503项为1501通过/2离线Model夹具失败（source_unchanged=true）；只补该Model离线标记和阶段断言，无产品/配置/依赖变更，仅复验原stop/revoke两参数2通过24.64秒（采集29.30秒），原1501通过复用，未重跑全仓/任何真实样本。原失败报告保留，不能说一次1503全绿。七项真实闭环观察+一项真实拒错+两项离线控制已列证据；DATA03暂缓、RESEARCH04 M4。两领域及最终CODE01独立14核对READY，真实MiniMax仍228109/500000，无在途/未知。人的接受null、完整目标阈值/监督负担未测不冒充通过。用户最新要求完成本轮后再对齐后续；恢复时不要按下方历史“下一步”继续调用模型/开发。
+
+2026-12-04 CODE01已完成v3真实闭环：B04-LIVE-CODE01-FINAL recorded_passed，7读+2允许写原样执行、独立浏览器2观测passed、品牌/保护页不变且作为输入证据，source/token_spend unchanged；新增模型0，累计228109/500000（余271891，历史253716）。有界schema-v9规划首次合法、未发生纠正，原资源/绑定失败及旧8动作门槛记录均保留。三类最小业务闭环现稳定，按FINAL-REGRESSION-DESIGN的三问到达一次最终全仓检查点，准备冻结输入启动；不是已经通过或人验收。后续先查FINAL-REGRESSION.json/PID/日志，不重复启动。
+
+2026-12-04 schema/journal关联103通过310.51秒；独立普通none/旧窗口/received恢复复核READY。原同Task真实新规划已首次合法、未发生纠正，9500token，累计228109/500000，usage/source known/unchanged。B04-LIVE-CODE01-BOUNDED驱动因9步超过其本地8动作门槛在执行前AssertionError，Plan本身proposed；原报告保留。九步实际为7有界读取+2允许写入，未扩大原写范围，下一按B04-CODE01-FINAL-PROTOCOL精确9本地动作、零模型执行原Plan及原v3实际检查，不删步骤/重抽/改评分。未到全仓/未验收。
+
+2026-12-04 v3实际理解已保留范围，但一次规划触及原5000输出上限（reasoning2560），response_truncated/unknown且未执行；新增15679，累计207726/500000（余292274、历史233333），用量已知/源未变。保留B04-LIVE-CODE01-SCOPE和原Job，不重启。下一按B04-CODE01-OUTPUT-PROTOCOL沿同Task/Revision单次新规划，唯一资源变化output cap10000、预留63000，最多1次无重试；非随机抽样。关联最终3通过30秒、独立保护/范围复核READY，UI8项通过；仍未到全仓/人验收。
+
+2026-12-04独立审核收口：执行领域独立核对4份实际回执，并独立5项并发/恢复/摘要/停止控制通过43.44秒；目标领域确证CODE01范围漏验（旧v2样式passed不能覆盖无关页被改），因此M1未验收。已按isolated-code-checks v3新增preserved_files/allowed_write_paths，接入冻结输入、真实动作范围、材料basis、接受；原生write_file在预留/派发前拒绝越界；旧回执越界仍failed。先前69关联通过94.41秒，网关最后增量关联仍在运行，不提前写通过。UI首轮断言错误保留B04-UI-CONTROL.json，准确文案修正后B04-UI-CONTROL2实际Chromium8检查passed、无pageerror；真实只读API快照/明确写替身，与真实服务端控制分层，不称全部E2E。新CODE01原要求v3协议已冻结，尚未调用，累计192047/500000保持；旧颜色/回归样本及失败全部保留。仍B04，不扩建后续/混币种/知识，未到全仓点。
+
+2026-12-04真实三代码首批已终态：B04-LIVE-CODE-CASES.json实际新增38602，累计192047/500000（余307953，历史217654），HTTP/产品账本一致、usage_known/source_unchanged=true，无未知或在途。CODE02实际passed，CODE03真实baseline编译成功但failed，再同RepairCycle派生模型修复、实际新检查passed，Cycle verified，旧failed Delivery不变。CODE01真实Intake/Planner已合法，但固定评测协议只准read_file/write_file，Plan选择受控read_file_chunk，故在执行前plan_outside_approved_scope，未伪报业务失败或成功。下一新明确接续协议只接原CODE01 Task/Revision/Plan，补read_file_chunk有界只读授权（原用户允许本地合成文件读取），零新模型执行原计划及真实Chromium回归，不改旧报告/原协议/源码/计划/验收。M1仍未验收，界面/最终整体验证和独立审核仍待完成。
+
+2026-12-04接续：DEV-ROOT1.12/EXEC-ORDER1.1未变；B04真实三案例协议/驱动已形成、尚未执行，B04-LIVE-CODE-CASES.json不存在，模型仍153445/500000。新profile回归文件能力与动态版本接受已完成，原64关联通过166.60秒；新增接受/并发反例先1失败1通过，修复后最终50关联通过101.87秒。新runner SHA55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007已安装，旧版本保留。前一同步命令因自动审批服务额度耗尽在启动前拒绝；本轮用户go on后正常重新审批，不绕过检查。下一执行原冻结三代码案例，CODE03先真实失败再同Cycle修复/复验，全部旧失败保留；未到全仓点，M1未验收。
+
+2026-12-03 M1收口接续（替代下方旧“下一步”，历史证据保留）：DEV-ROOT1.12/EXEC-ORDER1.1及其余源版本未变，全部既有改动保留。用户要求尽快完成M1；仍优先B04原CODE-01/02/03真实闭环，不扩建后续项，DATA-03暂缓、RESEARCH-04归M4。
+当前CodeCheckJob/Input/Result、Windows固定WSL适配、授权持久作业、API/两SDK/工作台、Verifier版本绑定均已实现。B04-LIVE-PRODUCT-CONTROL.json实际status=passed、source_unchanged=true：正确折扣通过、编译成功错误折扣业务失败、真实Chromium样式/截图通过、跨进程读取零重派、实际非空cgroup取消后清空（0.859秒）。此为固定控制样本，不冒充模型任务质量；CODE-01/02/03尚待真实Intake/Planner/执行/独立检查与修复。
+runner现为root锁定资源控制和按SHA不可变安装，SHA0c78a9f2b54537da2e67eb1a7c89482f08793c7a7e0c0b37e2250a0aa65a4d12。关联34通过42.24秒，API/SDK22通过38.32秒，交付/版本64通过91.44秒（范围重叠不累加），三前端node语法检查通过。尚缺实际界面操作验证/剩余关键控制及最终稳定批次验证。
+下一合批：补CODE-01实际回归测试交付与执行证据，冻结三代码案例真实协议，固定原样本执行；随后更新12例完整矩阵、契约消费者及稳定输入，符合DEV5.1后再全仓，独立审核与用户接受分开。旧READINESS为历史离线控制，不能覆盖为新质量通过。当前模型累计153445/500000，余346555，历史179052，无模型在途；本轮控制新增0。M1仍not_accepted，独立里程碑审核未完成、human_acceptance=null。
+
+
+2026-12-03额度恢复后接续：上次修复命令因自动审批服务额度耗尽未执行，现用户要求继续后正常重新审批并执行，未绕过审批。B04当前已新增isolated-code-checks v1定义、唯一IsolatedProjectCheck/CodeEvidenceRef、criterion与明确unknown零执行门禁、standalone固定worker和显式环境probe。基础关联48通过6.96秒；worker载荷专项19通过1.88秒（有重叠，不累加）。
+实际worker首轮4控制中正确Python/错误颜色/正确颜色符合预期；错误Python跑5条后因pytest JUnit缺type而unknown，原报告保留B04-RUNNER-PROBE1。现独立pytest控制器从真实异常类型登记结构化标记，不从执行者文本推断；最终4例全部符合预期（错误折扣failed/正确折扣passed，各实际5测试；文本含蓝却被CSS覆盖failed/真实蓝passed，均实际Chromium+截图），见B04-RUNNER-PROBE2。worker完整SHA87be45509f0756997c2ab293dcb4aaa1879e2b5ed67e17de2f83705772bfa8e7，安装在专用WSL root-owned只读/opt/oneagent-checks/worker.py；读取请求前恢复WSL重启丢失的固定cgroup后清空环境降uid1000；不放弃资源约束。
+下一尚未实现：CodeCheckJob/Input/Result唯一类型、Windows受限适配、授权持久Job/API/两SDK/工作台、Verifier版本证据及CODE-01/02/03真正Task纵向验收。环境probe不是M1验收；M1仍not_accepted。当前全部测试/模型/安装进程终态，真实累计153445/500000（余346555，历史179052）不变，无模型追加/全仓/提交/部署/MAEF修改。
+
+2026-12-03当前：RESEARCH-01原8项rubric真实复验passed，Delivery80b2779c…，新增3208、累计153445/500000，余346555，历史总179052，无模型在途；原none失败仍保留，新one_correction首次即合法未触发纠正。WSL/Chromium1.65.3环境已装，实际普通uid1000+cgroup1GiB/128进程/1CPU下页面计算色rgb(0,102,204)、截图已查看；边界/浏览器探针记录在C:/Users/<user>/Documents/Codex/oneagent-isolation。当前进入B04检查Job与固定profile产品接入（B04-DESIGN新增开工），尚无该产品代码/契约实现，不把探针等同CODE案例通过。下一按该契约落地并与任务/授权/独立证据链联动；M1及里程碑独立审核仍未验收。
+
+2026-12-03后续现状：官方Ubuntu .wsl完整388975696字节、SHA256 bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e与官方SHA256SUMS匹配；专用OneAgentM1发行版安装成功，Windows盘自动挂载和进程互操作已关闭，仅终止重启该新发行版使设置生效，无电脑重启/Windows管理员提升。依赖安装会话36331在途；不声称OS测试边界已通过。既有显式one_correction新Job对原RESEARCH-01首次合法，实际新增7513、累计150237/500000、余349763、历史175844，用量已知、旧unknown Job不变；首次即合法不声称真实纠正已发生。实际报告/原8条rubric复验尚未完成。评测驱动初次路径误用在模型/动作前FileNotFoundError，正在修正为产品已绑定的RESEARCH-01目录，不搬迁执行根。
+
+2026-12-03正常三例固定批次结束（B05-LIVE-M1-NORMAL.json）：新增31608 token，累计142724/500000，余357276，历史总168331，用量已知、源码指纹未变、无调用在途。DATA-01/02真实Intake→Planner→程序汇总→实际report.json→独立重算passed并有Delivery，原CSV未改、10000行未送模型。RESEARCH-01真实Intake保留要求和8条rubric，none策略Planner返回invalid_planning_input_binding，未执行/未复验；保留失败，不按进程exit0当案例通过。此协议已结束不重跑；后续评估既有one_correction须新协议/新Job沿同Task/Revision与累计预算，不刷旧Job。
+
+
+2026-12-03本批第一条实际修复交付已打通：84项规划/修复/恢复/文档关联通过323.91秒；模型生成契约先复现6失败/1通过，再按既有运行约束补齐，planning v8。新人工repair2一次真实Planner10308 token，合法Plan7e7af7e…；实际3受控文件动作原样保存模型报告，原criterion/rubric未改。随后一次独立Review3696 token，五rubric通过、Verification passed并生成Delivery ad0515ab…（B05-LIVE-REPAIR2-REVIEW.json）。原failed Delivery、旧needs_decision Cycle、来源options及源码指纹均未变；未代用户接受，不据单样本宣称稳定效果或完整M1。累计111116/500000，余388884，历史总136723，无未知/在途模型。
+
+B04已批准配置独立本地隔离环境。实核WSL2.6.3已安装、无发行版，非管理员，Windows11家庭版；专用OneAgentM1安装命令下载阶段因Wsl/InstallDistro/0x80072f78失败，没有安装成功/重启。现按Ubuntu官方文档从releases.ubuntu.com下载ubuntu-24.04.5-wsl-amd64.wsl并将核对SHA256SUMS；下载会话40342尚在运行，不重启重复下载、不宣称环境可用。原MAEF发行包/源码未修改。
+
+2026-12-03用户要求下一批以完整M1完成为目标，并明确批准准备/配置本地隔离环境（重启/系统提权具体报批）。本批按B02/B04/B05退出清单推进，详细开工见B05-DESIGN新增段；混币种仍暂缓，M1尚未验收。研究部分新人工规划与新产物复验各最多一次，沿同Task/Revision/failed Delivery及500k累计97112，不重开旧Cycle/Job。此前“需下一批准”是本次执行指令前的接续状态。无新增真实调用或环境安装事实。
+
+2026-12-03本批单次修复响应持久补强已完成：最终增量31 passed253.78秒/exit0（36862终态），命令覆盖single_repair_proposal_journal、repair_resume、repair_verification_resume、已提交旧窗口专项、development_docs。前一稳定关联集96项为94通过/2失败438.94秒；两失败均在后续31中以明确离线模型证据修复并通过，不累加测试数、不把94归给最终增量。更早58集53通过/5失败、8定向通过和ready反例1先失败均保留历史。
+
+现行实现：仅未来repair_delivery_id非空的none Job新增一次ProposalAttempt，共用内核/唯一类型，私有正文/计量/摘要/诊断先存再接纳，单次非法即止、无第二调用。独立run_single_repair_job显式单次入口；旧bounded入口仍要求one_correction。reconcile先恢复已提交Plan，再只复验已保存received，不派发ready/claimed；旧无日志仍原对账。Plan/Job/Attempt原子发布，旧unknown终态不重开。普通none/Intake、公开字段/默认省略/advance none409不变，真正缺计量不冒充known。相关四契约及索引现v3/v4/v8/v5，B05-FILES更新最终源码身份；DEV-ROOT1.12/EXEC-ORDER1.1无语义新增（根日期纠正为12-03）。
+
+当前真实仍97112/500000、余402888、历史122719，无模型/测试在途，无全仓/提交/部署/MAEF改动，M1及独立人工审核未验收。已批准的本轮一次修复规划已失败，故复验未运行；旧响应无法补回，当前新代码只保障后续留证，不声称已改善真实规划质量。下一真实动作需用户批准一轮新的、明确人工发起的修复规划及修复后复验（各最多一次）；原Cycle保持needs_decision，不能重开/重置轮次或刷旧Job。新人工规划仍绑定原Task/Revision/failed Delivery、同预算和数据披露范围，经既有公开规划接口另记明确决定；在批准前不派发。
+
+2026-12-03合并审批已落实为一次修复规划（B05-LIVE-REPAIR1.json）：10229 token，本批97112/500000，余402888，历史122719；HTTP与Task账本一致、源指纹运行时未变，无在途/未知。Job1e2b249d…=unknown/invalid planning proposal，原Cycle d63eb73d…=needs_decision/planning_unavailable，原failed产物不变，无派生修复Run/新报告，故未调用“修复后复验”，不花第二次调用复验旧报告。批准的本轮修复尝试不重跑、不新建周期规避次数。
+
+工程补强进行中：真实none修复路径没有ProposalAttempt，原正文未持久，无法精确回溯真实拒绝原因，不伪造旧正文/归因。今后修复none复用公共内核记录一次正文/计量/诊断，仍仅一次；普通none规划/Intake不变，旧无记录对账兼容，one_correction及公开advance规则保持。新两项反例先2失败，首轮58关联为53通过/5失败285.83秒，已据失败修正：显式单次内部入口避免扩大旧bounded入口；原已提交计划优先对账；两个合成模型补明确apcore_offline标记而非伪造真实用量；旧修复none“无私有Attempt”断言按新契约改为单条、不改旧公开字段/调用数。当前定向会话63939尚运行，不能声称最终通过。公共内核v3/规划恢复v4/规划作业v8/修复周期v5及索引已同步，未全仓、无额外真实模型。
+
+2026-12-03后续修复准备完成B05-REPAIR1-PREFLIGHT.json：唯一Cycle d63eb73d…=active、attempts0、同Task/Revision/真实failed Delivery，失败理由完整进入原规划payload，wire29305字节，固定输入53000/输出5000（预留58000）可在余413117内准入，新增0。继承工具grant3/3已用完，不能静默扩权。尝试创建并运行真实修复驱动的整个命令被自动审批在启动前拒绝（新增披露失败Delivery/原计划/能力schema未列入此前评审批准），因此该命令内脚本/协议未声称已创建，也没有真实修复请求/新Job/产物。本次要求一次批准明确A/B后续修复与复验所需完整数据类别，最多新增2次模型调用（一修复规划、一修复后独立评审），同官方目的地/模型/500k总额，具体B05-REPAIR1-APPROVAL.json。已批准的一次Review1事实不受影响，当前86883/500000、无在途/未知；用户批准后接续原Cycle，不新建重置。
+
+2026-12-03用户已明确批准本份材料披露，首次真实Review完成（B05-LIVE-REVIEW1.json）。一次HTTP/一个真实ReviewAttempt，3089 token，本批86883/500000，余413117，历史112490；HTTP与Task账本一致、无在途/未知，源/原运行态未变。五条rubric完整接纳，rubric-4因“全文没有提出任何推荐”failed，其余4passed；独立核验按原criterion-1发布failed Delivery，不误报通过，无人的接受。M1/独立人工审核仍未验收。
+
+派发前两次中止均零模型：第一次自动审批，用户现已明确批准；第二次dry/真实捕获ID导致wire摘要不同，查证输入仅artifact.artifact_id有差异而manifest完全相同。保留原预检，补PREFLIGHT-RECONCILED冻结同一queued真实Job/PA-05与当前wire；实际接续同Job，未新建或刷调用。无其他材料/模型/次数放宽。下一沿实际failed Delivery读取修复证据，核对现有RepairCycle/失败诊断/能力选择能否修复，合批完成必要修改与关联验证；不人工直接补写报告，不复跑Review1。
+
+2026-12-03本批真实评审准备已冻结：B05-REAL-REVIEW1-PROTOCOL.md、evaluate_m1_real_review1.py、B05-REAL-REVIEW1-PREFLIGHT.json。首版尝试搬迁已执行工作区在调用前被project_workspace_changed拒绝，修为从PLANNING1未执行运行态副本忠实执行同Plan，新Run正式绑定合成workspace；产物字节与原报告一致。预检dry=True仅准备，不调用模型；真实dry=False另建Job，原预检/旧Job均保留。零网络实测7146字节、预留25000、固定输入20000/输出5000，准入通过，原Task预算不清账。执行--run被自动审批在进程启动前拒绝，要求明确批准将具体本地评测原话/约束/五项rubric/report/options发送到MiniMax；B05-LIVE-REVIEW1.json不存在、实际新增0。审批细节B05-REAL-REVIEW1-APPROVAL.json；累计仍83794/500000，无在途。不得改命令或绕过拒绝，不重跑预检；批准后先核对源指纹再执行同一--run一次。当前依赖该判定的修复未开工，不凭静态风险提前编造评审失败；M1仍未验收。
+
+同批评审输入预检已完成：B05-PLAN1-REVIEW-PREFLIGHT.json，公开create_review_job实际读取report.txt与原criterion-1，输入manifest126eaabcd…，wire7146字节、固定输入20000/输出5000（预留25000）可在余416206内容纳；零网络/零新token。该queued Job使用合成endpoint/key，仅用于真实产物输入与资源预检，禁止直接当作真实评审执行或补进真实授权。下一冻结独立真实Review协议、只准入一次原判据评审，保留输入/源指纹/已用预算，结果失败或未知都不随机重抽；通过后才按证据安排同批修复。真实评审尚未运行，M1不变。
+
+2026-12-03现行流程升DEV-ROOT1.12：按用户要求，同一闭环相关项合批开发、稳定后统一关联验证，不改变EXEC-ORDER1.1或全仓门槛。当前合批为原真实计划实际执行→独立核验→有界修复。阶段证据已落：B05-PLANNING1-NATIVE-EXECUTION.json中三动作成功/run ended，但report字节等于原材料；7检查全true、原PLANNING1运行态不变、零模型/零新token。继续原预定验收B05-PLANNING1-VERIFICATION-GATE.json：未做语义Review时正确unknown，无模型调用/预算变动；这只证明不误报，不证明真实语义评审能识错。辅助检查首次误用TaskStore.get_delivery产生AttributeError，修为公开LocalClient.get_task_delivery后完成，未重跑原生动作。下一为该实际产物冻结真实Review的输入/准入与评分，再依据失败证据完成同批修复；不重做理解/规划、不手工改原计划/验收。累计83794/500000、无新增/未知；M1及独立审核仍未验收。当前批次未结束，不重复旧全仓。
+
+接续进一步审查发现真实Plan语义风险：step-2 write_file.content引用step-1 read_file整体输出，三个能力只有读→写→读，无报告综合生成；详细objective不会自动变换直接工具的content，最后读文件也不等于独立语义Review。证据B05-PLANNING1-INPUT-AUDIT.json，零新增调用。下一纵向协议应忠实执行原计划并按原综合判据独立核验，保留失败/未知后观察有界修复，不手工替换计划内容或先宣称可正确交付。此为G02/G06、W03/W09的实际计划证据，保持B05优先、不改原验收。
+
+2026-12-03 Desktop接续TUI已对账：B05-LIVE-PLANNING1实际单次Planner已proposed/Plan5ffdcd6d…，收到完整stop响应并严格接纳；汇总异常为PlanningAdapter.read返回ProposalOwner但兼容_attempts要求PlanningJob，非产品规划失败。原报告/冻结源码不回写、不重跑；补充B05-PLANNING1-RECONCILIATION.json，10项事实全部true，公开Job/Plan与原报告一致、Attempt admitted/known、HTTP与预算一致、无未知在途。本次只读对账0新请求/0token；TUI该次真实7819，本批累计83794/500000，余416206，历史109401。首次合法not_needed，不宣称真实纠错成功；无业务执行/Review/接受，M1仍未验收。上文75975是此前基线。下一按真实计划审查能力/输入/范围，然后为同Task实际执行→原判据Review→交付冻结新纵向协议，不重复已完成理解/规划，不扩展混币种/I08/I10，不跑全仓、不改MAEF。工作台工具当前仍返回blocked，用户已要求继续所以本轮继续推进；未伪称工具已恢复active。
+
+2026-12-03联合检查已完成并落盘，正式证据B05-CROSSPROCESS-RESUMPTION.json（status=completed、child_returncode=0、14项检查全true、provider_requests=0、actual_new_tokens=0、frozen_source_unchanged=true，本次实时重算仍一致）。全新子进程从BATCH12运行态隔离副本定位到同一Session bb903d6c…（version 2）/Attempt 8cbfc19c…（recorded，draft 92a877fe…）/Draft（摘要8c629bcf…与冻结报告一致）；恢复零模型派发，恢复前后records/events/sessions/attempts/drafts摘要、task_budget.json摘要与预算快照不变。副本内确认幂等：同一client_request_id重复确认只生成1个Task，task_id=dbcbbabd…（等于reserved_task_id），confirmed_task_id由null更新为该值、version 2→3；IntakeSession无status字段，确认字段是confirmed_task_id，误读点已固定为反例。零网络规划测量wire 21253字节、输入上界21765、输出cap 5000、预留26765：fits_current_ceiling（500000余424025）true，fits_batch12_ledger（余24025）false。独立复核work/_verify_crossprocess.py在真实socket封堵下复跑子阶段，14项检查与wire_bytes完全一致，仅服务端生成的revision_id及其派生摘要不同——零网络是MockTransport的结构性保证。验证5 passed 4.39秒exit0、文档检查PASS、B05-FILES 75项0 stale/0 missing；契约索引未改（仅验证既有语义，不提升契约修订）。真实额度未变75975/500000、余424025、历史25607单列、无在途/未知；M1仍not_accepted、人工接受null、独立审核not_performed、真实理解质量未测、B04受限执行/视觉仍缺。下一项：冻结“真实规划有界恢复固定控制”协议，先零网络测量与逐次保守准入再决定是否派发；不复跑旧BATCH、不改旧报告，混币种暂缓，不扩建后续增强。
+
+2026-12-03用户最新明确授权：真实模型评测累计上限从100000提高至500000 token（输入+输出），当前本批已用75975继续计入，余424025；更早两批25607仍单列，历史总101582。不是清账重开，不将上限作为必须花完的目标；固定协议/原样本/同Owner有限派发、逐次准入、未知停止、MAEF仅发行包和权限边界不变。已结束BATCH12仍按当时100k协议保留，不改旧报告/源快照。后续真实运行须新协议和冻结源/资源，不复跑旧批。
+
+用户准备在Desktop试切MiniMax；接手先AGENTS→DEVELOPMENT→EXEC-ORDER→本当前区，不根据模型更换重跑旧测试/真实样本。真实草案跨进程接续与下一规划零网络资源测量的联合检查已按上文完成并形成正式证据，不再挂起；此前误读IntakeSession.status导致的AttributeError已由检查固定为反例（正确字段confirmed_task_id），接续不需要再补该项。
+
+2026-12-03 BATCH12已终态：零网络预检first_wire与BATCH11一致（9862字节），固定预留22500；真实只派发1次，返回同名MiniMax-M2.7-highspeed，2474输入+847输出=3321，HTTP与Task账本一致、无在途/未知，源摘要未变。本轮累计75975/100000、历史101582、剩24025。Intake首次合法草案，未发生第二次纠正（not_needed），不能声称真实纠错改善或将单样本当稳定成功率。原失败保留、草案未确认、无Planner/业务执行/Review/人工接受，M1与独立审核仍未验收。原100k总上限不重置。实际报告B05-LIVE-BATCH12.json及B05-INTAKE-RECOVERY-PREFLIGHT.json；源/协议归档在报告runtime_root。此前72654为BATCH11基线，不覆盖本段。
+
+2026-12-03 BATCH12准备中：仅新冻结Intake-only协议，不复跑旧BATCH/不增加100k上限；沿72654已花/27346剩余。评测驱动和零网络专项22通过1.77秒（13控制+9文档），实际产品代码未变；正在执行首个零网络预检，尚无新真实请求。测试首次因误读BudgetAmount.total_tokens属性1失败/12通过，改为读取原input/output合计后通过，未改产品预算。协议/开工/源码身份见B05-INTAKE-RECOVERY-PROTOCOL、B05-DESIGN、B05-FILES。旧下一步现由此明确承接，M1与独立审核仍未验收。
+
+最终补充：版本字段的严格int检查已移至before转换，防止Pydantic将True变成int1后误读为schema1；公开损坏记录反例先失败（HTTP200），修后最终43恢复/字段专项通过71.92秒。此前“after检查已拒绝bool”是未充分验证的实现判断，由本次实际前置校验及证据纠正。没有新增功能/调用/公开字段；当前所有测试终态，最终源码身份已更新B05-FILES。
+
+2026-12-03字段反馈增量已完成：ProposalIssue/Diagnostic来自原解码器结构化错误，Intake缺path/criterion转回criteria[i].check，规划输入源冲突同时指向literal/output，私密动态键替为<field>；最多8项/16段、JSON坐标不带原值。公共内核v2/字段诊断v1/规划恢复v3/planning-jobs v7/intake-sessions v3，旧粗诊断/已冻结ready兼容，不增加调用/填人答案。46字段+双领域恢复/完整交付关联通过91.59秒；补非法定位数组类型拒绝后16理解/诊断通过10.10秒；最后14字段/文档检查通过2.32秒，源快照B05-FILES更新。都是离线/合成证据，真实额度仍72654/100000、无在途/全仓/部署。
+
+下一步可先定义一次Intake-only新冻结真实基线的资源协议，核对是否在余27346内保守准入（原RESEARCH-02材料/口径、每个Owner最多两次、不重启旧Job、源指纹冻结）。旧“完整规划+纠正”预检仍不足保障完整链路，不以局部试验冒充M1；若做Intake-only，必须新协议、固定模型资源、每次实际wire预测且总账/未知预留共用，不能原样复用旧逐phase改ModelSpec的runner。尚未发新真实请求或改变原100k上限。
+
+以下为此前公共内核交付基线，当前增量以上段为准：
+
+2026-12-03。持续目标active，DEV-ROOT1.11/EXEC-ORDER1.1及其他顶层源修订不变；HEAD18d023310f1c204dd569a1d09828f6eb08b88a32，Terminal和全部既有差异保留未提交。仍优先B05/M1，混币种暂缓，不扩建I08/I10。
+
+- 本轮完成规划/Intake共用提案恢复内核：proposal_runtime.py唯一持久领取/响应/最多两次派发/恢复驱动，proposal_attempts.py和intake_proposals.py只做两个领域适配，不复制第二个循环。契约公共内核v1、规划提案恢复v2、planning-jobs v6、intake-sessions v2；公开缺省none仍旧单次，显式one_correction才允许一次纠正，none请求/响应省略默认字段。
+- ProposalAttempt envelope v2明确owner_kind/owner_id/input_version，兼容schema1规划收到响应的实际样本。Intake尚无TaskRevision，revision_id=null；source_session_version在原IntakeAttempt创建时冻结，确认后会话变更不漂移历史响应。草案/IntakeAttempt/提案admitted与事件原子发布；Plan原发布事务保持。取消/未知/截断/无计量不重发，正常needs_decision/needs_lookup只保存有效问题，不用模型代答。
+- 当前离线证据：公共内核迁移原规划54通过69.92秒；两类完整原话→一次解释纠正→规划→实际CSV/报告→独立预定核验→显式测试接受→新进程重读，在46关联79.43秒中通过；schema1规划接续也通过。再加Intake四个真实子进程退出窗口、并发、原子回滚、原reserved_task_id预算、人的问题只调用一次等，共41关联通过91.68秒。最后仅增加实际UI资源可加载断言与文档同步，20专项/文档通过11.50秒，node语法和文档注册检查PASS。集合重叠不累加。浏览器实际点击和独立审核未做，不能把合成模型当真实理解改善。
+- 没有在途测试/供应商请求（29727/8135/22083/21790/59430/35141均终态，22083历史1失败已按后续修复覆盖）。本轮MiniMax真实仍72654/100000、历史98261、余27346；当前CPython3.12.14/.venv312沿锁定依赖；1186全仓是旧3.13历史。未全仓/部署/提交，MAEF只release且未修改。
+- M1及真实理解/方案/验证质量未验收，READINESS仍原5历史离线控制/7未执行，混币种暂缓不是通过。B04受限执行/视觉环境决定仍缺。
+
+零网络真实预检B05-PROPOSAL-RECOVERY-PREFLIGHT.json保留历史测量：固定真实Intake控制下Planner首次预留26225、极短合成非法响应的纠正示例26565、示例和52790；余27346不能据此保障完整纠错，未发真实请求。示例不是未来响应最坏界限；第一调用实际消耗结算后仍须重测。旧runner每阶段一次且改ModelSpec资源，与新冻结策略不兼容，不复用它发两个请求。该报告源码指纹属于当时规划版本，不冒称本次公共内核新版已测。
+
+此前下一项字段反馈已按首段完成；详细失败与当前下一选择以首段为准。真实完整纠错的新预算/协议保留待决定，不超过100k、不重启旧脚本；继续无依赖离线任务。所有正常问题仍保留人的决定权，字段诊断不能自动填业务答案。现行证据B05-DESIGN/B05-FLOW-RESULTS、当前源快照B05-FILES。
+
+## 历史记录（不覆盖当前区）
+
+### 2026-12-03仅规划纠错及零网络预算阶段（历史）
+
+2026-12-03。持续目标active；DEV-ROOT1.11/EXEC-ORDER1.1，其余顶层源修订未变，HEAD18d023310f1c204dd569a1d09828f6eb08b88a32。保留昨天Terminal与全部已有未提交差异，当前仍B05/M1阻断优先，混币种暂缓，不转I08/I10。
+
+- 已完成旧规划窗口对账与修复周期接续：真实Plan/请求/归属/内容全部一致才恢复同Job，不重调模型；类型矛盾/损坏拒绝。repair-cycles v4。
+- 本轮已接通有界规划提案纠错：planning-jobs v5、规划提案恢复v1、ProposalAttempt唯一类型；显式one_correction最多两次派发，缺省none保持旧单次与旧JSON形状。原响应/计量/输入身份持久，真实进程退出后可复验已保存正文；未知在途不重发，Plan/Job/Attempt原子发布，run scope/租户/停止/修订/原预算贯穿。API/两SDK/JS/工作台可选择并接续同Job，私有正文不进公开响应；未代用户接受。
+- 最终代码专项：54 passed/67.33秒，命令为.venv312/Scripts/python.exe -m pytest tests/test_planning_proposal_recovery.py tests/test_planning_jobs.py -q --tb=short，exit0。此前69恢复关联103.57秒、88消费者关联111.02秒及82/61为各自阶段通过，有重叠，不累加/不冒充最终全仓；后续改动只为损坏主键读取与内部策略门禁，影响与失败/修复证据详B05-FLOW-RESULTS。文档注册检查与两脚本语法检查通过；浏览器点击未验收，独立审核未发生。
+- 本轮真实MiniMax仍72,654/100,000，历史98,261，余27,346；没有新供应商调用/未知在途，也没有在途测试会话（20908/46352/35908均已终态）。当前CPython3.12.14/.venv312沿锁定依赖；旧3.13全仓1186仅历史，不追认为本代码。
+- M1及真实理解/方案/语义质量未验收；READINESS仍原5历史离线控制/7未执行，DATA-03当前暂缓不是通过。B04受限执行/视觉环境决定仍缺，MAEF仅release、不修改源码/发行物。无全仓/部署/提交。
+
+零网络预检已完成：B05-PROPOSAL-RECOVERY-PREFLIGHT.json。固定BATCH8真实合法Intake控制（不是新的完整自主任务）测得Planner首次保守预留26225；仅附极短合成非法响应的纠正示例预留26565，两次示例预留和52790，余27346只能容纳首次，不能据此保障完整纠错；实际第一调用用量释放后须重新核算，不把该示例当作未来正文最坏界限。旧runner每阶段一次且会更改ModelSpec资源，不能原样用于新冻结策略。真实新增请求0、token0；不为取得局部结果消耗剩余额度或改旧试验。
+
+下一项：本轮真实完整纠错评测预算/新协议先保留待决定，不自行突破100000上限，不重启BATCH3–11或随机重抽；继续正常Intake已知失败恢复的独立离线工作，先实体/接口/状态定义并复用同一持久尝试协议，避免复制第二个无界重试器。字段级诊断目前只有类别/代码，Intake自动纠错尚未实现。当前实现与证据快照B05-FILES、详细记录B05-DESIGN/B05-FLOW-RESULTS，现行具体契约docs/contracts/planning-proposal-recovery.md。
+
+### 2026-12-03此前恢复及纠错开发阶段（历史，当前以首区为准）
+
+2026-12-03 有界规划纠错实现中：planning-jobs v5/规划提案恢复v1、ProposalAttempt持久记录、显式none/one_correction、advance入口与两SDK/工作台已接通。原单次/旧Job保持，最多两次模型派发；已知非法响应可纠正，未知/截断/停止/结算或授权失败不重发，响应保存后可跨进程重验，Plan/Job/Attempt同事务发布。完整HTTP→实际CSV→原检查交付通过；先15专项39.81秒，后82规划关联78.61秒及61消费者/故障关联95.30秒（有重叠）。后补旧严格客户端检查复现默认none字段泄入JSON，已改默认none请求/响应省略；当前最终定向会话20908仍在运行，不能把前82/61归给此最终源码。真实72654/100000未变，零供应商调用，无全仓。下一先取得20908终态并补必要边界/最新快照，不能重复启动同一测试或直接运行旧真实脚本。
+
+以下为此前已完成/设计基线，当前以上段为准：
+
+接续补充（2026-12-03）：下一项有界纠错已完成实施前契约草案docs/contracts/planning-proposal-recovery.md v0；尚未实现，原单次请求/旧Job不变。已先分离planner.py内部收到响应后的接纳入口，保证后续恢复可复验而不重调模型；66关联通过47.26秒。下一步先对草案状态/幂等窗口做实现审查，完成ProposalAttempt唯一类型与请求兼容，再开发有界控制器/中断验证，不能直接加循环或重跑旧真实脚本。草案详B05-DESIGN，当前无在途测试/真实调用。
+
+2026-12-03当前：Terminal旧规划对账已接续并完成，planning-jobs v4保留原Plan/单次调用；JSON类型或归属/内容矛盾拒绝。修复周期已接通已领取Job的零模型对账，原失败产物经原计划恢复→实际执行→原判据复验通过，无第二模型/新轮次/替人接受；repair-cycles v4。最终恢复关联67 passed/229.36秒，另规划关联92 passed/41.06秒（重叠不累加）；均.venv312/CPython3.12.14。文档注册检查PASS，M1及独立审核未验收。无在途测试/供应商调用；真实72654/100000、历史98261不变，无全仓/部署/提交，DEV-ROOT1.11/EXEC-ORDER1.1。下一B05为已知无效提案的有界纠错闭环：先核对保留失败证据、可诊断字段与持久尝试/派发窗口，不能靠新Job随机重抽求通过；未知外部调用仍不重发，混币种暂缓、B04环境限制不变。
+
+以下为本日此前接续基线，最新选择以上段为准：
+
+2026-12-03 Terminal接续：已保留昨天planning-jobs v4旧窗口实现与测试，补齐内部reconcile_job、事务重放和当前租户校验。已提交计划/请求/真实记录全部一致才恢复原Job，缺证据保持running，矛盾拒绝。发现Python相等把true与1混同，3反例复现后改保留JSON类型比较，并核对plans表归属列。最终92关联通过41.06秒（CPython3.12.14/.venv312）；原3.13历史结果不追认为新环境。真实token仍72654/100000，无调用在途；M1未验收、未独立复核、无全仓/部署/提交。下一核对修复周期消费者是否能消费已恢复Job，避免主控制器仍卡旧窗口。DEV-ROOT1.11/EXEC-ORDER1.1不变。
+
+以下“最新恢复增量”是此前原子发布基线，由上段接续状态更新：
+
+最新恢复增量：规划Plan/Job/事件/幂等原子发布已实现，提交后真实子进程退出可查同计划且无第二模型调用；事务内故障整体回滚。最终29关联通过68.88秒，planning-jobs v3；旧历史窗口自动对账及提案纠错循环仍未实现。无在途/真实token新增，预算及DEV-ROOT1.11/EXEC-ORDER1.1不变。详B05-FLOW-RESULTS末尾。
+
+2026-12-02，DEV-ROOT1.11/EXEC-ORDER1.1。用户已明确暂缓混币种（DATA-03），不再运行其场景或作为当前阻断，历史与安全门禁保留；原12案例不删、不把暂缓记通过。用户已恢复工作台持续目标，实际工具确认active，阶段进展不作为停止理由。
+
+本轮真实额度累计72,654，历史合计98,261；当前与最终授权上限100,000，余27,346；全部已知、无在途。原20k是MiniMax真实输入+输出额度，非Codex开发额度；不因新脚本/Task清账。后续从72,654继续，不另开100k。
+
+- 方法支持说明：由唯一Criterion类型补齐semantic_review内置Job/权限前提与独立占位差异；101关联通过19.63秒，未知仍未知。
+- planning v6/v7：模型literal_inputs/output_inputs明确分开，程序生成原LiteralInput包装，参数冲突/混用拒绝、旧规范格式兼容；规划JSON/结构/输入源冲突固定分类，仅作用解析块，不混淆后续控制错误。原API/SQL/权限不变。新格式真实两类完整离线产品链路2通过6.28秒；最终规划/Job/修复45通过17.26秒；前关联82及58通过有重叠不累加。
+- repair-planning v2：修复内容差异预测与实际UTF8字节保存同步，same_bytes错误放行已复现并修复；原拒绝门槛未降低。
+- BATCH7真实：正常Intake通过，Planner purpose裸字符串结构错而拒绝；混币种needs_decision仅历史保留；反例failed。
+- BATCH8正常新格式：Intake通过，Planner length截断，保持response_truncated。BATCH9输出资源对照Planner5000未触发，Intake无效；不拼接或追认为通过。
+- BATCH10规划资源控制：冻结BATCH8真实合法草案，只测Planner5000（非新完整自主任务）；返回stop但输入映射同名冲突而unknown。BATCH11下一独立案例RESEARCH-02有界变体：Intake检查对象缺path/criterion包装而unknown，未规划；均单次且旧失败不改。
+- BATCH6固定真实报告控制passed仍保留；不等于完整自主Intake→Planner成功。M1、完整真实质量、独立人工审核未验收。READINESS原5历史离线控制/7未执行（其中混币种当前暂缓），不改原目标评分。
+- B04再次只读查PATH仍仅wsl，无docker/podman/vmrun/VBoxManage；未启动/安装环境，MAEF仅release、不改源码/发行物，受限执行/视觉决定仍缺。
+
+下一任务：按B05有界可信委托实际失败，核对已有PlanningJob/IntakeAttempt和修复周期的失败恢复边界，先完成恢复契约与真实证据映射，不再靠Prompt小修或随机重抽求通过。原脚本BATCH3–11均已结束，不重跑；若需要新真实实验，须新冻结、每阶段次数明确、沿上述总账且遵守100k，混币种不运行。不扩建I08/I10；未全仓/部署/提交。
+
+证据：B05-FLOW-RESULTS、B05-BATCH3-PROTOCOL和各B05-LIVE-BATCH*.json；B05-FILES为当前源快照，历史调用保留原各自源码身份。
+
+
+### 上一窗口接续状态
+
+用户已于2026-12-02要求恢复开发；以下“窗口暂停”是上次接续基线，暂停已由本次继续指令解除。当前先补B02/B05公开产品入口正常纵向证据，沿原20k真实额度不追加，先只做离线临时场景；开工见B05-DESIGN新增恢复记录。
+
+2026-12-02窗口暂停：用户要求因token窗口停止并总结；没有在途测试或真实模型调用。核心目标、架构及拆分已核对，无重大方向偏差，具体方法边界见[顶层核对](ALIGNMENT.md)。
+
+- 已完成：B01旧证据失效修复、B03程序计算/独立核对、B05业务口径等待；本轮补明确截断拒绝、实际消费保留、两执行器零工具派发与相同持久问题、UI原因展示。最终相关集79/44/58项通过，集合有重叠不累加；另2项HTTP资源加载通过。
+- 当前目标状态：原12项READINESS仍5控制通过/7未执行；真实语义样本仍unknown，M1未验收、独立审核未做。没有本轮全仓，历史1186为B03前。
+- 真实额度：MiniMax-M2.7-highspeed原入口实测可用，本地已有Token Plan Key；累计13646/20000（余6354），本轮零追加。不得换窗口新开20k/清账，真实复验仍需具体共享额度安排。
+- 接续起点：先AGENTS→DEVELOPMENT→现行源版本→EXEC-ORDER→本记录和[最新结果与接续](B05-RESULTS.md)，核对实际差异与B05-FILES。继续B05正常产品委托闭环及引用/完整响应问题；B04受限执行/视觉环境方案待审，仅用MAEF release、不改Harness。I08/I10等后续增强不推进。
+- 当前权威：DEV-ROOT1.10/EXEC-ORDER1.0，TARGET-MAP1.1、IMPLEMENTATION0.3、DOMAIN-TERMS1.1、CONTRACT-RULES1.1、ACCEPTANCE1.1、TECH-CONSTRAINTS1.2；业务单次结构化响应契约v2。HEAD18d023310f1c204dd569a1d09828f6eb08b88a32，所有已有差异未提交、未部署并保留。
+
+### 更早历史记录
+
+最新真实评测（2026-12-02，DEV-ROOT1.10/EXEC-ORDER1.0）：按用户要求实测MiniMax-M2.7-highspeed，本地Token Plan入口可用且返回同名，无需再提供Key/更换模型。首轮与已知失败复验共13646/20000 token（9416输入+4230输出、8次含探测），同Task/账本、无未知在途、无隐藏重试。响应分离已实测生效；Intake截断、评审引用不合约仍unknown，M1未验收。已做最小结构化接缝/授权保留/编号与来源提示补强，最终65关联通过；追加来源补强未真实复验。剩余6354不够7500保守预留，本批停止真实调用，不新开20k。B04环境仍缺，不改Harness、不跑全仓。详[真实证据](B05-RESULTS.md)。此前等待模型选择/预算未授权为历史状态，不覆盖本段。
+
+最新20k授权：用户已批准首轮输入+输出累计20,000 token。本地已有Token Plan格式凭据，不再索取Key。官方明确M2.7 Highspeed已下线且套餐旧名路由M3.1 Flash，已请用户决定是否按实际模型继续；答复前零真实请求、不擅自换模型。当前不是预算未批准；[评测开工/门槛](B05-DESIGN.md)。
+
+最新用户补充：MAEF发行说明已完整提供，不再重复索取；现有隔离/视觉缺口是已知能力边界。真实评测已指定MiniMax M2.7 Highspeed，金额上限1元，采用Token Plan，累计token限额待明确；尚未发起真实请求，普通m27不冒充Highspeed。详[补充记录](B05-RESULTS.md)。以下较早“模型预算均未授权”按本更新区分，不扩大实际执行权限。
+
+当前进度（2026-12-02，DEV-ROOT1.10/EXEC-ORDER1.0）：B05/DATA-03控制阻断已修复，混币种/同单金额冲突持久为业务问题，三执行器均暂停，监督不重试、补权不能代替口径回答；明确修订后新运行可独立验证交付。最终53项关联通过，原12案例现5 passed/0 failed/7 not_run，M1仍未验收、真实理解/质量/费用/监督效果未测、独立审核未发生。未跑全仓，历史1186只覆盖B03前。下一步仍是B04受限实际执行/视觉环境与B05真实模型预算/评审待决，不扩建后续增强、不改Harness。详[本轮证据](B05-RESULTS.md)。
+
+下列按阶段保留历史记录；其中旧“当前/下一步”和4/8等计数不覆盖本段与现行CLOSURE、READINESS。
+
+MAEF当前进度（2026-12-02，DEV-ROOT1.10/EXEC-ORDER1.0）：One Agent已接入release公开bin查询，拒绝开发仓/包内cli.js；实际隔离探测退出码[0,1,1,3,3]且发行物文件未变。127项关联、72项旧门户/材料、最终35项专项通过（有重叠、不累加）。执行/续跑/取消未开放，OS隔离与视觉等业务验收缺口保留，原12案例仍4通过/8未执行，M1未验收。详[本轮证据](B04-RESULTS.md)。不改Harness、不跑全仓、不启用生产配置或真实轮次。
+
+当前开发结果（2026-12-02，DEV-ROOT1.9/EXEC-ORDER1.0）：B03有界销售CSV计算及独立源核对已实现，原DATA-01/02实际程序场景通过；原12项报告更新为4 passed/0 failed/8 not_run，M1未验收。历史2/10及1186全仓是B03前记录，不覆盖本增量。当前未到全仓检查点，仅做有关联依据的局部/集成验证；详M1/B03-RESULTS.md。后续B04尚缺受限执行接入（未配置MAEF CLI，PATH未发现Docker/Podman），B05真实质量/监督效果待明确预算和评审；不展开后续增强。
+
+现行验证决定（2026-12-02）：DEV-ROOT1.9/EXEC-ORDER1.0。用户明确要求全仓以核心目标/研发计划定义的最小业务闭环稳定、重大变更或下一轮整体完整性依赖为前提；替代历史1.8“稳定小批次/高风险即可提前全仓”的宽条件。当前M1尚未形成已验证的稳定业务闭环，B03/B04推进先做局部/关联及纵向验证，不默认启动全仓。具体三问与证据要求唯一见DEVELOPMENT第5.1节。
+
+验证规则更新（2026-12-02）：现行DEV-ROOT1.8/EXEC-ORDER1.0。实际审查发现部分全仓启动后继续产品变更，按第5.1节改为局部/关联及时验证、稳定批次一次最终全仓；前后核对运行输入，同仓库在途不重复启动。历史1.7接续记录保留；优先级不变。审查见M1/REGRESSION-AUDIT.md。
+
+工作台目标核对（2026-12-02）：已读取本聊天持续目标。其总目标仍为按认可方案推进未完成开发包，与核心目标兼容；但显示status=paused，文字尚未体现当前M1阻断项优先。用户本轮已要求继续，本轮任务可继续；该指令没有使工具返回的工作台状态变为active。现有目标工具不支持恢复运行或改写已有目标正文，因此没有伪称已同步，也未重建/完成原目标。当前实施仍以DEV-ROOT1.7→EXEC-ORDER1.0为准。B01修复与1186项完整离线回归有持久结果，B02仅2个控制通过/10项未执行，M1/M2及真实效果/独立审核未验收；下一当前阻断为B03数据程序处理及独立验证，不推进后续增强。
+
+接续核对更新（2026-12-02）：现行DEV-ROOT1.7、EXEC-ORDER1.0；1.7新增第2.6节通用“调整自动同步”责任及完成条件，执行顺序本身未变。后续变化由执行Agent主动同步，接手按第7节比较上次记录与现行版本并记录任务影响；下一任务仍按EXEC-ORDER选择。历史开工版本保留。
+
+2026-12-02。先完整读取根AGENTS/DEVELOPMENT，再按[M1闭环优先清单](CLOSURE.md)和[实际结果](RESULTS.md)接续；开工映射见[DESIGN](DESIGN.md)。现行DEV-ROOT1.5，其余源文档版本未变；HEAD18d023310f1c204dd569a1d09828f6eb08b88a32及所有既有差异保留未提交。
+
+本轮B01当前材料核验修复完成，B02原12项离线可执行性报告已运行：2个控制通过、10项未执行，目标效果全部未测。关联52通过；最终完整离线回归1186 passed（505.12秒，exit0），持久记录C:/Users/<user>/Documents/Codex/oneagent-m1-closure-full-20261202.result.json及.log。原始报告READINESS.json保留临时工作区及Task/Run/Delivery定位。文档检查通过，独立审核未发生。
+
+当前没有仍运行的测试会话。仅有开发自测；没有提交、部署、生产访问或真实付费模型调用。历史1177为本轮修改前基线。全仓计数不能代替M1效果验收。
+
+下一项先针对B03数据代表任务定义最小受控程序处理和独立验证契约，再实施；B04受限行为/视觉证据缺口保留。B05真实模型效果与人工监督指标需明确预算/评测方案，未授权不运行；费用/质量/监督时长不能补零。I08通用并行、I10知识发布、I03租户费用平台等暂缓，设计文档不意味着立即开工。
+
+旧v1及Delivery历史保持不可变；新显式核验读取当前全部材料及控制事实，相同客户端键仍重放原观察。不要恢复旧测试中“文件改变仍返回旧通过”的语义。控制/真实目标/独立复核分开，不删除原12案例凑通过率。
+
+B04接续补充：已向用户询问现有受限执行环境入口；B04-ENVIRONMENT保留可复用现有环境优先的最小接入方向，仍仅设计，不将询问或候选方案当安装/运行授权。若入口返回，先只读核对真实接口和权限，再细化契约；未返回不伪造环境验证。
+
+### 本轮覆盖前的接续状态（历史）
+
+第三批已结束：本轮实耗14028、历史39635、无未知；真实正常Intake已通过，Planner参数绑定不合法而未执行，DATA-03仍unknown，反例failed。本轮限额按授权已升40k。Planner模型视图补真实能力字段约束，planning v5、53关联通过；现在准备受影响正常样本的新代码基线B05-LIVE-BATCH4，沿同本轮聚合账本，不重复DATA/反例、不重启旧Job。
+
+最新授权更新：用户批准本轮新增20k，必要时可自主增至100k总上限。按B05-BATCH3-PROTOCOL冻结第三基线；历史25607保留，当前准备阶段未新增消费。以下旧“额度待安排”由本授权替代；目标/顺序/权限边界不变。
+
+2026-12-02已按用户指令恢复，DEV-ROOT1.10/EXEC-ORDER1.0及其余顶层源修订未变。当前仍B02/B05最小委托闭环，既有改动保留未提交/部署。
+
+- 授权/真实用量：原额度实际15,341保留。用户批准新增20,000后，第二批7,772+新代码差分2,494=10,266，新增剩余9,734，历史合计25,607；所有实际用量已知、无在途。原未用4,659不再次加入。
+- 真实结果：第二批RESEARCH-01自造ID被拒绝；DATA-03提出币种决定，但另含high-impact lookup违规而整体unknown；RESEARCH-03真实Review及Delivery有效failed。身份修复后差分RESEARCH-01已不输出ID，却拆6条判据只给1项检查，仍unknown；旧失败不重写、不重启旧Job。
+- 当前实现：Intake模型视图从唯一schema投影，判据statement和check逐项配对，服务器拆回原DTO并赋criterion-N。全方法/全null分别保留已知/未知；部分方法、冲突双轨、未知字段、显式机械ID拒绝。旧公开格式兼容；intake v3、structured-model-output v4、semantic-review v4，schema11/API形状不变。
+- 最终工程验证：75项关联通过，24.15秒；完整两类HTTP/SDK正常链路已改用新配对输出并验证实际产物/独立核验/接受及新进程重读。协议测试补逐例临时AP_HOME，先前共享目录模拟用量累积造成的1失败已定位；不清既有账本、不计入真实预算。
+- 当前真实评测门槛：B05-LIVE-PAIR-PREFLIGHT纯本地测量正文7972字节+512+输出2500=10984，大于剩余9734，零真实请求。最终配对版本未真实验证，不擅减预留/改评分来继续；如继续需明确后续额度与新的固定基线安排。DATA-03 high-impact lookup仍未解决，不通过修改响应追认。
+- 重启后新增：已补Gap唯一类型的字段条件schema，原48组组合中23组与运行时不一致，修复后94项关联通过（10.77秒）；原审批validator不变。intake v4，生成定义消费者自动继承，不修改旧真实失败，不把DATA-03语义效果记为通过。
+- 实际范围澄清：已批准MiniMax额度用于One Agent真实模型评测，先前未经过MAEF；Codex写代码不消耗此额度。当前未追加真实请求，余9734不变。最新schema改变payload，先前预留10984仅历史测量，若安排新真实基线须重新测量、冻结并遵守原总账。
+
+- 整体：READINESS仍5离线控制/7未执行；M1未验收、人工接受/独立审核未发生。B04隔离/视觉方案仍待决定；MAEF只用release命令、不改Harness。不启动全仓或I08/I10；全部既有改动保留未提交/部署。
+
+结果：[B05完整链路与真实结果](B05-FLOW-RESULTS.md)；原目标：[ALIGNMENT](ALIGNMENT.md)。以下历史“当前/预算/下一步”不覆盖本区。
+
+
+### 本次覆盖前的状态（历史）
+
+最新执行调整：2026-12-02用户明确暂缓混币种场景。现行DEV-ROOT1.11/EXEC-ORDER1.1，DATA-03混币种不再作为当前阻断或模型评测项；原门禁与历史结果保留，不标验收通过。下一项继续正常研究委托规划与交付。
+
+BATCH7已结束、无在途：本轮累计47,957，历史73,564，额度因保守预留提高至60k/最终100k。正常Intake通过，Planner的purpose为裸字符串而非InputBinding而unknown；混币种needs_decision仅保留历史，反例真实failed。方法能力说明增量101关联通过19.63秒；方法未知不自动改为通过。无全仓/部署/独立人工审核，M1未验收。
+
+2026-12-02：本轮用户授权初始20k，必要时自主至100k；因Planner预留20457已提高至40k。本轮实际31,978，当前余8,022、最终上限余68,022；历史合计57,585。全部实际用量已知，无在途，旧余额不重复加入。
+
+- 第三基线：正常Intake真实通过并建立Task，Planner缺write_file合法参数而拒绝；DATA-03仍high-impact lookup违规unknown；反例真实failed。
+- 修复一：Planner模型生成schema从实际registry派生能力版本、允许参数和必填项；planning v5。修复前3反例失败/1正常通过，最终53关联通过22.13秒。
+- 第四基线：正常Intake→合法Plan→原生工具执行ended→真实Review完整运行；Windows将LF转换CRLF使引用不匹配，Delivery unknown。原结果不改。
+- 修复二：write_file精确保存输入UTF8字节，摘要与实际文件一致；tool-execution v4，原引用检查不变。3真实临时文件反例修复前失败；最终53关联通过11.22秒。测试集重叠不累加。
+- 第五基线：真实Intake合法但needs_lookup（验收方法未知），未进入规划，保留而不重抽。
+- 第六固定控制：原样复用第四批真实合法TaskSpec/Plan，在新临时项目执行；已断言文件内容与Plan原content的UTF8字节一致。单次真实Review及自动Verification为passed并形成Delivery，未代用户接受。只证明固定报告保存/评审控制，不是新完整自主Intake/Planner通过。
+- M1未验收、独立人工审核未发生；READINESS仍5离线控制/7未执行。B04隔离/视觉环境待决定；MAEF只release，不改Harness。未提交/部署/全仓，不扩建I08/I10。
+- 下一阻断：正常Intake的验收方法选择/lookup、DATA-03合法澄清质量；先查能力供给和业务语义，不反复抽样求通过。本轮额度可按原授权继续，无需再申请20k，但必须沿31,978累计。
+
+证据B05-BATCH3-PROTOCOL及B05-LIVE-BATCH3/4/5/6.json；详B05-FLOW-RESULTS。DEV-ROOT1.10/EXEC-ORDER1.0及顶层目标架构修订不变。
+
+
+用户新增接入任务：新增可选MiniMax-M2.7-highspeed到Codex，保留GPT，当前优先处理。One Agent旧窗口对账契约planning-jobs v4及测试已写，产品实现尚未开始；test_public_replay_reconciles_old_committed_plan_without_model已复现1失败1.58秒，不把该未完成项冒充通过。原atomic发布最终29关联通过仍是此前基线。预算72654/100000未变。
+
+Codex MiniMax接入已完成：~/.codex/config.toml新增minimax_m27，原OpenAI/GPT默认保留，模型目录保留原12项并新增MiniMax-M2.7-highspeed。当前用户CODEX_MINIMAX_KEY保存凭据（不写文档值）；Responses实测HTTP200同名216token；Codex原生CLI只读空目录无工具测试exit0/MINIMAX_CODEX_OK，输入113564输出8，接入验证合计113788、单独开发接入账本，不改OneAgent评测72654/100000。模型列表实测可见MiniMax且默认供应商OpenAI。配置备份/验证细节见C:/Users/<user>/Documents/Codex/minimax-codex-setup.json。完全退出重启Codex后新环境/供应商生效。OneAgent旧窗口对账仍停在契约v4+1失败用例、产品未实施，切换后按该未完成项继续；当前无真实调用或测试在途。

@@ -1,0 +1,16 @@
+{
+  "mode": "offline_wire_measurement",
+  "real_model_requests": 0,
+  "task_id": "07b3d4b777d648d9af3d6e90081d5e10",
+  "job_id": "5c55baaacd4747f3b6bb55691819058a",
+  "job_version": 3,
+  "input_manifest_digest": "cd00d88ba8604fc996d74134d94e3cb25377d389f28e127d6a2dadae1f24351b",
+  "wire_bytes": 4189,
+  "body_digest": "56d74e812c679d408feeb67eff6c33ec78cfabc4479c1b222b5717943d56a417",
+  "input_upper_bound": 4701,
+  "output_cap": 800,
+  "remaining_batch_tokens": 6354,
+  "prior_tokens": 13646,
+  "reservation_total": 5501,
+  "fits": true
+}

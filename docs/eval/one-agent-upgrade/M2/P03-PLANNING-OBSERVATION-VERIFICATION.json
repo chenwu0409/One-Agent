@@ -1,0 +1,22 @@
+{
+  "run_id": "P03-PLANNING-OBSERVATION",
+  "session_id": 28440,
+  "exit_code": 0,
+  "finished_at": "2026-12-04T17:56:22.160873+00:00",
+  "tests": 106,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "seconds": 681.533,
+  "input_count": 357,
+  "changed_inputs": [],
+  "source_unchanged": true,
+  "input_snapshot": "P03-PLANNING-OBSERVATION-INPUTS.json",
+  "report_sha256": "2d0374a1a67ba50c6f2f605816eb19dd70ddbddd917aa17b9b4f8ed892fe2e24",
+  "real_model_tokens_added": 0,
+  "independent_review": "not_run",
+  "limitations": [
+    "Planning model explicitly synthetic; actual files and fresh process tested.",
+    "Proven non-dispatched CodeJob continuation, Intake, preimage, A/B/effects not yet complete."
+  ]
+}

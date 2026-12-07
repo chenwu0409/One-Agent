@@ -1,0 +1,52 @@
+{
+  "rounds": [
+    {
+      "report": "P03-RESUME.xml",
+      "sha256": "dfa4f591d257e8509f43af4a7fb34a1e11dd26338101ac9850cd6b0ab08d3ce2",
+      "exit_code": 1,
+      "tests": 39,
+      "passed": 34,
+      "failures": [
+        {
+          "name": "test_resolved_manual_conflict_resumes_same_controller_through_http_and_sdk",
+          "message": "apcore.service.ServiceError: continuation_resume_blocker_unresolved:task_has_unowned_work"
+        },
+        {
+          "name": "test_stopped_and_active_continuations_cannot_use_resume_as_enable",
+          "message": "apcore.service.ServiceError: continuation_decision_requires_underlying_resolution"
+        },
+        {
+          "name": "test_old_version_and_changed_requirements_do_not_create_a_decision",
+          "message": "apcore.service.ServiceError: continuation version changed"
+        },
+        {
+          "name": "test_unknown_claimed_planning_outcome_cannot_be_unlocked_by_new_grant",
+          "message": "apcore.service.ServiceError: continuation_decision_requires_underlying_resolution"
+        },
+        {
+          "name": "test_replacing_grants_of_existing_job_stays_explicitly_unimplemented",
+          "message": "apcore.service.ServiceError: grant_replacement_requires_unstarted_continuation"
+        }
+      ],
+      "changed_since_in_flight_snapshot": [],
+      "classification": "5 SDK tests expected domain Conflict; shared service correctly raises ServiceError. Preserve failure and rerun only failed nodes.",
+      "real_model_tokens_new": 0,
+      "aggregate": 229428
+    },
+    {
+      "report": "P03-RESUME-DELTA.xml",
+      "sha256": "58284efa1cac3c1fde4f0b606fbf4019882bbde326b08cd4e6f5981d3da05294",
+      "counts": {
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "seconds": 20.508,
+      "exit_code": 0,
+      "scope": "Only original 5 failed SDK assertions corrected; product unchanged, original 34 passed reused. Not one green 39-test run."
+    }
+  ],
+  "effect_acceptance": "not_run",
+  "independent_review": "not_run"
+}

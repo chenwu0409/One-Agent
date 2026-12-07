@@ -1,0 +1,13 @@
+# LegacyExecutor 接缝 v1
+
+G03/G04/G05→S05/S07→W05/W07→I03。先为旧图增加可选公共接缝，旧调用默认行为不变。tools_override显式提供工具集合时不加载默认工具或MCP；tool_runner处理实际已分类调用，存在时替代图内人工中断与execute_one，但DENY仍生效；实际授权必须在runner完成，不能把存在回调当授权。model_preflight在真实模型invoke前执行；budget_task_id单独指定任务账本归属，thread_id继续定位checkpoint与运行停止信号。
+
+modelcall新增budget_task_id与preflight：预算检查和调用后计量归属前者；停止检查同时覆盖运行与任务；preflight异常以control_unavailable返回，零调用，不暴露原异常。接缝不改变缺省旧调用，不重复调用计量。新LegacyExecutor必须把lease检查、精确工具预授权、模型预授权及工作区注入这些接缝，完成前不开放自动消费legacy-v1队列。
+
+当前压缩器为程序摘要，无额外模型调用；子Agent直接调用路径不在本适配首批工具白名单，避免未经统一控制的嵌套派发。后续复用官方执行器仍按I07实测对照，不以本接缝替代框架复用目标。
+
+实现增量：execution/legacy.py run_legacy先固定ExecutionConfig，再领取Run；工具只提供read_file/write_file，经execute_action留痕，未知效果立即结束图循环并进入recovering。模型invoke由_AuthorizedModel对model.<key>预留和结算调用次数；结果与任务账本计量不重复。费用未知保留未知，不能承诺金额严格上限；实际调用记录由modelcall统一计量。
+
+公开显式执行：POST /v3/runs/{run_id}/execute，ExecuteRunRequest(preauth_id必填、model_key可选取已配置缺省、dry默认false)，run scope。必须绑定有效注册项目，已运行或未完成其他Run冲突；同步返回持久Run，网络断线后先GET查询，不重新建Run重发。dry使用离线假模型，仍受测试预授权次数限制；只有工具文件能力，不可推断支持Shell、子Agent或MCP。运行完成不意味着产物验证通过，Delivery另行创建。
+
+ExecutionConfig保存模型键、预授权引用、工作区、dry和工具集合；固定后不得更换。新任务检查点从旧聊天列表隐藏，并拒绝从旧submit/resume/accept及CLI run/resume入口使用，防止绕回旧控制路径。仅查询诊断不构成执行授权。旧版非托管线程行为保持兼容。

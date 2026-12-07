@@ -1,5 +1,7 @@
 # Agent Platform（路线 A 骨架）
 
+> **当前 One Agent 优化开发入口：**任何 Coding Agent 开始前先读 [AGENTS.md](AGENTS.md) 与 [DEVELOPMENT.md](DEVELOPMENT.md)。后者统一管理目标、架构、契约、验收及跨模型接续规则。以下定位与实现说明包含历史内容；本次优化以该入口指向的现行规范为准。
+
 基于 **LangGraph（运行时）+ LangChain（组件层）+ 自研控制层** 的公司级多 Agent 平台骨架。
 目标是先把"骨架能跑、结构不歪"这件事做出来，再往上长业务。
 

@@ -1,0 +1,22 @@
+{
+  "run_id": "P03-CHECK-REAUTH",
+  "session_id": 54255,
+  "exit_code": 0,
+  "finished_at": "2026-12-04T13:48:57.193086+00:00",
+  "tests": 67,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "seconds": 614.59,
+  "input_snapshot": "P03-CHECK-REAUTH-INPUTS.json",
+  "changed_inputs": [],
+  "source_unchanged": true,
+  "report_sha256": "6e24712b7538f596de58b903ed5b0950c014182703026ad6fc154be73f4e7747",
+  "real_model_tokens_added": 0,
+  "independent_review": "not_run",
+  "limitations": [
+    "Offline synthetic models and process captures; no real model or OS evidence.",
+    "Planning journal response admission under inactive parent and explicit retries of proven never-dispatched CodeJobs remain unsupported.",
+    "Normative document bytes were not in this input list; they were not edited during the run."
+  ]
+}

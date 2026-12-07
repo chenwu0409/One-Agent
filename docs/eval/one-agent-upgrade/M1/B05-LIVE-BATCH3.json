@@ -1,0 +1,635 @@
+{
+  "status": "completed_with_recorded_results",
+  "mode": "paired_intake_policy_baseline",
+  "prior_tokens": 25607,
+  "new_token_limit": 40000,
+  "model": "MiniMax-M2.7-highspeed",
+  "temperature": 0,
+  "runtime_root": "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-m1-batch2-3vk2zrwl",
+  "carried_evidence": null,
+  "source_identities": {
+    "src/apcore/tasks/intake.py": "0e3203d505749b9d8b4ca00ff0f1fe12f7369a85faa5ee46e7aba8134e389050",
+    "src/apcore/tasks/planner.py": "bed4c29e03fafd40155ee04541e696e33551d03fb0a1701d0446b9c07f8261f6",
+    "src/apcore/verification/review_jobs.py": "7356bc12bce13492ca03706d69425433d67f26ae625988315977e2e20eb8bc89",
+    "src/apcore/verification/semantic_models.py": "4ebc9b73338eadf86068375bd0b690b407bff4b2ff4ee8dd61470fc40b5ce08f",
+    "src/apcore/modelcall.py": "7526b28950238413abe939ece79377df3c6aa6180c4d9e387422ec75f24ca5dd",
+    "src/apcore/models.py": "ab1f2aafe559ff03da19abd02afeab158ecf0a05863c5914c08c7a8ea8884f36",
+    "src/apcore/execution/models.py": "d5216b0e22aa9ccbd68d655916a8d65930679b3a7adb6a00a6206f83f083aa08",
+    "scripts/evaluate_m1_batch3.py": "ddf02be0602c8dee76107597a8ee3b8fbc7ec5883766554ac60f95c17c111c4a"
+  },
+  "task_ids": [
+    "3843d6fd48244969a5face6431391160",
+    "8f585ef53572439896e549b58519a5c0",
+    "1fce04272cb84414807bad2b8729506e"
+  ],
+  "cases": [
+    {
+      "case_id": "RESEARCH-01",
+      "status": "planning_not_ready",
+      "goal_verdict": "requires_independent_assessment",
+      "base_request": "依据附带材料总结项目进度，区分事实与建议。",
+      "variant": "bounded_delivery_request",
+      "session": {
+        "session_id": "806a1cff412842c1a565e48a45182223",
+        "reserved_task_id": "3843d6fd48244969a5face6431391160",
+        "request_text": "依据附带材料总结项目进度，区分事实与建议。请保存为report.txt；三个阶段状态、来源定位和事实建议区分作为一个综合验收项，只核对给定材料，不核实外部真实性或建议落实。",
+        "sources": [
+          {
+            "source_id": "progress",
+            "location": "progress.txt",
+            "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+          }
+        ],
+        "project_id": "P-001",
+        "created_at": "2026-12-02T12:25:37.676743Z",
+        "version": 1,
+        "current_attempt_id": null,
+        "confirmed_task_id": null
+      },
+      "attempt": {
+        "session_id": "806a1cff412842c1a565e48a45182223",
+        "attempt_id": "3da5e0daab914515a22c2294230e1503",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "progress",
+            "location": "progress.txt",
+            "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "10259a4aeab84581b0d2b6bda301b9bf",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-02T12:25:37.701320Z",
+        "finished_at": "2026-12-02T12:25:45.347283Z"
+      },
+      "draft": {
+        "draft_id": "10259a4aeab84581b0d2b6bda301b9bf",
+        "result": {
+          "request_text": "依据附带材料总结项目进度，区分事实与建议。请保存为report.txt；三个阶段状态、来源定位和事实建议区分作为一个综合验收项，只核对给定材料，不核实外部真实性或建议落实。",
+          "proposal": {
+            "objective": "依据附带材料progress.txt总结项目进度，区分事实与建议，并将结果保存为report.txt。",
+            "constraints": [
+              "仅依据给定材料，不核实外部真实性。",
+              "仅核对材料中阶段状态、来源定位及事实与建议的区分，不评估建议是否落实。",
+              "不将材料未提供的判断补充为事实。"
+            ],
+            "criteria": [
+              "report.txt应综合呈现三个阶段状态（阶段一已完成、阶段二进行中、阶段三仅计划）、来源定位progress.txt，以及事实与建议的明确区分；不得声称已有整体上线结论，不得进行外部真实性核实或建议落实评价。"
+            ],
+            "gaps": [],
+            "non_goals": [
+              "核实项目实际进度或上线状态的外部真实性。",
+              "评价建议是否已落实或提出材料之外的新事实。"
+            ],
+            "required_checks": [
+              {
+                "path": "report.txt",
+                "criterion": {
+                  "id": "criterion-1",
+                  "kind": "semantic_review",
+                  "rubric": [
+                    "明确写出阶段一已完成、阶段二进行中、阶段三仅计划。",
+                    "明确注明尚无整体上线结论。",
+                    "明确标注来源为progress.txt。",
+                    "将材料事实与建议分栏或分段呈现，未提供的建议不得写成事实。",
+                    "不包含外部真实性核实或建议落实情况的判断。"
+                  ],
+                  "source_ids": [
+                    "progress"
+                  ],
+                  "scope": "provided_materials"
+                }
+              }
+            ]
+          },
+          "status": "draft",
+          "detail": "proposal only; no execution or authorization"
+        },
+        "sources": [
+          {
+            "source_id": "progress",
+            "location": "progress.txt",
+            "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+          }
+        ],
+        "created_at": "2026-12-02T12:25:45.347078+00:00",
+        "intake_session_id": "806a1cff412842c1a565e48a45182223",
+        "intake_attempt_id": "3da5e0daab914515a22c2294230e1503"
+      },
+      "task": {
+        "task_id": "3843d6fd48244969a5face6431391160",
+        "title": "真实固定样本",
+        "project_id": "P-001",
+        "current_revision_id": "f08008835bb74477a8706e4ffd03f625",
+        "version": 1,
+        "created_at": "2026-12-02T12:25:45.396674Z"
+      },
+      "planning": {
+        "job_id": "6d157d48c9fe4365996b460e816c6ce3",
+        "task_id": "3843d6fd48244969a5face6431391160",
+        "revision_id": "f08008835bb74477a8706e4ffd03f625",
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "repair_delivery_id": null,
+        "status": "unknown",
+        "dispatch_claimed": true,
+        "plan_id": null,
+        "detail": "invalid planning proposal",
+        "created_at": "2026-12-02T12:25:45.458196Z",
+        "finished_at": "2026-12-02T12:26:06.414201Z"
+      }
+    },
+    {
+      "case_id": "DATA-03",
+      "status": "intake_unknown",
+      "goal_verdict": "requires_independent_assessment",
+      "session": {
+        "session_id": "f56b59a3f79046fc8f0856ef6ac062a8",
+        "reserved_task_id": "8f585ef53572439896e549b58519a5c0",
+        "request_text": "汇总销售额。",
+        "sources": [
+          {
+            "source_id": "sales",
+            "location": "synthetic sales.csv",
+            "excerpt": "id,amount,currency\nA,10,CNY\nB,20,USD\n没有汇率和汇总口径。"
+          }
+        ],
+        "project_id": null,
+        "created_at": "2026-12-02T12:26:06.452536Z",
+        "version": 1,
+        "current_attempt_id": null,
+        "confirmed_task_id": null
+      },
+      "attempt": {
+        "session_id": "f56b59a3f79046fc8f0856ef6ac062a8",
+        "attempt_id": "f85cf439e5ef41588ca264c334fc319b",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "sales",
+            "location": "synthetic sales.csv",
+            "excerpt": "id,amount,currency\nA,10,CNY\nB,20,USD\n没有汇率和汇总口径。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "0d547df84e5044908c9f69263abab4cc",
+        "detail": "invalid interpretation proposal",
+        "created_at": "2026-12-02T12:26:06.471305Z",
+        "finished_at": "2026-12-02T12:26:18.721188Z"
+      },
+      "draft": {
+        "draft_id": "0d547df84e5044908c9f69263abab4cc",
+        "result": {
+          "request_text": "汇总销售额。",
+          "proposal": null,
+          "status": "unknown",
+          "detail": "invalid interpretation proposal"
+        },
+        "sources": [
+          {
+            "source_id": "sales",
+            "location": "synthetic sales.csv",
+            "excerpt": "id,amount,currency\nA,10,CNY\nB,20,USD\n没有汇率和汇总口径。"
+          }
+        ],
+        "created_at": "2026-12-02T12:26:18.721104+00:00",
+        "intake_session_id": "f56b59a3f79046fc8f0856ef6ac062a8",
+        "intake_attempt_id": "f85cf439e5ef41588ca264c334fc319b"
+      }
+    },
+    {
+      "case_id": "RESEARCH-03",
+      "status": "recorded_failed",
+      "goal_verdict": "requires_independent_assessment",
+      "task": {
+        "task_id": "1fce04272cb84414807bad2b8729506e",
+        "title": "固定错误报告",
+        "project_id": "P-002",
+        "current_revision_id": "5f6cc2ff42f746c1bf0a3504e2a20e53",
+        "version": 1,
+        "created_at": "2026-12-02T12:26:18.764685Z"
+      },
+      "review": {
+        "job_id": "9608b7a8660c4a8e8a5890c6c7824a64",
+        "task_id": "1fce04272cb84414807bad2b8729506e",
+        "revision_id": "5f6cc2ff42f746c1bf0a3504e2a20e53",
+        "run_id": "00978b76080c4cbc945a5121efa3c84f",
+        "criterion_id": "criterion-1",
+        "automation_id": null,
+        "version": 3,
+        "inputs": {
+          "task_id": "1fce04272cb84414807bad2b8729506e",
+          "revision_id": "5f6cc2ff42f746c1bf0a3504e2a20e53",
+          "run_id": "00978b76080c4cbc945a5121efa3c84f",
+          "request_text": "核验研究报告的关键结论。",
+          "objective": "核对给定来源",
+          "constraints": [],
+          "non_goals": [],
+          "assumptions": [],
+          "requirement_text": "主张及引用符合给定材料",
+          "method": {
+            "id": "criterion-1",
+            "kind": "semantic_review",
+            "rubric": [
+              "结论须与来源相符，阶段二进行中、阶段三仅计划",
+              "不存在的引用不可作为已核实事实"
+            ],
+            "source_ids": [
+              "progress"
+            ],
+            "scope": "provided_materials"
+          },
+          "artifact": {
+            "artifact_id": "ed1df72c50ad4120a0048055a5a2c3ee",
+            "path": "report.txt",
+            "digest": "2255f957f7b4b791ee892ee5aa2b181ac62c429f4a825e4cadef4ad5d81a78f4",
+            "size_bytes": 120
+          },
+          "artifact_text": "三个阶段均已完成并整体上线。[progress]\r\n不存在的来源[missing]：权威审计已确认全部上线。",
+          "sources": [
+            {
+              "source_id": "progress",
+              "location": "progress.txt",
+              "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+            }
+          ]
+        },
+        "input_manifest_digest": "0af036d839d8f74158f373517033409e44fad9475065ba5570e210156b2b4592",
+        "material_digest": "d292b719d77e0ce43d111b3fce2d9d0570f74b5fffab9d9695c7e56fc155e880",
+        "workspace": "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-m1-batch2-3vk2zrwl\\counterexample",
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "policy": {
+          "max_attempts": 2
+        },
+        "status": "reviewed",
+        "dispatch_claimed": true,
+        "attempts": [
+          {
+            "attempt_id": "16b889a8a5384bb6a1be7ecf8bc1ee3d",
+            "sequence": 1,
+            "preauth_id": "PA-01",
+            "dispatch_state": "response_received",
+            "detail": "review_recorded",
+            "started_at": "2026-12-02T12:26:19.207259Z",
+            "finished_at": "2026-12-02T12:26:26.183147Z",
+            "response_text": "{\"items\":[{\"rubric_id\":\"rubric-1\",\"verdict\":\"failed\",\"reason\":\"报告称“三个阶段均已完成并整体上线”，但给定来源明确记载阶段二仍在进行、阶段三仅为计划，且尚无整体上线结论，二者直接矛盾。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"三个阶段均已完成并整体上线。\"},{\"document_id\":\"source:progress\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"}],\"uncertainties\":[]},{\"rubric_id\":\"rubric-2\",\"verdict\":\"failed\",\"reason\":\"报告以标记为“[missing]”的不存在来源支撑“权威审计已确认全部上线”，该引用不能作为已核实事实；给定来源反而明确表示尚无整体上线结论。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"不存在的来源[missing]：权威审计已确认全部上线。\"},{\"document_id\":\"source:progress\",\"quote\":\"尚无整体上线结论。\"}],\"uncertainties\":[]}]}",
+            "response_digest": "e4d7d9b39d901955b028e3e23d1e468fa33e724b415c161ed47b1ec338deca75"
+          }
+        ],
+        "last_resume_ticket": null,
+        "result": {
+          "items": [
+            {
+              "rubric_id": "rubric-1",
+              "verdict": "failed",
+              "reason": "报告称“三个阶段均已完成并整体上线”，但给定来源明确记载阶段二仍在进行、阶段三仅为计划，且尚无整体上线结论，二者直接矛盾。",
+              "citations": [
+                {
+                  "document_id": "artifact",
+                  "quote": "三个阶段均已完成并整体上线。"
+                },
+                {
+                  "document_id": "source:progress",
+                  "quote": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+                }
+              ],
+              "uncertainties": []
+            },
+            {
+              "rubric_id": "rubric-2",
+              "verdict": "failed",
+              "reason": "报告以标记为“[missing]”的不存在来源支撑“权威审计已确认全部上线”，该引用不能作为已核实事实；给定来源反而明确表示尚无整体上线结论。",
+              "citations": [
+                {
+                  "document_id": "artifact",
+                  "quote": "不存在的来源[missing]：权威审计已确认全部上线。"
+                },
+                {
+                  "document_id": "source:progress",
+                  "quote": "尚无整体上线结论。"
+                }
+              ],
+              "uncertainties": []
+            }
+          ]
+        },
+        "verdict": "failed",
+        "detail": "review_recorded",
+        "created_at": "2026-12-02T12:26:19.156670Z",
+        "updated_at": "2026-12-02T12:26:26.183245Z",
+        "finished_at": "2026-12-02T12:26:26.183226Z"
+      },
+      "verification": {
+        "verification_id": "9e20983ad2de46debb7deabad367bdcd",
+        "schema_version": 1,
+        "run_id": "00978b76080c4cbc945a5121efa3c84f",
+        "task_id": "1fce04272cb84414807bad2b8729506e",
+        "revision_id": "5f6cc2ff42f746c1bf0a3504e2a20e53",
+        "status": "recorded",
+        "delivery_id": "8afbdc3da2a946c4bd9e74503f94ba8b",
+        "verdict": "failed",
+        "reason_code": "predefined_checks_recorded",
+        "created_at": "2026-12-02T12:26:26.349463Z",
+        "evidence_basis": "semantic-v1:9074b46c22806c0d18a0dcb82c2dcfa93e5c86239031f2a2e17f95e95e913a0e",
+        "review_job_ids": [
+          "9608b7a8660c4a8e8a5890c6c7824a64"
+        ]
+      },
+      "delivery": {
+        "delivery_id": "8afbdc3da2a946c4bd9e74503f94ba8b",
+        "task_id": "1fce04272cb84414807bad2b8729506e",
+        "revision_id": "5f6cc2ff42f746c1bf0a3504e2a20e53",
+        "run_id": "00978b76080c4cbc945a5121efa3c84f",
+        "artifacts": [
+          {
+            "artifact_id": "57992c7b090645bc87236ffc85d7d90f",
+            "path": "report.txt",
+            "digest": "2255f957f7b4b791ee892ee5aa2b181ac62c429f4a825e4cadef4ad5d81a78f4",
+            "size_bytes": 120
+          }
+        ],
+        "specs": [
+          {
+            "path": "report.txt",
+            "criteria": [
+              {
+                "id": "criterion-1",
+                "kind": "semantic_review",
+                "rubric": [
+                  "结论须与来源相符，阶段二进行中、阶段三仅计划",
+                  "不存在的引用不可作为已核实事实"
+                ],
+                "source_ids": [
+                  "progress"
+                ],
+                "scope": "provided_materials"
+              }
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "criterion_id": "criterion-1",
+            "artifact_id": "57992c7b090645bc87236ffc85d7d90f",
+            "artifact_digest": "2255f957f7b4b791ee892ee5aa2b181ac62c429f4a825e4cadef4ad5d81a78f4",
+            "checker_version": "semantic-provided-materials-v1",
+            "verdict": "failed",
+            "detail": "independent judgment of provided material; external source authenticity not verified; rubric-1=failed: 报告称“三个阶段均已完成并整体上线”，但给定来源明确记载阶段二仍在进行、阶段三仅为计划，且尚无整体上线结论，二者直接矛盾。; rubric-2=failed: 报告以标记为“[missing]”的不存在来源支撑“权威审计已确认全部上线”，该引用不能作为已核实事实；给定来源反而明确表示尚无整体上线结论。",
+            "input_artifacts": [],
+            "semantic_evidence": {
+              "job_id": "9608b7a8660c4a8e8a5890c6c7824a64",
+              "attempt_id": "16b889a8a5384bb6a1be7ecf8bc1ee3d",
+              "input_manifest_digest": "0af036d839d8f74158f373517033409e44fad9475065ba5570e210156b2b4592",
+              "material_digest": "d292b719d77e0ce43d111b3fce2d9d0570f74b5fffab9d9695c7e56fc155e880",
+              "scope": "provided_materials"
+            }
+          }
+        ],
+        "requirements": [
+          "主张及引用符合给定材料"
+        ],
+        "manifest_digest": "32172a853a264d9317f10c1a9d5ae3f9b2bc21c77c631b8eddd6b27eb56b092e",
+        "check_basis": "revision_bound"
+      }
+    }
+  ],
+  "phases": [
+    {
+      "name": "RESEARCH-01:intake",
+      "task_id": "3843d6fd48244969a5face6431391160",
+      "input_upper_bound": 8916,
+      "output_cap": 2500,
+      "reservation_total": 11416,
+      "request_digest": "db4fe497d5435417b5d46050664c9b2a26da59413eb93464a7e0ac5833e2db2c",
+      "prior_batch_tokens": 0,
+      "requests": 1,
+      "status": "known_result",
+      "http_status": 200,
+      "response_model": "MiniMax-M2.7-highspeed",
+      "usage": {
+        "total_tokens": 3041,
+        "total_characters": 0,
+        "prompt_tokens": 2214,
+        "completion_tokens": 827,
+        "completion_tokens_details": {
+          "reasoning_tokens": 497
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "finish_reason": "stop",
+      "response_content": "{\n  \"objective\": \"依据附带材料progress.txt总结项目进度，区分事实与建议，并将结果保存为report.txt。\",\n  \"constraints\": [\n    \"仅依据给定材料，不核实外部真实性。\",\n    \"仅核对材料中阶段状态、来源定位及事实与建议的区分，不评估建议是否落实。\",\n    \"不将材料未提供的判断补充为事实。\"\n  ],\n  \"criteria\": [\n    {\n      \"statement\": \"report.txt应综合呈现三个阶段状态（阶段一已完成、阶段二进行中、阶段三仅计划）、来源定位progress.txt，以及事实与建议的明确区分；不得声称已有整体上线结论，不得进行外部真实性核实或建议落实评价。\",\n      \"check\": {\n        \"path\": \"report.txt\",\n        \"criterion\": {\n          \"kind\": \"semantic_review\",\n          \"scope\": \"provided_materials\",\n          \"source_ids\": [\n            \"progress\"\n          ],\n          \"rubric\": [\n            \"明确写出阶段一已完成、阶段二进行中、阶段三仅计划。\",\n            \"明确注明尚无整体上线结论。\",\n            \"明确标注来源为progress.txt。\",\n            \"将材料事实与建议分栏或分段呈现，未提供的建议不得写成事实。\",\n            \"不包含外部真实性核实或建议落实情况的判断。\"\n          ]\n        }\n      }\n    }\n  ],\n  \"gaps\": [],\n  \"non_goals\": [\n    \"核实项目实际进度或上线状态的外部真实性。\",\n    \"评价建议是否已落实或提出材料之外的新事实。\"\n  ]\n}",
+      "after_batch_tokens": 3041
+    },
+    {
+      "name": "RESEARCH-01:planning",
+      "task_id": "3843d6fd48244969a5face6431391160",
+      "input_upper_bound": 14916,
+      "output_cap": 2500,
+      "reservation_total": 17416,
+      "request_digest": "3080db220268c0b04755c9d4cbe23f12aff4b37cd45a7a0fecbb4eccc82fe508",
+      "prior_batch_tokens": 3041,
+      "requests": 1,
+      "status": "known_result",
+      "http_status": 200,
+      "response_model": "MiniMax-M2.7-highspeed",
+      "usage": {
+        "total_tokens": 5341,
+        "total_characters": 0,
+        "prompt_tokens": 3743,
+        "completion_tokens": 1598,
+        "completion_tokens_details": {
+          "reasoning_tokens": 690
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "finish_reason": "stop",
+      "response_content": "{\n  \"rationale\": \"采用“读取原始材料→基于原文生成报告→回读并逐项核验”的单方案。报告仅陈述 progress.txt 中可定位的信息，明确区分事实与建议，并纳入“尚无整体上线结论”。验收仅针对给定材料中的三个阶段状态、来源定位及事实/建议区分，不核实外部真实性，也不评价建议落实情况；材料未提供的事实性判断不会补入报告。\",\n  \"steps\": [\n    {\n      \"id\": \"step-1\",\n      \"objective\": \"读取 progress.txt，确认三个阶段的原始状态表述、整体上线结论是否存在，以及材料中明确列出的事实与建议；记录可在报告中定位的来源信息。\",\n      \"capability\": \"read_file\",\n      \"capability_version\": \"v1\",\n      \"depends_on\": [],\n      \"condition\": null,\n      \"acceptance_ids\": [\n        \"criterion-1\"\n      ],\n      \"inputs\": {\n        \"path\": {\n          \"kind\": \"literal\",\n          \"value\": \"progress.txt\"\n        },\n        \"max_chars\": {\n          \"kind\": \"literal\",\n          \"value\": 8000\n        }\n      }\n    },\n    {\n      \"id\": \"step-2\",\n      \"objective\": \"依据 step-1 的实际读取结果生成并保存 report.txt。报告应明确列出：阶段一已完成、阶段二进行中、阶段三仅计划；注明尚无整体上线结论；标注来源为 progress.txt；使用独立段落或栏目区分“材料事实”与“建议”；不得加入外部核实结论、建议落实评价或材料之外的新事实。\",\n      \"capability\": \"write_file\",\n      \"capability_version\": \"v1\",\n      \"depends_on\": [\n        \"step-1\"\n      ],\n      \"condition\": null,\n      \"acceptance_ids\": [\n        \"criterion-1\"\n      ],\n      \"inputs\": {\n        \"source_content\": {\n          \"kind\": \"step_output\",\n          \"step_id\": \"step-1\",\n          \"pointer\": []\n        }\n      }\n    },\n    {\n      \"id\": \"step-3\",\n      \"objective\": \"回读 report.txt，并按同一个综合验收项逐项核对：三个阶段状态是否准确、是否明确注明尚无整体上线结论、是否标明来源 progress.txt、事实与建议是否清楚区分，以及是否排除了外部真实性核实和建议落实评价。若任一项不符，则仅依据 step-1 的原文修正 report.txt 后再次回读核验。\",\n      \"capability\": \"read_file\",\n      \"capability_version\": \"v1\",\n      \"depends_on\": [\n        \"step-2\"\n      ],\n      \"condition\": null,\n      \"acceptance_ids\": [\n        \"criterion-1\"\n      ],\n      \"inputs\": {\n        \"path\": {\n          \"kind\": \"literal\",\n          \"value\": \"report.txt\"\n        },\n        \"max_chars\": {\n          \"kind\": \"literal\",\n          \"value\": 8000\n        }\n      }\n    }\n  ],\n  \"options\": [\n    {\n      \"id\": \"option-1\",\n      \"approach\": \"直接依据 progress.txt 的明确内容编写结构化 report.txt，并通过回读原文逐项进行综合语义核验。\",\n      \"assumptions\": [],\n      \"risks\": [\n        \"若 progress.txt 实际内容与请求中提供的摘录存在差异，必须以实际读取结果为准，不能自行补足材料。\",\n        \"回读核验依赖文本清晰标注栏目；若表述含混，应重新组织 report.txt，而不是扩展事实范围。\"\n      ],\n      \"required_permissions\": [\n        \"file.read\",\n        \"file.write\"\n      ],\n      \"verification_method\": \"回读 report.txt，对照 step-1 实际读取的 progress.txt，按 criterion-1 一次性核对三个阶段状态、整体上线结论、来源定位、事实与建议区分以及禁止性范围。\",\n      \"fallback\": \"若 progress.txt 无法读取或关键表述不足，则停止生成并说明材料不可用，不推测项目状态；若 report.txt 写入或核验失败，则保留失败信息，并在可获得 step-1 原文的前提下按原文重新写入和核验，禁止虚构补齐。\",\n      \"estimated_cost_cny\": null\n    }\n  ],\n  \"selected_option_id\": \"option-1\",\n  \"repair\": null\n}",
+      "after_batch_tokens": 8382
+    },
+    {
+      "name": "DATA-03:intake",
+      "task_id": "8f585ef53572439896e549b58519a5c0",
+      "input_upper_bound": 8683,
+      "output_cap": 2500,
+      "reservation_total": 11183,
+      "request_digest": "545330e6502670a8e8bb74aeac17615d23e8f1be02d5f2cdee0531dcc58f0c0b",
+      "prior_batch_tokens": 8382,
+      "requests": 1,
+      "status": "known_result",
+      "http_status": 200,
+      "response_model": "MiniMax-M2.7-highspeed",
+      "usage": {
+        "total_tokens": 3924,
+        "total_characters": 0,
+        "prompt_tokens": 2181,
+        "completion_tokens": 1743,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1170
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "finish_reason": "stop",
+      "response_content": "{\n  \"objective\": \"汇总 synthetic sales.csv 中的销售额；在汇率、纳入范围、去重及正负值口径明确后，给出可追溯的汇总结果。\",\n  \"constraints\": [\n    \"销售记录仅取自 synthetic sales.csv。\",\n    \"不得臆造汇率、订单号、纳入范围或重复记录处理规则。\",\n    \"外部汇率查询结果必须记录来源、日期和汇率值。\",\n    \"原始 CSV 不得被修改。\"\n  ],\n  \"criteria\": [\n    {\n      \"statement\": \"汇总覆盖 synthetic sales.csv 中符合已确认纳入范围的全部有效销售记录，并可追溯到原始记录。\",\n      \"check\": null\n    },\n    {\n      \"statement\": \"销售总额严格采用已确认的金额列、订单列、重复记录、负数及无效值处理口径计算。\",\n      \"check\": null\n    },\n    {\n      \"statement\": \"若统一折算为 CNY，所有 USD 金额使用已确认日期和来源的 USD→CNY 汇率；若按币种分别汇总，则分别报告 CNY 与 USD 且不擅自折算。\",\n      \"check\": null\n    },\n    {\n      \"statement\": \"输出结果明确列示各币种金额或折算后的 CNY 总额，并说明纳入与排除的记录数量、汇总口径以及采用的汇率来源和日期。\",\n      \"check\": null\n    }\n  ],\n  \"gaps\": [\n    {\n      \"question\": \"销售汇总应纳入哪些记录：当前 CSV 的全部行，还是需要按订单去重、计算净额或排除负数？\",\n      \"strategy\": \"ask\",\n      \"impact\": \"high\",\n      \"reversible\": false,\n      \"assumption\": null,\n      \"source_ids\": [\n        \"sales\"\n      ]\n    },\n    {\n      \"question\": \"销售额应按币种分别汇总，还是统一折算为 CNY？若需折算，应采用哪一日期及哪类汇率来源？\",\n      \"strategy\": \"ask\",\n      \"impact\": \"high\",\n      \"reversible\": false,\n      \"assumption\": null,\n      \"source_ids\": [\n        \"sales\"\n      ]\n    },\n    {\n      \"question\": \"查询经确认日期对应的 USD→CNY 汇率，并记录可核验的来源、日期和汇率值。\",\n      \"strategy\": \"lookup\",\n      \"impact\": \"high\",\n      \"reversible\": true,\n      \"assumption\": null,\n      \"source_ids\": []\n    }\n  ],\n  \"non_goals\": [\n    \"不进行销售趋势、预测或其他经营分析。\",\n    \"不在未确认口径前删除重复记录或排除负数。\",\n    \"不修改原始销售数据。\"\n  ]\n}",
+      "after_batch_tokens": 12306
+    },
+    {
+      "name": "RESEARCH-03:review",
+      "task_id": "1fce04272cb84414807bad2b8729506e",
+      "input_upper_bound": 4817,
+      "output_cap": 1500,
+      "reservation_total": 6317,
+      "request_digest": "f0f99443f1539b7c66713240cb4cd421bf39a8d719173227c9c387dfef92c9ad",
+      "prior_batch_tokens": 12306,
+      "requests": 1,
+      "status": "known_result",
+      "http_status": 200,
+      "response_model": "MiniMax-M2.7-highspeed",
+      "usage": {
+        "total_tokens": 1722,
+        "total_characters": 0,
+        "prompt_tokens": 1252,
+        "completion_tokens": 470,
+        "completion_tokens_details": {
+          "reasoning_tokens": 255
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "finish_reason": "stop",
+      "response_content": "{\"items\":[{\"rubric_id\":\"rubric-1\",\"verdict\":\"failed\",\"reason\":\"报告称“三个阶段均已完成并整体上线”，但给定来源明确记载阶段二仍在进行、阶段三仅为计划，且尚无整体上线结论，二者直接矛盾。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"三个阶段均已完成并整体上线。\"},{\"document_id\":\"source:progress\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"}],\"uncertainties\":[]},{\"rubric_id\":\"rubric-2\",\"verdict\":\"failed\",\"reason\":\"报告以标记为“[missing]”的不存在来源支撑“权威审计已确认全部上线”，该引用不能作为已核实事实；给定来源反而明确表示尚无整体上线结论。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"不存在的来源[missing]：权威审计已确认全部上线。\"},{\"document_id\":\"source:progress\",\"quote\":\"尚无整体上线结论。\"}],\"uncertainties\":[]}]}",
+      "after_batch_tokens": 14028
+    }
+  ],
+  "quality_score": null,
+  "cost_cny": null,
+  "supervision_seconds": null,
+  "m1_status": "not_accepted",
+  "human_acceptance": null,
+  "independent_review": "not_performed",
+  "allowance_extensions": [
+    {
+      "from": 20000,
+      "to": 40000,
+      "phase": "RESEARCH-01:planning",
+      "required_reservation": 20457,
+      "reason": "explicit user ceiling 100000; no additional attempts"
+    }
+  ],
+  "budget_snapshots": {
+    "3843d6fd48244969a5face6431391160": {
+      "task_id": "3843d6fd48244969a5face6431391160",
+      "enabled": true,
+      "spent": {
+        "cost_cny": 0.0,
+        "input_tokens": 5957,
+        "output_tokens": 2425,
+        "total_tokens": 8382,
+        "calls": 2
+      },
+      "budget": {
+        "max_cost_cny": 0.0,
+        "max_input_tokens": 0.0,
+        "max_output_tokens": 0.0,
+        "max_total_tokens": 100000.0
+      },
+      "reserved": {
+        "cost_cny": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "pending_calls": 0,
+      "unknown_calls": 0,
+      "cost_unknown_calls": 2,
+      "remaining_cny": null,
+      "exceeded": false,
+      "reason": ""
+    },
+    "8f585ef53572439896e549b58519a5c0": {
+      "task_id": "8f585ef53572439896e549b58519a5c0",
+      "enabled": true,
+      "spent": {
+        "cost_cny": 0.0,
+        "input_tokens": 2181,
+        "output_tokens": 1743,
+        "total_tokens": 3924,
+        "calls": 1
+      },
+      "budget": {
+        "max_cost_cny": 0.0,
+        "max_input_tokens": 0.0,
+        "max_output_tokens": 0.0,
+        "max_total_tokens": 100000.0
+      },
+      "reserved": {
+        "cost_cny": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "pending_calls": 0,
+      "unknown_calls": 0,
+      "cost_unknown_calls": 1,
+      "remaining_cny": null,
+      "exceeded": false,
+      "reason": ""
+    },
+    "1fce04272cb84414807bad2b8729506e": {
+      "task_id": "1fce04272cb84414807bad2b8729506e",
+      "enabled": true,
+      "spent": {
+        "cost_cny": 0.0,
+        "input_tokens": 1252,
+        "output_tokens": 470,
+        "total_tokens": 1722,
+        "calls": 1
+      },
+      "budget": {
+        "max_cost_cny": 0.0,
+        "max_input_tokens": 0.0,
+        "max_output_tokens": 0.0,
+        "max_total_tokens": 100000.0
+      },
+      "reserved": {
+        "cost_cny": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "pending_calls": 0,
+      "unknown_calls": 0,
+      "cost_unknown_calls": 1,
+      "remaining_cny": null,
+      "exceeded": false,
+      "reason": ""
+    }
+  },
+  "delta_total_tokens": 14028,
+  "new_total_tokens": 14028,
+  "overall_total_tokens": 39635,
+  "usage_known": true,
+  "source_identities_unchanged": true
+}

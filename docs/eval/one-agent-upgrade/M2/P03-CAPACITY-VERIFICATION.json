@@ -1,0 +1,47 @@
+{
+  "reports": [
+    {
+      "report": "P03-CAPACITY-BEFORE.xml",
+      "sha256": "dee2f3d4f7e4701578c092c19356fd794442833ca1c3b3e8d9e757d29f99694d",
+      "counts": {
+        "tests": 2,
+        "failures": 2,
+        "errors": 0,
+        "skipped": 0
+      },
+      "seconds": 26.016
+    },
+    {
+      "report": "P03-CAPACITY.xml",
+      "sha256": "14e1fc59d21aaba9e76b3b9921ef698e9b51dff610198243208bc624f5732b82",
+      "counts": {
+        "tests": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "seconds": 162.671
+    },
+    {
+      "report": "P03-CONTROL-FACTS.xml",
+      "sha256": "c776867ee9a6c03bc1fb3537f412fad41294e1290dff99841323a23a9745f826",
+      "counts": {
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "seconds": 109.7
+    }
+  ],
+  "exit_codes": {
+    "P03-CAPACITY.xml": 0,
+    "P03-CONTROL-FACTS.xml": 0
+  },
+  "scope": "offline controlled storage integrity, stable blocking reasons, affected original check consumers",
+  "historical_input_limitation": "These reports predate the new effective_policy/resume implementation. Do not claim them as full verification of resume.",
+  "real_model_tokens_new": 0,
+  "aggregate": 229428,
+  "full_regression": "not reached",
+  "independent_review": "not_run"
+}

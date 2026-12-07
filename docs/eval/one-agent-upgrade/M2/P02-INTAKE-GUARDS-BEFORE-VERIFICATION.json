@@ -1,0 +1,13 @@
+{
+  "run_id": "P02-INTAKE-GUARDS-BEFORE",
+  "session_id": 74649,
+  "exit_code": 1,
+  "tests": 4,
+  "failures": 4,
+  "errors": 0,
+  "changed_inputs": [],
+  "source_unchanged": true,
+  "seconds": 36.272,
+  "real_model_tokens_added": 0,
+  "result": "Four source-reviewed defects reproduced; failures preserved before fixes."
+}

@@ -1,0 +1,206 @@
+{
+  "mode": "synthetic_environment_probe",
+  "runner_digest": "6548f63e0a8333d10d3795f57df87db24caa9d9c9bd7062748fe5173ec57d734",
+  "identity": {
+    "protocol": "isolated-check-v1",
+    "profiles": [
+      "discount-cents-v1",
+      "login-brand-v1"
+    ],
+    "uid": 1000,
+    "runner_digest": "6548f63e0a8333d10d3795f57df87db24caa9d9c9bd7062748fe5173ec57d734",
+    "parent_memory_bytes": 2147483648,
+    "parent_pids": 256
+  },
+  "cases": [
+    {
+      "name": "python-wrong",
+      "expected_verdict": "failed",
+      "launcher_exit_code": 0,
+      "stderr": "",
+      "result": {
+        "status": "unknown",
+        "verdict": "unknown",
+        "reason": "check_evidence_incomplete",
+        "tests_run": 5,
+        "failed_count": 2,
+        "observations": [
+          {
+            "name": "test_discount[normal]",
+            "passed": false,
+            "detail": "AssertionError: expected=9.05; actual='9.04'\nassert (<class 'str'> is str and '9.04' == '9.05'\n +  where <class 'str'> = type('9.04')\n  - 9.05\n  ?    ^\n  + 9.04\n  ?    ^)"
+          },
+          {
+            "name": "test_discount[half-cent]",
+            "passed": false,
+            "detail": "AssertionError: expected=0.05; actual='0.04'\nassert (<class 'str'> is str and '0.04' == '0.05'\n +  where <class 'str'> = type('0.04')\n  - 0.05\n  ?    ^\n  + 0.04\n  ?    ^)"
+          },
+          {
+            "name": "test_discount[full-discount]",
+            "passed": true,
+            "detail": "actual isolated function output matches independent Decimal computation"
+          },
+          {
+            "name": "test_discount[zero-discount]",
+            "passed": true,
+            "detail": "actual isolated function output matches independent Decimal computation"
+          },
+          {
+            "name": "test_discount[zero-amount]",
+            "passed": true,
+            "detail": "actual isolated function output matches independent Decimal computation"
+          }
+        ],
+        "stdout": "FF...                                                                    [100%]\n=================================== FAILURES ===================================\n____________________________ test_discount[normal] _____________________________\n\namount = '10.05', percent = '10'\n\n    @pytest.mark.parametrize('amount,percent',CASES,ids=IDS)\n    def test_discount(amount,percent):\n        expected=(Decimal(amount)*(Decimal('100')-Decimal(percent))/Decimal('100')).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)\n        reply=subprocess.run(COMMAND+[amount,percent],capture_output=True,timeout=10)\n        if reply.returncode!=0:raise RuntimeError('isolated candidate call did not complete')\n        try:value=json.loads(reply.stdout)['result']\n        except (ValueError,KeyError,TypeError):raise RuntimeError('isolated candidate did not return one JSON result')\n>       assert type(value) is str and value==format(expected,'.2f'), f'expected={expected}; actual={value!r}'\nE       AssertionError: expected=9.05; actual='9.04'\nE       assert (<class 'str'> is str and '9.04' == '9.05'\nE        +  where <class 'str'> = type('9.04')\nE         - 9.05\nE         ?    ^\nE         + 9.04\nE         ?    ^)\n\ntest_discount.py:14: AssertionError\n___________________________ test_discount[half-cent] ___________________________\n\namount = '0.05', percent = '10'\n\n    @pytest.mark.parametrize('amount,percent',CASES,ids=IDS)\n    def test_discount(amount,percent):\n        expected=(Decimal(amount)*(Decimal('100')-Decimal(percent))/Decimal('100')).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)\n        reply=subprocess.run(COMMAND+[amount,percent],capture_output=True,timeout=10)\n        if reply.returncode!=0:raise RuntimeError('isolated candidate call did not complete')\n        try:value=json.loads(reply.stdout)['result']\n        except (ValueError,KeyError,TypeError):raise RuntimeError('isolated candidate did not return one JSON result')\n>       assert type(value) is str and value==format(expected,'.2f'), f'expected={expected}; actual={value!r}'\nE       AssertionError: expected=0.05; actual='0.04'\nE       assert (<class 'str'> is str and '0.04' == '0.05'\nE        +  where <class 'str'> = type('0.04')\nE         - 0.05\nE         ?    ^\nE         + 0.04\nE         ?    ^)\n\ntest_discount.py:14: AssertionError\n------ generated xml file: /tmp/oneagent-check-q6wje78g/output/tests.xml -------\n=========================== short test summary info ============================\nFAILED test_discount.py::test_discount[normal] - AssertionError: expected=9.0...\nFAILED test_discount.py::test_discount[half-cent] - AssertionError: expected=...\n2 failed, 3 passed in 0.12s\n",
+        "stderr": "",
+        "exit_code": 1,
+        "browser_version": null,
+        "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+        "limits": {
+          "memory_bytes": 1073741824,
+          "pids": 128,
+          "cpu": "100000 100000",
+          "timeout_seconds": 60
+        },
+        "profile": "discount-cents-v1",
+        "protocol": "isolated-check-v1",
+        "input_digest": "88703d309fe02ddb9c890e4eb3a41d3994e982d3eeb5b473bf67d3d51aa11b3b",
+        "runner_digest": "6548f63e0a8333d10d3795f57df87db24caa9d9c9bd7062748fe5173ec57d734"
+      },
+      "matches_expected": false
+    },
+    {
+      "name": "python-correct",
+      "expected_verdict": "passed",
+      "launcher_exit_code": 0,
+      "stderr": "",
+      "result": {
+        "status": "checked",
+        "verdict": "passed",
+        "reason": "checks_recorded",
+        "tests_run": 5,
+        "failed_count": 0,
+        "observations": [
+          {
+            "name": "test_discount[normal]",
+            "passed": true,
+            "detail": "actual isolated function output matches independent Decimal computation"
+          },
+          {
+            "name": "test_discount[half-cent]",
+            "passed": true,
+            "detail": "actual isolated function output matches independent Decimal computation"
+          },
+          {
+            "name": "test_discount[full-discount]",
+            "passed": true,
+            "detail": "actual isolated function output matches independent Decimal computation"
+          },
+          {
+            "name": "test_discount[zero-discount]",
+            "passed": true,
+            "detail": "actual isolated function output matches independent Decimal computation"
+          },
+          {
+            "name": "test_discount[zero-amount]",
+            "passed": true,
+            "detail": "actual isolated function output matches independent Decimal computation"
+          }
+        ],
+        "stdout": ".....                                                                    [100%]\n------ generated xml file: /tmp/oneagent-check-cy98cg3f/output/tests.xml -------\n5 passed in 0.10s\n",
+        "stderr": "",
+        "exit_code": 0,
+        "browser_version": null,
+        "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+        "limits": {
+          "memory_bytes": 1073741824,
+          "pids": 128,
+          "cpu": "100000 100000",
+          "timeout_seconds": 60
+        },
+        "profile": "discount-cents-v1",
+        "protocol": "isolated-check-v1",
+        "input_digest": "9e283a3aa9b507f5cda1faa92aeb8a38a6d182e221756f14fe520192d7b10039",
+        "runner_digest": "6548f63e0a8333d10d3795f57df87db24caa9d9c9bd7062748fe5173ec57d734"
+      },
+      "matches_expected": true
+    },
+    {
+      "name": "browser-wrong",
+      "expected_verdict": "failed",
+      "launcher_exit_code": 0,
+      "stderr": "",
+      "image_sha256": "2059b6a9488b94946b2fcb349dcae56e40e2bbb19baf7923d09ed9ca69a1381a",
+      "result": {
+        "status": "checked",
+        "verdict": "failed",
+        "reason": "checks_recorded",
+        "tests_run": 1,
+        "failed_count": 1,
+        "observations": [
+          {
+            "name": "rendered-login-brand",
+            "passed": false,
+            "detail": "expected=rgb(0, 102, 204); actual=rgb(255, 0, 0)"
+          }
+        ],
+        "stdout": "{\"name\": \"rendered-login-brand\", \"actual\": \"rgb(255, 0, 0)\", \"expected\": \"rgb(0, 102, 204)\", \"passed\": false, \"browser_version\": \"159.0.8154.6\"}\n",
+        "stderr": "",
+        "exit_code": 0,
+        "browser_version": "159.0.8154.6",
+        "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+        "limits": {
+          "memory_bytes": 1073741824,
+          "pids": 128,
+          "cpu": "100000 100000",
+          "timeout_seconds": 60
+        },
+        "profile": "login-brand-v1",
+        "protocol": "isolated-check-v1",
+        "input_digest": "c8c7b6074a408090d6064e09c810718b8c595c65e049a4a6c71a45c481589de8",
+        "runner_digest": "6548f63e0a8333d10d3795f57df87db24caa9d9c9bd7062748fe5173ec57d734"
+      },
+      "matches_expected": true
+    },
+    {
+      "name": "browser-correct",
+      "expected_verdict": "passed",
+      "launcher_exit_code": 0,
+      "stderr": "",
+      "image_sha256": "ab4b5f96910874acca7a06b401c55a51ecaca75023beaa0801dadd48325045e8",
+      "result": {
+        "status": "checked",
+        "verdict": "passed",
+        "reason": "checks_recorded",
+        "tests_run": 1,
+        "failed_count": 0,
+        "observations": [
+          {
+            "name": "rendered-login-brand",
+            "passed": true,
+            "detail": "expected=rgb(0, 102, 204); actual=rgb(0, 102, 204)"
+          }
+        ],
+        "stdout": "{\"name\": \"rendered-login-brand\", \"actual\": \"rgb(0, 102, 204)\", \"expected\": \"rgb(0, 102, 204)\", \"passed\": true, \"browser_version\": \"159.0.8154.6\"}\n",
+        "stderr": "",
+        "exit_code": 0,
+        "browser_version": "159.0.8154.6",
+        "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+        "limits": {
+          "memory_bytes": 1073741824,
+          "pids": 128,
+          "cpu": "100000 100000",
+          "timeout_seconds": 60
+        },
+        "profile": "login-brand-v1",
+        "protocol": "isolated-check-v1",
+        "input_digest": "022faa45ff2853e48cd0c5159c8b6970fb3ac0c627330297d8aa12b8f46e7862",
+        "runner_digest": "6548f63e0a8333d10d3795f57df87db24caa9d9c9bd7062748fe5173ec57d734"
+      },
+      "matches_expected": true
+    }
+  ],
+  "m1_status": "not_accepted",
+  "provider_requests": 0,
+  "status": "failed"
+}

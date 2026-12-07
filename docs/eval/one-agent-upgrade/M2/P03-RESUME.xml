@@ -1,0 +1,410 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="5" skipped="0" tests="39" time="480.573" timestamp="2026-12-04T19:18:34.701432+08:00" hostname="ci-runner"><testcase classname="tests.test_continuation_resume" name="test_resolved_manual_conflict_resumes_same_controller_through_http_and_sdk" time="0.398"><failure message="apcore.service.ServiceError: continuation_resume_blocker_unresolved:task_has_unowned_work">identity = Identity(tenant_id='default', principal='local', scopes=frozenset({'read', 'approve', 'manage_ops', 'manage_credentials', 'manage_tokens', 'run', 'manage_constitution', 'manage_tenants'}), local=True)
+scope = 'run'
+
+    @contextmanager
+    def _store(identity: Identity, scope: str):
+        require_scope(identity, scope)
+        try:
+            with tenant_scope(identity.tenant_id):
+&gt;               yield TaskStore()
+
+src\apcore\tasks\service.py:213: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\apcore\tasks\service.py:571: in resume_continuation
+    return resume(store,continuation_id,request,actor=identity.principal)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation.py:461: in resume_continuation
+    return resume(store,identity,request,actor=actor)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation_resume.py:71: in resume_continuation
+    return _command(store,identity,request,"continuation.resume:",update)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation.py:197: in _command
+    result=update(conn,item)
+           ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+conn = &lt;sqlite3.Connection object at 0x000002AA1C552980&gt;
+item = TaskContinuation(schema_version=1, continuation_id='f2669856c0144f15b75fe8b2a7e159c1', task_id='28e220f87c524aa0bedf0b...e_id=None, planning_job_id=None, run_id=None, delivery_id=None, lease_owner=None, lease_expires_at=None, lease_token=0)
+
+    def update(conn,item):
+        if item.disposition!="needs_decision" or item.reason_code not in RESOLVABLE:
+            raise Conflict("continuation_decision_requires_underlying_resolution")
+        if item.lease_expires_at is not None and item.lease_expires_at&gt;store._now():
+            raise Conflict("continuation_still_has_active_worker")
+        decision=ContinuationResumeDecision(decision_id=uuid4().hex,continuation_id=item.continuation_id,
+            task_id=item.task_id,revision_id=item.revision_id,from_version=item.version,decision_ref=request.decision_ref,
+            actor=actor,created_at=store._now(),grants=request.grants)
+        decisions=(*item.resume_decisions,decision)
+        candidate=TaskContinuation.model_validate({**item.model_dump(),"resume_decisions":decisions,
+            "enabled":True,"enabled_at":item.enabled_at or store._now(),"disposition":"active"})
+        if _known_work(store,conn,item) and candidate.effective_policy()!=item.effective_policy():
+            raise Conflict("grant_replacement_requires_unstarted_continuation")
+        try:get_spec(candidate.policy.planning_model_key)
+        except KeyError as exc:raise Conflict("planning_model_unavailable") from exc
+        reason=_guard(store,candidate)
+&gt;       if reason:raise Conflict("continuation_resume_blocker_unresolved:"+reason)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       apcore.tasks.store.Conflict: continuation_resume_blocker_unresolved:task_has_unowned_work
+
+src\apcore\tasks\continuation_resume.py:65: Conflict
+
+The above exception was the direct cause of the following exception:
+
+setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA1C0827E0&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA1C0F9...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-示例用户/pytest-683/test_resolved_manual_conflict_0/project'), ...)
+
+    def test_resolved_manual_conflict_resumes_same_controller_through_http_and_sdk(setup):
+        store,local,task,body,grant,root,model,proposal=setup
+        item,old=blocked_by_manual(setup)
+        with pytest.raises(Conflict,match="blocker_unresolved"):
+&gt;           local.resume_task_continuation(item.continuation_id,request(item))
+
+tests\test_continuation_resume.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\apcore\sdk\client.py:1109: in resume_task_continuation
+    return task_service.resume_continuation(continuation_id,request,self._identity)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\service.py:570: in resume_continuation
+    with _store(identity,contract.SCOPE_RUN) as store:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\<user>\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Lib\contextlib.py:158: in __exit__
+    self.gen.throw(value)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+identity = Identity(tenant_id='default', principal='local', scopes=frozenset({'read', 'approve', 'manage_ops', 'manage_credentials', 'manage_tokens', 'run', 'manage_constitution', 'manage_tenants'}), local=True)
+scope = 'run'
+
+    @contextmanager
+    def _store(identity: Identity, scope: str):
+        require_scope(identity, scope)
+        try:
+            with tenant_scope(identity.tenant_id):
+                yield TaskStore()
+        except NotFound as exc:
+            raise ServiceError(contract.ERROR_NOT_FOUND, "task or revision not found") from exc
+        except Conflict as exc:
+&gt;           raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+E           apcore.service.ServiceError: continuation_resume_blocker_unresolved:task_has_unowned_work
+
+src\apcore\tasks\service.py:217: ServiceError</failure></testcase><testcase classname="tests.test_continuation_resume" name="test_new_grants_before_work_preserve_frozen_policy_and_actual_task_budget" time="9.118" /><testcase classname="tests.test_continuation_resume" name="test_stopped_and_active_continuations_cannot_use_resume_as_enable" time="1.151"><failure message="apcore.service.ServiceError: continuation_decision_requires_underlying_resolution">identity = Identity(tenant_id='default', principal='local', scopes=frozenset({'read', 'approve', 'manage_ops', 'manage_credentials', 'manage_tokens', 'run', 'manage_constitution', 'manage_tenants'}), local=True)
+scope = 'run'
+
+    @contextmanager
+    def _store(identity: Identity, scope: str):
+        require_scope(identity, scope)
+        try:
+            with tenant_scope(identity.tenant_id):
+&gt;               yield TaskStore()
+
+src\apcore\tasks\service.py:213: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\apcore\tasks\service.py:571: in resume_continuation
+    return resume(store,continuation_id,request,actor=identity.principal)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation.py:461: in resume_continuation
+    return resume(store,identity,request,actor=actor)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation_resume.py:71: in resume_continuation
+    return _command(store,identity,request,"continuation.resume:",update)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation.py:197: in _command
+    result=update(conn,item)
+           ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+conn = &lt;sqlite3.Connection object at 0x000002AA1C99C4F0&gt;
+item = TaskContinuation(schema_version=1, continuation_id='ee3c3f181c77482b9fd27c93367ebd6e', task_id='2b016f39a0a843788ceb5b...e_id=None, planning_job_id=None, run_id=None, delivery_id=None, lease_owner=None, lease_expires_at=None, lease_token=0)
+
+    def update(conn,item):
+        if item.disposition!="needs_decision" or item.reason_code not in RESOLVABLE:
+&gt;           raise Conflict("continuation_decision_requires_underlying_resolution")
+E           apcore.tasks.store.Conflict: continuation_decision_requires_underlying_resolution
+
+src\apcore\tasks\continuation_resume.py:51: Conflict
+
+The above exception was the direct cause of the following exception:
+
+setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA18E1E120&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA1AF68...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-示例用户/pytest-683/test_stopped_and_active_contin0/project'), ...)
+
+    def test_stopped_and_active_continuations_cannot_use_resume_as_enable(setup):
+        store,local,task,body,grant,root,model,proposal=setup
+        item=begin(setup)
+&gt;       with pytest.raises(Conflict):local.resume_task_continuation(item.continuation_id,request(item))
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_continuation_resume.py:88: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\apcore\sdk\client.py:1109: in resume_task_continuation
+    return task_service.resume_continuation(continuation_id,request,self._identity)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\service.py:570: in resume_continuation
+    with _store(identity,contract.SCOPE_RUN) as store:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\<user>\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Lib\contextlib.py:158: in __exit__
+    self.gen.throw(value)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+identity = Identity(tenant_id='default', principal='local', scopes=frozenset({'read', 'approve', 'manage_ops', 'manage_credentials', 'manage_tokens', 'run', 'manage_constitution', 'manage_tenants'}), local=True)
+scope = 'run'
+
+    @contextmanager
+    def _store(identity: Identity, scope: str):
+        require_scope(identity, scope)
+        try:
+            with tenant_scope(identity.tenant_id):
+                yield TaskStore()
+        except NotFound as exc:
+            raise ServiceError(contract.ERROR_NOT_FOUND, "task or revision not found") from exc
+        except Conflict as exc:
+&gt;           raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+E           apcore.service.ServiceError: continuation_decision_requires_underlying_resolution
+
+src\apcore\tasks\service.py:217: ServiceError</failure></testcase><testcase classname="tests.test_continuation_resume" name="test_old_version_and_changed_requirements_do_not_create_a_decision" time="0.976"><failure message="apcore.service.ServiceError: continuation version changed">identity = Identity(tenant_id='default', principal='local', scopes=frozenset({'read', 'approve', 'manage_ops', 'manage_credentials', 'manage_tokens', 'run', 'manage_constitution', 'manage_tenants'}), local=True)
+scope = 'run'
+
+    @contextmanager
+    def _store(identity: Identity, scope: str):
+        require_scope(identity, scope)
+        try:
+            with tenant_scope(identity.tenant_id):
+&gt;               yield TaskStore()
+
+src\apcore\tasks\service.py:213: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\apcore\tasks\service.py:571: in resume_continuation
+    return resume(store,continuation_id,request,actor=identity.principal)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation.py:461: in resume_continuation
+    return resume(store,identity,request,actor=actor)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation_resume.py:71: in resume_continuation
+    return _command(store,identity,request,"continuation.resume:",update)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+store = &lt;apcore.tasks.store.TaskStore object at 0x000002AA18E1EAB0&gt;
+identity = '760d8e1c4cbb4ea3baf01e96b22e13a6'
+request = ResumeContinuationRequest(client_request_id='resume', expected_version=1, decision_ref='operator-resolved-001', grants=ContinuationGrantChanges(planning_grant_ref=None, execution_grant_ref=None, review_grant_ref=None, code_grants=()))
+operation = 'continuation.resume:'
+update = &lt;function resume_continuation.&lt;locals&gt;.update at 0x000002AA1C363240&gt;
+return_replay = False
+
+    def _command(store, identity, request, operation, update, *, return_replay=False):
+        _context(store)
+        payload=request.model_dump_json(exclude={"client_request_id"})
+        with store._connection(write=True) as conn:
+            replay=store._replay(conn,operation+identity,request.client_request_id,payload,TaskContinuation)
+            if replay is not None:
+                return (replay,True) if return_replay else replay
+            item=store._get(conn,identity,TaskContinuation)
+            if item.version != request.expected_version:
+&gt;               raise Conflict("continuation version changed")
+E               apcore.tasks.store.Conflict: continuation version changed
+
+src\apcore\tasks\continuation.py:196: Conflict
+
+The above exception was the direct cause of the following exception:
+
+setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA18E1F0E0&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA18E1C...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-示例用户/pytest-683/test_old_version_and_changed_r0/project'), ...)
+
+    def test_old_version_and_changed_requirements_do_not_create_a_decision(setup):
+        store,local,task,body,grant,root,model,proposal=setup
+        item,old=blocked_by_manual(setup);store.stop_run(old.run_id)
+&gt;       with pytest.raises(Conflict):local.resume_task_continuation(item.continuation_id,request(item).model_copy(update={"expected_version":item.version-1}))
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_continuation_resume.py:97: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\apcore\sdk\client.py:1109: in resume_task_continuation
+    return task_service.resume_continuation(continuation_id,request,self._identity)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\service.py:570: in resume_continuation
+    with _store(identity,contract.SCOPE_RUN) as store:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\<user>\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Lib\contextlib.py:158: in __exit__
+    self.gen.throw(value)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+identity = Identity(tenant_id='default', principal='local', scopes=frozenset({'read', 'approve', 'manage_ops', 'manage_credentials', 'manage_tokens', 'run', 'manage_constitution', 'manage_tenants'}), local=True)
+scope = 'run'
+
+    @contextmanager
+    def _store(identity: Identity, scope: str):
+        require_scope(identity, scope)
+        try:
+            with tenant_scope(identity.tenant_id):
+                yield TaskStore()
+        except NotFound as exc:
+            raise ServiceError(contract.ERROR_NOT_FOUND, "task or revision not found") from exc
+        except Conflict as exc:
+&gt;           raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+E           apcore.service.ServiceError: continuation version changed
+
+src\apcore\tasks\service.py:217: ServiceError</failure></testcase><testcase classname="tests.test_continuation_resume" name="test_unknown_claimed_planning_outcome_cannot_be_unlocked_by_new_grant" time="2.568"><failure message="apcore.service.ServiceError: continuation_decision_requires_underlying_resolution">identity = Identity(tenant_id='default', principal='local', scopes=frozenset({'read', 'approve', 'manage_ops', 'manage_credentials', 'manage_tokens', 'run', 'manage_constitution', 'manage_tenants'}), local=True)
+scope = 'run'
+
+    @contextmanager
+    def _store(identity: Identity, scope: str):
+        require_scope(identity, scope)
+        try:
+            with tenant_scope(identity.tenant_id):
+&gt;               yield TaskStore()
+
+src\apcore\tasks\service.py:213: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\apcore\tasks\service.py:571: in resume_continuation
+    return resume(store,continuation_id,request,actor=identity.principal)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation.py:461: in resume_continuation
+    return resume(store,identity,request,actor=actor)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation_resume.py:71: in resume_continuation
+    return _command(store,identity,request,"continuation.resume:",update)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation.py:197: in _command
+    result=update(conn,item)
+           ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+conn = &lt;sqlite3.Connection object at 0x000002AA1C99C040&gt;
+item = TaskContinuation(schema_version=1, continuation_id='ccb8a9e9dede4207a7784b9d1f8ddb2d', task_id='dca59758b2f84d34b7653d...d18508b2c74e968755452336213124', run_id=None, delivery_id=None, lease_owner=None, lease_expires_at=None, lease_token=2)
+
+    def update(conn,item):
+        if item.disposition!="needs_decision" or item.reason_code not in RESOLVABLE:
+&gt;           raise Conflict("continuation_decision_requires_underlying_resolution")
+E           apcore.tasks.store.Conflict: continuation_decision_requires_underlying_resolution
+
+src\apcore\tasks\continuation_resume.py:51: Conflict
+
+The above exception was the direct cause of the following exception:
+
+setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA18D99910&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA1C182...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-示例用户/pytest-683/test_unknown_claimed_planning_0/project'), ...)
+
+    def test_unknown_claimed_planning_outcome_cannot_be_unlocked_by_new_grant(setup):
+        from apcore.tasks.proposal_attempts import PlanningAdapter
+        from apcore.tasks import proposal_runtime as runtime
+        store,local,task,body,grant,root,model,proposal=setup
+        item=advance(store,begin(setup),model)
+        adapter=PlanningAdapter();owner=adapter.read(store,item.planning_job_id);context=adapter.context(store,owner)
+        with store._connection(write=True) as conn:
+            owner=adapter.claim(store,conn,owner);attempt=runtime._ready(store,owner,1,context)
+            runtime._put(store,conn,runtime._changed(attempt,status="claimed",claimed_at=store._now(),detail="dispatch_claimed"))
+        item=advance(store,item,model,"observe-unknown")
+        assert item.reason_code=="planning_result_pending"
+&gt;       with pytest.raises(Conflict):local.resume_task_continuation(item.continuation_id,request(item,grants={"planning_grant_ref":new_grant().id}))
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_continuation_resume.py:115: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\apcore\sdk\client.py:1109: in resume_task_continuation
+    return task_service.resume_continuation(continuation_id,request,self._identity)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\service.py:570: in resume_continuation
+    with _store(identity,contract.SCOPE_RUN) as store:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\<user>\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Lib\contextlib.py:158: in __exit__
+    self.gen.throw(value)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+identity = Identity(tenant_id='default', principal='local', scopes=frozenset({'read', 'approve', 'manage_ops', 'manage_credentials', 'manage_tokens', 'run', 'manage_constitution', 'manage_tenants'}), local=True)
+scope = 'run'
+
+    @contextmanager
+    def _store(identity: Identity, scope: str):
+        require_scope(identity, scope)
+        try:
+            with tenant_scope(identity.tenant_id):
+                yield TaskStore()
+        except NotFound as exc:
+            raise ServiceError(contract.ERROR_NOT_FOUND, "task or revision not found") from exc
+        except Conflict as exc:
+&gt;           raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+E           apcore.service.ServiceError: continuation_decision_requires_underlying_resolution
+
+src\apcore\tasks\service.py:217: ServiceError</failure></testcase><testcase classname="tests.test_continuation_resume" name="test_replacing_grants_of_existing_job_stays_explicitly_unimplemented" time="0.947"><failure message="apcore.service.ServiceError: grant_replacement_requires_unstarted_continuation">identity = Identity(tenant_id='default', principal='local', scopes=frozenset({'read', 'approve', 'manage_ops', 'manage_credentials', 'manage_tokens', 'run', 'manage_constitution', 'manage_tenants'}), local=True)
+scope = 'run'
+
+    @contextmanager
+    def _store(identity: Identity, scope: str):
+        require_scope(identity, scope)
+        try:
+            with tenant_scope(identity.tenant_id):
+&gt;               yield TaskStore()
+
+src\apcore\tasks\service.py:213: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\apcore\tasks\service.py:571: in resume_continuation
+    return resume(store,continuation_id,request,actor=identity.principal)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation.py:461: in resume_continuation
+    return resume(store,identity,request,actor=actor)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation_resume.py:71: in resume_continuation
+    return _command(store,identity,request,"continuation.resume:",update)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\continuation.py:197: in _command
+    result=update(conn,item)
+           ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+conn = &lt;sqlite3.Connection object at 0x000002AA1C99DF30&gt;
+item = TaskContinuation(schema_version=1, continuation_id='24023150e68343cf8196e0c873cbd088', task_id='984e0d3a06b149c4a8c3ca...c77f2adbf84e95a546c47ae1b3cfe3', run_id=None, delivery_id=None, lease_owner=None, lease_expires_at=None, lease_token=1)
+
+    def update(conn,item):
+        if item.disposition!="needs_decision" or item.reason_code not in RESOLVABLE:
+            raise Conflict("continuation_decision_requires_underlying_resolution")
+        if item.lease_expires_at is not None and item.lease_expires_at&gt;store._now():
+            raise Conflict("continuation_still_has_active_worker")
+        decision=ContinuationResumeDecision(decision_id=uuid4().hex,continuation_id=item.continuation_id,
+            task_id=item.task_id,revision_id=item.revision_id,from_version=item.version,decision_ref=request.decision_ref,
+            actor=actor,created_at=store._now(),grants=request.grants)
+        decisions=(*item.resume_decisions,decision)
+        candidate=TaskContinuation.model_validate({**item.model_dump(),"resume_decisions":decisions,
+            "enabled":True,"enabled_at":item.enabled_at or store._now(),"disposition":"active"})
+        if _known_work(store,conn,item) and candidate.effective_policy()!=item.effective_policy():
+&gt;           raise Conflict("grant_replacement_requires_unstarted_continuation")
+E           apcore.tasks.store.Conflict: grant_replacement_requires_unstarted_continuation
+
+src\apcore\tasks\continuation_resume.py:61: Conflict
+
+The above exception was the direct cause of the following exception:
+
+setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA18E65A30&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA1C182...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-示例用户/pytest-683/test_replacing_grants_of_exist0/project'), ...)
+
+    def test_replacing_grants_of_existing_job_stays_explicitly_unimplemented(setup):
+        store,local,task,body,grant,root,model,proposal=setup
+        item=advance(store,begin(setup),model);preauth.revoke(grant.id)
+        item=advance(store,item,model,"observe-revocation")
+        assert item.reason_code=="authorization_unavailable"
+        fresh=new_grant()
+        with pytest.raises(Conflict,match="grant_replacement_requires_unstarted_continuation"):
+&gt;           local.resume_task_continuation(item.continuation_id,request(item,grants={"planning_grant_ref":fresh.id,"execution_grant_ref":fresh.id}))
+
+tests\test_continuation_resume.py:126: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\apcore\sdk\client.py:1109: in resume_task_continuation
+    return task_service.resume_continuation(continuation_id,request,self._identity)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\apcore\tasks\service.py:570: in resume_continuation
+    with _store(identity,contract.SCOPE_RUN) as store:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\<user>\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Lib\contextlib.py:158: in __exit__
+    self.gen.throw(value)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+identity = Identity(tenant_id='default', principal='local', scopes=frozenset({'read', 'approve', 'manage_ops', 'manage_credentials', 'manage_tokens', 'run', 'manage_constitution', 'manage_tenants'}), local=True)
+scope = 'run'
+
+    @contextmanager
+    def _store(identity: Identity, scope: str):
+        require_scope(identity, scope)
+        try:
+            with tenant_scope(identity.tenant_id):
+                yield TaskStore()
+        except NotFound as exc:
+            raise ServiceError(contract.ERROR_NOT_FOUND, "task or revision not found") from exc
+        except Conflict as exc:
+&gt;           raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+E           apcore.service.ServiceError: grant_replacement_requires_unstarted_continuation
+
+src\apcore\tasks\service.py:217: ServiceError</failure></testcase><testcase classname="tests.test_continuation_resume" name="test_initial_review_reauthorization_reaches_original_review_driver" time="20.754" /><testcase classname="tests.test_continuation_resume" name="test_initial_code_reauthorization_preserves_scope_and_shared_allowance" time="50.198" /><testcase classname="tests.test_continuation_resume" name="test_initial_context_reauthorization_uses_new_actual_read_and_write_grant" time="21.000" /><testcase classname="tests.test_continuation_code_checks" name="test_product_code_failure_repairs_and_rechecks_using_one_original_grant" time="50.522" /><testcase classname="tests.test_continuation_code_checks" name="test_parent_stop_cancels_queued_check_and_original_entry_cannot_dispatch" time="11.089" /><testcase classname="tests.test_continuation_code_checks" name="test_unknown_code_result_never_starts_another_process" time="15.620" /><testcase classname="tests.test_continuation_code_checks" name="test_binding_call_limit_does_not_reset_for_repaired_run" time="33.624" /><testcase classname="tests.test_continuation_code_checks" name="test_scope_preview_http_and_both_sdks_are_readonly_and_share_the_contract" time="3.671" /><testcase classname="tests.test_continuation_repair" name="test_rule_failure_repairs_actual_file_in_original_cycle" time="21.502" /><testcase classname="tests.test_continuation_repair" name="test_semantic_failure_repair_and_new_independent_review_without_manual_job_steps" time="40.513" /><testcase classname="tests.test_continuation_repair" name="test_repair_round_limit_keeps_all_actual_failures" time="34.720" /><testcase classname="tests.test_continuation_repair" name="test_stop_cancels_owned_repair_and_its_original_job_entry" time="10.112" /><testcase classname="tests.test_continuation_repair" name="test_repair_plan_is_checked_against_parent_paths_before_any_write" time="15.881" /><testcase classname="tests.test_continuation_repair" name="test_repair_uses_the_same_proven_reference_without_re_reading" time="33.939" /><testcase classname="tests.test_continuation_repair" name="test_task_planning_limit_covers_derived_repair_jobs" time="12.743" /><testcase classname="tests.test_continuation_review" name="test_worker_connects_original_independent_review_to_actual_delivery" time="17.440" /><testcase classname="tests.test_continuation_review" name="test_semantic_unknown_is_not_resampled" time="12.228" /><testcase classname="tests.test_continuation_review" name="test_actual_semantic_failure_kept_without_repeated_judgment" time="15.198" /><testcase classname="tests.test_continuation_review" name="test_stop_parent_stops_owned_review_and_original_entry" time="7.938" /><testcase classname="tests.test_continuation_review" name="test_manual_review_configuration_not_taken_over" time="0.676" /><testcase classname="tests.test_continuation_review" name="test_child_creation_and_parent_reference_share_transaction" time="8.669" /><testcase classname="tests.test_continuation_review" name="test_offline_guard_blocks_real_transport_and_preserves_explicit_mock_transport" time="0.344" /><testcase classname="tests.test_task_continuation" name="test_create_query_and_replay_do_not_dispatch_and_share_sdk_schema" time="1.265" /><testcase classname="tests.test_task_continuation" name="test_unknown_claimed_model_is_not_reissued_after_lease_recovery" time="2.776" /><testcase classname="tests.test_development_docs" name="test_repository_registry" time="0.607" /><testcase classname="tests.test_development_docs" name="test_stale_header_is_rejected" time="2.974" /><testcase classname="tests.test_development_docs" name="test_missing_link_is_rejected" time="2.321" /><testcase classname="tests.test_development_docs" name="test_duplicate_registry_id_is_rejected" time="2.065" /><testcase classname="tests.test_development_docs" name="test_missing_required_entry_is_rejected[DOMAIN-TERMS]" time="2.129" /><testcase classname="tests.test_development_docs" name="test_missing_required_entry_is_rejected[EXEC-ORDER]" time="2.960" /><testcase classname="tests.test_development_docs" name="test_superseded_current_document_is_rejected" time="2.290" /><testcase classname="tests.test_development_docs" name="test_registry_path_cannot_escape_repository" time="2.468" /><testcase classname="tests.test_development_docs" name="test_task_benchmark_protocol_has_all_goal_and_category_cases" time="0.003" /></testsuite></testsuites>

@@ -1,0 +1,71 @@
+# 委托解释会话与尝试 v5
+
+G01/G05/G08、S01/S02/S07/S09/S10、W01/W02/W07/W11/W13。唯一模型与实现在tasks/intake_sessions.py，HTTP输入在api_models.py，SourceRef/StoredDraft沿用现有唯一类型。状态以执行证据为准，本文件不是实现完成报告。
+
+## 实体及事实所有权
+
+IntakeSession：session_id、reserved_task_id由服务器生成且不可由模型或HTTP指定，reserved_task_id同租户唯一，代表本委托预算身份及未来Task身份，尚无正式Task；request_text保留原话、sources为初始资料、project_id可选且必须当前租户登记；created_at UTC；version初1，current_attempt_id初null、confirmed_task_id初null，只有领域事务能更新。确认后不可新建尝试；confirmed_task_id必须等于reserved_task_id。无删除接口，继承租户存储/备份/敏感资料范围。
+
+IntakeAttempt：attempt_id、session_id、sequence（本Session从1单调）服务器生成；输入冻结sources及累积clarifications、model_key、preauth_id、dry、actor；输入版本归属固定Session当前版本。status=pending/running/recorded/unknown/canceled；dispatch_claimed缺省false；draft_id初null；detail为稳定受控原因，created_at/finished_at UTC。pending可由显式执行领取为running；领取持久dispatch_claimed=true后只能发布recorded/unknown或取消；canceled终态，迟到结果丢弃。recorded必须有本Attempt发布的草案，未知引擎异常无草案、不得捏造成功。记录的草案本身仍可能needs_lookup/needs_decision/unknown，recorded只表示解释结果已保存。
+
+Clarification：source_draft_id、gap_index（严格非负整数）、question由服务从真实旧草案取，answer为鉴权调用方明确回答，actor由身份取得；不可由模型提供人已批准标记。新请求仅提交gap_index+answer，同一请求索引不可重复、越界/无旧草案拒绝；保留累计回答和对应原问题，不改原话，不把回答自动变为工具批准或已查证来源。新增sources与已记录来源合并，ID不能冲突，材料始终是不可信数据。
+
+每条已校验回答同时由服务器生成SourceRef（ID带本Attempt及问题索引、location指回原草案/问题、excerpt为实际问题与回答），加入该Attempt完整sources；这是供解释模型引用、正式Revision保留决定依据的派生视图，不代替Clarification原记录、不表示资料已外部查证，更不构成权限批准。客户端提交的任意SourceRef仍是调用方提供的资料，不能据URI文字推断其作者或信任等级。
+
+StoredDraft增加intake_session_id/intake_attempt_id可选，旧记录两者null；新结果由服务器同时绑定两者，模型不能填。会话草案确认只允许当前Attempt、真实可确认状态、未确认Session；项目与Session预定项目一致（包括要求显式传入预定project_id），无预定项目可由既有确认入口显式选本租户项目。确认原幂等请求优先重放，在同事务创建预留task_id的Task/Revision、更新Session确认引用及事件；不覆盖已有Task，不从旧草案或另一个Session借用预留身份。
+
+## 持久化、控制与发布
+
+schema11增加intake_sessions(session_id,reserved_task_id UNIQUE,data)、intake_attempts(attempt_id,session_id,sequence,data,UNIQUE(session_id,sequence))及按Session索引；原表不重写。Session/Attempt/请求幂等/事件在本地业务库同事务。解释事件以reserved_task_id关联，正式Task确认后可查原解释链；准备不创建假Task、Run、Action或授权。旧库加表可升级，高版本拒绝；回退必须使用升级前备份，不能用旧代码重写新表语义。
+
+调用前检查当前租户Store、Session未确认、Attempt仍当前且running、停止/预算/限流/上下文、有效preauth。所有模型调用只经modelcall+AuthorizedModel，budget_task_id固定reserved_task_id，澄清/换模型/重启不重置原账。无默认自动修复调用。模型在途取消不保证远端停止或退款，取消后不发布草案。完成发布在事务内再复核状态/当前Attempt并写草案与终态，避免孤儿结果误成可确认。已派发进程丢失结果保持running/unknown需核对，不因新worker看不到输出而自动重发。
+
+## 公共接口及兼容
+
+创建POST /v3/intake-sessions，operation=createIntakeSession，run scope；输入client_request_id、request_text、sources可空、project_id可空，返回201 IntakeSession，不调用模型。保存规范化原始请求；同键同内容重放原响应，同键异参409，项目/会话对象跨租户404。
+
+POST /v3/intake-sessions/{id}/attempts，operation=createIntakeAttempt，run scope；输入client_request_id、expected_version严格正整数、preauth_id、model_key可null、dry缺省false、answers可空（仅gap_index/answer）、sources可空。模型null在首次创建时解析，幂等比较保留原始null语义，不受后续默认模型变化影响。返回202 IntakeTicket(session_id,attempt_id)，只排队不派发。无在途尝试、当前版本匹配、Session未确认才创建；同键重放优先版本/可用性检查，冲突409。第一次尝试不允许假定已有人回答旧问题。
+
+POST /v3/intake-attempts/{id}/execute，operation=executeIntakeAttempt，run scope，无模型/批准覆盖字段，显式领取已冻结输入并同步执行一次，返回200 IntakeAttempt。并发仅一人领取，其他返回当前记录；pending领取前崩溃可再次执行，dispatch_claimed后任何重复请求只查询现状，不重发。执行返回不表示草案已确认、任务可执行或语义正确。
+
+GET /v3/intake-sessions/{id}、GET /v3/intake-sessions/{id}/attempts（最近50项）、GET /v3/intake-attempts/{id}需read scope；POST /v3/intake-attempts/{id}/stop需run scope，幂等取消未完成尝试、返回记录，不重新解释；已完成结果不改写。错误沿用401/403/404/409/422/503；解析/模型控制失败保存unknown或recorded的未知草案，敏感异常不公开。模型调用未知费用仍按现有账本事实报告，不填零。
+
+工作台可发现性增量：GET /v3/intake-sessions，operation=listIntakeSessions，read scope，limit=50且1..100，after可空Session ID不透明游标；按session_id升序分页，返回IntakeSessionPage(items,next_cursor)。空items表示本页无记录；next_cursor=null表示无后续。列表仅当前租户，不从客户端本地存储重建事实。两SDK及JS提供同义list_intake_sessions/listIntakeSessions。查询无模型调用、无状态更改。
+
+消费者为现有HTTP、两种Python SDK、工作台通用JS接口。原createTask/confirmDraft及所有旧草案不依赖新Session，不改变默认执行器。工作台应明确先理解再确认、未解决决定不能确认；离线占位草案不证明理解质量，不自动执行。来源自动lookup和真实模型质量评测不包含在本接口的实现声明中。
+
+工作台资源交付：页面引用的intake-workbench.js必须由固定/static/intake-workbench.js路由返回JavaScript，不开放任意路径文件服务；版本指纹包含console/ap-client/task-workbench/intake-workbench全部活跃资源，避免仅脚本更新后旧页面仍用旧行为。验证必须实际请求页面所引用脚本，不以文件存在或语法检查代替可加载证据。
+
+## v2：显式一次草案纠正
+
+CreateIntakeAttemptRequest与IntakeAttempt新增proposal_recovery=none/one_correction，缺省none且序列化省略，旧请求指纹/旧响应形状不增默认字段。新增只读source_session_version仅one_correction创建时按该次更新后的Session.version冻结，旧none为null并省略；它不是TaskRevision，不接受客户端或模型提供。确认后当前Session版本改变，历史响应仍关联原冻结版本；开始/后续派发要求Session仍当前、未确认且版本一致，不能据当前版本补造旧输入身份。
+
+executeIntakeAttempt对none仍一次领取，对显式one_correction同义接续原尝试并至多两次模型派发；无新execute参数、模型或授权覆盖，不新增公共端点。使用[公共恢复内核v2](proposal-recovery-runtime.md)，IntakeAdapter只重建输入/领取/保存实际草案；次数/预算/并发/未知结果规则由同一内核负责。Draft、IntakeAttempt终态、ProposalAttempt admitted和事件同事务。两个模型调用及确认后的Task都沿reserved_task_id账本，不捏造Task或Action。
+
+只有完整且确定非法的响应才进入一次纠正；有效needs_decision/needs_lookup立即保存，绝不通过再次调用消除需人回答的问题或假装查证。两次非法后IntakeAttempt=unknown、无draft_id，固定proposal_correction_limit，私有原文只在本租户恢复记录，不进公开错误/普通日志；无用量/截断/未知调用/取消不重发。已保存响应跨进程可重验；claimed无响应保持running，stop仍幂等取消，不声称撤销远端费用。旧none产生的未知草案仍保持原recorded/unknown语义，不回写历史。
+
+两Python SDK继续消费同一DTO与execute方法；JS/工作台增加显式选择与对原running one_correction尝试的接续按钮，GET纯读。已知结构失败可按proposal-diagnostics给有限字段定位，不暴露输入值或代答人决定；来源自动lookup与真实理解质量仍不在已实现声明内；离线验证结果与失败记录见M1/B05-FLOW-RESULTS。
+
+## v4：确认前有界文本查证与原解释回流（实施中）
+
+CreateIntakeSessionRequest可显式提供lookup_policy:IntakeLookupPolicy，缺省null省略，旧指纹/响应兼容。policy包含paths（1–2个去重规范化项目UTF8文本相对路径，禁止CSV/私有路径）、preauth_id工具批准引用、max_rounds严格1..2缺省2、max_model_calls严格1..6缺省6；不提供模型、任意宿主根、命令或写权限。非空必须有本租户项目，服务端冻结workspace；创建不读取、不调用模型。IntakeSession新增lookup_id默认null省略，与独立状态同事务创建；未正式确认仍没有Task/Run/Action。
+
+唯一类型在intake_lookup.py：IntakeLookupState保存lookup_id/session_id/reserved_task_id/project_id/workspace/policy、version初1、status configured/active/needs_decision/stopped/closed、reason_code、created_at/updated_at、round_ids最多2、current_attempt_id、effective_read_grant和追加resume_decisions；独立版本不改变原Session.version或已冻结模型输入。LookupRound固定来源Draft/Attempt/Session.version、轮次和read_ids最多2、next_attempt_id可null。LookupRead固定path/start/max/expected_digest、Session/round身份、state pending/claimed/recorded/unknown、原授权scope/预留/receipt摘要/时间。成功来源为真实TextChunk和receipt，不能以URI或模型自报标记已查证。只读记录沿reserved_task_id及原preauth/Task预算，不另造账本；零提供商token仅表示本地工具不调用模型，不估算硬件费用。
+
+原executeIntakeAttempt对带lookup配置的新pending尝试要求dry=false及proposal_recovery=one_correction，在领取时启用查证状态；默认旧会话不改变。原worker至多推进一个有成本阶段：pending原尝试经run_attempt/shared proposal_runtime；recorded needs_lookup创建/执行有限真实读取并添加带证据的SourceRef，再通过原create_attempt派生下一原尝试，继承model/preauth/澄清/原话/原预算且不自动回答问题。相同轮次创建新Attempt和登记归属必须同事务；进程重启复用原响应/receipt。遇needs_decision先等待人，draft关闭查证并等待原人的确认；不能自动确认Task。每轮每source最多8000字符，第二轮只从实际next_char继续且全文digest相同；已EOF仍缺资料、来源改变、轮次/累计模型上限耗尽明确needs_decision。实际模型调用入口按Session所有原尝试/journal累计，不因新键/worker/模型重置。
+
+读取先持久claim再调用唯一native read_file_chunk；检查当前Session/项目根/停止/披露/原批准/预算。真实输出先写私有receipt再结算和发布；claimed无有效receipt不重读，只有receipt/版本/原预留可对账才接纳。确认当前草案前再次核对查证来源和回执，材料改变不能将陈旧结果确认为Task事实。模型接收来源材料始终是不可信数据，无工具/人的授权效力。
+
+GET /v3/intake-sessions/{session_id}/lookup，operation=getIntakeLookup，read权限，返回200 IntakeLookupState；旧无lookup或跨租户404；GET不推进。两SDK同名get_intake_lookup。POST同路径/resume，operation=resumeIntakeLookup，run权限，输入client_request_id/expected_version/decision_ref/read_grant_ref可空，返回202状态；仅已解决且无未知在途读取的needs_decision允许，原policy/历史/范围/额度不改，追加鉴权actor决定。高影响问题未回答、来源变化/轮次或模型资格耗尽不能借补权解除；stopped/closed不得恢复。同键同体原回执重放、异体/过期版本409、非法字段422，不接受模型或客户端提供status/actor/workspace等服务器字段。
+
+原stopIntakeAttempt对当前托管尝试也停止lookup后续派发，即使Attempt已recorded仍保留其原终态/草案；旧非当前Attempt不能停止新尝试。原终态execute重放不重新启用stopped状态。停止不宣称撤销远端模型或删除已观察证据。无配置的旧Intake原接口/worker行为保持。
+
+正常：显式材料披露及模型/读取授权→原needs_lookup→真实文本片段→下一原Intake尝试→draft→人确认同reserved_task_id，用户不粘贴内容或代建技术作业。失败：高影响问题不查证代答、材料注入不扩大路径、未知不重读、停止竞争不发布新草案、source变化不确认。文本首批不代表CSV/网络检索/任意外部系统支持，真实理解效果仍另测。
+
+## v5：未准备原解释尝试的明确模型补权
+
+ResumeIntakeLookupRequest新增model_grant_ref可空，缺省省略保持原请求指纹；LookupResumeDecision新增同名服务器引用及rebound_attempt_id可空，IntakeAttempt.authorization_decision_ids默认空省略且去重。旧会话/旧记录默认不变，无SQL升级。
+
+托管lookup对pending解释在原journal准备/dispatch_claimed前检查实际model grant有效性/范围/可用次数；不足保留原pending/ID/输入/Session版本，lookup明确needs_decision:intake_lookup_model_authorization_unavailable，不伪造已派发或unknown。resume仅明确model_grant_ref且同一当前pending、dispatch_claimed=false、原journal为空时可重绑，当前模型key/资料/clarifications/source_session_version/次数/预算不变，追加鉴权人的决定及原Attempt引用。父状态、决定、子preauth引用同事务，原创建请求/回执保留，重放不再消费。后续派生尝试继承已明确更新的原配置，不另找模型/清零额度。
+
+已prepared/claimed/有响应或unknown不得借model补权回pending；原响应仍走原journal，不重发。调用前检查后的撤权竞争仍由实际AuthorizedModel/preauth.reserve门禁阻止，未证明的既有结果保持保守边界，本增量不宣称任意已派发模型请求可重试。HTTP/两SDK共用唯一DTO，无客户端actor/status/workspace字段，GET/补权本身不调用模型/工具。

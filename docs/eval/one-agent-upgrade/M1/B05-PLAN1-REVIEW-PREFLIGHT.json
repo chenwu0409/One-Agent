@@ -1,0 +1,24 @@
+{
+  "mode": "zero_network_actual_artifact_review_preparation",
+  "runtime_root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\plan1-native-f191da37ce084f67abfc7a46a4d5c96b",
+  "run_id": "a8896e9a57c84921a8f3064253be738f",
+  "review_job_id": "accfe76fa715405bbe2c869e1f11b01e",
+  "review_status": "queued",
+  "input_manifest_digest": "126eaabcd917205495df24e63cae84c97b1c185bf633534eb0fb39043798078a",
+  "artifact_is_actual_report": true,
+  "measurement": {
+    "wire_bytes": 7146,
+    "request_digest": "93722c3127bfb264d0fef17c99c307783ce8f6915e2560b0ac9f024025dc0b4f"
+  },
+  "input_bound": 20000,
+  "output_cap": 5000,
+  "fixed_reservation": 25000,
+  "fits_wire": true,
+  "fits_remaining": true,
+  "provider_requests": 0,
+  "actual_new_tokens": 0,
+  "current_total_tokens": 83794,
+  "authorized_ceiling": 500000,
+  "m1_status": "not_accepted",
+  "limitation": "Prepared job has a synthetic endpoint; do not execute it against a real provider. Freeze a separate real review protocol and authorization before any paid dispatch."
+}

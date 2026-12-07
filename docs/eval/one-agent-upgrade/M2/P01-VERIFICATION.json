@@ -1,0 +1,87 @@
+{
+  "implementation": "P01 first bounded chain implemented; M2-A incomplete",
+  "runs": [
+    {
+      "path": "P01-INITIAL.xml",
+      "sha256": "047149abc8298e5571beea6dc06ce74387673bd05df301cef557748d793abed4",
+      "tests": "20",
+      "failures": "3",
+      "errors": "0",
+      "skipped": "0",
+      "time": "60.025"
+    },
+    {
+      "path": "P01-ASSOCIATED.xml",
+      "sha256": "ec31a4ef843d9f7dee8164b444b64981f78b3630d75195f42fed6438ae1fd3ba",
+      "tests": "89",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "76.355"
+    },
+    {
+      "path": "P01-FINAL.xml",
+      "sha256": "8165a7fd9d9f3fef800f08c097e4d77792ef89293ec366d6defa0b8f68946ae2",
+      "tests": "26",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "17.640"
+    },
+    {
+      "path": "P01-REPLAY-DELTA.xml",
+      "sha256": "6420f2b8d4f7b696c0ecfe7cea711855c6f7a96f7b962db72fcaf5b617e59f4d",
+      "tests": "27",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "71.015"
+    }
+  ],
+  "new_model_tokens": 0,
+  "current_minimax_tokens": 228109,
+  "goal_effect": "not_evaluated",
+  "independent_review": "not_performed",
+  "current_inputs": [
+    {
+      "path": "src/apcore/tasks/continuation.py",
+      "sha256": "548a42494f18c4620e9a0e8a1ab0de625b082de7d41ae9a767db06bc030c8c1c"
+    },
+    {
+      "path": "src/apcore/tasks/continuation_models.py",
+      "sha256": "57976a7978ca63cdf42371983b091d828fc622f2fc6b9a2e3e528a02d8f10845"
+    },
+    {
+      "path": "src/apcore/tasks/proposal_attempts.py",
+      "sha256": "877f69b6b30989149917d188a287350564911757cc6e1a449cad06e089f312e4"
+    },
+    {
+      "path": "src/apcore/tasks/worker.py",
+      "sha256": "e21fbb6dd4bb301ffef4b50b46e879504db05e48e0376afdf24cac94a4733a3d"
+    },
+    {
+      "path": "src/apcore/tasks/service.py",
+      "sha256": "262c26bf616c8fe4707bacbd4e1613863686eff878b3fffbcab93f9f76f3fd3b"
+    },
+    {
+      "path": "src/apcore/execution/tools.py",
+      "sha256": "10ce7758bdb97948d5c12981df32739af7ba2aa087939bc417ce2f00c7c97146"
+    },
+    {
+      "path": "src/apcore/api.py",
+      "sha256": "af0210cb3fc48c1f63a75ac487089a4f748d609eb21efe78d878b07baa45fe1d"
+    },
+    {
+      "path": "src/apcore/sdk/client.py",
+      "sha256": "ab3e57145bf063465f4c53e6616a548303f607ce9dcb33094e8ed5f79fbc6c84"
+    },
+    {
+      "path": "src/apcore/static/ap-client.js",
+      "sha256": "49bd73b99cf3ce995f6b31eef08ebbd344c3648b4e90392c17db40489fc4197d"
+    },
+    {
+      "path": "tests/test_task_continuation.py",
+      "sha256": "d6f1adb931197a95e2ed6f7a961bab6e6bc7902e994db45309f79fd51eea32f0"
+    }
+  ]
+}

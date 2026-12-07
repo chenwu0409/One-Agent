@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="3" failures="0" skipped="0" tests="3" time="15.226" timestamp="2026-12-04T15:15:10.964161+08:00" hostname="ci-runner"><testcase classname="" name="tests.test_continuation_review" time="0.000"><error message="collection failure">.venv312\Lib\site-packages\_pytest\python.py:528: in importtestmodule
+    mod = import_path(
+.venv312\Lib\site-packages\_pytest\pathlib.py:640: in import_path
+    importlib.import_module(module_name)
+C:\Users\<user>\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Lib\importlib\__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+&lt;frozen importlib._bootstrap&gt;:1387: in _gcd_import
+    ???
+&lt;frozen importlib._bootstrap&gt;:1360: in _find_and_load
+    ???
+&lt;frozen importlib._bootstrap&gt;:1331: in _find_and_load_unlocked
+    ???
+&lt;frozen importlib._bootstrap&gt;:935: in _load_unlocked
+    ???
+.venv312\Lib\site-packages\_pytest\assertion\rewrite.py:185: in exec_module
+    exec(co, module.__dict__)
+tests\test_continuation_review.py:15: in &lt;module&gt;
+    from apcore.verification.automation import get_automation,advance_automation,create_automation
+E     File "F:\projects\oneagent\src\apcore\verification\automation.py", line 212
+E       def _stop_automation(store,conn,automation_id,*,reason_code="stop_requested")
+E                                                                                    ^
+E   SyntaxError: expected ':'</error></testcase><testcase classname="" name="tests.test_review_automation" time="0.000"><error message="collection failure">.venv312\Lib\site-packages\_pytest\python.py:528: in importtestmodule
+    mod = import_path(
+.venv312\Lib\site-packages\_pytest\pathlib.py:640: in import_path
+    importlib.import_module(module_name)
+C:\Users\<user>\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Lib\importlib\__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+&lt;frozen importlib._bootstrap&gt;:1387: in _gcd_import
+    ???
+&lt;frozen importlib._bootstrap&gt;:1360: in _find_and_load
+    ???
+&lt;frozen importlib._bootstrap&gt;:1331: in _find_and_load_unlocked
+    ???
+&lt;frozen importlib._bootstrap&gt;:935: in _load_unlocked
+    ???
+.venv312\Lib\site-packages\_pytest\assertion\rewrite.py:185: in exec_module
+    exec(co, module.__dict__)
+tests\test_review_automation.py:8: in &lt;module&gt;
+    from apcore.verification.automation import (create_automation,advance_automation,get_automation,
+E     File "F:\projects\oneagent\src\apcore\verification\automation.py", line 212
+E       def _stop_automation(store,conn,automation_id,*,reason_code="stop_requested")
+E                                                                                    ^
+E   SyntaxError: expected ':'</error></testcase><testcase classname="" name="tests.test_review_automation_worker" time="0.000"><error message="collection failure">.venv312\Lib\site-packages\_pytest\python.py:528: in importtestmodule
+    mod = import_path(
+.venv312\Lib\site-packages\_pytest\pathlib.py:640: in import_path
+    importlib.import_module(module_name)
+C:\Users\<user>\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Lib\importlib\__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+&lt;frozen importlib._bootstrap&gt;:1387: in _gcd_import
+    ???
+&lt;frozen importlib._bootstrap&gt;:1360: in _find_and_load
+    ???
+&lt;frozen importlib._bootstrap&gt;:1331: in _find_and_load_unlocked
+    ???
+&lt;frozen importlib._bootstrap&gt;:935: in _load_unlocked
+    ???
+.venv312\Lib\site-packages\_pytest\assertion\rewrite.py:185: in exec_module
+    exec(co, module.__dict__)
+tests\test_review_automation_worker.py:11: in &lt;module&gt;
+    from apcore.verification.automation import create_automation,get_automation
+E     File "F:\projects\oneagent\src\apcore\verification\automation.py", line 212
+E       def _stop_automation(store,conn,automation_id,*,reason_code="stop_requested")
+E                                                                                    ^
+E   SyntaxError: expected ':'</error></testcase></testsuite></testsuites>

@@ -1,0 +1,13 @@
+{
+  "checked_at": "2026-12-04T19:40:48.122119+00:00",
+  "snapshot": "SOURCE-BASELINE.json",
+  "snapshot_sha256": "a84b9f88d4e5efc533132a21b9d11a21ad36a9cca3d131bf03346104f08f04e4",
+  "actual_source_root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-baseline-19eaf66375634aeab0a429b66dee8d1f\\frozen",
+  "inputs": 264,
+  "changed_inputs": [],
+  "source_copy_unchanged": true,
+  "behavioral_status": "not_run",
+  "human_supervision_seconds": null,
+  "real_model_tokens_added": 0,
+  "note": "runtime_root contains frozen/; do not compare paths directly at runtime_root or replace frozen source with current code."
+}

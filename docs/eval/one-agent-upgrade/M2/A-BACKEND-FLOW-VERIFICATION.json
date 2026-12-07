@@ -1,0 +1,21 @@
+{
+  "run_id": "A-BACKEND-FLOW",
+  "session_id": 97292,
+  "exit_code": 0,
+  "finished_at": "2026-12-04T20:08:26.729057+00:00",
+  "tests": 2,
+  "failures": 0,
+  "errors": 0,
+  "seconds": 102.377,
+  "input_count": 366,
+  "changed_inputs": [],
+  "source_unchanged": true,
+  "report_sha256": "a03fc5afa623ebd24059611637c10d9a9da542da03894ebdde046302676bfad1",
+  "real_model_tokens_added": 0,
+  "independent_review": "not_run",
+  "limitations": [
+    "Actual ASGI HTTP/backend/worker/files/independent rules with synthetic LLM; no human-time or real-model effect measurement.",
+    "A closure review identified pending Intake model-grant renewal gap; A checkpoint not declared complete.",
+    "B/effects/independent review remain."
+  ]
+}

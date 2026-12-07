@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-FAULT-01",
+  "files": {
+    "scenario": "在成功动作回执持久后、下一阶段前终止仅本测试进程"
+  },
+  "data_classification": "synthetic_only"
+}

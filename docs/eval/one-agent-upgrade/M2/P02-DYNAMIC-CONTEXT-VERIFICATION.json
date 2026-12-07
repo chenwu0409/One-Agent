@@ -1,0 +1,22 @@
+{
+  "run_id": "P02-DYNAMIC-CONTEXT",
+  "session_id": 65162,
+  "exit_code": 0,
+  "finished_at": "2026-12-04T17:27:35.879681+00:00",
+  "tests": 103,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "seconds": 819.534,
+  "input_snapshot": "P02-DYNAMIC-CONTEXT-INPUTS.json",
+  "input_count": 356,
+  "changed_inputs": [],
+  "source_unchanged": true,
+  "report_sha256": "456cad72fcd179d8922f56f41c0ea1f85eb10873df419e4b9bd4d9e115661848",
+  "real_model_tokens_added": 0,
+  "independent_review": "not_run",
+  "limitations": [
+    "Original actual gateway/files/receipts and fresh child process covered; model explicitly synthetic.",
+    "Intake lookup, editable preimage, remaining P03 windows, A/B acceptance and paired effects not yet completed; Web deferred by M2-D02."
+  ]
+}

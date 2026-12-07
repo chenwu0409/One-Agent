@@ -1,0 +1,23 @@
+{
+  "run_id": "P02-EDITABLE-PREIMAGE",
+  "session_id": 90697,
+  "exit_code": 0,
+  "finished_at": "2026-12-04T19:51:21.276730+00:00",
+  "tests": 89,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "seconds": 584.736,
+  "input_count": 365,
+  "changed_inputs": [],
+  "source_unchanged": true,
+  "input_snapshot": "P02-EDITABLE-PREIMAGE-INPUTS.json",
+  "report_sha256": "1deb88ecb6f99faa7670a2e620aacd1da7c357358c2fbbe18c6e2ca067ad5f16",
+  "real_model_tokens_added": 0,
+  "independent_review": "not_run",
+  "limitations": [
+    "Actual Windows handle/write sharing, real file races, fresh process and original worker/repair verified; Planner and isolated checker explicitly synthetic.",
+    "Protected editing is Windows-only; unsupported platforms refuse rather than overwrite.",
+    "This is associated engineering evidence; A backend combined acceptance/B/effects/independent review not yet completed."
+  ]
+}

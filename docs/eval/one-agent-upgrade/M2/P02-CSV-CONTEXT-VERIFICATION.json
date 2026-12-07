@@ -1,0 +1,21 @@
+{
+  "run_id": "P02-CSV-CONTEXT",
+  "session_id": 29790,
+  "exit_code": 0,
+  "finished_at": "2026-12-04T14:02:53.880356+00:00",
+  "tests": 63,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "seconds": 407.468,
+  "input_snapshot": "P02-CSV-CONTEXT-INPUTS.json",
+  "changed_inputs": [],
+  "source_unchanged": true,
+  "report_sha256": "e78f0fb28354c27b76a52bbf16ab1610f0caf95cc8d788326f3b843f44bbb910",
+  "real_model_tokens_added": 0,
+  "independent_review": "not_run",
+  "limitations": [
+    "Actual CSV program/file/independent reconciliation and real child process are covered; planning model is explicitly synthetic.",
+    "Dynamic model needs_context rounds, Intake lookup, editable target preimage, UI and formal effects remain incomplete."
+  ]
+}

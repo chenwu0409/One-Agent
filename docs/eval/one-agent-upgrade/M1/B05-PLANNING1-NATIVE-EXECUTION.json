@@ -1,0 +1,73 @@
+{
+  "mode": "actual_frozen_plan_native_execution_only",
+  "runtime_root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\plan1-native-f191da37ce084f67abfc7a46a4d5c96b",
+  "run_id": "a8896e9a57c84921a8f3064253be738f",
+  "run_status": "ended",
+  "plan_id": "5ffdcd6d3ded416088c7b7c78f0ca6a9",
+  "original_report_sha256": "7c2ca0184a1b8bf8957c8e3c56c2c533a9a5039289c3acbd5a64cac92b44c6a7",
+  "checks": {
+    "original_runtime_unchanged": true,
+    "source_file_unchanged": true,
+    "same_plan": true,
+    "same_task_revision": true,
+    "model_not_called": true,
+    "budget_spend_unchanged": true,
+    "all_three_actions_succeeded": true
+  },
+  "report_equals_original_material": true,
+  "artifact_digest": "4befc429db404df290fd58294b01d78fbac9703795a063a31d6896d0b1fd1996",
+  "actions": [
+    {
+      "action_id": "f8998a881cf34139815c90d8485c3056",
+      "task_id": "dbcbbabd4348422fb272ffed7634a31e",
+      "revision_id": "28e5d46de8874c2982f90c8c5f39ecc3",
+      "run_id": "a8896e9a57c84921a8f3064253be738f",
+      "owner": "native-fixed-control",
+      "token": 1,
+      "operation_key": "plan:5ffdcd6d3ded416088c7b7c78f0ca6a9:step-1",
+      "tool": "read_file",
+      "args_digest": "a8f03e468e12daf6390cd83d4271fe761304a1c117880992785c541e72f26b5f",
+      "state": "succeeded",
+      "receipt_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\plan1-native-f191da37ce084f67abfc7a46a4d5c96b\\runtime\\state\\receipts\\f8998a881cf34139815c90d8485c3056.json",
+      "reservation_ref": "RS-0003",
+      "receipt_digest": "46dc2f740519d37d122b8af8ae19ad0baaeb61da97994971b49c716e45149089"
+    },
+    {
+      "action_id": "049d0287793140f2b3336b9f3ae38df6",
+      "task_id": "dbcbbabd4348422fb272ffed7634a31e",
+      "revision_id": "28e5d46de8874c2982f90c8c5f39ecc3",
+      "run_id": "a8896e9a57c84921a8f3064253be738f",
+      "owner": "native-fixed-control",
+      "token": 1,
+      "operation_key": "plan:5ffdcd6d3ded416088c7b7c78f0ca6a9:step-2",
+      "tool": "write_file",
+      "args_digest": "3f07d9adefd24ea8f000fa12458489f790bfa6eda4cec85c8b107a91132b1897",
+      "state": "succeeded",
+      "receipt_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\plan1-native-f191da37ce084f67abfc7a46a4d5c96b\\runtime\\state\\receipts\\049d0287793140f2b3336b9f3ae38df6.json",
+      "reservation_ref": "RS-0004",
+      "receipt_digest": "6d727875d617de4b73c663942087e71b8c1cdaf402bc8ca20669a6ad3eac3893"
+    },
+    {
+      "action_id": "e34b8b6a5ecc45a99cfde123061595b4",
+      "task_id": "dbcbbabd4348422fb272ffed7634a31e",
+      "revision_id": "28e5d46de8874c2982f90c8c5f39ecc3",
+      "run_id": "a8896e9a57c84921a8f3064253be738f",
+      "owner": "native-fixed-control",
+      "token": 1,
+      "operation_key": "plan:5ffdcd6d3ded416088c7b7c78f0ca6a9:step-3",
+      "tool": "read_file",
+      "args_digest": "8a1e4b3838e4368a60cf6d610197b320b4e762d63cf7c4ce62b5ad4a9bebb269",
+      "state": "succeeded",
+      "receipt_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\plan1-native-f191da37ce084f67abfc7a46a4d5c96b\\runtime\\state\\receipts\\e34b8b6a5ecc45a99cfde123061595b4.json",
+      "reservation_ref": "RS-0005",
+      "receipt_digest": "232a4a451e79bdfea47565239d00a646663b4fbcb2c53ce2e3128e59aca9ae75"
+    }
+  ],
+  "provider_requests": 0,
+  "actual_new_tokens": 0,
+  "current_total_tokens": 83794,
+  "authorized_ceiling": 500000,
+  "independent_semantic_review": "not_run",
+  "m1_status": "not_accepted",
+  "human_acceptance": null
+}

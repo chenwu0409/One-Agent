@@ -1,0 +1,22 @@
+{
+  "run_id": "P03-INTAKE-MODEL-REAUTH",
+  "session_id": 45746,
+  "exit_code": 0,
+  "finished_at": "2026-12-04T20:36:29.849612+00:00",
+  "tests": 37,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "seconds": 328.311,
+  "input_count": 367,
+  "changed_inputs": [],
+  "source_unchanged": true,
+  "report_sha256": "40cd818fc7f40730e5c830bee0c38200efd0ddd1c7365d9c276ae11365d9c47a",
+  "real_model_tokens_added": 0,
+  "independent_review": "not_run",
+  "limitations": [
+    "Only never-prepared pending interpretation can rebind; existing claimed/unknown remains rejected.",
+    "Actual backend/files, synthetic LLM; human supervision/effects not measured.",
+    "B/effects/independent review not complete."
+  ]
+}

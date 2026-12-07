@@ -1,0 +1,22 @@
+{
+  "run_id": "P03-CODE-NONDISPATCH",
+  "session_id": 99925,
+  "exit_code": 0,
+  "finished_at": "2026-12-04T18:38:12.852495+00:00",
+  "tests": 50,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "seconds": 608.092,
+  "input_count": 358,
+  "changed_inputs": [],
+  "source_unchanged": true,
+  "input_snapshot": "P03-CODE-NONDISPATCH-INPUTS.json",
+  "report_sha256": "0dc58844aa7beedbad168511d8e59fab8bc051b0426408ea950636f0569afc87",
+  "real_model_tokens_added": 0,
+  "independent_review": "not_run",
+  "limitations": [
+    "Explicit synthetic runner/response evidence; no real WSL or model dispatch.",
+    "Intake lookup/edit preimage/A-B/effects still incomplete; no full regression."
+  ]
+}

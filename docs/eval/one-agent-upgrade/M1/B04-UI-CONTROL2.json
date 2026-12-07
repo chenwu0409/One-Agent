@@ -1,0 +1,132 @@
+{
+  "status": "passed",
+  "scope": "actual-browser-ui-with-real-readonly-api-snapshots-and-explicit-mutation-fixtures",
+  "provider_requests": 0,
+  "actual_new_tokens": 0,
+  "current_total_tokens": 192047,
+  "returncode": 0,
+  "source_identities": {
+    "src\\apcore\\static\\ap-client.js": "87ce748ee1984ef8980908c3135dae2645ec39c464d63955bfcdf61debc63f25",
+    "src\\apcore\\static\\task-workbench.js": "a1376829cc273b2ef5b9af5a91385838bc5dec31b2056b9a8ca0abd73e741e68"
+  },
+  "checks": [
+    "actual checked fixture renders both real observations",
+    "actual authorized log read rendered",
+    "actual evidence PNG rendered via authenticated blob",
+    "all reads and initial refresh cause zero execution",
+    "missing explicit grant refuses create",
+    "save only creates configuration without execution",
+    "explicit start uses original saved job once (UI fixture)",
+    "unconfirmed stop remains unknown, without claiming cleanup (UI fixture)"
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/v1/projects"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/preauths"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/tasks"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/tasks/7aab45218e084c2d8ebfac6265c5d3a8"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/tasks/7aab45218e084c2d8ebfac6265c5d3a8/revisions/8b1ff466db9c497787e6281711a5fcb4"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/tasks/7aab45218e084c2d8ebfac6265c5d3a8/runs"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/tasks/7aab45218e084c2d8ebfac6265c5d3a8/plans"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/tasks/7aab45218e084c2d8ebfac6265c5d3a8/planning-jobs"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/tasks/7aab45218e084c2d8ebfac6265c5d3a8/repair-cycles"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/runs/c2b691ec01e84120b5836adf82ea916a/isolated-checks"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/runs/c2b691ec01e84120b5836adf82ea916a"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/isolated-checks/be2fcb7339a448d498159eaffc99b9f8/logs"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/isolated-checks/be2fcb7339a448d498159eaffc99b9f8/screenshot"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/runs/c2b691ec01e84120b5836adf82ea916a/isolated-checks"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/runs/c2b691ec01e84120b5836adf82ea916a/isolated-checks"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/runs/c2b691ec01e84120b5836adf82ea916a"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/runs/c2b691ec01e84120b5836adf82ea916a/isolated-checks"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/runs/c2b691ec01e84120b5836adf82ea916a"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/isolated-checks/be2fcb7339a448d498159eaffc99b9f8/run"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/runs/c2b691ec01e84120b5836adf82ea916a/isolated-checks"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/runs/c2b691ec01e84120b5836adf82ea916a"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/runs/c2b691ec01e84120b5836adf82ea916a/isolated-checks"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/runs/c2b691ec01e84120b5836adf82ea916a"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/isolated-checks/be2fcb7339a448d498159eaffc99b9f8/stop"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/runs/c2b691ec01e84120b5836adf82ea916a/isolated-checks"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/runs/c2b691ec01e84120b5836adf82ea916a"
+    }
+  ],
+  "page_errors": [],
+  "browser_version": "159.0.8154.6",
+  "screenshot_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-8478b09a33374bfb9d9706f92135c09d\\code-check-ui.png",
+  "screenshot_digest": "d3b64a6370c510baecbef9400f8ae0f0d67b668160e5ca6beaf849abe26098a3"
+}

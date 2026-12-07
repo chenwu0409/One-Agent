@@ -1,0 +1,170 @@
+{
+  "status": "completed_with_recorded_results",
+  "mode": "planner_output_resource_contrast",
+  "prior_tokens": 25607,
+  "new_token_limit": 80000,
+  "model": "MiniMax-M2.7-highspeed",
+  "temperature": 0,
+  "runtime_root": "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-m1-batch2-kv17vpdu",
+  "carried_evidence": {
+    "path": "B05-LIVE-BATCH8.json",
+    "tokens": 58661,
+    "sha256": "4e755dda0f4d45c78575ea44a0ca734f2e7b8d5bf9d5015066b7f10443f51c58"
+  },
+  "source_identities": {
+    "src/apcore/tasks/repair_evidence.py": "4831d75909e0116be25d4cab3b3743007d0d4fdaf7f0dec60aadb5d69cedfe90",
+    "src/apcore/criteria.py": "d23f34277af2f3c7f387896ddfd7c927fc177319e5a8e7d716905d2b11280ec7",
+    "src/apcore/tools.py": "6b860ec7f9fbfac240a638e8eb9b618723b3b62d376944d73d7aa82dc7d29605",
+    "src/apcore/tasks/intake.py": "0e3203d505749b9d8b4ca00ff0f1fe12f7369a85faa5ee46e7aba8134e389050",
+    "src/apcore/tasks/planner.py": "e143e228eb94ebc62e4ea507151e8adb4c5dd0f595404e89e8e93ee72f0ec18e",
+    "src/apcore/verification/review_jobs.py": "7356bc12bce13492ca03706d69425433d67f26ae625988315977e2e20eb8bc89",
+    "src/apcore/verification/semantic_models.py": "4ebc9b73338eadf86068375bd0b690b407bff4b2ff4ee8dd61470fc40b5ce08f",
+    "src/apcore/modelcall.py": "7526b28950238413abe939ece79377df3c6aa6180c4d9e387422ec75f24ca5dd",
+    "src/apcore/models.py": "ab1f2aafe559ff03da19abd02afeab158ecf0a05863c5914c08c7a8ea8884f36",
+    "src/apcore/execution/models.py": "d5216b0e22aa9ccbd68d655916a8d65930679b3a7adb6a00a6206f83f083aa08",
+    "scripts/evaluate_m1_batch9.py": "830ce6e4121b29acf27cd9b6eee88e5a2a608998ad8cc7c81e3d36ba1775e29b"
+  },
+  "task_ids": [
+    "4fbcd64ac57a4b9bbb75a8353aee626a"
+  ],
+  "cases": [
+    {
+      "case_id": "RESEARCH-01",
+      "status": "intake_not_ready",
+      "goal_verdict": "requires_independent_assessment",
+      "base_request": "依据附带材料总结项目进度，区分事实与建议。",
+      "variant": "bounded_delivery_request",
+      "session": {
+        "session_id": "f36535b0db9c4380901f1ec1d80c3d53",
+        "reserved_task_id": "4fbcd64ac57a4b9bbb75a8353aee626a",
+        "request_text": "依据附带材料总结项目进度，区分事实与建议。请保存为report.txt；三个阶段状态、来源定位和事实建议区分作为一个综合验收项，只核对给定材料，不核实外部真实性或建议落实。",
+        "sources": [
+          {
+            "source_id": "progress",
+            "location": "progress.txt",
+            "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+          }
+        ],
+        "project_id": "P-001",
+        "created_at": "2026-12-02T12:48:50.298526Z",
+        "version": 1,
+        "current_attempt_id": null,
+        "confirmed_task_id": null
+      },
+      "attempt": {
+        "session_id": "f36535b0db9c4380901f1ec1d80c3d53",
+        "attempt_id": "de055d0d7e1d437a8664dbe660e69fff",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "progress",
+            "location": "progress.txt",
+            "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "ce2d99c63f0c40a5a00392544ab1601a",
+        "detail": "invalid interpretation proposal",
+        "created_at": "2026-12-02T12:48:50.315519Z",
+        "finished_at": "2026-12-02T12:48:55.558845Z"
+      },
+      "draft": {
+        "draft_id": "ce2d99c63f0c40a5a00392544ab1601a",
+        "result": {
+          "request_text": "依据附带材料总结项目进度，区分事实与建议。请保存为report.txt；三个阶段状态、来源定位和事实建议区分作为一个综合验收项，只核对给定材料，不核实外部真实性或建议落实。",
+          "proposal": null,
+          "status": "unknown",
+          "detail": "invalid interpretation proposal"
+        },
+        "sources": [
+          {
+            "source_id": "progress",
+            "location": "progress.txt",
+            "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+          }
+        ],
+        "created_at": "2026-12-02T12:48:55.558696+00:00",
+        "intake_session_id": "f36535b0db9c4380901f1ec1d80c3d53",
+        "intake_attempt_id": "de055d0d7e1d437a8664dbe660e69fff"
+      }
+    }
+  ],
+  "phases": [
+    {
+      "name": "RESEARCH-01:intake",
+      "task_id": "4fbcd64ac57a4b9bbb75a8353aee626a",
+      "input_upper_bound": 10274,
+      "output_cap": 2500,
+      "reservation_total": 12774,
+      "request_digest": "427471d27acc0a59a542630bf659f9c5be020b5f5148152f3dde1b2f00d6690e",
+      "prior_batch_tokens": 58661,
+      "requests": 1,
+      "status": "known_result",
+      "http_status": 200,
+      "response_model": "MiniMax-M2.7-highspeed",
+      "usage": {
+        "total_tokens": 2921,
+        "total_characters": 0,
+        "prompt_tokens": 2448,
+        "completion_tokens": 473,
+        "completion_tokens_details": {
+          "reasoning_tokens": 190
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 2447
+        }
+      },
+      "finish_reason": "stop",
+      "response_content": "{\"objective\":\"依据附带材料总结项目进度，区分事实与建议，并保存为 report.txt。\",\"constraints\":[\"仅依据给定材料 progress.txt 总结，不补充或推断材料外信息。\",\"明确区分项目事实与改进建议。\",\"标明信息来源位置。\",\"不核实来源的外部真实性，也不检查建议是否已落实。\",\"将三个阶段状态、来源定位以及事实与建议的区分合并为一个综合验收项。\"],\"criteria\":[{\"statement\":\"report.txt 综合说明阶段一已完成、阶段二进行中、阶段三仅计划且尚无整体上线结论，标注来源为 progress.txt，并将事实与建议明确分区。\",\"check\":{\"kind\":\"semantic_review\",\"rubric\":[\"核对报告是否准确写出阶段一已完成、阶段二进行中、阶段三仅计划，并明确尚无整体上线结论。\",\"核对报告是否将相关依据准确定位到给定来源 progress.txt。\",\"核对报告是否清楚区分材料支持的项目事实与改进建议，且未将建议表述为已完成事实。\",\"仅依据提供的 progress.txt 判断，不要求核实外部真实性或建议落实情况。\"],\"source_ids\":[\"progress\"],\"scope\":\"provided_materials\"}}],\"gaps\":[],\"non_goals\":[\"核实 progress.txt 所述项目进度的外部真实性。\",\"验证改进建议是否已经实施或产生效果。\",\"补充材料中未提供的项目背景、指标或结论。\"]}",
+      "after_batch_tokens": 61582
+    }
+  ],
+  "quality_score": null,
+  "cost_cny": null,
+  "supervision_seconds": null,
+  "m1_status": "not_accepted",
+  "human_acceptance": null,
+  "independent_review": "not_performed",
+  "budget_snapshots": {
+    "4fbcd64ac57a4b9bbb75a8353aee626a": {
+      "task_id": "4fbcd64ac57a4b9bbb75a8353aee626a",
+      "enabled": true,
+      "spent": {
+        "cost_cny": 0.0,
+        "input_tokens": 2448,
+        "output_tokens": 473,
+        "total_tokens": 2921,
+        "calls": 1
+      },
+      "budget": {
+        "max_cost_cny": 0.0,
+        "max_input_tokens": 0.0,
+        "max_output_tokens": 0.0,
+        "max_total_tokens": 100000.0
+      },
+      "reserved": {
+        "cost_cny": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "pending_calls": 0,
+      "unknown_calls": 0,
+      "cost_unknown_calls": 1,
+      "remaining_cny": null,
+      "exceeded": false,
+      "reason": ""
+    }
+  },
+  "delta_total_tokens": 2921,
+  "new_total_tokens": 61582,
+  "overall_total_tokens": 87189,
+  "usage_known": true,
+  "source_identities_unchanged": true
+}

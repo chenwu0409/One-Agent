@@ -1,0 +1,20 @@
+{
+  "action": "scripts/evaluate_m1_real_review1.py --run",
+  "status": "blocked_before_process_start_by_automatic_approval",
+  "destination": "https://api.minimax.chat/v1/chat/completions",
+  "payload_scope": "Frozen synthetic A/B evaluation: request, constraints, five rubric items, report.txt text, options source excerpt, opaque task/run/revision IDs and generated ReviewProposal schema",
+  "excluded": "No source code, production data, conversation history, or credential values in model input; API key only in Authorization header",
+  "model": "MiniMax-M2.7-highspeed",
+  "max_calls": 1,
+  "input_bound": 20000,
+  "output_cap": 5000,
+  "fixed_reservation": 25000,
+  "wire_bytes": 7146,
+  "request_digest": "45463a385a6fdac0a6ad45f8d3c2bd30a893fe6dfef507902e2311d22435c24c",
+  "provider_requests": 0,
+  "actual_new_tokens": 0,
+  "current_total_tokens": 83794,
+  "authorized_ceiling": 500000,
+  "reason": "Automatic review requires explicit authorization for this specific local evaluation payload disclosure to MiniMax, despite existing model and token budget approval",
+  "requires_user_decision": true
+}

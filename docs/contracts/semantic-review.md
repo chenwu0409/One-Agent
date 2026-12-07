@@ -1,0 +1,61 @@
+# 按已提供材料的独立语义评审 v4
+
+所属G06/G01/G04/G05/G08、S08/S07/S02/S10、W09/W07/W10/W13、I04。开工与限制见I04/SEMANTIC-REVIEW-DESIGN.md，实际证据见SEMANTIC-REVIEW-RESULTS.md。当前类型/真实输入/持久作业/交付证据/版本核验/API/两SDK/工作台已接通并离线自测；全仓结果另记。不是联网研究事实核查、代码行为测试或真实模型效果已验收。
+
+v2模式增量：同一材料在dry与真实模式各最多一个不可变Job，允许明确配置从演练转真实，不把原dry Job改挂真实。真实模式内部的原配置、次数和跨Run同材料去重仍有效；证据选择存在真实Job时只采用真实Job，不因其尚未完成而降回dry。dry只能产生unknown，确定提案不发布为正常评审，原响应/调用事实仍保留。类型/执行入口共同约束；无表/字段迁移，旧合法记录兼容，非法旧dry确定判断不能自动升级为真实。实现与验证见I04/REVIEW-MODES-DESIGN.md及后续证据。
+
+## 方法与输入输出
+
+SemanticReview作为新增Criterion kind=semantic_review，不改变IndependentReview。字段：id沿用criterion-N；rubric为1..20项非空白字符串、每项≤2000字符；source_ids为不重复的已声明Revision.source_refs ID（最多20），空表示无指定参考资料；scope固定provided_materials，不宣称已查证外部真伪。定义随Revision冻结，不能在交付时改rubric/引用/路径或把旧检查换成本方法。ID、方法及source引用在RevisionSpec/Intake共享类型校验。
+
+ReviewInput由服务器读取和持久绑定：业务Task/Revision/已结束Run、完整预定方法、原委托/约束/判据、实际产物路径/摘要/完整UTF-8文本、指定来源的保留位置及摘录、输入清单摘要。原始产物最多65536字节，整体输入JSON最多262144字节；超限拒绝，不截断再冒称完整评审。敏感控制路径仍拒绝；来源摘录不被升格为外部已核事实。执行者总结、旧自评分和聊天摘要不代替输入。
+
+输入摘要排除每次读取新生成的artifact_id，并按source_id规范排序；产物path/digest/size及全部实际文本/要求/方法/来源仍参与，不能靠换捕获ID或引用排列绕过同输入限制。ArtifactSnapshot依旧保留原捕获ID供追溯。
+
+另有material_digest在上述规范化基础上排除run_id，识别同TaskRevision下未变化的材料。input_manifest_digest继续绑定原Run以审计读取归属；material_digest供跨Run去重/复用，不能靠新Run身份反复评同一错误产物。同版本同材料已有Job时创建返回原ReviewTicket（其中run_id明确仍是原归属），不改挂新Run；不同模型配置冲突。按Run查询返回该Run所属TaskRevision的评审历史，逐项保留原归属和材料摘要，客户端不得将历史Job误显示为刚执行的新评审。新交付仅在方法/真实材料摘要全部匹配时复用已有评审证据。
+
+模型提案唯一ReviewProposal：items恰好覆盖rubric-1..N且不重复；每项verdict=passed/failed/unknown、reason非空白、citations数组及uncertainties数组。ReviewCitation(document_id,quote)仅能引用artifact或本输入source:<source_id>，quote为1..1000字符且必须是该输入真实文本子串。确定passed/failed需要产物引用；整体passed还须覆盖所有指定来源，无不确定项；未知无证据时不杜撰引文。程序检查完整性、归属和版本，不声称可用合法引文证明模型推断必然正确。
+
+## 持久作业及领取
+
+ReviewJob归S08，以records(kind=ReviewJob)保存，同租户，不新增通用模型队列。服务器UUID job_id，固定task_id/revision_id/run_id/criterion_id/input_manifest_digest/model_key/preauth_id/dry；状态queued/running/reviewed/unknown/canceled；dispatch_claimed默认false，UTC created_at/finished_at与终态一致；result可空，只有reviewed有经结构/证据校验的ReviewProposal，unknown不伪造失败或通过。输入、运行配置、调用事实及最终发布关系必须可查，模型不得写权威字段。
+
+实体字段补充：ReviewTicket仅job_id/task_id/revision_id/run_id/criterion_id。ReviewPolicy.max_attempts为服务端严格整数1..5默认2。ReviewJob另有material_digest、version从1递增、inputs完整ReviewInput、workspace固定根、policy锁定、attempts默认空、last_resume_ticket可空、verdict可空、detail程序原因、UTC updated_at。result/verdict只在reviewed可非空，聚合须与实际逐项提案一致。ReviewAttempt含服务器attempt_id/从1连续sequence、该次preauth_id、dispatch_state=claimed/not_dispatched/response_received/unknown、detail、UTC started_at/finished_at、可空response_text/response_digest；claimed.finished_at为空，其余必填，响应摘要SHA256小写hex，响应文本上限65536字符且实际编码字节也由runner限65536。不复制第二份提案/预算累计到Attempt，原usage以Task预算/授权账为准。ReviewResumeTicket保留decision_id/job_id、该决定后Job version、明确preauth_id及UTC created_at，同Job状态/事件/请求结果原子保存；旧决定仍在幂等账本及历史Attempt可查。
+
+创建只保存显式配置和读取输入，不立即付费。领取在事务内至多一次；无lease超时自动重发。开始前及返回后复核Task/Run/项目/产物/原方法；停止优先，迟到提案不得发布正常评审。模型走AuthorizedModel+modelcall，继承业务Task预算；付费授权必须确切有效，dry使用明确标识的合成模型，不能把dry结果当真实效果评测。
+
+重复/并发新键不能绕过未完成评审、原输入版本、已发生未知模型调用或任务预算。同TaskRevision/Run/criterion/输入摘要最多一个ReviewJob；另一创建键不产生第二份调用资格。确定failed不能同输入反复抽样至passed，修复实际产物后才正常再评。queued/running记录必须可从真实进程重新查询，GET不派发。
+
+接续同一Job须显式ResumeReviewRequest(client_request_id、expected_version、preauth_id)，保存授权决定引用，不改原输入/模型、不重置次数。ReviewAttempt保留服务器ID/sequence、该次授权、UTC时间、调用阶段和结果，首次领取即追加，领取和Job状态同事务。受信任策略默认最多2次可能产生消费的尝试，首次创建锁定，上限不能被请求/模型提高；每次claimed尚无结果也占一次。可信统一入口证明not_dispatched的尝试不消耗付费重试次数，但仍保留历史；已完整收到响应却格式/引用不合法可在剩余次数内显式再试，不能自动刷模型。provider结果unknown、缺少明确派发阶段证明、未核实预算或claimed结果丢失均不允许resume。迟到结果仍由原尝试登记实际消费，但不得恢复canceled/过期Job。
+
+为支持该规则，CallOutcome需新增可空dispatch_state=not_dispatched/response_received/unknown，缺省null表示未提供证明。统一入口在每个真实边界赋值，不能因kind=control_unavailable就猜没有调用；AuthorizedModel明确的ModelNotDispatched只代表底层invoke前拒绝。接续另核对Task预算无待核实占用，不能据已收到文本就假设结算完成。没有通用供应商账单对账时，真实unknown仍保留并升级，继续其他独立任务。
+
+## 公共消费者与核验版本
+
+计划接口：POST /v3/runs/{run_id}/review-jobs（client_request_id、expected_revision_id、criterion_id、明确model_key/preauth_id、dry严格bool），201 ReviewTicket；POST /v3/review-jobs/{id}/run空体单次推进，POST /resume显式接续，POST /stop取消，均200当前Job；GET job与GET /v3/runs/{id}/review-jobs（至多50、最新优先、无任意字段更新）为read。写入口需run scope，GET需read；同键同体先重放、异参/旧版本409，字段422、越权401/403、不可达404、存储503。两Python SDK/JS及工作台同义。创建/接续请求幂等结果与相应状态/事件同事务；重放不是再次run。
+
+上述路由现已实现。run公开门面在作业reviewed后调用纯本地预定核验，发布当前材料的新Delivery；重复run不重复模型，核验按basis幂等。创建不隐式run，GET不派发，run/stop空体类型拒绝配置覆盖。请求类型在semantic_models唯一，tasks/api_models重导出；输出及OpenAPI使用相同定义。
+
+发布评审只成为特定检查的证据，不替换规则检查或人的接受。create_delivery按真实产物及服务器保存的评审结果生成新CheckResult，未提供/证据失效/模型不确定仍unknown或stale。已有Delivery/Acceptance不改写，不接受调用者自带passed。
+
+SemanticEvidenceRef为纯引用类型：job_id、attempt_id、input_manifest_digest、material_digest及固定scope=provided_materials；无可写verdict。CheckResult新增可空semantic_evidence，仅semantic-provided-materials-v1检查器可附该引用，明确passed/failed须有引用；其他方法默认null。旧确定性检查清单计算省略空引用，保留原manifest算法/幂等请求身份；新语义结果引用参与新清单摘要。查证直接重新读取产物，按方法、材料摘要、TaskRevision、workspace及有效Job结果匹配，不接受客户端提供的评审JSON。
+
+automatic.py需区分新证据basis与旧固定v1：无新方法/证据保持原幂等。有已完成评审时按criterion_id排序保存服务器Job/Attempt ID、输入摘要及最终受信任结果摘要，生成semantic-v1:<sha256>稳定basis；模型不能提供basis。相应AutomaticVerification增加可空evidence_basis、review_job_ids默认空，旧JSON默认值不表示已评审。每个basis有独立请求幂等结果和不可变Delivery，同时records保存核验记录供最新投影查询；旧无records的v1可回退读取原请求结果。不删除或覆盖v1，不能把相同输入的失败评审换成有利结果。
+
+get_automatic_verification先检查Run同租户归属，仅返回最后显式发布的实际记录（无新投影回退v1），不启动模型/重验。VerificationHead是可更新的索引，绑定run_id/task_id/basis，指向原requests中的不可变核验结果，不是第二份可改写判定；每次显式verify选择当前basis时同事务更新索引，仅basis变化才记录选择事件。不能只按插入时间把“文件暂不可读”的后续记录永久盖过恢复成同一字节版本后复用的有效证据。
+
+verify_predefined_delivery的basis在新语义方法下包含当前实际材料摘要（即使尚无Job）、可用评审的Job/Attempt/结果摘要，按判据排序；读取失败则包含明确程序原因而非虚构内容。相同basis查原结果，不重复Delivery；新basis才读取真实产物并保存新核验。完成ReviewJob之后显式推进核验，worker可以无模型地完成这一既有证据步骤。规则检查仍逐项执行，任一failed优先于unknown/passed；引用摘要/要求/产物不匹配不能采用旧评审。旧AutomaticVerification返回的通过仍只指原Delivery版本，人的接受继续重新核对实际文件。
+
+## 验证门槛与未完成项
+
+实际文件错误/执行者自夸、缺rubric项、假引文/错source、过期产物/目标/项目、停止及响应丢失、两进程并发/领取后崩溃、旧JSON/幂等/原清单摘要、API/SDK/真实浏览器读取与刷新按结果记录逐项区分，不以本契约代替通过证明。代码行为测试、联网研究事实核查、模型真实判断质量和独立审核不由本包离线测试证明。未配置自动评审时，不因有语义方法就擅自选择模型/授权；任务级预配置和修复周期自动评审联动按v3增量与独立契约实施。
+
+v3归属增量：ReviewJob新增可空automation_id，旧记录缺失按null；只能由ReviewAutomation控制器创建，不接受公共请求写入。所属配置与Job领取/接续在同事务核对累计上限，停止传播只到owned Job；独立人工Job语义不变。任务级配置/API/worker已实施并离线验证，详见review-automation.md及I04/REVIEW-AUTOMATION-RESULTS；真实质量及独立审核未验收。
+
+## v4：范围边界、判据不确定性与失败原因
+
+ReviewItem.uncertainties字段的唯一语义为：在已声明评审scope内，本判据仍未解决的事实缺口、矛盾或判断疑问；非空与passed不相容。scope=provided_materials是服务端已固定的检查范围，未联网查真实性、未实施建议等超出范围事项不要求模型重复填进此字段。scope边界由服务器记录及消费者展示，不由模型决定扩大。Field描述随原Pydantic类型生成schema/提示，无新字段或存储迁移。
+
+模型实际返回passed+uncertainties时，无论文字看似是范围说明还是实质疑问，仍保持原拒绝规则；禁止程序静默删除/转移疑问来追认passed。正常给定材料支持的判据可passed且uncertainties=[]；仍有疑问用unknown并明确其缺口。正文reason/引文仍由模型判断，不因字段合法就证明正确。
+
+已收到且JSON解析/引用/覆盖/判定违反原契约时，ReviewJob和ReviewAttempt.detail=invalid_review_proposal，dispatch_state仍response_received，保存原text/digest、不生成判定；这不同于材料实际变更或控制不可用。ValueError只在解析/验证代码块内分类，后续输入/存储检查不得误归此码。旧记录/失败、尝试上限、真实未知及授权语义不变，不自动重试。新增真实失败输入仅作为诊断，不改成通过。

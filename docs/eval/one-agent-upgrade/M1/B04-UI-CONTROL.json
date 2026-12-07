@@ -1,0 +1,14 @@
+{
+  "status": "failed",
+  "scope": "actual-browser-ui-with-real-readonly-api-snapshots-and-explicit-mutation-fixtures",
+  "provider_requests": 0,
+  "actual_new_tokens": 0,
+  "current_total_tokens": 192047,
+  "returncode": 1,
+  "source_identities": {
+    "src\\apcore\\static\\ap-client.js": "87ce748ee1984ef8980908c3135dae2645ec39c464d63955bfcdf61debc63f25",
+    "src\\apcore\\static\\task-workbench.js": "a1376829cc273b2ef5b9af5a91385838bc5dec31b2056b9a8ca0abd73e741e68"
+  },
+  "error": "Traceback (most recent call last):\n  File \"<string>\", line 47, in <module>\nAssertionError\n",
+  "stdout": ""
+}

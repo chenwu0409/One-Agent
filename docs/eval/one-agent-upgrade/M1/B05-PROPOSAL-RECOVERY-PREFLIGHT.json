@@ -1,0 +1,43 @@
+{
+  "mode": "zero_network_fixed_intake_resource_projection",
+  "provider_requests": 0,
+  "actual_new_tokens": 0,
+  "carried_current_tokens": 72654,
+  "historical_total_tokens": 98261,
+  "authorized_ceiling": 100000,
+  "remaining_tokens": 27346,
+  "intake_control": "unaltered real legal draft from B05-LIVE-BATCH8; not a new autonomous Intake success",
+  "intake_report_sha256": "4e755dda0f4d45c78575ea44a0ca734f2e7b8d5bf9d5015066b7f10443f51c58",
+  "ledger_report_sha256": "df0650f7a73e7d9381df916f6d038399a752897576b5033cb41402c513cd3f27",
+  "runtime_root": "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-recovery-zero-network-6bv3m1c0",
+  "task_id": "869e6157449742a6aefe3bd5f873f6d8",
+  "measurements": [
+    {
+      "wire_bytes": 20713,
+      "request_digest": "5cf12a71be4455abc1650ca5a3798eaa97602dfd8d85242a871faf6bc66ef68e",
+      "name": "planning_first",
+      "input_upper_bound": 21225,
+      "output_cap": 5000,
+      "reservation_total": 26225
+    },
+    {
+      "wire_bytes": 21053,
+      "request_digest": "f92dcf96dcc10732984ea0f1adede11b2158a448edabd8f424757231c1d79dd8",
+      "name": "illustrative_tiny_invalid_response_correction",
+      "input_upper_bound": 21565,
+      "output_cap": 5000,
+      "reservation_total": 26565
+    }
+  ],
+  "first_reservation_fits": true,
+  "sum_of_illustrative_reservations": 52790,
+  "limits": [
+    "The correction uses synthetic tiny invalid text, not an actual future response or a guaranteed worst-case bound.",
+    "Actual unused first-call reservation can be released after known usage; each future request must be measured again.",
+    "Frozen model configuration must not be changed between attempts. The old single-phase runner cannot be reused unchanged.",
+    "No new full Intake, correction-quality or final Review result has been measured."
+  ],
+  "source_snapshot_sha256": "0f986b0bc0e2b7b4430d65df21b93cdb1d50676397d37da6138f24a4b62c4f7a",
+  "script_sha256": "2d96e0ad5d19a31fc6d92f61b227d1b2427047c533c0f9b51c5278372e91e7ad",
+  "m1_status": "not_accepted"
+}

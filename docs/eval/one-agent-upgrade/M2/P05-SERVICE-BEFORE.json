@@ -1,0 +1,10 @@
+{
+  "status": "probe_failed_before_browser",
+  "cause": "Windows case-insensitive STOP marker matched existing stop-case directory; service exited after first scan. Fixed test marker to STOP-SERVER.flag.",
+  "runtime_root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-ui-control-20261204-a",
+  "requests": [],
+  "model_calls": [],
+  "real_provider_tokens": 0,
+  "product_failure": false,
+  "next_run": "m2-ui-control-20261204-b"
+}

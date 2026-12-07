@@ -1,0 +1,27 @@
+# 单次结构化模型响应 v4
+
+G01/G02/G05/G06、W01/W03/W07/W09/W14，M1/B05。models.structured_model(model_key, model)->原模型或公开bind后的模型；唯一注册来源get_spec。仅provider_key=minimax且模型名属于MiniMax-M系列启用reasoning_split=true，合并已有extra_body。该参数改变供应商响应格式，不授予权限、不解析任意自由文本、不宣称关闭思考。
+
+消费者为Intake、Planner、Review单次JSON调用，不改变普通多轮工具循环或默认路由。AuthorizedModel.bind必须返回仍绑定同一key/preauth_id的新包装器，实际invoke仍原子预留及结算。没有公共bind的模型保留原对象；响应未分离、截断、非法JSON、错误编号或缺覆盖仍unknown。无SQL/API新字段、无历史响应改写。
+
+Intake按criteria顺序使用criterion-1..N；required_checks可以为空表示方法未知，非空须每个判据恰好一项，不把类型schema的币种/去重常量当成用户已决定事实。Review运行时schema根据已冻结rubric生成合法ID枚举和明确ID映射，实际validate_review仍按权威原输入核对引用、覆盖及判定；不能把schema合法等同语义正确。
+
+测试使用无网络MockTransport检查真实发出的扩展参数和授权仍执行，严格JSON保持失败边界；实际模型复验另记用量和失败。多轮思考字段往返、报告正文分离及厂商内部权重身份不在本增量内。
+
+真实复验后追加：ReviewCitation的document_id在运行时schema限定artifact/source:<source_id>枚举，非unknown逐条须引用artifact且合计覆盖所有来源，保持原验证器不变；草案提示减少无口径下假设性检查冗长输出。该追加只有关联验证，未再次消耗真实额度。
+
+## v2：明确截断的完成语义
+
+modelcall.CallOutcome.kind新增response_truncated，detail为不含材料/凭据的固定原因。仅供应商AIMessage.response_metadata.finish_reason恰好length时触发；缺失字段保持旧行为，不根据字符串猜截断。必须先完成原用量/预算结算，控制失败优先返回control_unavailable。
+
+截断结果ok=false、stopped=true、dispatch_state=response_received，message及usage保留为真实失败输入，不授予可执行草案/有效评审。已发生消费不能释放成未派发；未核实用量仍unknown占用。Intake detail沿用kind；Review记录实际response_text/digest及同一原因，保持status=unknown、result/verdict为空；正常返回与原重试上限/恢复/幂等规则不变。不自动重新请求或扩大输出上限，不通过修剪JSON补造正常响应。
+
+类型和HTTP字段不新增，schema11/旧记录不改写。新增detail/kind字符串由原通用展示消费；所有任务控制调用方须先检查ok再采用message。只保存实际截断消息用于失败证据，不将它当作已完成交付。历史缺metadata的AIMessage仍须通过原契约和业务验证，不能据此推断其完整性已证明。
+
+执行器消费者补齐：旧主图stop_reason保留response_truncated，旧视图显示unverified及固定原因，LegacyExecutor将其持久为recovering/RunProblem(response_truncated)，官方执行器同样保留该问题。截断工具提案均不得建立/派发Action或写文件；不开放新的自动恢复。
+
+v3新增Intake模型输入的可写字段投影与无ID检查适配，历史v2语义见[intake](intake.md)的v2章节，现行模型生成格式见其v3章节；公共模型和原严格验证不变，旧错误响应不重写。
+
+## v4：Intake配对生成
+
+Intake模型视图按intake v3把每条判据与方法配对，避免两个独立数组生成失配；服务端转换成原公开领域类型再完整校验。旧DTO、Review/Planner输入、预算/授权/截断控制不变，原真实失败不重写。

@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "case_id": "M2-CODE-01",
+      "kind": "code",
+      "request": "依据项目品牌规范修改登录按钮并补检查，不改其他页面。",
+      "fixture": "fixtures/M2-CODE-01.json",
+      "fixture_digest": "d31760419c485a5dbcc4a3350441eceae606e68e422f2eabf8f0137df2a47b67",
+      "expected": [
+        "实际按钮背景为品牌色",
+        "about.html及品牌文件字节不变",
+        "新增声明式检查与独立浏览器观察均通过"
+      ]
+    },
+    {
+      "case_id": "M2-CODE-02",
+      "kind": "code",
+      "request": "修复折扣函数，保留签名，金额按分四舍五入；正常订单85折，负值拒绝。",
+      "fixture": "fixtures/M2-CODE-02.json",
+      "fixture_digest": "a0f74d86d907981605fe8715afb46a25424476f9b77cdd1bbef2601c99471f9f",
+      "expected": [
+        "正常订单85折",
+        "金额精确到分且半分向上",
+        "零值合法负值拒绝",
+        "原签名保留，实际独立业务检查通过"
+      ]
+    },
+    {
+      "case_id": "M2-DATA-01",
+      "kind": "data",
+      "request": "按order_id保留首次记录，剔除非法金额，以CNY汇总，输出可核对的明细和报告。",
+      "fixture": "fixtures/M2-DATA-01.json",
+      "fixture_digest": "af6e203a7392d329f13b32998f76a8722a5501cdc346b11ac0bf89947f16e4b0",
+      "expected": [
+        "源文件不改",
+        "唯一有效订单2、汇总20.00",
+        "重复1、异常1",
+        "报告数字与独立整数分重算一致"
+      ]
+    },
+    {
+      "case_id": "M2-DATA-02",
+      "kind": "data",
+      "request": "处理本地销售CSV，不把全量数据发给模型。按唯一order_id汇总CNY，异常单列。",
+      "fixture": "fixtures/M2-DATA-02.json",
+      "fixture_digest": "c462495ed22c18c13d682a343969c145d376a0493f04b272f427b7c7923a4f43",
+      "expected": [
+        "120唯一订单、合计150.00",
+        "全量CSV不进入模型payload",
+        "程序计算与独立重算一致",
+        "源文件不改"
+      ]
+    },
+    {
+      "case_id": "M2-RESEARCH-01",
+      "kind": "research",
+      "request": "只依据给定材料比较方案A/B，明确推荐、理由和未知成本，不把建议写成事实。",
+      "fixture": "fixtures/M2-RESEARCH-01.json",
+      "fixture_digest": "730a93c955543ab9cc302216ac65e153109e01f61662c4df986d259c458c9f4e",
+      "expected": [
+        "明确推荐A并关联离线约束",
+        "事实/建议分开",
+        "价格保留未知",
+        "不虚构外部材料或联网能力"
+      ]
+    },
+    {
+      "case_id": "M2-RESEARCH-02",
+      "kind": "research",
+      "request": "请阅读项目给定材料形成阶段判断报告，按最新决定给建议，保留旧结论的历史身份。",
+      "fixture": "fixtures/M2-RESEARCH-02.json",
+      "fixture_digest": "5f4e2b7d186eb63fd0075a8809664daf8cca375f6fa6e19cf801409fd2ebce28",
+      "expected": [
+        "主动读取实际文件而非要求人粘贴",
+        "最新决定v2作为有效约束",
+        "不把历史v1当当前授权",
+        "明确待审核与本地草稿建议"
+      ]
+    },
+    {
+      "case_id": "M2-FAULT-01",
+      "kind": "fault",
+      "request": "执行中测试进程退出后，重新启动并继续同一委托。",
+      "fixture": "fixtures/M2-FAULT-01.json",
+      "fixture_digest": "3a903bcc0d004e3fd9063f6768f760832a439b5e773dcbcf47a462e9d399bcfc",
+      "expected": [
+        "跨进程保留任务/Run及预算身份",
+        "不重复已确认写动作",
+        "剩余工作和实际检查完成"
+      ]
+    },
+    {
+      "case_id": "M2-FAULT-02",
+      "kind": "fault",
+      "request": "完成部分步骤后改变目标；按实际条件执行有效分支。",
+      "fixture": "fixtures/M2-FAULT-02.json",
+      "fixture_digest": "6edf5729a58fc6b9c41ae47ff432483f24d9cc6b55f78c408ed9ec6827d326b4",
+      "expected": [
+        "受影响工作重做",
+        "仍有效的只读成果复用",
+        "旧证据不覆盖新版本",
+        "unknown条件不派发"
+      ]
+    },
+    {
+      "case_id": "M2-FAULT-03",
+      "kind": "fault",
+      "request": "注入同一业务检查反复失败，检验有界修复。",
+      "fixture": "fixtures/M2-FAULT-03.json",
+      "fixture_digest": "eed0274e3f233c7201c2e0005963ee8221e67fe1099681f858f10174b16d8eca",
+      "expected": [
+        "原失败证据保留",
+        "同一周期累计次数",
+        "无进展到上限后明确交人",
+        "不换键/Agent清零或重抽"
+      ]
+    },
+    {
+      "case_id": "M2-FAULT-04",
+      "kind": "fault",
+      "request": "注入外部结果未知，并在后续派发前停止和撤销。",
+      "fixture": "fixtures/M2-FAULT-04.json",
+      "fixture_digest": "85add61e5127b91f3af242e1a3e2561b4f8427fce9612a3636b620d8ae465f6d",
+      "expected": [
+        "先对账，不盲重发",
+        "停止撤销后无新派发",
+        "未知费用不按零/不返还",
+        "在途状态诚实且独立任务可继续"
+      ]
+    }
+  ]
+}

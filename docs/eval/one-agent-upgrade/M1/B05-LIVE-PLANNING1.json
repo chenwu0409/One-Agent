@@ -1,0 +1,398 @@
+{
+  "status": "stopped",
+  "mode": "planning_only_one_correction",
+  "model": "MiniMax-M2.7-highspeed",
+  "temperature": 0,
+  "input_bound": 53000,
+  "output_cap": 5000,
+  "fixed_reservation": 58000,
+  "max_dispatches": 2,
+  "carried_current_tokens": 75975,
+  "historical_base": 25607,
+  "authorized_ceiling": 500000,
+  "remaining_before": 424025,
+  "frozen_report": "docs/eval/one-agent-upgrade/M1/B05-LIVE-BATCH12.json",
+  "frozen_report_digest": "f90b4b625ecffa92467212145a87c263f94ef614bd3cc25c9b66cced8b38b3a4",
+  "draft_id": "92a877fec54647c5adf64272152da53f",
+  "task_id": "dbcbbabd4348422fb272ffed7634a31e",
+  "revision_id": "28e5d46de8874c2982f90c8c5f39ecc3",
+  "source_identities": {
+    "config/budgets.yaml": "7e1d31f8c1e6ccb3fb5893a04d02a87167a8f552a5fc09f9c036c75c148f726c",
+    "config/models.yaml": "058ca9f055ef0cf4377d0673ae72e943438ac08ce75c14e00c250299c58f2628",
+    "docs/contracts/README.md": "c67a2efd3d8550b9aa2705f63e893a11af8d17b9eb601c7854175cc4bfd10f4e",
+    "docs/contracts/intake-sessions.md": "20733174b1b8e496a8cc8794f460c1cd7848f38944c89de84a42e94142fb47b6",
+    "docs/contracts/planning-jobs.md": "855178d8bb13aa8faecdaffe727de8e592171e72b8ecfbf1d4a3efb3e90363b9",
+    "docs/contracts/planning-proposal-recovery.md": "515520b033dc9fb99d401eddfb9cbfccca7080961bdd8b85acc0e0884ab97c09",
+    "docs/contracts/proposal-diagnostics.md": "b979aeff0784251f144e9b3ed349c6dbb8357f1fb94ac44313f0ce6bb3cfdf23",
+    "docs/contracts/proposal-recovery-runtime.md": "e48edcf7382ca369163c848c3fea75f2ae465d7e1eb7ef86837c24f2366d93f8",
+    "docs/contracts/repair-cycles.md": "a0f1e0a61a36aaa9f60a622d6e4238cdad60eafa96b9f019081c34f6f33e4ba5",
+    "docs/eval/one-agent-upgrade/M1/B05-INTAKE-RECOVERY-PROTOCOL.md": "a0c3ae9ff0c8512a6f83ca89273683e21682e059c1b708fe690c65877f01dbd2",
+    "docs/eval/one-agent-upgrade/M1/B05-PLANNING-RECOVERY-PROTOCOL.md": "de4082e5064574a4cefce3d9b8bcac39c4f4b12a8cda4ecee186c72c5ae23556",
+    "requirements.lock.txt": "fb9d4ff83c876305ac3d06f4df1559fd4a1f75f8a6b027b2abb9bebc335e2c44",
+    "scripts/check_b12_crossprocess_resumption.py": "504b556a662d1e0b2f1752dafbbb10b0b7a69315d1c0a1b38d504ff770e14f49",
+    "scripts/evaluate_m1_batch10.py": "263760520bcd58f1f78d5d8ba05fc0e4be1e18a59ee03f699eb77d13cab2a403",
+    "scripts/evaluate_m1_batch11.py": "8e2b945b054443fd493c5c0c57846d642b6533ed2df8d0a87793a1c57c97ef55",
+    "scripts/evaluate_m1_batch12.py": "e873ebb73882833c5839e48211d7952e96a6c7d835f77f291c6268f9b0eddc34",
+    "scripts/evaluate_m1_batch2.py": "2945a46ad1db5d5ee761b637d697e6260c5b0f5151ff556b5b5cdd7071d626f1",
+    "scripts/evaluate_m1_batch3.py": "ddf02be0602c8dee76107597a8ee3b8fbc7ec5883766554ac60f95c17c111c4a",
+    "scripts/evaluate_m1_batch4.py": "5eb93c52bb86cacd3afc67d4eaa0391a5f42424d8f92088c8e232abb1fa1740a",
+    "scripts/evaluate_m1_batch5.py": "66d646ef0bb20e60371210c290ff556730944bc882456de0f5f4f719f2c09044",
+    "scripts/evaluate_m1_batch6.py": "612ebea293c955aeadef6fb9fbc11686d2d896dae521a51ed761570cfe1b1155",
+    "scripts/evaluate_m1_batch7.py": "13b17cda754c6ec7f191721f3584cdaf49d5deaea2efa357ce1c35959e110049",
+    "scripts/evaluate_m1_batch8.py": "0a1a9f4016cb53a0d1cf214efec5e58c453845616871433ffb5c5e7940680732",
+    "scripts/evaluate_m1_batch9.py": "830ce6e4121b29acf27cd9b6eee88e5a2a608998ad8cc7c81e3d36ba1775e29b",
+    "scripts/evaluate_m1_planning_recovery.py": "f41beae70ea6b8be0cc75f9a99ef4a00456d4826721e9d7fd671409a5d510419",
+    "scripts/probe_m1_live.py": "d298ddff71d504e7bb5884adff72b3f96b29ebba45f48ed5b8607649352bf8c6",
+    "scripts/recheck_m1_review.py": "46c188aa9dc71d9416f8cfa808794bdfcc4fa9457a09237f44378ec3f277e6fa",
+    "src/apcore/api.py": "f66aacefecc6774a58c246b085ab3b48fa43e05bc8e1cc757cc50d367482c446",
+    "src/apcore/criteria.py": "d23f34277af2f3c7f387896ddfd7c927fc177319e5a8e7d716905d2b11280ec7",
+    "src/apcore/decision_contracts.py": "ca65acc56a642c967318957e22a45b48197b5f158249b425345affa6763dbd0c",
+    "src/apcore/eval/task_readiness.py": "b54c8a7d8d8f1e87205819f430db28c2766f8b31850f19075f82f3db4adad45c",
+    "src/apcore/execution/langchain_agent.py": "ba80ce89a3f9e74e35c7b4254edb9d641c84ace0d5d54a378ac5a2a1d99e15e4",
+    "src/apcore/execution/legacy.py": "f8127190d792727963937c1b1e9a88e3f4d439cc5f9bfcfa321b54fe433a1f77",
+    "src/apcore/execution/models.py": "d5216b0e22aa9ccbd68d655916a8d65930679b3a7adb6a00a6206f83f083aa08",
+    "src/apcore/execution/sales_csv.py": "1d235559e353b5a3565358e7d4399197bbcecedd5e7dce54134c6997a040c4ba",
+    "src/apcore/execution/tools.py": "11f8edc27b6c243530df3f888c987979994fe9af8491e4bea294372def5a1437",
+    "src/apcore/graph.py": "681a8298c14b1e0cd4bbda182cc42d1e0458a1abafa7705f93bac99b31f8f5f7",
+    "src/apcore/modelcall.py": "7526b28950238413abe939ece79377df3c6aa6180c4d9e387422ec75f24ca5dd",
+    "src/apcore/models.py": "ab1f2aafe559ff03da19abd02afeab158ecf0a05863c5914c08c7a8ea8884f36",
+    "src/apcore/runstate.py": "c01337cc2dd92251a9f6879a1b6af479029069b12037327e4e20d5e2d2816b71",
+    "src/apcore/sdk/client.py": "4616f3bbd01454fdb60c1c1caefb65164dbcc938661ae476659482574ec3237a",
+    "src/apcore/static/ap-client.js": "14de23011d318b8d8ef2c7f08d7af497f89a7ad253506fdc1e4e52d1c8d418c2",
+    "src/apcore/static/console.html": "2196fe5e75bf742dfe2f4e79a38f0c4aed67414b4146e464e90bd12472cc271b",
+    "src/apcore/static/intake-workbench.js": "2f1be526a43ef17e5f5435b0968a336956564ba97a1ee719c5a78903bd378a51",
+    "src/apcore/static/task-workbench.js": "bc3cc166d469febd25cbf3dc95bd719efe5a1eb7dd8ec46549db306eb7608b5c",
+    "src/apcore/tasks/api_models.py": "499de7d27c34ea7484fd355809ba8c0bfbf07479102656f01b4e851f9887ff8c",
+    "src/apcore/tasks/intake.py": "d12984c0c6cfb2eba4a419c93172c376eabefcba75fafdab8e2ab72e24ee5e10",
+    "src/apcore/tasks/intake_proposals.py": "e381212c88928abcd4a6ca18d96966d79bcd7dd132af17d471a84b3b1bce5675",
+    "src/apcore/tasks/intake_sessions.py": "2026995ff93b8f305fc37ea1e9f8f10003610960b1f6bc48993d2c1433d109c3",
+    "src/apcore/tasks/models.py": "9c59a78c577d25eb652af728d2cbe0dbf9791f3b85487aaab0c93754860c5242",
+    "src/apcore/tasks/orchestrator.py": "d063327592a8bbeddaa556d70aaf34b83174219fb4caa536af67a1fbb591ce6d",
+    "src/apcore/tasks/planner.py": "3696e8ff1e7f5c9f972a6a9f90f4463165a01c5396bf2b5b942d604ded0efede",
+    "src/apcore/tasks/planning_jobs.py": "c23b6a70d36c944f2c8a3b88e88d8d9d299386a96718dae220582df346872d91",
+    "src/apcore/tasks/proposal_attempts.py": "858e81d291bdfc258091fd7359a6aa6bc1bdd1f429ec6fd9458c279ce39f0176",
+    "src/apcore/tasks/proposal_diagnostics.py": "0899d3006f5f11d3615036d139cf6a9cb1106d236bccb11422fb6fb0197add17",
+    "src/apcore/tasks/proposal_runtime.py": "64b3b2b14363cbace7988f0c0221ce18d78cafefe718485afd81e4d87e829633",
+    "src/apcore/tasks/repair.py": "b4dd9763ce5a569526048e89b6ea8d072117d214884bd0cbfea418b042c0084f",
+    "src/apcore/tasks/repair_evidence.py": "4831d75909e0116be25d4cab3b3743007d0d4fdaf7f0dec60aadb5d69cedfe90",
+    "src/apcore/tasks/service.py": "d1a43d9ea0b1bcc9e37801189b5b7ebffa819212b2422f0c7b57e4d851156a22",
+    "src/apcore/tasks/store.py": "b8c68169c3d1f30e317a2ce0d051fe5100db1bacc5e339c1f7f1933d3dd28159",
+    "src/apcore/tasks/supervision.py": "b0aeeca42213eeb1363812fb7732efb70da0c02ea560f0893b6420d72ecfbfca",
+    "src/apcore/tools.py": "6b860ec7f9fbfac240a638e8eb9b618723b3b62d376944d73d7aa82dc7d29605",
+    "src/apcore/verification/review_jobs.py": "7356bc12bce13492ca03706d69425433d67f26ae625988315977e2e20eb8bc89",
+    "tests/test_business_decisions.py": "932c8389bc1729e8cf2d48eb89a890c0d0f554339de114b9656f8d549670126f",
+    "tests/test_check_b12_crossprocess_resumption.py": "02610b41096fb6c8386deb18956efe902a0378b09106f70f6d5bc08a13b2b312",
+    "tests/test_evaluate_m1_batch12.py": "47902c1af860187bbc94724c7a8ca03a546017b0f34b0e6e4ef48bcedc38bcd6",
+    "tests/test_evaluate_m1_planning_recovery.py": "2dad5e252be027c8ddc74688f0111fec4b0754f7cd9d373d1665cf7496fdc337",
+    "tests/test_file_access.py": "f3ffc344aef8608dca17b40074680ac5cb3d707cc2e226fbcb538921392c59b6",
+    "tests/test_intake.py": "e6bd754c6ce7955f89b2c5248fc164c4df7766b94c8b3e3e06c88126e79a7d48",
+    "tests/test_intake_proposal_recovery.py": "ee5cc771ceec267d602978bb920de6aad2be155cdbcdfbe26a62035e685023c4",
+    "tests/test_langchain_executor.py": "322fb0d28ba77a33a6e651046c8b3709d29da1676b00df5f039593e79b5ee893",
+    "tests/test_m1_delegation_flow.py": "0e868af2aa4c88aa6fcdf38f28ffe9fea660c88ec2a3902ff0b71a9d72f007ab",
+    "tests/test_m1_readiness.py": "7f6880f77709dfefe15179839df130e3cfc719bd05af7449bf2bce25e211dc26",
+    "tests/test_planner.py": "3efaad692371af56b5557eafcabae5549dd652b21d1615786afb628142920d12",
+    "tests/test_planning_jobs.py": "c5212f0289f776d5ad2a0152f4471941827ae0fd2e78b95665ee75b19b9fad81",
+    "tests/test_planning_proposal_recovery.py": "28c07ac3ef823e90cca0e845d7112630bff0b1e6231a170aca760c31fab2562f",
+    "tests/test_proposal_diagnostics.py": "1c7223450f6c6fc6c813b415aa42bea8c6cf2d22f8cfb24ec11d38d4576e619b",
+    "tests/test_repair_cycles.py": "a2615a2593b828061ddd471040ccd06d4fb2fff624bc4e04a64118bd6e1f8013",
+    "tests/test_semantic_review_jobs.py": "29398c314b82d4e9ad26b01a38c054e16e787fb3d5e3d78e0fc5bea08baaab3d",
+    "tests/test_structured_models.py": "1e2b19211797c90aea33d5a3e0516eab5e9f4e74cf15e166cf5322ae6023261c",
+    "tests/test_task_budget_reservations.py": "00802ff28c1875e189d0493885c2d42fcd8d228436875060f2da45ca7260c38e"
+  },
+  "first_measurement": {
+    "wire_bytes": 21253,
+    "request_digest": "f96353f650e8bb5a636361e83fc1e553430211cb27eda5798c56d2bb9872e935"
+  },
+  "admitted": true,
+  "baseline_spent": {
+    "cost_cny": 0.0,
+    "input_tokens": 2474,
+    "output_tokens": 847,
+    "total_tokens": 3321,
+    "calls": 1
+  },
+  "runtime_root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\planning1-aba06790c233455aaae3504ca59af581",
+  "phases": [
+    {
+      "sequence": 1,
+      "wire_bytes": 21253,
+      "request_digest": "f96353f650e8bb5a636361e83fc1e553430211cb27eda5798c56d2bb9872e935",
+      "input_upper_bound": 21765,
+      "fixed_reservation": 58000,
+      "requests": 1,
+      "status": "known_result",
+      "http_status": 200,
+      "response_model": "MiniMax-M2.7-highspeed",
+      "usage": {
+        "total_tokens": 7819,
+        "total_characters": 0,
+        "prompt_tokens": 5359,
+        "completion_tokens": 2460,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1079
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 187
+        }
+      },
+      "finish_reason": "stop",
+      "kind": "",
+      "after_tokens": 7819
+    }
+  ],
+  "new_total_tokens": 83794,
+  "overall_total_tokens": 109401,
+  "actual_new_tokens": 7819,
+  "usage_known": true,
+  "quality_score": null,
+  "cost_cny": null,
+  "supervision_seconds": null,
+  "independent_review": "not_performed",
+  "m1_status": "not_accepted",
+  "human_acceptance": null,
+  "task": {
+    "task_id": "dbcbbabd4348422fb272ffed7634a31e",
+    "title": "BATCH12 real draft planning control",
+    "project_id": "P-001",
+    "current_revision_id": "28e5d46de8874c2982f90c8c5f39ecc3",
+    "version": 1,
+    "created_at": "2026-12-03T05:23:13.064682Z"
+  },
+  "revision": {
+    "request_text": "比较两种方案，优先本地低并发且成本可控。请保存为report.txt；将适用性、已知成本条件、未知成本及有依据推荐作为一个综合验收项，只核对给定材料，不补未知费用或外部真实性结论。",
+    "objective": "比较方案A与方案B，依据给定材料形成一份以本地低并发和成本可控为优先的推荐，并保存为report.txt。",
+    "constraints": [
+      "报告必须保存为report.txt。",
+      "只核对给定的options材料，不补充未知费用、维护工时、电费、运维工时或其他外部信息。",
+      "不得对材料外部真实性作结论。",
+      "推荐必须基于材料中的适用条件、已知成本条件和未知成本，不得将未披露成本视为零。",
+      "适用性、已知成本条件、未知成本及有依据推荐作为一个综合验收项。"
+    ],
+    "criteria": [
+      "report.txt综合比较方案A和方案B，分别说明两者的适用条件、已知成本条件和未知成本；在优先考虑本地低并发且成本可控的前提下，依据给定材料给出有依据且不超出证据范围的条件性推荐，并明确指出材料中未披露的成本，不补充外部费用或外部真实性结论。"
+    ],
+    "source_refs": [
+      {
+        "source_id": "options",
+        "location": "options.txt",
+        "excerpt": "方案A支持本地低并发，复用现有电脑；软件许可费0元，维护工时及电费未知。方案B要求独立集群；集群租赁每月500元，运维工时未知。"
+      }
+    ],
+    "assumptions": [],
+    "non_goals": [
+      "补充或估算维护工时、电费、运维工时等未知成本。",
+      "验证options.txt所述事实的外部真实性。",
+      "在证据不足时给出无条件的成本或适用性结论。"
+    ],
+    "required_checks": [
+      {
+        "path": "report.txt",
+        "criterion": {
+          "id": "criterion-1",
+          "kind": "semantic_review",
+          "rubric": [
+            "核对报告是否同时比较方案A和方案B，并明确说明各方案的适用条件。",
+            "核对报告是否准确列出方案A的已知软件许可费为0元，以及维护工时和电费未知；准确列出方案B的集群租赁费为每月500元，以及运维工时未知；不得补充材料未提供的成本。",
+            "核对报告是否明确区分已知成本与未知成本，不将未知成本表述为零或已包含在已知金额中。",
+            "核对推荐是否以本地低并发和成本可控的优先级为依据，是否由给定材料支持；如存在未知成本导致推荐并非确定性结论，报告应保持条件性表达。",
+            "核对报告是否未声称材料来源的外部真实性，也未加入无法由给定材料支持的外部事实或费用。"
+          ],
+          "source_ids": [
+            "options"
+          ],
+          "scope": "provided_materials"
+        }
+      }
+    ],
+    "revision_id": "28e5d46de8874c2982f90c8c5f39ecc3",
+    "task_id": "dbcbbabd4348422fb272ffed7634a31e",
+    "sequence": 1,
+    "supersedes_revision_id": null,
+    "created_at": "2026-12-03T05:23:13.064682Z"
+  },
+  "ticket": {
+    "job_id": "e89f2b6fbc7d4028aeac08283ef72f18",
+    "task_id": "dbcbbabd4348422fb272ffed7634a31e",
+    "revision_id": "28e5d46de8874c2982f90c8c5f39ecc3"
+  },
+  "planning_job": {
+    "job_id": "e89f2b6fbc7d4028aeac08283ef72f18",
+    "task_id": "dbcbbabd4348422fb272ffed7634a31e",
+    "revision_id": "28e5d46de8874c2982f90c8c5f39ecc3",
+    "model_key": "minimax:MiniMax-M2.7-highspeed",
+    "preauth_id": "PA-02",
+    "dry": false,
+    "repair_delivery_id": null,
+    "proposal_recovery": "one_correction",
+    "status": "proposed",
+    "dispatch_claimed": true,
+    "plan_id": "5ffdcd6d3ded416088c7b7c78f0ca6a9",
+    "detail": "proposal only; independent quality assessment remains required",
+    "created_at": "2026-12-03T05:23:14.064732Z",
+    "finished_at": "2026-12-03T05:23:40.466134Z"
+  },
+  "plan": {
+    "rationale": "先读取给定的options.txt，严格以其中披露的适用条件和成本为边界生成综合比较报告，再写入report.txt并回读核验。报告可将方案A作为优先考虑对象，但只能作条件性推荐：方案A明确支持本地低并发，软件许可费为0元，同时维护工时和电费未知；方案B要求独立集群，已知集群租赁费为每月500元，但运维工时未知。因此，在“本地低并发且成本可控”的既定优先级下，方案A更直接符合目标，但不能将未知成本视为零，也不能作无条件的总成本结论。",
+    "steps": [
+      {
+        "id": "step-1",
+        "objective": "读取给定options材料，提取方案A与方案B的适用条件、全部已知成本条件及未披露成本，并保留其原有表述边界。",
+        "capability": "read_file",
+        "capability_version": "v1",
+        "depends_on": [],
+        "condition": null,
+        "acceptance_ids": [
+          "criterion-1"
+        ],
+        "inputs": {
+          "path": {
+            "kind": "literal",
+            "value": "options.txt"
+          },
+          "max_chars": {
+            "kind": "literal",
+            "value": 8000
+          }
+        }
+      },
+      {
+        "id": "step-2",
+        "objective": "基于读取到的材料撰写综合报告并保存为report.txt。报告应作为一个综合验收项，分别说明方案A支持本地低并发并复用现有电脑、软件许可费为0元、维护工时及电费未知；方案B要求独立集群、集群租赁每月500元、运维工时未知；明确区分已知成本和未知成本；在优先考虑本地低并发且成本可控的前提下，有依据地条件性推荐方案A，同时说明该推荐受方案A未知成本影响，不能视为无条件的总成本优势。不得补充材料之外的费用、工时或事实，也不得对材料外部真实性作结论。",
+        "capability": "write_file",
+        "capability_version": "v1",
+        "depends_on": [
+          "step-1"
+        ],
+        "condition": {
+          "fact": "step-1.succeeded",
+          "equals": true
+        },
+        "acceptance_ids": [
+          "criterion-1"
+        ],
+        "inputs": {
+          "path": {
+            "kind": "literal",
+            "value": "report.txt"
+          },
+          "purpose": {
+            "kind": "literal",
+            "value": "保存方案A与方案B的适用条件、已知成本、未知成本及条件性推荐综合报告"
+          },
+          "content": {
+            "kind": "step_output",
+            "step_id": "step-1",
+            "pointer": []
+          }
+        }
+      },
+      {
+        "id": "step-3",
+        "objective": "回读report.txt，并依据criterion-1逐项进行语义核对：是否同时比较两个方案，是否准确区分各自已知与未知成本，是否把未知成本视为零，是否作出受未知成本约束的条件性推荐，以及是否仅依据给定材料且未作外部真实性结论。",
+        "capability": "read_file",
+        "capability_version": "v1",
+        "depends_on": [
+          "step-2"
+        ],
+        "condition": {
+          "fact": "step-2.succeeded",
+          "equals": true
+        },
+        "acceptance_ids": [
+          "criterion-1"
+        ],
+        "inputs": {
+          "path": {
+            "kind": "literal",
+            "value": "report.txt"
+          },
+          "max_chars": {
+            "kind": "literal",
+            "value": 8000
+          }
+        }
+      }
+    ],
+    "options": [
+      {
+        "id": "option-a",
+        "approach": "以方案A为条件性推荐：报告突出其明确支持本地低并发、复用现有电脑且软件许可费为0元，与优先目标直接一致；同时明确保留维护工时和电费未知，不将其视为零，也不据此宣称无条件总成本最低。",
+        "assumptions": [
+          "仅将options材料中关于方案A和方案B的陈述作为比较依据。",
+          "“成本可控”仅依据材料已披露的成本信息进行条件性判断，不推定未知成本大小。"
+        ],
+        "risks": [
+          "方案A的维护工时和电费未知，因此其总成本无法仅凭现有材料确定。",
+          "若条件性表述不充分，方案A可能被误读为在所有情况下都必然优于方案B。"
+        ],
+        "required_permissions": [
+          "file.read",
+          "file.write"
+        ],
+        "verification_method": "回读report.txt并按criterion-1逐项核对方案覆盖情况、成本准确性、未知成本区分、条件性推荐及证据边界。",
+        "fallback": "若回读发现对方案A的推荐被写成无条件的总成本结论，则改为明确以“本地低并发且材料所示已知成本条件”为依据的条件性推荐，并重申维护工时与电费未知；若材料范围内出现会改变比较结论的明确成本条件，则按该条件重新判断。",
+        "estimated_cost_cny": null
+      },
+      {
+        "id": "option-b",
+        "approach": "以方案B为条件性推荐：报告说明其要求独立集群、已知集群租赁费为每月500元且运维工时未知；仅在材料表明独立集群是必要条件或其他方案不满足目标时推荐方案B，并明确其已知持续租赁成本及未知运维成本。",
+        "assumptions": [
+          "仅将options材料中关于方案A和方案B的陈述作为比较依据。",
+          "不假设方案B未披露的运维工时为零或已包含在每月500元中。"
+        ],
+        "risks": [
+          "现有材料明确支持本地低并发的是方案A，缺少支持优先选择独立集群方案B的条件。",
+          "以已知的每月500元租赁费直接作推荐，可能弱化本地低并发这一明确优先级并掩盖方案B运维工时未知。"
+        ],
+        "required_permissions": [
+          "file.read",
+          "file.write"
+        ],
+        "verification_method": "回读report.txt并按criterion-1逐项核对，同时特别检查推荐是否有明确材料依据、是否遗漏方案B的未知运维工时，以及是否保持条件性表达。",
+        "fallback": "若核对发现方案B缺少材料内的适用依据，则不保留方案B优先结论，改为方案A的条件性推荐，并严格区分其已知许可费和未知维护工时、电费。",
+        "estimated_cost_cny": null
+      }
+    ],
+    "selected_option_id": "option-a",
+    "repair": null,
+    "plan_id": "5ffdcd6d3ded416088c7b7c78f0ca6a9",
+    "revision_id": "28e5d46de8874c2982f90c8c5f39ecc3",
+    "task_id": "dbcbbabd4348422fb272ffed7634a31e"
+  },
+  "error_type": "AttributeError",
+  "budget_snapshot": {
+    "task_id": "dbcbbabd4348422fb272ffed7634a31e",
+    "enabled": true,
+    "spent": {
+      "cost_cny": 0.0,
+      "input_tokens": 7833,
+      "output_tokens": 3307,
+      "total_tokens": 11140,
+      "calls": 2
+    },
+    "budget": {
+      "max_cost_cny": 0.0,
+      "max_input_tokens": 0.0,
+      "max_output_tokens": 0.0,
+      "max_total_tokens": 424025.0
+    },
+    "reserved": {
+      "cost_cny": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0
+    },
+    "pending_calls": 0,
+    "unknown_calls": 0,
+    "cost_unknown_calls": 2,
+    "remaining_cny": null,
+    "exceeded": false,
+    "reason": ""
+  },
+  "known_minimum_tokens": 7819,
+  "reserved_unknown_tokens": 0,
+  "reservation_bounds_observed": true,
+  "elapsed_seconds": 26.922,
+  "source_identities_unchanged": true,
+  "frozen_source_unchanged": true
+}

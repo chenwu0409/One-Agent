@@ -1,0 +1,82 @@
+{
+  "scope": "P02 initial readonly reference capture; multi-round/Intake/CSV/edit-target support not complete",
+  "runs": [
+    {
+      "path": "P02-ASSOCIATED.xml",
+      "sha256": "7bc79e69aad78a4e447bb87b804a74981a9cac4766a04a6c62d073859e5620b6",
+      "tests": "106",
+      "failures": "0",
+      "errors": "0",
+      "time": "435.407"
+    },
+    {
+      "path": "P02-DELTA.xml",
+      "sha256": "8b913aaff900dba6b9e4e46f27c13a746ca606a91481eef4f7bdf4299969f391",
+      "tests": "48",
+      "failures": "0",
+      "errors": "0",
+      "time": "120.449"
+    },
+    {
+      "path": "P02-PURPOSE.xml",
+      "sha256": "694934c639afb079540f912d5d5f8526fc775b718d2bb1f5b8d15d9c5a1320a9",
+      "tests": "67",
+      "failures": "0",
+      "errors": "0",
+      "time": "205.070"
+    }
+  ],
+  "new_real_model_tokens": 0,
+  "goal_verdict": "not_evaluated",
+  "independent_review": "not_performed",
+  "current_inputs": [
+    {
+      "path": "src/apcore/tasks/planning_context.py",
+      "sha256": "b717ae3c4978d1cc0b4ec365c2d4f4cde96c049a88e5e507882f8ec34c4eeebc"
+    },
+    {
+      "path": "src/apcore/tasks/continuation.py",
+      "sha256": "52996cb8521d4e61ef7d254b029439c8540dd5d6af9651bedc0f72c67a00a0a2"
+    },
+    {
+      "path": "src/apcore/tasks/continuation_models.py",
+      "sha256": "a7b019cef665e28f1e7812eeaab74002dd310ea1ff5593b397b82505b9b39e2b"
+    },
+    {
+      "path": "src/apcore/tasks/planner.py",
+      "sha256": "e7b03a4c4e8509251ab85cf51f7dafadaae4f5517cd2e0e9406114913d395a71"
+    },
+    {
+      "path": "src/apcore/tasks/proposal_attempts.py",
+      "sha256": "d4562eb4f309ebff1c91c60215d21384343c2ed0c4d4e726215d2ea6adb8c4a4"
+    },
+    {
+      "path": "src/apcore/verification/automatic.py",
+      "sha256": "271dc34b2379d63605b3abcb06858fb39bcc925b11133fbc2a13bbe5c7962bf6"
+    },
+    {
+      "path": "src/apcore/verification/delivery.py",
+      "sha256": "93bdfb13326351a2b9cb2a82acc752ba6fecfa1c23218aa6530cbc190ac89cab"
+    },
+    {
+      "path": "src/apcore/verification/automation.py",
+      "sha256": "90d3bc9c888b071321b015937ab760f0304b5a73adc4a19ab78049f878b1d397"
+    },
+    {
+      "path": "src/apcore/verification/code_input.py",
+      "sha256": "4f9d2cd5ef0665f12efcf092ab80cc4153d2547b72ac43293fdf6a630c49b1a4"
+    },
+    {
+      "path": "src/apcore/verification/semantic_input.py",
+      "sha256": "7fc0f17275806b4ff379c5ebd6caeaf9656522b9224af6d26debc56a68ec7232"
+    },
+    {
+      "path": "tests/test_planning_context.py",
+      "sha256": "a26c9cdc5dac4c08399c2c1e6d80a54bd62d2e23b7694a1a92f94ae42d92a1f2"
+    },
+    {
+      "path": "tests/test_task_continuation.py",
+      "sha256": "0f0dfc0b22d73b73fd300ab393ebf21abfdef90db967920851996c6923b50d53"
+    }
+  ]
+}

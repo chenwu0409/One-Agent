@@ -1,0 +1,19 @@
+{
+  "archive": "F:\\projects\\MAEF\\build\\release\\maef-0.1.0-f28-beta.12-win-x64.zip",
+  "archive_sha256": "d749c329618358967d8ca7db7b5190052b1a1dfa2ce8e750c09a5f9fe881994b",
+  "release_root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-maef-release-hc8uydbm\\maef-0.1.0-f28-beta.12-win-x64",
+  "release_entry": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-maef-release-hc8uydbm\\maef-0.1.0-f28-beta.12-win-x64\\bin\\maef.cmd",
+  "version": {
+    "tag": "0.1.0-f28-beta.12",
+    "version": "0.1.0",
+    "built_at": "2026-12-02T03:55:09.008Z",
+    "commit": "4c1b58ea994dec7b1d001a6d45407d3ffcb3c9a6"
+  },
+  "resources_verified": 497,
+  "help_exit_code": 0,
+  "release_files_unchanged": true,
+  "release_file_count": 2950,
+  "real_service_config_read": false,
+  "real_round_started": false,
+  "full_regression_run": false
+}

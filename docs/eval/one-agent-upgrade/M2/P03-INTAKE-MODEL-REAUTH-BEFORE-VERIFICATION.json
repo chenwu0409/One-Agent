@@ -1,0 +1,12 @@
+{
+  "session_id": 16881,
+  "exit_code": 1,
+  "tests": 2,
+  "failures": 2,
+  "errors": 0,
+  "changed_inputs": [],
+  "source_unchanged": true,
+  "seconds": 24.757,
+  "real_model_tokens_added": 0,
+  "result": "Initial and post-lookup model-grant expiry both destroy original pending position; failures retained."
+}

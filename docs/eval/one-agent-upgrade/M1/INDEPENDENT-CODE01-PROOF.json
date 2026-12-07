@@ -1,0 +1,51 @@
+{
+  "reviewer": "/root/m1_goal_review",
+  "date": "2026-12-04",
+  "verdict": "READY_within_declared_M1_scope",
+  "checks": {
+    "same_task_revision_plan_run_job_delivery": true,
+    "plan_unchanged_from_admitted_model_proposal": true,
+    "driver_stop_not_plan_failure": true,
+    "scope_explicit_in_revision": true,
+    "fixed_brand_and_protected_bytes_match": true,
+    "actual_7_reads_2_allowed_writes_with_valid_receipts": true,
+    "private_frozen_scope_manifest_and_actual_bytes": true,
+    "protected_file_not_sent_to_worker": true,
+    "actual_private_capture_consistent": true,
+    "actual_browser_two_observations_and_cleanup": true,
+    "png_matches_actual_capture_and_public_digest": true,
+    "delivery_versions_and_ref_bind_same_check": true,
+    "zero_model_final_and_budget_known": true,
+    "original_runtime_db_unchanged": true
+  },
+  "action_counts": {
+    "read_file_chunk": 7,
+    "write_file": 2
+  },
+  "actual_write_paths": [
+    "login.html",
+    "tests/login.json"
+  ],
+  "identities": {
+    "task_id": "4cff52c4ddad4b9f8ba0d953300bc917",
+    "revision_id": "45b5c1e933454937bab227d84a545fc5",
+    "plan_id": "cc67ca563fa94a6cb804308dafbe34f6",
+    "run_id": "9a8220777a664f00a0af354a18c12fec",
+    "job_id": "9607eff0030b40dfac299a9e60c1657d"
+  },
+  "delivery_id": "d15b41c1c8504919ad92ceec16fd927f",
+  "png_sha256": "ab4b5f96910874acca7a06b401c55a51ecaca75023beaa0801dadd48325045e8",
+  "read_only_database_sha256": "879707d142c520fe308c0aedf38dbb2b6a048a22123cbcf3cf46d71b2fd16334",
+  "sources": {
+    "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M1\\B04-LIVE-CODE01-FINAL.json": "43a19ef4423f2d51e468bc9b9d10044070bb205bd468cc3eb0e2ebcc3312177d",
+    "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M1\\B04-LIVE-CODE01-BOUNDED.json": "d30e50103193dd933336b70a593890f4866b14b2a8e59223a0d0a22255d7391f",
+    "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-181fd39fc38c4f6fb364f9ad6771619d\\runtime\\state\\code-checks\\9607eff0030b40dfac299a9e60c1657d.response.json": "f99f243b53bbb46223711fb1a5827410570b8a3fa23d8886d87f05d19ec8dcb6",
+    "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-181fd39fc38c4f6fb364f9ad6771619d\\CODE01-final-v3-actual.png": "ab4b5f96910874acca7a06b401c55a51ecaca75023beaa0801dadd48325045e8",
+    "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M1\\B04-CODE01-FINAL-PROTOCOL.md": "df535d03e9f1bc0463e6e9b089522300462b8985a5392842b361677863a2bf57"
+  },
+  "limits": [
+    "Not a fresh execution or provider call; reads terminal actual private records only.",
+    "No claim of measured quality/latency/human supervision improvement thresholds or arbitrary-project reliability.",
+    "Whole-repository regression still owned by parent; no human acceptance performed."
+  ]
+}

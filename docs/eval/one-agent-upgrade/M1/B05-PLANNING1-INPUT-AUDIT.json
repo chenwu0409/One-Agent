@@ -1,0 +1,15 @@
+{
+  "status": "semantic_risk_identified_not_execution_result",
+  "plan_id": "5ffdcd6d3ded416088c7b7c78f0ca6a9",
+  "source_report_sha256": "7c2ca0184a1b8bf8957c8e3c56c2c533a9a5039289c3acbd5a64cac92b44c6a7",
+  "finding": "write_file.content references the entire read_file output; no report synthesis capability exists in this plan. A detailed objective does not change direct tool input. Final read_file is not independent semantic verification.",
+  "evidence": [
+    "B05-LIVE-PLANNING1.json plan.steps[1].inputs.content",
+    "src/apcore/tools.py:215",
+    "src/apcore/tools.py:252"
+  ],
+  "provider_requests": 0,
+  "actual_new_tokens": 0,
+  "next": "Freeze faithful execution and original independent semantic Review as a failure-control scenario; retain plan unchanged and observe verification before authorizing bounded repair. Do not claim plan admission proves the goal.",
+  "m1_status": "not_accepted"
+}

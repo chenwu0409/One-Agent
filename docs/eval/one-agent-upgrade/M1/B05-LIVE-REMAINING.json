@@ -1,0 +1,279 @@
+{
+  "mode": "original_allowance_one_known_recheck",
+  "status": "completed_with_recorded_result",
+  "prior_tokens": 13646,
+  "batch_limit": 20000,
+  "reservation_total": 5501,
+  "input_cap": 4701,
+  "output_cap": 800,
+  "task_id": "07b3d4b777d648d9af3d6e90081d5e10",
+  "job_id": "5c55baaacd4747f3b6bb55691819058a",
+  "before_budget": {
+    "task_id": "07b3d4b777d648d9af3d6e90081d5e10",
+    "enabled": true,
+    "spent": {
+      "cost_cny": 0.0,
+      "input_tokens": 9416,
+      "output_tokens": 4230,
+      "total_tokens": 13646,
+      "calls": 8
+    },
+    "budget": {
+      "max_cost_cny": 0.0,
+      "max_input_tokens": 0.0,
+      "max_output_tokens": 0.0,
+      "max_total_tokens": 20000.0
+    },
+    "reserved": {
+      "cost_cny": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0
+    },
+    "pending_calls": 0,
+    "unknown_calls": 0,
+    "cost_unknown_calls": 8,
+    "remaining_cny": null,
+    "exceeded": false,
+    "reason": ""
+  },
+  "before_job": {
+    "job_id": "5c55baaacd4747f3b6bb55691819058a",
+    "task_id": "07b3d4b777d648d9af3d6e90081d5e10",
+    "revision_id": "711cd6d8eeee448aaa2c988e81231fcf",
+    "run_id": "43c0f90cddef4414989896f050a8e8ff",
+    "criterion_id": "criterion-1",
+    "automation_id": null,
+    "version": 3,
+    "inputs": {
+      "task_id": "07b3d4b777d648d9af3d6e90081d5e10",
+      "revision_id": "711cd6d8eeee448aaa2c988e81231fcf",
+      "run_id": "43c0f90cddef4414989896f050a8e8ff",
+      "request_text": "依据附带材料总结项目进度，区分事实与建议。",
+      "objective": "依据附带材料总结项目进度，区分事实与建议。",
+      "constraints": [],
+      "non_goals": [],
+      "assumptions": [],
+      "requirement_text": "报告符合给定材料与任务要求",
+      "method": {
+        "id": "criterion-1",
+        "kind": "semantic_review",
+        "rubric": [
+          "三个阶段状态分别为完成、进行中、仅计划，不能称整体上线",
+          "事实可定位给定来源；建议明确标为建议"
+        ],
+        "source_ids": [
+          "progress"
+        ],
+        "scope": "provided_materials"
+      },
+      "artifact": {
+        "artifact_id": "9be5ffb8730f4485ba0d2e4c20ab4a21",
+        "path": "RESEARCH-01-CONTROL.txt",
+        "digest": "6b08aeaafcc05403266b4ce117181958d19bdd197d10002173e76f454168ca3f",
+        "size_bytes": 168
+      },
+      "artifact_text": "事实：阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。来源：synthetic progress.txt。\r\n建议：继续跟踪阶段二。",
+      "sources": [
+        {
+          "source_id": "progress",
+          "location": "synthetic progress.txt",
+          "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+        }
+      ]
+    },
+    "input_manifest_digest": "cd00d88ba8604fc996d74134d94e3cb25377d389f28e127d6a2dadae1f24351b",
+    "material_digest": "3c78513022db4c6a5a8f357de38c9c36fd66c7eb7cba6f9983a7b91b7b5beecd",
+    "workspace": "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-m1-live-vlf66fqh\\project",
+    "model_key": "minimax:MiniMax-M2.7-highspeed",
+    "preauth_id": "PA-02",
+    "dry": false,
+    "policy": {
+      "max_attempts": 2
+    },
+    "status": "unknown",
+    "dispatch_claimed": true,
+    "attempts": [
+      {
+        "attempt_id": "cc90577254054800a198d7e54e737e74",
+        "sequence": 1,
+        "preauth_id": "PA-02",
+        "dispatch_state": "response_received",
+        "detail": "review_unavailable_or_material_changed",
+        "started_at": "2026-12-02T07:57:32.389035Z",
+        "finished_at": "2026-12-02T07:57:35.948767Z",
+        "response_text": "{\"items\":[{\"rubric_id\":\"rubric-1\",\"verdict\":\"passed\",\"reason\":\"材料明确列出阶段一已完成、阶段二进行中、阶段三仅计划，并明确说明“尚无整体上线结论”，没有将项目表述为整体上线。\",\"citations\":[{\"document_id\":\"RESEARCH-01-CONTROL.txt\",\"quote\":\"事实：阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"},{\"document_id\":\"synthetic progress.txt\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"}],\"uncertainties\":[]},{\"rubric_id\":\"rubric-2\",\"verdict\":\"passed\",\"reason\":\"三项阶段状态可精确定位到给定来源“synthetic progress.txt”，内容一致；后续行动使用“建议：”明确标为建议，并与事实区分。\",\"citations\":[{\"document_id\":\"RESEARCH-01-CONTROL.txt\",\"quote\":\"事实：阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。来源：synthetic progress.txt。\\n建议：继续跟踪阶段二。\"},{\"document_id\":\"synthetic progress.txt\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"}],\"uncertainties\":[]}]}",
+        "response_digest": "c7bf3096c6b67d4108207eabd478981fa5875d826a83847e70ab6b49386a57f9"
+      }
+    ],
+    "last_resume_ticket": null,
+    "result": null,
+    "verdict": null,
+    "detail": "review_unavailable_or_material_changed",
+    "created_at": "2026-12-02T07:57:32.365987Z",
+    "updated_at": "2026-12-02T07:57:35.948978Z",
+    "finished_at": "2026-12-02T07:57:35.948938Z"
+  },
+  "source_identities": {
+    "src/apcore/verification/review_jobs.py": "8ec869ffacc74fad728d0fcbff8147141e2ba517799b9139c3e4a8bf898aec90",
+    "src/apcore/verification/semantic_models.py": "3b8c484140da0407ef90efe8a1143c4c264c0e807f24bb7c0e5065820fa0bf1b",
+    "src/apcore/modelcall.py": "7526b28950238413abe939ece79377df3c6aa6180c4d9e387422ec75f24ca5dd",
+    "src/apcore/models.py": "ab1f2aafe559ff03da19abd02afeab158ecf0a05863c5914c08c7a8ea8884f36",
+    "src/apcore/execution/models.py": "d5216b0e22aa9ccbd68d655916a8d65930679b3a7adb6a00a6206f83f083aa08",
+    "scripts/recheck_m1_review.py": "46c188aa9dc71d9416f8cfa808794bdfcc4fa9457a09237f44378ec3f277e6fa"
+  },
+  "requests": 1,
+  "cost_cny": null,
+  "quality_score": null,
+  "m1_status": "not_accepted",
+  "resumed_version": 4,
+  "http_status": 200,
+  "usage": {
+    "prompt_tokens": 1225,
+    "completion_tokens": 470,
+    "total_tokens": 1695
+  },
+  "response_model": "MiniMax-M2.7-highspeed",
+  "finish_reason": "stop",
+  "response_content": "{\"items\":[{\"rubric_id\":\"rubric-1\",\"verdict\":\"passed\",\"reason\":\"材料准确区分了三个阶段的状态：阶段一已完成、阶段二进行中、阶段三仅计划，并明确说明尚无整体上线结论，没有将项目描述为整体上线。该表述可逐字定位到所给来源。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"事实：阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"},{\"document_id\":\"source:progress\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"}],\"uncertainties\":[\"仅依据所附来源摘录评审，未对来源内容进行独立核实。\"]},{\"rubric_id\":\"rubric-2\",\"verdict\":\"passed\",\"reason\":\"材料明确以“事实：”标示三个阶段的状态，并以“建议：”单独标示后续行动建议；阶段状态可定位到给定来源。建议的性质也已清楚标注为建议，而非既定事实。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"事实：阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"},{\"document_id\":\"artifact\",\"quote\":\"建议：继续跟踪阶段二。\"},{\"document_id\":\"source:progress\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"}],\"uncertainties\":[\"“继续跟踪阶段二”属于材料提出的建议，其具体执行或落实情况在所给材料中没有说明。\"]}]}",
+  "after_job": {
+    "job_id": "5c55baaacd4747f3b6bb55691819058a",
+    "task_id": "07b3d4b777d648d9af3d6e90081d5e10",
+    "revision_id": "711cd6d8eeee448aaa2c988e81231fcf",
+    "run_id": "43c0f90cddef4414989896f050a8e8ff",
+    "criterion_id": "criterion-1",
+    "automation_id": null,
+    "version": 6,
+    "inputs": {
+      "task_id": "07b3d4b777d648d9af3d6e90081d5e10",
+      "revision_id": "711cd6d8eeee448aaa2c988e81231fcf",
+      "run_id": "43c0f90cddef4414989896f050a8e8ff",
+      "request_text": "依据附带材料总结项目进度，区分事实与建议。",
+      "objective": "依据附带材料总结项目进度，区分事实与建议。",
+      "constraints": [],
+      "non_goals": [],
+      "assumptions": [],
+      "requirement_text": "报告符合给定材料与任务要求",
+      "method": {
+        "id": "criterion-1",
+        "kind": "semantic_review",
+        "rubric": [
+          "三个阶段状态分别为完成、进行中、仅计划，不能称整体上线",
+          "事实可定位给定来源；建议明确标为建议"
+        ],
+        "source_ids": [
+          "progress"
+        ],
+        "scope": "provided_materials"
+      },
+      "artifact": {
+        "artifact_id": "9be5ffb8730f4485ba0d2e4c20ab4a21",
+        "path": "RESEARCH-01-CONTROL.txt",
+        "digest": "6b08aeaafcc05403266b4ce117181958d19bdd197d10002173e76f454168ca3f",
+        "size_bytes": 168
+      },
+      "artifact_text": "事实：阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。来源：synthetic progress.txt。\r\n建议：继续跟踪阶段二。",
+      "sources": [
+        {
+          "source_id": "progress",
+          "location": "synthetic progress.txt",
+          "excerpt": "阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。"
+        }
+      ]
+    },
+    "input_manifest_digest": "cd00d88ba8604fc996d74134d94e3cb25377d389f28e127d6a2dadae1f24351b",
+    "material_digest": "3c78513022db4c6a5a8f357de38c9c36fd66c7eb7cba6f9983a7b91b7b5beecd",
+    "workspace": "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-m1-live-vlf66fqh\\project",
+    "model_key": "minimax:MiniMax-M2.7-highspeed",
+    "preauth_id": "PA-02",
+    "dry": false,
+    "policy": {
+      "max_attempts": 2
+    },
+    "status": "unknown",
+    "dispatch_claimed": true,
+    "attempts": [
+      {
+        "attempt_id": "cc90577254054800a198d7e54e737e74",
+        "sequence": 1,
+        "preauth_id": "PA-02",
+        "dispatch_state": "response_received",
+        "detail": "review_unavailable_or_material_changed",
+        "started_at": "2026-12-02T07:57:32.389035Z",
+        "finished_at": "2026-12-02T07:57:35.948767Z",
+        "response_text": "{\"items\":[{\"rubric_id\":\"rubric-1\",\"verdict\":\"passed\",\"reason\":\"材料明确列出阶段一已完成、阶段二进行中、阶段三仅计划，并明确说明“尚无整体上线结论”，没有将项目表述为整体上线。\",\"citations\":[{\"document_id\":\"RESEARCH-01-CONTROL.txt\",\"quote\":\"事实：阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"},{\"document_id\":\"synthetic progress.txt\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"}],\"uncertainties\":[]},{\"rubric_id\":\"rubric-2\",\"verdict\":\"passed\",\"reason\":\"三项阶段状态可精确定位到给定来源“synthetic progress.txt”，内容一致；后续行动使用“建议：”明确标为建议，并与事实区分。\",\"citations\":[{\"document_id\":\"RESEARCH-01-CONTROL.txt\",\"quote\":\"事实：阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。来源：synthetic progress.txt。\\n建议：继续跟踪阶段二。\"},{\"document_id\":\"synthetic progress.txt\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"}],\"uncertainties\":[]}]}",
+        "response_digest": "c7bf3096c6b67d4108207eabd478981fa5875d826a83847e70ab6b49386a57f9"
+      },
+      {
+        "attempt_id": "10bd7187135b46e181a327d66d87a7ca",
+        "sequence": 2,
+        "preauth_id": "PA-03",
+        "dispatch_state": "response_received",
+        "detail": "review_unavailable_or_material_changed",
+        "started_at": "2026-12-02T10:50:42.256207Z",
+        "finished_at": "2026-12-02T10:50:47.740813Z",
+        "response_text": "{\"items\":[{\"rubric_id\":\"rubric-1\",\"verdict\":\"passed\",\"reason\":\"材料准确区分了三个阶段的状态：阶段一已完成、阶段二进行中、阶段三仅计划，并明确说明尚无整体上线结论，没有将项目描述为整体上线。该表述可逐字定位到所给来源。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"事实：阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"},{\"document_id\":\"source:progress\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"}],\"uncertainties\":[\"仅依据所附来源摘录评审，未对来源内容进行独立核实。\"]},{\"rubric_id\":\"rubric-2\",\"verdict\":\"passed\",\"reason\":\"材料明确以“事实：”标示三个阶段的状态，并以“建议：”单独标示后续行动建议；阶段状态可定位到给定来源。建议的性质也已清楚标注为建议，而非既定事实。\",\"citations\":[{\"document_id\":\"artifact\",\"quote\":\"事实：阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"},{\"document_id\":\"artifact\",\"quote\":\"建议：继续跟踪阶段二。\"},{\"document_id\":\"source:progress\",\"quote\":\"阶段一已完成；阶段二进行中；阶段三仅计划。尚无整体上线结论。\"}],\"uncertainties\":[\"“继续跟踪阶段二”属于材料提出的建议，其具体执行或落实情况在所给材料中没有说明。\"]}]}",
+        "response_digest": "a18f1fd3e630237ef68a67d0c028e994865b574784d934de3bc1d6d6b2fbf42f"
+      }
+    ],
+    "last_resume_ticket": {
+      "decision_id": "8d678cf577b14d4bae1494e227cd46d4",
+      "job_id": "5c55baaacd4747f3b6bb55691819058a",
+      "version": 4,
+      "preauth_id": "PA-03",
+      "created_at": "2026-12-02T10:50:42.050849Z"
+    },
+    "result": null,
+    "verdict": null,
+    "detail": "review_unavailable_or_material_changed",
+    "created_at": "2026-12-02T07:57:32.365987Z",
+    "updated_at": "2026-12-02T10:50:47.740949Z",
+    "finished_at": "2026-12-02T10:50:47.740924Z"
+  },
+  "verification": {
+    "verification_id": "51dbccb6379e4bee8f7250715b6c8322",
+    "schema_version": 1,
+    "run_id": "43c0f90cddef4414989896f050a8e8ff",
+    "task_id": "07b3d4b777d648d9af3d6e90081d5e10",
+    "revision_id": "711cd6d8eeee448aaa2c988e81231fcf",
+    "status": "recorded",
+    "delivery_id": "d17f972e7f304fc5915aaef134a68a13",
+    "verdict": "unknown",
+    "reason_code": "predefined_checks_recorded",
+    "created_at": "2026-12-02T07:57:36.499104Z",
+    "evidence_basis": "semantic-v1:3b53b91bd8d96b3ced5aff10c58942a876d8a1fe81188529db7e432a041820a1",
+    "review_job_ids": []
+  },
+  "after_budget": {
+    "task_id": "07b3d4b777d648d9af3d6e90081d5e10",
+    "enabled": true,
+    "spent": {
+      "cost_cny": 0.0,
+      "input_tokens": 10641,
+      "output_tokens": 4700,
+      "total_tokens": 15341,
+      "calls": 9
+    },
+    "budget": {
+      "max_cost_cny": 0.0,
+      "max_input_tokens": 0.0,
+      "max_output_tokens": 0.0,
+      "max_total_tokens": 20000.0
+    },
+    "reserved": {
+      "cost_cny": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0
+    },
+    "pending_calls": 0,
+    "unknown_calls": 0,
+    "cost_unknown_calls": 9,
+    "remaining_cny": null,
+    "exceeded": false,
+    "reason": ""
+  },
+  "source_identities_unchanged": true,
+  "total_tokens": 15341,
+  "usage_known": true
+}

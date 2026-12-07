@@ -1,0 +1,27 @@
+{
+  "mode": "independent_offline_synthetic_checker_control",
+  "checks": {
+    "gateway_rejects_disallowed_write": {
+      "passed": true,
+      "run_status": "recovering",
+      "calls_used": 1,
+      "unrelated": "untouched"
+    },
+    "changed_protected_file_fails": {
+      "passed": true,
+      "before": "passed",
+      "after": "failed",
+      "old_acceptance_rejected": true,
+      "old_delivery_unchanged": true,
+      "checker_version": "protected-files-v1"
+    }
+  },
+  "workspace": "C:\\Users\\<user>\\Documents\\Codex\\m1-review-scope-v3-ggcs1qnh",
+  "source_identities": {
+    "src/apcore/code_check_contracts.py": "48268045d5aada9f7ec8293924647ca97fd907d14f3ed5b89b2d36431b9324d4",
+    "src/apcore/execution/tools.py": "fdfcd7924ae9be7e18c791fabea6401df4da7ee87aad6c7558b445c73f4ddbcd",
+    "src/apcore/verification/code_evidence.py": "fa95f1d199dd45bbf401b900bc6a3188153ed5ffd4dd30574a67eb81d99a99af",
+    "src/apcore/verification/code_models.py": "c10d6df1192213a227d4c582e055264aa255362617bd3d65cbe605a3611393d7"
+  },
+  "source_unchanged": true
+}

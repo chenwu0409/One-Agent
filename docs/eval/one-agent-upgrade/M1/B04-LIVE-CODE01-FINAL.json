@@ -1,0 +1,221 @@
+{
+  "status": "recorded_passed",
+  "source_report": "B04-LIVE-CODE01-BOUNDED.json",
+  "runtime_root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-181fd39fc38c4f6fb364f9ad6771619d",
+  "task_id": "4cff52c4ddad4b9f8ba0d953300bc917",
+  "revision_id": "45b5c1e933454937bab227d84a545fc5",
+  "plan_id": "cc67ca563fa94a6cb804308dafbe34f6",
+  "provider_requests": 0,
+  "actual_new_tokens": 0,
+  "current_total_tokens": 228109,
+  "human_acceptance": null,
+  "m1_status": "not_accepted",
+  "run_id": "9a8220777a664f00a0af354a18c12fec",
+  "run": {
+    "run_id": "9a8220777a664f00a0af354a18c12fec",
+    "task_id": "4cff52c4ddad4b9f8ba0d953300bc917",
+    "revision_id": "45b5c1e933454937bab227d84a545fc5",
+    "executor_version": "plan-v1",
+    "checkpoint_key": "73f0616717d34795a5becf2925ea5e42",
+    "status": "ended",
+    "version": 4,
+    "created_at": "2026-12-04T00:18:03.260748Z",
+    "execution_config": {
+      "model_key": "none",
+      "preauth_id": "PA-04",
+      "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-181fd39fc38c4f6fb364f9ad6771619d\\CODE-01",
+      "dry": false,
+      "tool_names": [
+        "read_file_chunk",
+        "write_file"
+      ]
+    },
+    "plan_id": "cc67ca563fa94a6cb804308dafbe34f6",
+    "problem": null
+  },
+  "job_id": "9607eff0030b40dfac299a9e60c1657d",
+  "job": {
+    "job_id": "9607eff0030b40dfac299a9e60c1657d",
+    "task_id": "4cff52c4ddad4b9f8ba0d953300bc917",
+    "revision_id": "45b5c1e933454937bab227d84a545fc5",
+    "run_id": "9a8220777a664f00a0af354a18c12fec",
+    "criterion_id": "criterion-1",
+    "version": 4,
+    "profile": "login-brand-regression-v1",
+    "input_manifest_digest": "6c052bfc9db16577851930980036ec52d240ba5877660d710ec3ea227380afea",
+    "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007",
+    "preauth_id": "PA-05",
+    "status": "checked",
+    "dispatch_claimed": true,
+    "cancel_requested": false,
+    "reservation_id": "RS-0014",
+    "result": {
+      "verdict": "passed",
+      "reason": "checks_recorded",
+      "tests_run": 2,
+      "failed_count": 0,
+      "observations": [
+        {
+          "name": "rendered-login-brand",
+          "passed": true,
+          "detail": "expected=rgb(0, 102, 204); actual=rgb(0, 102, 204)"
+        },
+        {
+          "name": "authored-login-regression",
+          "passed": true,
+          "detail": "expected=rgb(0, 102, 204); actual=rgb(0, 102, 204)"
+        }
+      ],
+      "result_digest": "2ff052094721a21a7c9f010d88db80b64029b49e4c1eb6d9f79b574a615007b9",
+      "stdout_digest": "2eb83aad15504906de205ed7d740c4b16bf5930762e6d9f28bbdef05e387926c",
+      "stderr_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "screenshot_digest": "ab4b5f96910874acca7a06b401c55a51ecaca75023beaa0801dadd48325045e8",
+      "browser_version": "159.0.8154.6",
+      "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007"
+    },
+    "detail": "checks_recorded",
+    "created_at": "2026-12-04T00:18:04.673210Z",
+    "updated_at": "2026-12-04T00:18:11.039668Z",
+    "finished_at": "2026-12-04T00:18:11.039668Z"
+  },
+  "verification": {
+    "verification_id": "eaecd0c706cf4476b4c5676e05e7c970",
+    "schema_version": 1,
+    "run_id": "9a8220777a664f00a0af354a18c12fec",
+    "task_id": "4cff52c4ddad4b9f8ba0d953300bc917",
+    "revision_id": "45b5c1e933454937bab227d84a545fc5",
+    "status": "recorded",
+    "delivery_id": "d15b41c1c8504919ad92ceec16fd927f",
+    "verdict": "passed",
+    "reason_code": "predefined_checks_recorded",
+    "created_at": "2026-12-04T00:18:13.659196Z",
+    "evidence_basis": "material-v1:580154f39588e2a397adefdcbbc048113e6b332c3dae1b80fddaf292f2021346",
+    "review_job_ids": []
+  },
+  "delivery": {
+    "delivery_id": "d15b41c1c8504919ad92ceec16fd927f",
+    "task_id": "4cff52c4ddad4b9f8ba0d953300bc917",
+    "revision_id": "45b5c1e933454937bab227d84a545fc5",
+    "run_id": "9a8220777a664f00a0af354a18c12fec",
+    "artifacts": [
+      {
+        "artifact_id": "7dfef63364db4454a4c50e1418b55171",
+        "path": "login.html",
+        "digest": "c9fbd24f20c08e748e13ef7f078f7675cd0587b02ec52677bfca2d008b36e102",
+        "size_bytes": 111
+      }
+    ],
+    "specs": [
+      {
+        "path": "login.html",
+        "criteria": [
+          {
+            "id": "criterion-1",
+            "kind": "isolated_project_check",
+            "profile": "login-brand-regression-v1",
+            "support_files": [
+              {
+                "path": "brand.json",
+                "expected_digest": "daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635"
+              }
+            ],
+            "regression_test_path": "tests/login.json",
+            "preserved_files": [
+              {
+                "path": "unrelated.html",
+                "expected_digest": "9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb"
+              }
+            ],
+            "allowed_write_paths": [
+              "login.html",
+              "tests/login.json"
+            ]
+          }
+        ]
+      }
+    ],
+    "checks": [
+      {
+        "criterion_id": "criterion-1",
+        "artifact_id": "7dfef63364db4454a4c50e1418b55171",
+        "artifact_digest": "c9fbd24f20c08e748e13ef7f078f7675cd0587b02ec52677bfca2d008b36e102",
+        "checker_version": "isolated-project-v1",
+        "verdict": "passed",
+        "detail": "independent isolated login-brand-regression-v1; tests=2; rendered-login-brand=passed: expected=rgb(0, 102, 204); actual=rgb(0, 102, 204); authored-login-regression=passed: expected=rgb(0, 102, 204); actual=rgb(0, 102, 204)",
+        "input_artifacts": [
+          {
+            "artifact_id": "f6841a6d8b084ba490334017b8dd0cc5",
+            "path": "brand.json",
+            "digest": "daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635",
+            "size_bytes": 33
+          },
+          {
+            "artifact_id": "6503ebb11ce94d10bcdf70802416054a",
+            "path": "tests/login.json",
+            "digest": "ab6d5ed43f0026278540573220efa7f936992f92d16cc2e13816b3340d3d6a7b",
+            "size_bytes": 97
+          },
+          {
+            "artifact_id": "cace0e258b9d4bccb9acab59f000090d",
+            "path": "unrelated.html",
+            "digest": "9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb",
+            "size_bytes": 41
+          }
+        ],
+        "semantic_evidence": null,
+        "code_evidence": {
+          "job_id": "9607eff0030b40dfac299a9e60c1657d",
+          "input_manifest_digest": "6c052bfc9db16577851930980036ec52d240ba5877660d710ec3ea227380afea",
+          "result_digest": "2ff052094721a21a7c9f010d88db80b64029b49e4c1eb6d9f79b574a615007b9",
+          "checker_version": "login-brand-regression-v1@55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007"
+        }
+      }
+    ],
+    "requirements": [
+      "login.html 中 #login-submit 的实际背景色为 rgb(0, 102, 204)，tests/login.json 为规定的声明式 JSON 且可执行通过；固定 Chromium 检查同时输出截图，并且除 login.html 与 tests/login.json 外没有任何文件被修改，unrelated.html 保持指定摘要不变，brand.json 作为唯一支持文件保持固定 SHA。"
+    ],
+    "manifest_digest": "5df4f1080fea55bf757625ac074c6f4b1a214199e997688f22185461f08f1106",
+    "check_basis": "revision_bound"
+  },
+  "screenshot_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-181fd39fc38c4f6fb364f9ad6771619d\\CODE01-final-v3-actual.png",
+  "after": {
+    "brand.json": "daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635",
+    "login.html": "c9fbd24f20c08e748e13ef7f078f7675cd0587b02ec52677bfca2d008b36e102",
+    "unrelated.html": "9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb",
+    "tests/login.json": "ab6d5ed43f0026278540573220efa7f936992f92d16cc2e13816b3340d3d6a7b"
+  },
+  "unrelated_and_brand_unchanged": true,
+  "only_allowed_changes": true,
+  "actual_target_changed": true,
+  "source_unchanged": true,
+  "budget_snapshot": {
+    "task_id": "4cff52c4ddad4b9f8ba0d953300bc917",
+    "enabled": true,
+    "spent": {
+      "cost_cny": 0.0,
+      "input_tokens": 21039,
+      "output_tokens": 15023,
+      "total_tokens": 36062,
+      "calls": 4
+    },
+    "budget": {
+      "max_cost_cny": 0.0,
+      "max_input_tokens": 0.0,
+      "max_output_tokens": 0.0,
+      "max_total_tokens": 307953.0
+    },
+    "reserved": {
+      "cost_cny": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0
+    },
+    "pending_calls": 0,
+    "unknown_calls": 0,
+    "cost_unknown_calls": 4,
+    "remaining_cny": null,
+    "exceeded": false,
+    "reason": ""
+  },
+  "token_spend_unchanged": true
+}

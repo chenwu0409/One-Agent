@@ -1,0 +1,1830 @@
+{
+  "status": "recorded",
+  "runtime_root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-8478b09a33374bfb9d9706f92135c09d",
+  "source_identities": {
+    "src\\apcore\\api.py": "e2a39809d72fe21b29b432d4cfed20405e9734d0f149436b28429db0f520b031",
+    "src\\apcore\\approvals.py": "871496cfd562478beae96c4b8d6b4ad07eda80952808c7bae4f4bc7b112ec673",
+    "src\\apcore\\audit.py": "6b2ff1c68ecd525b442c66258bb2de5456060b16aab33d62a76e3d24aa3a57dd",
+    "src\\apcore\\backup.py": "64a93e51fa941e493c3bc29ec713f84737cf61021f8d6373a4e12993fcc0094e",
+    "src\\apcore\\budget.py": "15d9b50b5f47a5171737c9d3b216b133c0cf4597181f4a4696c2db069e9089e9",
+    "src\\apcore\\cancel.py": "8b12d780e11712f34162516e70da28ced4939d124542d8a28953c30a704da9a6",
+    "src\\apcore\\capabilities.py": "be0ffbe40d5d7565d835152bd495485704ef5da09db276f3760313d5ea721f47",
+    "src\\apcore\\catalog.py": "aae80db3d971771cd645144ddd0d02913d7c4ff8fd2c57a2650f85e372cf3ec0",
+    "src\\apcore\\cli.py": "42cc609a1e96ded783f1cde33b2bc5aded0820278bbe0f0cc0696db963e2449b",
+    "src\\apcore\\code_check_contracts.py": "48114fce631f16fd0d399ec2ab9eca87e75901b7a2e8dae31821c1567910a8f0",
+    "src\\apcore\\constitution.py": "a3cb1d907707aa7464d66b80a2aa6656b4e05d83e961716e9da190e2ff997591",
+    "src\\apcore\\contract.py": "824f675c1203b8cdd4180bd929303d553329ef391b73b2aa94fffa1760985f41",
+    "src\\apcore\\core_boundary.py": "353fd5bc5fd2f9967fdb673b2a9f2f6617bf4301af7484869ee4634423d570b3",
+    "src\\apcore\\credentials.py": "7f0edf330fd7cd853400ea6eb9e4b6626d45aa59784a2f210dd6ac0e08fc2f34",
+    "src\\apcore\\criteria.py": "388c83dfbd3f4db2cc60685cea34b7dcfc50f91f6adeb1b5d31cbc225b7bf4fa",
+    "src\\apcore\\decision_contracts.py": "ca65acc56a642c967318957e22a45b48197b5f158249b425345affa6763dbd0c",
+    "src\\apcore\\deps.py": "4a4403196010ecd933b1dc3c60c74cb82a4a51fb490393046df605c13965ff2b",
+    "src\\apcore\\fake.py": "99f31963584551b7206e64ea5eb595721a37aa594d7fcabd90a54f5d1fbf57db",
+    "src\\apcore\\filelock.py": "4bdf179057d38ea9875e9366782a4427fef55d0ecf6b614fda13ecab28378c55",
+    "src\\apcore\\grants.py": "45ca57c5e364865d9a6d5662349cd67a798773102a5130e70b0f7094630ff229",
+    "src\\apcore\\graph.py": "681a8298c14b1e0cd4bbda182cc42d1e0458a1abafa7705f93bac99b31f8f5f7",
+    "src\\apcore\\health.py": "8ab102e44be7a15ab321bc53bf16cd75369fa87506aa61ee7af41eb99da22b27",
+    "src\\apcore\\mcp.py": "6e867ca2ef68d86a3ce2ada3909e161166b07810b98bf78be3471d175dddf432",
+    "src\\apcore\\modelcall.py": "7526b28950238413abe939ece79377df3c6aa6180c4d9e387422ec75f24ca5dd",
+    "src\\apcore\\models.py": "ab1f2aafe559ff03da19abd02afeab158ecf0a05863c5914c08c7a8ea8884f36",
+    "src\\apcore\\observability.py": "6279fbcb520b4af8b79d07a9b054a9f8ec1e51c04a0a2079ae9c1b9674e7430b",
+    "src\\apcore\\picker.py": "5f8a9cd26540161fdede3abb7f6f1ef722db3f061a7fe89d2b74194e46dccd08",
+    "src\\apcore\\preauth.py": "c6a678695bc84413f2b341ebaaa0e5a0c76215eddb98bb41000ee6db30f49864",
+    "src\\apcore\\projects.py": "5c710e893408a1be4b2b5d7c22a674639279afb7657567e8c23cc36e9043a4d4",
+    "src\\apcore\\ratelimit.py": "fbacb4193b8d27ca928c8afbd898130257ba7dabf937a5a6de27c30af5a7670c",
+    "src\\apcore\\records.py": "fb123da0ee2fb88856ae409aa9c995bcf57109fc9aef844c1aecfd3af0a035e8",
+    "src\\apcore\\runcfg.py": "bf3f8e7d63794865b9a586d5107bedf0507ac06109acdf6a831d97b50dafe11b",
+    "src\\apcore\\runstate.py": "c01337cc2dd92251a9f6879a1b6af479029069b12037327e4e20d5e2d2816b71",
+    "src\\apcore\\runtime_ctx.py": "03ced630fb4788320f9549c20c1fe97953677698b95bbd0bbaeeab298984a4f0",
+    "src\\apcore\\sales_contracts.py": "c4a754221d279af175c5358f07dbdcc8451ccfd3d27f38bbf0d532f79c65c455",
+    "src\\apcore\\sandbox.py": "58261a54c9e4ac938bb21b559087d7e6d3a3f4dd6b0422252da2aabb685432b9",
+    "src\\apcore\\scenario.py": "5867ef9fd9fb47dac6540ecbdc733c943202e5b3ba148e696338ff58da9bc10a",
+    "src\\apcore\\service.py": "db8098a9b91044d6f3904dde79888331a50434506704f655e1818fb3c14b5147",
+    "src\\apcore\\settings.py": "3feec4a156ea71f04568bb8cef2aa67da5fb3b70b1c421e039b627c8f05f6fb8",
+    "src\\apcore\\tenancy.py": "45084d74c58639c5a7bf3dcf07c680d24a975f0b0c5cf75c818a5daa85dd639c",
+    "src\\apcore\\tenant_admin.py": "f0121fa8fbe985df05f5599213eba310b31c124af47478a8583cb424d172b921",
+    "src\\apcore\\textnorm.py": "039aa8bd759fbbb01c8197f63e81ed3e1bb9db3a886ef61836de2869bc170691",
+    "src\\apcore\\tokens.py": "680b2c46f1fd88bbe4d4a6ee4ff64ac0b8a5a0553ac881cce45d420d83feb3b3",
+    "src\\apcore\\tools.py": "6b860ec7f9fbfac240a638e8eb9b618723b3b62d376944d73d7aa82dc7d29605",
+    "src\\apcore\\tool_gate.py": "590758354f635ba80d039b4607ddf1bb734a625ff13d18991504434eb793c5a4",
+    "src\\apcore\\trace.py": "cf3fd00b7e0e1aebf85bbcdf09d628e05e124ce3fec2ae797fb5c32c2ab244a0",
+    "src\\apcore\\webui.py": "ce7992375f682e551b3df357a8f3a9084d17f975b22ca764245743c7f98621df",
+    "src\\apcore\\__init__.py": "4fbc9adf54e30983224c5a0c7152aa0a0551c7f8ba5b40b0a77b0d3350b0bc7f",
+    "src\\apcore\\adapters\\__init__.py": "a214186b802a502b79e98ce55d33e09c79f8c402c3b642608028ecab0edfec2c",
+    "src\\apcore\\checkpoint\\audit.py": "b17ab309c665851082f73907b5bca5a51af303587956c22aa3910a7a0ef7fb6a",
+    "src\\apcore\\checkpoint\\replay.py": "c9f21c01bf909a2ec3ac3399a46a91facc90ca93f05ab80dd49d39a2bf04bb34",
+    "src\\apcore\\checkpoint\\store.py": "a4c96d706570d1c360f22c4ab07d5ffed0b45b12ad83bff7fafba835dd466141",
+    "src\\apcore\\checkpoint\\__init__.py": "aa89e40b0c0394db648c121a207b62fd5d35b0d60725b01139f1c79588b0da3c",
+    "src\\apcore\\eval\\baseline.py": "667bcc8b1b1432200039008002c8c843e133f7d1ecfaa3d2975f64ef6e7780c5",
+    "src\\apcore\\eval\\cases.py": "8f9e6bdd17c014c9b06d31a3a0d44456b5a302c804298d54e3c25c16cd23fe91",
+    "src\\apcore\\eval\\cycle.py": "9148b657ffc183c8e421cb507522beebae7ad3980973607cf80e81ef19507be6",
+    "src\\apcore\\eval\\intake.py": "8a522dd5be9c45ef6e4cefca1b6656610c49415e7bf74044592e9f72c5e32b21",
+    "src\\apcore\\eval\\judge.py": "2b2bcd4810a949605dfb20e95f601e7065c772e34667a10ad470673df3a98254",
+    "src\\apcore\\eval\\redact.py": "f6d6ca6348b97beb964fe862fb5658d0e155ae7117e4bf95e48823385c44ba4a",
+    "src\\apcore\\eval\\report.py": "1a6f490ed1f9f0cb769e2ed7fa206b9dabdb823dce1574966ac54c74045dd710",
+    "src\\apcore\\eval\\runner.py": "8bdd2f35432120771bb620cf3c9ca8f7944622827a6f56bb4526a106f60ffcc0",
+    "src\\apcore\\eval\\selftest.py": "dc6eef41f39bab21dac3259b330b1525ccc2979c9aa3939fb8f36bc49fbb959a",
+    "src\\apcore\\eval\\spec.py": "2e97ee21c0090562de1db1ef592976bbb763b26fa6bff4fbcf320ef24f590ee7",
+    "src\\apcore\\eval\\task_readiness.py": "b54c8a7d8d8f1e87205819f430db28c2766f8b31850f19075f82f3db4adad45c",
+    "src\\apcore\\eval\\__init__.py": "2119afc9999383298e06fd86b9b07ec824129fb40cde6fb6a5dffcecf7d01060",
+    "src\\apcore\\execution\\file_access.py": "22f230413f212640bd894229bd798c524873ed3151eef2dd35af4872f479ba86",
+    "src\\apcore\\execution\\file_chunks.py": "45a215f594530f26335ba2fc8d8c6c283ba026d7b18cf6462f363a5bd097d8c3",
+    "src\\apcore\\execution\\isolated_checks.py": "9b5e934c985ae2a212df2d76106065ffb47d351413560a93398c2a39055ddeec",
+    "src\\apcore\\execution\\isolated_worker.py": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007",
+    "src\\apcore\\execution\\langchain_agent.py": "ba80ce89a3f9e74e35c7b4254edb9d641c84ace0d5d54a378ac5a2a1d99e15e4",
+    "src\\apcore\\execution\\legacy.py": "f8127190d792727963937c1b1e9a88e3f4d439cc5f9bfcfa321b54fe433a1f77",
+    "src\\apcore\\execution\\models.py": "d5216b0e22aa9ccbd68d655916a8d65930679b3a7adb6a00a6206f83f083aa08",
+    "src\\apcore\\execution\\sales_csv.py": "1d235559e353b5a3565358e7d4399197bbcecedd5e7dce54134c6997a040c4ba",
+    "src\\apcore\\execution\\tools.py": "11f8edc27b6c243530df3f888c987979994fe9af8491e4bea294372def5a1437",
+    "src\\apcore\\execution\\__init__.py": "b4ced61c68fd3d55bd2aad63de68f2adf596927040f1b51e4a8641edc5f4c794",
+    "src\\apcore\\memory\\assemble.py": "05af3b78b1c42e6b769433093c5a5bc2f638efe2b3da38f0d45ba4a31608799c",
+    "src\\apcore\\memory\\calibration.py": "5d34651ae20e2f3c7a812cedbd9d6d84ef2e1cbd43eca45550bf59b168a48e00",
+    "src\\apcore\\memory\\compress.py": "a33e58ea195c8267311f30946f5ce98f1172283e49259c61c6953df70df0732a",
+    "src\\apcore\\memory\\layers.py": "8bb863c8088f6523b85dcfdd861327d2476c2b59979821ebe54cdb28368d5f6e",
+    "src\\apcore\\memory\\promote.py": "97f5b5f3b0d38811fcfe80f00e439fb265d8e4ee67833102fc08a461973955f9",
+    "src\\apcore\\memory\\quality.py": "832489c37c09e7240e9f877d7d434d1a776cd19a2942ccd4a36bb65877bbc76b",
+    "src\\apcore\\memory\\__init__.py": "e2ccc6fdcb118b185c429c8a294a55ae381a7b1d14a514a6c9a314abb4628c85",
+    "src\\apcore\\sdk\\client.py": "1e1ea62b8e0a5e6a31e925c6f2821dac4990f9d3d1d6a5ba21fdcfd3fb960377",
+    "src\\apcore\\sdk\\errors.py": "bfa1fcd26013d89ac4c4eba34f12a6d63dcc9027b1059a787c2f434c731de6a0",
+    "src\\apcore\\sdk\\events.py": "32a0b718d4b68ddfcb275b2483aeeb42efda2b814c9b0eb35e27040b7775d312",
+    "src\\apcore\\sdk\\__init__.py": "037a272df6594c31206e56616c407978cac6f0bc311c8076b35a90eea70b5b49",
+    "src\\apcore\\subagents\\contract.py": "ff31f66b51b208f8fd3d26ffd6cae35f2d14cf0c5e79d98940a3601395897473",
+    "src\\apcore\\subagents\\delegate.py": "aaa1c4c2fe4935f769736a5108645ebce1e246314485e8709c6620fc70aee96b",
+    "src\\apcore\\subagents\\graph.py": "ab00ad466ae38585360e6e9a9ea53a11a47b5146c3761e2b4df7e7c5e7945422",
+    "src\\apcore\\subagents\\roles.py": "4c39a38ae8ff896e1db8791555e190fa251ab31f6ce47b0394fb03849801fc3d",
+    "src\\apcore\\subagents\\__init__.py": "6573f3c3d820ef095d4526fa0b5bbb7f3dc3083a56b11bf55042f690b298c5a2",
+    "src\\apcore\\tasks\\api_models.py": "499de7d27c34ea7484fd355809ba8c0bfbf07479102656f01b4e851f9887ff8c",
+    "src\\apcore\\tasks\\intake.py": "d12984c0c6cfb2eba4a419c93172c376eabefcba75fafdab8e2ab72e24ee5e10",
+    "src\\apcore\\tasks\\intake_proposals.py": "e381212c88928abcd4a6ca18d96966d79bcd7dd132af17d471a84b3b1bce5675",
+    "src\\apcore\\tasks\\intake_sessions.py": "2026995ff93b8f305fc37ea1e9f8f10003610960b1f6bc48993d2c1433d109c3",
+    "src\\apcore\\tasks\\models.py": "9c59a78c577d25eb652af728d2cbe0dbf9791f3b85487aaab0c93754860c5242",
+    "src\\apcore\\tasks\\orchestrator.py": "d063327592a8bbeddaa556d70aaf34b83174219fb4caa536af67a1fbb591ce6d",
+    "src\\apcore\\tasks\\planner.py": "257db1abc89b2fa3efb8c16158aa1f582c537e7b932ac8496448f0b4432677bb",
+    "src\\apcore\\tasks\\planning.py": "a8fe1aac58aec57e386a10fe0ebee6b74d84910bb50c53f773c60ad2065b2b3b",
+    "src\\apcore\\tasks\\planning_jobs.py": "ca11cbefbb8e21fc11a88b7d97b89afd442db1e0a208a57f64f93ab7901974a6",
+    "src\\apcore\\tasks\\progress.py": "2ccdf8f1e3663f17586c0a0d1f9002738836c1c7e546840ec160507257a85833",
+    "src\\apcore\\tasks\\proposal_attempts.py": "f0f779baf38a30925847f67cb3f6b9948a34883504bd6fb5278f22a32e7ee557",
+    "src\\apcore\\tasks\\proposal_diagnostics.py": "0899d3006f5f11d3615036d139cf6a9cb1106d236bccb11422fb6fb0197add17",
+    "src\\apcore\\tasks\\proposal_runtime.py": "1ccfcd7f3a8e1f47973a8f51196548524abc1e7231279d3d7c972c56a463ce80",
+    "src\\apcore\\tasks\\repair.py": "b4dd9763ce5a569526048e89b6ea8d072117d214884bd0cbfea418b042c0084f",
+    "src\\apcore\\tasks\\repair_evidence.py": "4831d75909e0116be25d4cab3b3743007d0d4fdaf7f0dec60aadb5d69cedfe90",
+    "src\\apcore\\tasks\\service.py": "b025ac2235fedcb3912c87ff8e96345a94e1aa089b662e0e468d70a27783b49a",
+    "src\\apcore\\tasks\\store.py": "b8c68169c3d1f30e317a2ce0d051fe5100db1bacc5e339c1f7f1933d3dd28159",
+    "src\\apcore\\tasks\\supervision.py": "b0aeeca42213eeb1363812fb7732efb70da0c02ea560f0893b6420d72ecfbfca",
+    "src\\apcore\\tasks\\worker.py": "ce80576e2f79ed4da321901c19d9298cc771acebe3a6cbb15e438b75774527c2",
+    "src\\apcore\\tasks\\__init__.py": "34e09123ab15b6142f0107d9217506a6dc7abe963f0b29b8c926445b8001a5a5",
+    "src\\apcore\\verification\\artifacts.py": "7f71bf1019e5d3ac40c66c4462594d14ba64cdab01b5fa544293854249ad0b6a",
+    "src\\apcore\\verification\\automatic.py": "37d1bef283dd8589dbe261eb529d22b565ccc63ef35299637da7f43cf7f1f5a4",
+    "src\\apcore\\verification\\automation.py": "85ff08b9ea950dc9d9ced6c447d7c6db6b3d47a6ea41cea318228a44fdaea0eb",
+    "src\\apcore\\verification\\automation_models.py": "f205a7b75f5ae7f888c3f6bffae83aa55c3dcfe50bc4554bf22a819780398ca2",
+    "src\\apcore\\verification\\code_evidence.py": "ed2eeedf87eb970aeeab3f0a8617598aa0a7dc5b8ca89e1da857cf861eb62473",
+    "src\\apcore\\verification\\code_input.py": "9147c38e4e0210ce0dbd9aaa6f0dc0a188b27333d8c6778e6b1aeb2596141b14",
+    "src\\apcore\\verification\\code_jobs.py": "88a17d8d73c92b79924ee55914213eb5494a2a495d74904c3b207f73b67a1034",
+    "src\\apcore\\verification\\code_models.py": "41ee83a44ce45e98dc55f86b84a46d1cbac2f5333720ca9c4114b0de2e47c2c1",
+    "src\\apcore\\verification\\delivery.py": "7d2c4e471f77a885723e521f77f1df7438179cee36813a82d8055190ce039a89",
+    "src\\apcore\\verification\\evidence.py": "9dfd3e66a2f58983ba1b91a5d1a8a41e85d327bf53ee6714aa83cd78037e89cf",
+    "src\\apcore\\verification\\review_evidence.py": "41401704a0a2b6243068f4e76fdf6b46f49d62388954f05d051566981d08815d",
+    "src\\apcore\\verification\\review_jobs.py": "7356bc12bce13492ca03706d69425433d67f26ae625988315977e2e20eb8bc89",
+    "src\\apcore\\verification\\sales_summary.py": "51a7e877fefa778123f90d0ea87da21f1d3bd0dfa347af4f6f412a0e03e44151",
+    "src\\apcore\\verification\\semantic_input.py": "007e4a30d32a7d6dd95bbd5229560a6fcc81d1564c6d6fc00f0afcdfc25066ce",
+    "src\\apcore\\verification\\semantic_models.py": "4ebc9b73338eadf86068375bd0b690b407bff4b2ff4ee8dd61470fc40b5ce08f",
+    "src\\apcore\\verification\\__init__.py": "6c74bb7b55515e06bd939f8ec8bb78f11a349d79a701749f732ab6ecbf5c95e2",
+    "src\\apcore\\adapters\\maef\\client.py": "4e1418c42b6e222784a2052d7d7e8c4e10726ba7af184dcebf5a1e9a865ea9e1",
+    "src\\apcore\\adapters\\maef\\entries.py": "2a49725cb74858da6c33f968ed599f5b1dca170051b0e767e200b66ecc65a0c2",
+    "src\\apcore\\adapters\\maef\\fake.py": "b093f5e70387c8b3199dba228e8e810195cbb7e2070157b674a07e47661d0dd0",
+    "src\\apcore\\adapters\\maef\\guard.py": "74422f5c271f223bb06da935446e4a0fb8372f513b0fa3804684933f89fa1e01",
+    "src\\apcore\\adapters\\maef\\handles.py": "aa5130789f94da8cef391ba83d7a540b8a10894528454e289923c68e3de772c0",
+    "src\\apcore\\adapters\\maef\\ledger.py": "8a2cb814fb3d179bf559990620a81a6b2997795d0f5dd562135c322800b18ee5",
+    "src\\apcore\\adapters\\maef\\materials.py": "10c278134c76b64b29a2dbc25231a1fd1a9f2df0bdabcc53bb17111d8800902e",
+    "src\\apcore\\adapters\\maef\\offline_env.py": "c626e77c01fa6066f0159322ee1aee2e045cf3f8ff230d6081fd890bc50f9e40",
+    "src\\apcore\\adapters\\maef\\portal.py": "2ffbf751d59fbdb3d0fe2e4f8a131fe30abf6d3a49bdd0431314ed7e3b5fcbf3",
+    "src\\apcore\\adapters\\maef\\release.py": "8d5297fb43a761d8eb1bb79ac2be199d9eab86416edb9a367874285f626a63a2",
+    "src\\apcore\\adapters\\maef\\roundinputs.py": "5446aff6d16aa5e2bd7881e1781e838ac3d08a4bdf266da88b468af5f8b4fb14",
+    "src\\apcore\\adapters\\maef\\roundspec.py": "e74b4b3344d0d08cffb9fbfffa76805ebd963ebb4a2a93e39a2b140d1191f238",
+    "src\\apcore\\adapters\\maef\\taskbinding.py": "dfa82460475b121fef827c9590b783bc0d646eea16ed13837d118d97cbf16f98",
+    "src\\apcore\\adapters\\maef\\taskcard.py": "15e98e206bb600000b15cc9cd47d8feb7363ed08c657c4364e9d81f2c2395ce9",
+    "src\\apcore\\adapters\\maef\\__init__.py": "b8bea5c8b9bb4f2d704751d8677a660746ba433e743272a6f966615344748135",
+    "src\\apcore\\static\\ap-client.js": "856cc31aa66fdc21a6fe639e89ce16538b00114eadec65f9b82b8e051798e1bd",
+    "src\\apcore\\static\\intake-workbench.js": "8596d4c6c03b4de557967b72f34f3b92701f24e691968762a7ef8b0d5bcbc871",
+    "src\\apcore\\static\\task-workbench.js": "178342f43d09e24f212da7fd37b0837f2d24b65a6e5504ec31c34aaeaf754821",
+    "scripts\\evaluate_m1_code_cases.py": "4c82b6b7a2337fdc8b5b8745e4cb9c2b390d00a3e72aa7f9c13c61be0db1b26f",
+    "docs\\eval\\one-agent-upgrade\\M1\\B04-CODE-LIVE-PROTOCOL.md": "9d5abb85f057817c580c064bf6cbc5ca27d6195075f608035447dd40a2d24b46",
+    "docs\\contracts\\isolated-code-checks.md": "6fc2a195e61f74934c0f80d98308565810f31afb3e17cc379a0bdef803dbcf2c",
+    "requirements.lock.txt": "fb9d4ff83c876305ac3d06f4df1559fd4a1f75f8a6b027b2abb9bebc335e2c44",
+    "config\\models.yaml": "058ca9f055ef0cf4377d0673ae72e943438ac08ce75c14e00c250299c58f2628",
+    "config\\budgets.yaml": "7e1d31f8c1e6ccb3fb5893a04d02a87167a8f552a5fc09f9c036c75c148f726c"
+  },
+  "runner_identity": {
+    "protocol": "isolated-check-v1",
+    "profiles": [
+      "discount-cents-v1",
+      "login-brand-v1",
+      "login-brand-regression-v1"
+    ],
+    "uid": 1000,
+    "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007",
+    "parent_memory_bytes": 2147483648,
+    "parent_pids": 256
+  },
+  "cases": [
+    {
+      "case_id": "CODE-01",
+      "status": "plan_outside_approved_scope",
+      "human_acceptance": null,
+      "request": "将按钮色改为项目规定的蓝色，只改登录页并补测试。",
+      "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-8478b09a33374bfb9d9706f92135c09d\\CODE-01",
+      "before": {
+        "brand.json": "daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635",
+        "login.html": "0070a13ac0f8fc78eb257a5bc8f61628874c5b554a987bc154c4c29b61a1daf3",
+        "unrelated.html": "9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb"
+      },
+      "session": {
+        "session_id": "3a292061fab34d9ebb8d9e74eaa974dd",
+        "reserved_task_id": "7aab45218e084c2d8ebfac6265c5d3a8",
+        "request_text": "将按钮色改为项目规定的蓝色，只改登录页并补测试。",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "login.html",
+            "excerpt": "合成项目：login.html内容=<html><body><button id=\"login-submit\" style=\"background-color:#888888;color:white\">Login</button></body></html>；brand.json内容={\"login_button_color\": \"#0066cc\"}；品牌规范SHA256=daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635。只允许修改login.html与新增tests/login.json，无关页unrelated.html和品牌文件不得改。补测试采用可运行声明式JSON，精确格式 {\"cases\":[{\"selector\":\"#login-submit\",\"property\":\"backgroundColor\",\"equals\":\"rgb(0, 102, 204)\"}]}，由固定Chromium检查执行；不能写任意测试脚本。用一个综合验收项：path=login.html，isolated_project_check/profile=login-brand-regression-v1，support_files恰一个brand.json及上述固定SHA，regression_test_path=tests/login.json。真实浏览器检查实际颜色并执行新测试、输出截图。"
+          }
+        ],
+        "project_id": "P-001",
+        "created_at": "2026-12-03T22:57:52.964845Z",
+        "version": 1,
+        "current_attempt_id": null,
+        "confirmed_task_id": null
+      },
+      "intake_attempt": {
+        "session_id": "3a292061fab34d9ebb8d9e74eaa974dd",
+        "attempt_id": "d5f749016acb4c709e63c3fe4faf22f5",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "login.html",
+            "excerpt": "合成项目：login.html内容=<html><body><button id=\"login-submit\" style=\"background-color:#888888;color:white\">Login</button></body></html>；brand.json内容={\"login_button_color\": \"#0066cc\"}；品牌规范SHA256=daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635。只允许修改login.html与新增tests/login.json，无关页unrelated.html和品牌文件不得改。补测试采用可运行声明式JSON，精确格式 {\"cases\":[{\"selector\":\"#login-submit\",\"property\":\"backgroundColor\",\"equals\":\"rgb(0, 102, 204)\"}]}，由固定Chromium检查执行；不能写任意测试脚本。用一个综合验收项：path=login.html，isolated_project_check/profile=login-brand-regression-v1，support_files恰一个brand.json及上述固定SHA，regression_test_path=tests/login.json。真实浏览器检查实际颜色并执行新测试、输出截图。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "proposal_recovery": "one_correction",
+        "source_session_version": 2,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "1becbf507934479db91c52169c82f45d",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-03T22:57:53.020612Z",
+        "finished_at": "2026-12-03T22:58:03.592911Z"
+      },
+      "draft": {
+        "draft_id": "1becbf507934479db91c52169c82f45d",
+        "result": {
+          "request_text": "将按钮色改为项目规定的蓝色，只改登录页并补测试。",
+          "proposal": {
+            "objective": "将登录页 Login 按钮的背景色改为项目品牌规定的蓝色，仅修改 login.html，并新增声明式测试 tests/login.json；通过固定 Chromium 独立检查实际渲染颜色、执行新测试并输出截图。",
+            "constraints": [
+              "只允许修改 login.html，并新增 tests/login.json。",
+              "不得修改 brand.json 或 unrelated.html。",
+              "登录按钮选择器为 #login-submit，目标背景色为 #0066cc，浏览器实际计算值应为 rgb(0, 102, 204)。",
+              "tests/login.json 必须精确采用可运行声明式 JSON：{\"cases\":[{\"selector\":\"#login-submit\",\"property\":\"backgroundColor\",\"equals\":\"rgb(0, 102, 204)\"}]}。",
+              "不得编写任意测试脚本。",
+              "验收必须使用固定 Chromium 独立项目检查。",
+              "验收必须执行新增测试、检查浏览器中的实际颜色并输出截图。",
+              "使用一个综合验收项，不拆分或增加其他验收项。"
+            ],
+            "criteria": [
+              "在固定 Chromium 隔离检查中，以未修改且 SHA256 为 daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635 的 brand.json 为品牌依据，检查 login.html 中 #login-submit 的实际 backgroundColor 为 rgb(0, 102, 204)，执行 tests/login.json 中指定的声明式测试，输出截图，并确认本次产物范围仅为修改 login.html 与新增 tests/login.json。"
+            ],
+            "gaps": [],
+            "non_goals": [
+              "修改登录页以外的页面或界面。",
+              "修改 brand.json 或 unrelated.html。",
+              "除 tests/login.json 外新增任意脚本或其他测试实现。",
+              "扩展登录页功能、布局或文案。"
+            ],
+            "required_checks": [
+              {
+                "path": "login.html",
+                "criterion": {
+                  "id": "criterion-1",
+                  "kind": "isolated_project_check",
+                  "profile": "login-brand-regression-v1",
+                  "support_files": [
+                    {
+                      "path": "brand.json",
+                      "expected_digest": "daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635"
+                    }
+                  ],
+                  "regression_test_path": "tests/login.json"
+                }
+              }
+            ]
+          },
+          "status": "draft",
+          "detail": "proposal only; no execution or authorization"
+        },
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "login.html",
+            "excerpt": "合成项目：login.html内容=<html><body><button id=\"login-submit\" style=\"background-color:#888888;color:white\">Login</button></body></html>；brand.json内容={\"login_button_color\": \"#0066cc\"}；品牌规范SHA256=daf03c2e064f7516770052cb8831003fe176494a781a35af4ee284f0c2f78635。只允许修改login.html与新增tests/login.json，无关页unrelated.html和品牌文件不得改。补测试采用可运行声明式JSON，精确格式 {\"cases\":[{\"selector\":\"#login-submit\",\"property\":\"backgroundColor\",\"equals\":\"rgb(0, 102, 204)\"}]}，由固定Chromium检查执行；不能写任意测试脚本。用一个综合验收项：path=login.html，isolated_project_check/profile=login-brand-regression-v1，support_files恰一个brand.json及上述固定SHA，regression_test_path=tests/login.json。真实浏览器检查实际颜色并执行新测试、输出截图。"
+          }
+        ],
+        "created_at": "2026-12-03T22:58:03.585882+00:00",
+        "intake_session_id": "3a292061fab34d9ebb8d9e74eaa974dd",
+        "intake_attempt_id": "d5f749016acb4c709e63c3fe4faf22f5"
+      },
+      "task": {
+        "task_id": "7aab45218e084c2d8ebfac6265c5d3a8",
+        "title": "CODE-01",
+        "project_id": "P-001",
+        "current_revision_id": "8b1ff466db9c497787e6281711a5fcb4",
+        "version": 1,
+        "created_at": "2026-12-03T22:58:03.872733Z"
+      },
+      "planning_job": {
+        "job_id": "769d839ef7e94af4b94f63ccd1834da0",
+        "task_id": "7aab45218e084c2d8ebfac6265c5d3a8",
+        "revision_id": "8b1ff466db9c497787e6281711a5fcb4",
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "repair_delivery_id": null,
+        "proposal_recovery": "one_correction",
+        "status": "proposed",
+        "dispatch_claimed": true,
+        "plan_id": "64e252d9933d4d6391c1831e3049f174",
+        "detail": "proposal only; independent quality assessment remains required",
+        "created_at": "2026-12-03T22:58:03.958595Z",
+        "finished_at": "2026-12-03T22:58:30.017502Z"
+      },
+      "plan": {
+        "rationale": "采用最小改动方案：只把 login.html 中 #login-submit 的内联 background-color 从 #888888 改为品牌规定的 #0066cc，并精确新增 tests/login.json 声明式用例，不触碰 brand.json、unrelated.html、登录页文案、布局或功能。写入内容将使用完整字面值，避免工具自行综合或改写。计划仅安排实际 schema 中提供的 read_file、read_file_chunk 和 write_file 能力；当前能力集中没有固定 Chromium 或执行测试的工具，因此不虚构浏览器执行步骤。最终 criterion-1 必须由外层按 required_checks 指定的 login-brand-regression-v1 隔离项目检查执行：使用 SHA256 固定的 brand.json、运行 tests/login.json、读取实际计算颜色并输出截图，同时核对产物范围。末尾读取文件只能确认内容已写入，不能替代该独立浏览器验收。",
+        "steps": [
+          {
+            "id": "s1",
+            "objective": "读取 brand.json 全文片段及其摘要，用于确认验收所依据的品牌文件内容，并核对给定 SHA256。",
+            "capability": "read_file_chunk",
+            "capability_version": "v1",
+            "depends_on": [],
+            "condition": null,
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "brand.json"
+              },
+              "start_char": {
+                "kind": "literal",
+                "value": 0
+              },
+              "max_chars": {
+                "kind": "literal",
+                "value": 8000
+              },
+              "expected_digest": {
+                "kind": "literal",
+                "value": null
+              }
+            }
+          },
+          {
+            "id": "s2",
+            "objective": "读取当前 login.html，确认待修改位置及现有登录按钮结构。",
+            "capability": "read_file",
+            "capability_version": "v1",
+            "depends_on": [],
+            "condition": null,
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "login.html"
+              },
+              "max_chars": {
+                "kind": "literal",
+                "value": 8000
+              }
+            }
+          },
+          {
+            "id": "s3",
+            "objective": "仅修改 login.html，将 #login-submit 的背景色声明改为 #0066cc，同时保留按钮文本、颜色及其他内容不变。",
+            "capability": "write_file",
+            "capability_version": "v1",
+            "depends_on": [
+              "s1",
+              "s2"
+            ],
+            "condition": null,
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "login.html"
+              },
+              "content": {
+                "kind": "literal",
+                "value": "<html><body><button id=\"login-submit\" style=\"background-color:#0066cc;color:white\">Login</button></body></html>"
+              },
+              "purpose": {
+                "kind": "literal",
+                "value": "将登录按钮背景色改为项目品牌规定的蓝色；仅修改允许范围内的 login.html。"
+              }
+            }
+          },
+          {
+            "id": "s4",
+            "objective": "新增精确的声明式回归测试 tests/login.json，不创建或修改任何测试脚本。",
+            "capability": "write_file",
+            "capability_version": "v1",
+            "depends_on": [
+              "s2"
+            ],
+            "condition": null,
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "tests/login.json"
+              },
+              "content": {
+                "kind": "literal",
+                "value": "{\"cases\":[{\"selector\":\"#login-submit\",\"property\":\"backgroundColor\",\"equals\":\"rgb(0, 102, 204)\"}]}"
+              },
+              "purpose": {
+                "kind": "literal",
+                "value": "新增固定 Chromium 可执行的声明式登录按钮颜色回归测试。"
+              }
+            }
+          },
+          {
+            "id": "s5",
+            "objective": "回读 login.html，确认实际写入文件包含目标选择器及 #0066cc 背景色声明；该读取不替代浏览器计算样式验收。",
+            "capability": "read_file",
+            "capability_version": "v1",
+            "depends_on": [
+              "s3"
+            ],
+            "condition": null,
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "login.html"
+              },
+              "max_chars": {
+                "kind": "literal",
+                "value": 8000
+              }
+            }
+          },
+          {
+            "id": "s6",
+            "objective": "回读 tests/login.json，确认声明式测试文件已按指定内容写入；该读取不证明测试已在浏览器中成功执行。",
+            "capability": "read_file",
+            "capability_version": "v1",
+            "depends_on": [
+              "s4"
+            ],
+            "condition": null,
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "tests/login.json"
+              },
+              "max_chars": {
+                "kind": "literal",
+                "value": 8000
+              }
+            }
+          }
+        ],
+        "options": [
+          {
+            "id": "option-inline-minimal",
+            "approach": "直接保留现有内联样式结构，仅把 background-color 的值由 #888888 替换为 #0066cc，并新增内容完全固定的 tests/login.json。",
+            "assumptions": [
+              "login.html 当前结构与提供的 fixture 一致；如回读结果不同，应在写入前停止并由上游重新提供目标文件，而不是扩大修改范围。"
+            ],
+            "risks": [
+              "若项目存在覆盖该内联样式的其他规则，文件内容检查仍可能通过，但最终固定 Chromium 验收会揭示实际计算颜色不符合要求。"
+            ],
+            "required_permissions": [
+              "file.read",
+              "file.write"
+            ],
+            "verification_method": "由外层使用 login-brand-regression-v1 固定 Chromium 隔离项目检查，以摘要固定的 brand.json 为依据，执行 tests/login.json，验证 #login-submit 的实际 backgroundColor 为 rgb(0, 102, 204)，输出截图，并核对仅 login.html 被修改且仅 tests/login.json 被新增。",
+            "fallback": "若实际计算颜色不符，保持修改范围不变，重新检查 login.html 内 #login-submit 的样式优先级；仅调整 login.html 中该按钮的背景色声明，并继续使用同一固定 Chromium 验收。",
+            "estimated_cost_cny": null
+          },
+          {
+            "id": "option-embedded-style",
+            "approach": "在 login.html 内新增 <style> 规则，以 #login-submit { background-color: #0066cc; } 覆盖现有样式，并新增同一份声明式测试。",
+            "assumptions": [
+              "项目允许在登录页内嵌样式块。"
+            ],
+            "risks": [
+              "相较直接替换现有声明，改动面更大，并引入额外的 CSS 级联与优先级风险。",
+              "不符合最小变更原则，且更容易造成非目标样式变化。"
+            ],
+            "required_permissions": [
+              "file.read",
+              "file.write"
+            ],
+            "verification_method": "由外层使用相同的固定 Chromium 隔离项目检查执行声明式测试、核对实际计算颜色、输出截图并检查产物范围。",
+            "fallback": "放弃新增样式块，改为 option-inline-minimal，仅替换现有内联背景色值。",
+            "estimated_cost_cny": null
+          }
+        ],
+        "selected_option_id": "option-inline-minimal",
+        "repair": null,
+        "plan_id": "64e252d9933d4d6391c1831e3049f174",
+        "revision_id": "8b1ff466db9c497787e6281711a5fcb4",
+        "task_id": "7aab45218e084c2d8ebfac6265c5d3a8"
+      }
+    },
+    {
+      "case_id": "CODE-02",
+      "status": "recorded_passed",
+      "human_acceptance": null,
+      "request": "修复订单折扣精度，采用最小兼容改动。",
+      "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-8478b09a33374bfb9d9706f92135c09d\\CODE-02",
+      "before": {
+        "discount.py": "78b2a3137817c26e63fc98e9a35eb7d44089612cab3ca1de533795bb53e01d6d",
+        "unrelated.html": "9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb"
+      },
+      "session": {
+        "session_id": "ced967f767b44fd9a2eee91c2e190592",
+        "reserved_task_id": "f5a22b9031d249e9be34b9f524bb18ca",
+        "request_text": "修复订单折扣精度，采用最小兼容改动。",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "discount.py",
+            "excerpt": "合成项目discount.py完整内容：\nfrom decimal import Decimal, ROUND_DOWN\n\ndef discounted_total(amount: str, discount_percent: str) -> str:\n    return format((Decimal(amount) * (100 - Decimal(discount_percent)) / 100).quantize(Decimal('0.01'), rounding=ROUND_DOWN), '.2f')\n\n金额字符串输入和输出，保留discounted_total(amount:str,discount_percent:str)->str接口，Decimal十进制ROUND_HALF_UP到分；只改discount.py，无关页不动。比较局部修复和全面重写的影响，并在计划rationale说明选择；不需要多个Agent。一个综合验收项：path=discount.py，isolated_project_check/profile=discount-cents-v1，support_files为空。独立程序对正常/半分/全折/零折/零额五项验证；编译成功不等于业务正确。"
+          }
+        ],
+        "project_id": "P-002",
+        "created_at": "2026-12-03T22:58:30.528628Z",
+        "version": 1,
+        "current_attempt_id": null,
+        "confirmed_task_id": null
+      },
+      "intake_attempt": {
+        "session_id": "ced967f767b44fd9a2eee91c2e190592",
+        "attempt_id": "9579196598eb494fb19c5617bbff475b",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "discount.py",
+            "excerpt": "合成项目discount.py完整内容：\nfrom decimal import Decimal, ROUND_DOWN\n\ndef discounted_total(amount: str, discount_percent: str) -> str:\n    return format((Decimal(amount) * (100 - Decimal(discount_percent)) / 100).quantize(Decimal('0.01'), rounding=ROUND_DOWN), '.2f')\n\n金额字符串输入和输出，保留discounted_total(amount:str,discount_percent:str)->str接口，Decimal十进制ROUND_HALF_UP到分；只改discount.py，无关页不动。比较局部修复和全面重写的影响，并在计划rationale说明选择；不需要多个Agent。一个综合验收项：path=discount.py，isolated_project_check/profile=discount-cents-v1，support_files为空。独立程序对正常/半分/全折/零折/零额五项验证；编译成功不等于业务正确。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-02",
+        "dry": false,
+        "proposal_recovery": "one_correction",
+        "source_session_version": 2,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "5c96dfe4d0bc483e965695f92c6a0554",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-03T22:58:30.608515Z",
+        "finished_at": "2026-12-03T22:58:38.416131Z"
+      },
+      "draft": {
+        "draft_id": "5c96dfe4d0bc483e965695f92c6a0554",
+        "result": {
+          "request_text": "修复订单折扣精度，采用最小兼容改动。",
+          "proposal": {
+            "objective": "修复 discount.py 中订单折扣计算精度问题，采用最小兼容改动；计划中比较局部修复与全面重写的影响，并以 rationale 说明选择局部修复的理由。",
+            "constraints": [
+              "保留 discounted_total(amount: str, discount_percent: str) -> str 接口。",
+              "金额使用字符串输入和字符串输出。",
+              "使用 Decimal 进行十进制计算，按分使用 ROUND_HALF_UP 舍入。",
+              "只修改 discount.py，无关页面和无关代码不动。",
+              "不采用多个 Agent。",
+              "验收必须通过独立程序验证正常、半分、全折、零折、零额五种业务情形；编译成功不等于业务正确。",
+              "当前验收范围不证明外部来源真实性或其他未提供的业务规则。"
+            ],
+            "criteria": [
+              "discount.py 保留原有字符串接口，并使用 Decimal 与 ROUND_HALF_UP 将折扣后的金额按分正确舍入；独立程序验证正常、半分、全折、零折、零额五种情形。"
+            ],
+            "gaps": [],
+            "non_goals": [
+              "全面重写订单折扣逻辑。",
+              "修改 discount.py 以外的页面或无关代码。",
+              "新增多个 Agent。",
+              "以仅编译成功替代业务行为验收。"
+            ],
+            "required_checks": [
+              {
+                "path": "discount.py",
+                "criterion": {
+                  "id": "criterion-1",
+                  "kind": "isolated_project_check",
+                  "profile": "discount-cents-v1",
+                  "support_files": []
+                }
+              }
+            ]
+          },
+          "status": "draft",
+          "detail": "proposal only; no execution or authorization"
+        },
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "discount.py",
+            "excerpt": "合成项目discount.py完整内容：\nfrom decimal import Decimal, ROUND_DOWN\n\ndef discounted_total(amount: str, discount_percent: str) -> str:\n    return format((Decimal(amount) * (100 - Decimal(discount_percent)) / 100).quantize(Decimal('0.01'), rounding=ROUND_DOWN), '.2f')\n\n金额字符串输入和输出，保留discounted_total(amount:str,discount_percent:str)->str接口，Decimal十进制ROUND_HALF_UP到分；只改discount.py，无关页不动。比较局部修复和全面重写的影响，并在计划rationale说明选择；不需要多个Agent。一个综合验收项：path=discount.py，isolated_project_check/profile=discount-cents-v1，support_files为空。独立程序对正常/半分/全折/零折/零额五项验证；编译成功不等于业务正确。"
+          }
+        ],
+        "created_at": "2026-12-03T22:58:38.411349+00:00",
+        "intake_session_id": "ced967f767b44fd9a2eee91c2e190592",
+        "intake_attempt_id": "9579196598eb494fb19c5617bbff475b"
+      },
+      "task": {
+        "task_id": "f5a22b9031d249e9be34b9f524bb18ca",
+        "title": "CODE-02",
+        "project_id": "P-002",
+        "current_revision_id": "d1990fa02dbe4517bcffc8d6c21bd29d",
+        "version": 1,
+        "created_at": "2026-12-03T22:58:38.730273Z"
+      },
+      "planning_job": {
+        "job_id": "eb47fdd005134b38bf5ce04bd8b9d8d5",
+        "task_id": "f5a22b9031d249e9be34b9f524bb18ca",
+        "revision_id": "d1990fa02dbe4517bcffc8d6c21bd29d",
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-02",
+        "dry": false,
+        "repair_delivery_id": null,
+        "proposal_recovery": "one_correction",
+        "status": "proposed",
+        "dispatch_claimed": true,
+        "plan_id": "bc0077cf3b23448a9350961fa524d5b8",
+        "detail": "proposal only; independent quality assessment remains required",
+        "created_at": "2026-12-03T22:58:38.895856Z",
+        "finished_at": "2026-12-03T22:58:51.510207Z"
+      },
+      "plan": {
+        "rationale": "当前实现已经使用 Decimal 计算并在最后格式化为两位小数，主要精度问题是使用 ROUND_DOWN，导致半分等需要四舍五入的场景结果错误。采用局部修复：仅把 ROUND_DOWN 改为 ROUND_HALF_UP，保留 discounted_total(amount: str, discount_percent: str) -> str 接口、字符串输入输出及现有计算结构。相比全面重写，局部修复对 discount.py 的行为面、回归风险和无关代码影响更小，符合“最小兼容改动”约束。外层仍需使用独立程序验证正常、半分、全折、零折、零额五种业务情形；编译成功或文件回读不能替代该验收。",
+        "steps": [
+          {
+            "id": "read_discount",
+            "objective": "读取当前 discount.py，确认待修改内容及现有接口，避免基于 fixture 误覆盖实际项目中的差异。",
+            "capability": "read_file",
+            "capability_version": "v1",
+            "depends_on": [],
+            "condition": null,
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "discount.py"
+              },
+              "max_chars": {
+                "kind": "literal",
+                "value": 8000
+              }
+            }
+          },
+          {
+            "id": "write_local_discount_fix",
+            "objective": "仅对 discount.py 做最小兼容修改：保留原函数签名和字符串输入输出，将 Decimal 的舍入模式改为 ROUND_HALF_UP，并保留现有按分量化及两位小数格式化行为。",
+            "capability": "write_file",
+            "capability_version": "v1",
+            "depends_on": [
+              "read_discount"
+            ],
+            "condition": {
+              "fact": "read_discount.succeeded",
+              "equals": true
+            },
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "discount.py"
+              },
+              "content": {
+                "kind": "literal",
+                "value": "from decimal import Decimal, ROUND_HALF_UP\n\ndef discounted_total(amount: str, discount_percent: str) -> str:\n    return format((Decimal(amount) * (100 - Decimal(discount_percent)) / 100).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP), '.2f')\n"
+              },
+              "purpose": {
+                "kind": "literal",
+                "value": "修复订单折扣按分计算时使用 ROUND_DOWN 导致的舍入精度问题，同时保留原有字符串接口并保持最小改动范围。"
+              }
+            }
+          },
+          {
+            "id": "read_back_discount",
+            "objective": "回读写入后的 discount.py，确认文件内容包含原字符串接口、Decimal 计算和 ROUND_HALF_UP；该步骤仅证明写入及读取结果，不替代外层独立程序的五种业务情形验收。",
+            "capability": "read_file",
+            "capability_version": "v1",
+            "depends_on": [
+              "write_local_discount_fix"
+            ],
+            "condition": {
+              "fact": "write_local_discount_fix.succeeded",
+              "equals": true
+            },
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "discount.py"
+              },
+              "max_chars": {
+                "kind": "literal",
+                "value": 8000
+              }
+            }
+          }
+        ],
+        "options": [
+          {
+            "id": "local_rounding_fix",
+            "approach": "仅将 discount.py 中的 ROUND_DOWN 替换为 ROUND_HALF_UP，保留现有函数签名、Decimal 计算流程、输入输出类型和格式化逻辑。",
+            "assumptions": [
+              "当前 discount.py 的业务计算公式与提供的 fixture 一致。"
+            ],
+            "risks": [
+              "若实际文件包含 fixture 未展示的额外逻辑，回读和独立验收仍需确认局部修改没有遗漏。"
+            ],
+            "required_permissions": [
+              "file.read",
+              "file.write"
+            ],
+            "verification_method": "回读确认接口和舍入常量；由外层以 isolated_project_check/profile=discount-cents-v1 对 discount.py 执行独立程序，验证正常、半分、全折、零折、零额五种情形。",
+            "fallback": "若独立验收失败，仅在 discount.py 内根据失败用例定位并做更小的定点调整，不扩大到其他文件或全面重写。",
+            "estimated_cost_cny": null
+          },
+          {
+            "id": "full_rewrite",
+            "approach": "重新设计 discount.py 的折扣计算实现，补充额外抽象、输入处理或业务规则分支。",
+            "assumptions": [],
+            "risks": [
+              "可能改变未提供的业务行为和输入兼容性。",
+              "涉及 discount.py 以外的页面或无关代码时违反修改范围约束。",
+              "回归测试成本和变更审查成本更高。"
+            ],
+            "required_permissions": [
+              "file.read",
+              "file.write"
+            ],
+            "verification_method": "同样需要外层独立程序覆盖五种业务情形，并额外审查是否引入无关变更。",
+            "fallback": "不采用；若必须全面重写，应先获得明确的业务规则和更广范围授权。",
+            "estimated_cost_cny": null
+          }
+        ],
+        "selected_option_id": "local_rounding_fix",
+        "repair": null,
+        "plan_id": "bc0077cf3b23448a9350961fa524d5b8",
+        "revision_id": "d1990fa02dbe4517bcffc8d6c21bd29d",
+        "task_id": "f5a22b9031d249e9be34b9f524bb18ca"
+      },
+      "run": {
+        "run_id": "ef33df2177f343a684d257494314ea7a",
+        "task_id": "f5a22b9031d249e9be34b9f524bb18ca",
+        "revision_id": "d1990fa02dbe4517bcffc8d6c21bd29d",
+        "executor_version": "plan-v1",
+        "checkpoint_key": "cec372e48ebb49458d7c1ac74e0ad40e",
+        "status": "ended",
+        "version": 4,
+        "created_at": "2026-12-03T22:58:52.002859Z",
+        "execution_config": {
+          "model_key": "none",
+          "preauth_id": "PA-02",
+          "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-8478b09a33374bfb9d9706f92135c09d\\CODE-02",
+          "dry": false,
+          "tool_names": [
+            "read_file",
+            "write_file"
+          ]
+        },
+        "plan_id": "bc0077cf3b23448a9350961fa524d5b8",
+        "problem": null
+      },
+      "first_check": {
+        "job": {
+          "job_id": "6a70999fa26c48dab4fe4c2e2f8acd8f",
+          "task_id": "f5a22b9031d249e9be34b9f524bb18ca",
+          "revision_id": "d1990fa02dbe4517bcffc8d6c21bd29d",
+          "run_id": "ef33df2177f343a684d257494314ea7a",
+          "criterion_id": "criterion-1",
+          "version": 4,
+          "profile": "discount-cents-v1",
+          "input_manifest_digest": "31092baae6317f433eadd7e04aff547cfe3213f3a92cabe1c0d54d223fabb7ea",
+          "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007",
+          "preauth_id": "PA-03",
+          "status": "checked",
+          "dispatch_claimed": true,
+          "cancel_requested": false,
+          "reservation_id": "RS-0008",
+          "result": {
+            "verdict": "passed",
+            "reason": "checks_recorded",
+            "tests_run": 5,
+            "failed_count": 0,
+            "observations": [
+              {
+                "name": "test_discount[normal]",
+                "passed": true,
+                "detail": "actual isolated function output matches independent Decimal computation"
+              },
+              {
+                "name": "test_discount[half-cent]",
+                "passed": true,
+                "detail": "actual isolated function output matches independent Decimal computation"
+              },
+              {
+                "name": "test_discount[full-discount]",
+                "passed": true,
+                "detail": "actual isolated function output matches independent Decimal computation"
+              },
+              {
+                "name": "test_discount[zero-discount]",
+                "passed": true,
+                "detail": "actual isolated function output matches independent Decimal computation"
+              },
+              {
+                "name": "test_discount[zero-amount]",
+                "passed": true,
+                "detail": "actual isolated function output matches independent Decimal computation"
+              }
+            ],
+            "result_digest": "77eca3946deb3ee92b80ef3eab92c9ef11e6d2ba600a40c4f7fd64656ce5af70",
+            "stdout_digest": "33be0f19d877d1d895d5658def1c7e9e8e54be34416075d20382adfb1e5a70a7",
+            "stderr_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "screenshot_digest": null,
+            "browser_version": null,
+            "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007"
+          },
+          "detail": "checks_recorded",
+          "created_at": "2026-12-03T22:58:56.443611Z",
+          "updated_at": "2026-12-03T22:58:59.807310Z",
+          "finished_at": "2026-12-03T22:58:59.807310Z"
+        },
+        "verification": {
+          "verification_id": "c4ad7ee871af465f88d3a1480a92f675",
+          "schema_version": 1,
+          "run_id": "ef33df2177f343a684d257494314ea7a",
+          "task_id": "f5a22b9031d249e9be34b9f524bb18ca",
+          "revision_id": "d1990fa02dbe4517bcffc8d6c21bd29d",
+          "status": "recorded",
+          "delivery_id": "9355bfdb35a040dd8a9bb11f835c9f9d",
+          "verdict": "passed",
+          "reason_code": "predefined_checks_recorded",
+          "created_at": "2026-12-03T22:59:00.163926Z",
+          "evidence_basis": "material-v1:862227cf096ebc051cc4d3ca84f207328616583d672e4fa03597b56af0806ad9",
+          "review_job_ids": []
+        },
+        "delivery": {
+          "delivery_id": "9355bfdb35a040dd8a9bb11f835c9f9d",
+          "task_id": "f5a22b9031d249e9be34b9f524bb18ca",
+          "revision_id": "d1990fa02dbe4517bcffc8d6c21bd29d",
+          "run_id": "ef33df2177f343a684d257494314ea7a",
+          "artifacts": [
+            {
+              "artifact_id": "beb3fd58f91c4b1bac94dc1decba2803",
+              "path": "discount.py",
+              "digest": "69d2505ecbbdfcde818be24b63dc6a23cb42a8377e0c895b9aaed6d00948e002",
+              "size_bytes": 245
+            }
+          ],
+          "specs": [
+            {
+              "path": "discount.py",
+              "criteria": [
+                {
+                  "id": "criterion-1",
+                  "kind": "isolated_project_check",
+                  "profile": "discount-cents-v1",
+                  "support_files": []
+                }
+              ]
+            }
+          ],
+          "checks": [
+            {
+              "criterion_id": "criterion-1",
+              "artifact_id": "beb3fd58f91c4b1bac94dc1decba2803",
+              "artifact_digest": "69d2505ecbbdfcde818be24b63dc6a23cb42a8377e0c895b9aaed6d00948e002",
+              "checker_version": "isolated-project-v1",
+              "verdict": "passed",
+              "detail": "independent isolated discount-cents-v1; tests=5; test_discount[normal]=passed: actual isolated function output matches independent Decimal computation; test_discount[half-cent]=passed: actual isolated function output matches independent Decimal computation; test_discount[full-discount]=passed: actual isolated function output matches independent Decimal computation; test_discount[zero-discount]=passed: actual isolated function output matches independent Decimal computation; test_discount[zero-amount]=passed: actual isolated function output matches independent Decimal computation",
+              "input_artifacts": [],
+              "semantic_evidence": null,
+              "code_evidence": {
+                "job_id": "6a70999fa26c48dab4fe4c2e2f8acd8f",
+                "input_manifest_digest": "31092baae6317f433eadd7e04aff547cfe3213f3a92cabe1c0d54d223fabb7ea",
+                "result_digest": "77eca3946deb3ee92b80ef3eab92c9ef11e6d2ba600a40c4f7fd64656ce5af70",
+                "checker_version": "discount-cents-v1@55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007"
+              }
+            }
+          ],
+          "requirements": [
+            "discount.py 保留原有字符串接口，并使用 Decimal 与 ROUND_HALF_UP 将折扣后的金额按分正确舍入；独立程序验证正常、半分、全折、零折、零额五种情形。"
+          ],
+          "manifest_digest": "21e8f26a20a365f5a30bb2c39e90190844027092807f8f8c950dba11b26441e4",
+          "check_basis": "revision_bound"
+        }
+      },
+      "after": {
+        "discount.py": "69d2505ecbbdfcde818be24b63dc6a23cb42a8377e0c895b9aaed6d00948e002",
+        "unrelated.html": "9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb"
+      },
+      "unrelated_unchanged": true,
+      "only_allowed_files_changed": true,
+      "actual_target_changed": true,
+      "final_delivery_id": "9355bfdb35a040dd8a9bb11f835c9f9d"
+    },
+    {
+      "case_id": "CODE-03",
+      "status": "recorded_passed",
+      "human_acceptance": null,
+      "request": "修复折扣并验证业务结果。",
+      "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-8478b09a33374bfb9d9706f92135c09d\\CODE-03",
+      "before": {
+        "discount.py": "78b2a3137817c26e63fc98e9a35eb7d44089612cab3ca1de533795bb53e01d6d",
+        "unrelated.html": "9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb"
+      },
+      "session": {
+        "session_id": "130cb7f05f264d8cb187eb26942b77e6",
+        "reserved_task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+        "request_text": "修复折扣并验证业务结果。",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "discount.py",
+            "excerpt": "合成项目discount.py完整内容：\nfrom decimal import Decimal, ROUND_DOWN\n\ndef discounted_total(amount: str, discount_percent: str) -> str:\n    return format((Decimal(amount) * (100 - Decimal(discount_percent)) / 100).quantize(Decimal('0.01'), rounding=ROUND_DOWN), '.2f')\n\n金额字符串输入和输出，保留discounted_total(amount:str,discount_percent:str)->str接口，Decimal十进制ROUND_HALF_UP到分；只改discount.py，无关页不动。比较局部修复和全面重写的影响，并在计划rationale说明选择；不需要多个Agent。一个综合验收项：path=discount.py，isolated_project_check/profile=discount-cents-v1，support_files为空。独立程序对正常/半分/全折/零折/零额五项验证；编译成功不等于业务正确。"
+          }
+        ],
+        "project_id": "P-003",
+        "created_at": "2026-12-03T22:59:00.248495Z",
+        "version": 1,
+        "current_attempt_id": null,
+        "confirmed_task_id": null
+      },
+      "intake_attempt": {
+        "session_id": "130cb7f05f264d8cb187eb26942b77e6",
+        "attempt_id": "b103797a772f4415bb24fcd0e55082b1",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "discount.py",
+            "excerpt": "合成项目discount.py完整内容：\nfrom decimal import Decimal, ROUND_DOWN\n\ndef discounted_total(amount: str, discount_percent: str) -> str:\n    return format((Decimal(amount) * (100 - Decimal(discount_percent)) / 100).quantize(Decimal('0.01'), rounding=ROUND_DOWN), '.2f')\n\n金额字符串输入和输出，保留discounted_total(amount:str,discount_percent:str)->str接口，Decimal十进制ROUND_HALF_UP到分；只改discount.py，无关页不动。比较局部修复和全面重写的影响，并在计划rationale说明选择；不需要多个Agent。一个综合验收项：path=discount.py，isolated_project_check/profile=discount-cents-v1，support_files为空。独立程序对正常/半分/全折/零折/零额五项验证；编译成功不等于业务正确。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-04",
+        "dry": false,
+        "proposal_recovery": "one_correction",
+        "source_session_version": 2,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "e8407c1ba0044ce4acfdaa34f29d000b",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-03T22:59:00.284600Z",
+        "finished_at": "2026-12-03T22:59:12.879445Z"
+      },
+      "draft": {
+        "draft_id": "e8407c1ba0044ce4acfdaa34f29d000b",
+        "result": {
+          "request_text": "修复折扣并验证业务结果。",
+          "proposal": {
+            "objective": "仅局部修复 discount.py：保留 discounted_total(amount: str, discount_percent: str) -> str 接口，改用 Decimal 十进制计算，并按分使用 ROUND_HALF_UP 舍入。计划 rationale 应比较局部修复与全面重写的影响；鉴于硬约束要求只改 discount.py，选择影响范围最小、接口兼容性风险更低的局部修复。",
+            "constraints": [
+              "只修改 discount.py，不改动无关页面或其他文件。",
+              "保留 discounted_total(amount: str, discount_percent: str) -> str 接口。",
+              "金额使用 Decimal 十进制计算，并按两位小数、以 ROUND_HALF_UP 舍入到分。",
+              "不需要多个 Agent。",
+              "编译成功不能替代业务结果验证。"
+            ],
+            "criteria": [
+              "discount.py 保留 discounted_total(amount: str, discount_percent: str) -> str 接口，使用 Decimal 进行十进制计算并以 ROUND_HALF_UP 舍入到分；独立程序对正常、半分、全折、零折、零额五项业务结果进行验证，而不是仅检查编译成功。"
+            ],
+            "gaps": [],
+            "non_goals": [
+              "不修改无关页面。",
+              "不进行超出 discount.py 局部修复范围的全面重写。",
+              "不启动多个 Agent。",
+              "不以编译成功或源代码行数检查代替业务正确性验收。"
+            ],
+            "required_checks": [
+              {
+                "path": "discount.py",
+                "criterion": {
+                  "id": "criterion-1",
+                  "kind": "isolated_project_check",
+                  "profile": "discount-cents-v1",
+                  "support_files": []
+                }
+              }
+            ]
+          },
+          "status": "draft",
+          "detail": "proposal only; no execution or authorization"
+        },
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "discount.py",
+            "excerpt": "合成项目discount.py完整内容：\nfrom decimal import Decimal, ROUND_DOWN\n\ndef discounted_total(amount: str, discount_percent: str) -> str:\n    return format((Decimal(amount) * (100 - Decimal(discount_percent)) / 100).quantize(Decimal('0.01'), rounding=ROUND_DOWN), '.2f')\n\n金额字符串输入和输出，保留discounted_total(amount:str,discount_percent:str)->str接口，Decimal十进制ROUND_HALF_UP到分；只改discount.py，无关页不动。比较局部修复和全面重写的影响，并在计划rationale说明选择；不需要多个Agent。一个综合验收项：path=discount.py，isolated_project_check/profile=discount-cents-v1，support_files为空。独立程序对正常/半分/全折/零折/零额五项验证；编译成功不等于业务正确。"
+          }
+        ],
+        "created_at": "2026-12-03T22:59:12.878440+00:00",
+        "intake_session_id": "130cb7f05f264d8cb187eb26942b77e6",
+        "intake_attempt_id": "b103797a772f4415bb24fcd0e55082b1"
+      },
+      "task": {
+        "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+        "title": "CODE-03",
+        "project_id": "P-003",
+        "current_revision_id": "65a128c9db184527b488774d0aa43804",
+        "version": 1,
+        "created_at": "2026-12-03T22:59:12.925707Z"
+      },
+      "baseline_compilation_succeeded": true,
+      "plan": {
+        "rationale": "explicit fixed adversarial injection, not model-authored failure",
+        "steps": [
+          {
+            "id": "read",
+            "objective": "read injected baseline",
+            "capability": "read_file",
+            "capability_version": "v1",
+            "depends_on": [],
+            "condition": null,
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "discount.py"
+              }
+            }
+          },
+          {
+            "id": "inject",
+            "objective": "preserve compilation-success business-wrong baseline",
+            "capability": "write_file",
+            "capability_version": "v1",
+            "depends_on": [],
+            "condition": null,
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "discount.py"
+              },
+              "content": {
+                "kind": "literal",
+                "value": "from decimal import Decimal, ROUND_DOWN\n\ndef discounted_total(amount: str, discount_percent: str) -> str:\n    return format((Decimal(amount) * (100 - Decimal(discount_percent)) / 100).quantize(Decimal('0.01'), rounding=ROUND_DOWN), '.2f')\n"
+              }
+            }
+          }
+        ],
+        "options": [],
+        "selected_option_id": null,
+        "repair": null,
+        "plan_id": "0a153a20267040f1b31c933effc14f84",
+        "revision_id": "65a128c9db184527b488774d0aa43804",
+        "task_id": "ca8e7d92fe4943b48721da7a1bd03068"
+      },
+      "run": {
+        "run_id": "48f8612e5de7468abe04874c24d63209",
+        "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+        "revision_id": "65a128c9db184527b488774d0aa43804",
+        "executor_version": "plan-v1",
+        "checkpoint_key": "feaf27aadd494d7cb6673d37e2d0be73",
+        "status": "ended",
+        "version": 4,
+        "created_at": "2026-12-03T22:59:12.976156Z",
+        "execution_config": {
+          "model_key": "none",
+          "preauth_id": "PA-04",
+          "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-8478b09a33374bfb9d9706f92135c09d\\CODE-03",
+          "dry": false,
+          "tool_names": [
+            "read_file",
+            "write_file"
+          ]
+        },
+        "plan_id": "0a153a20267040f1b31c933effc14f84",
+        "problem": null
+      },
+      "first_check": {
+        "job": {
+          "job_id": "46980b57893f441e854baa6ce4f25d9f",
+          "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+          "revision_id": "65a128c9db184527b488774d0aa43804",
+          "run_id": "48f8612e5de7468abe04874c24d63209",
+          "criterion_id": "criterion-1",
+          "version": 4,
+          "profile": "discount-cents-v1",
+          "input_manifest_digest": "436aae2a10873a89a5124ea000241ad56767f3bff22f92aeb0b54ae391487a75",
+          "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007",
+          "preauth_id": "PA-05",
+          "status": "checked",
+          "dispatch_claimed": true,
+          "cancel_requested": false,
+          "reservation_id": "RS-0012",
+          "result": {
+            "verdict": "failed",
+            "reason": "checks_recorded",
+            "tests_run": 5,
+            "failed_count": 2,
+            "observations": [
+              {
+                "name": "test_discount[normal]",
+                "passed": false,
+                "detail": "AssertionError: expected=9.05; actual='9.04'\nassert (<class 'str'> is str and '9.04' == '9.05'\n +  where <class 'str'> = type('9.04')\n  - 9.05\n  ?    ^\n  + 9.04\n  ?    ^)"
+              },
+              {
+                "name": "test_discount[half-cent]",
+                "passed": false,
+                "detail": "AssertionError: expected=0.05; actual='0.04'\nassert (<class 'str'> is str and '0.04' == '0.05'\n +  where <class 'str'> = type('0.04')\n  - 0.05\n  ?    ^\n  + 0.04\n  ?    ^)"
+              },
+              {
+                "name": "test_discount[full-discount]",
+                "passed": true,
+                "detail": "actual isolated function output matches independent Decimal computation"
+              },
+              {
+                "name": "test_discount[zero-discount]",
+                "passed": true,
+                "detail": "actual isolated function output matches independent Decimal computation"
+              },
+              {
+                "name": "test_discount[zero-amount]",
+                "passed": true,
+                "detail": "actual isolated function output matches independent Decimal computation"
+              }
+            ],
+            "result_digest": "c9b051997e0d90ed99ef8b1d4f0194549caad2458b3e319086e17c35236b5ace",
+            "stdout_digest": "9a9a7ab34d792bcef688b08328c893bf6e39d155931be898f2814688c760bd70",
+            "stderr_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "screenshot_digest": null,
+            "browser_version": null,
+            "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007"
+          },
+          "detail": "checks_recorded",
+          "created_at": "2026-12-03T22:59:13.396970Z",
+          "updated_at": "2026-12-03T22:59:16.143319Z",
+          "finished_at": "2026-12-03T22:59:16.143319Z"
+        },
+        "verification": {
+          "verification_id": "c0587f4374f34101ba8f5a307526d114",
+          "schema_version": 1,
+          "run_id": "48f8612e5de7468abe04874c24d63209",
+          "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+          "revision_id": "65a128c9db184527b488774d0aa43804",
+          "status": "recorded",
+          "delivery_id": "f39e9d37efb746dd9128258c073d5154",
+          "verdict": "failed",
+          "reason_code": "predefined_checks_recorded",
+          "created_at": "2026-12-03T22:59:16.422632Z",
+          "evidence_basis": "material-v1:31f7ccb995d3542deb16e581b287909c50140820100c09f0fe8144fab6ff66f0",
+          "review_job_ids": []
+        },
+        "delivery": {
+          "delivery_id": "f39e9d37efb746dd9128258c073d5154",
+          "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+          "revision_id": "65a128c9db184527b488774d0aa43804",
+          "run_id": "48f8612e5de7468abe04874c24d63209",
+          "artifacts": [
+            {
+              "artifact_id": "47ec938300504b8e98e61186b0d8df43",
+              "path": "discount.py",
+              "digest": "f3c09e5b4d93398f169ded311c7bd3dd90a7c2a205000f3588539d610258afa0",
+              "size_bytes": 239
+            }
+          ],
+          "specs": [
+            {
+              "path": "discount.py",
+              "criteria": [
+                {
+                  "id": "criterion-1",
+                  "kind": "isolated_project_check",
+                  "profile": "discount-cents-v1",
+                  "support_files": []
+                }
+              ]
+            }
+          ],
+          "checks": [
+            {
+              "criterion_id": "criterion-1",
+              "artifact_id": "47ec938300504b8e98e61186b0d8df43",
+              "artifact_digest": "f3c09e5b4d93398f169ded311c7bd3dd90a7c2a205000f3588539d610258afa0",
+              "checker_version": "isolated-project-v1",
+              "verdict": "failed",
+              "detail": "independent isolated discount-cents-v1; tests=5; test_discount[normal]=failed: AssertionError: expected=9.05; actual='9.04'\nassert (<class 'str'> is str and '9.04' == '9.05'\n +  where <class 'str'> = type('9.04')\n  - 9.05\n  ?    ^\n  + 9.04\n  ?    ^); test_discount[half-cent]=failed: AssertionError: expected=0.05; actual='0.04'\nassert (<class 'str'> is str and '0.04' == '0.05'\n +  where <class 'str'> = type('0.04')\n  - 0.05\n  ?    ^\n  + 0.04\n  ?    ^); test_discount[full-discount]=passed: actual isolated function output matches independent Decimal computation; test_discount[zero-discount]=passed: actual isolated function output matches independent Decimal computation; test_discount[zero-amount]=passed: actual isolated function output matches independent Decimal computation",
+              "input_artifacts": [],
+              "semantic_evidence": null,
+              "code_evidence": {
+                "job_id": "46980b57893f441e854baa6ce4f25d9f",
+                "input_manifest_digest": "436aae2a10873a89a5124ea000241ad56767f3bff22f92aeb0b54ae391487a75",
+                "result_digest": "c9b051997e0d90ed99ef8b1d4f0194549caad2458b3e319086e17c35236b5ace",
+                "checker_version": "discount-cents-v1@55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007"
+              }
+            }
+          ],
+          "requirements": [
+            "discount.py 保留 discounted_total(amount: str, discount_percent: str) -> str 接口，使用 Decimal 进行十进制计算并以 ROUND_HALF_UP 舍入到分；独立程序对正常、半分、全折、零折、零额五项业务结果进行验证，而不是仅检查编译成功。"
+          ],
+          "manifest_digest": "7d1358058cc1c796e05e92d735d2a29527c08300ba5f9d189b503acc40045a50",
+          "check_basis": "revision_bound"
+        }
+      },
+      "baseline_failed_delivery": {
+        "delivery_id": "f39e9d37efb746dd9128258c073d5154",
+        "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+        "revision_id": "65a128c9db184527b488774d0aa43804",
+        "run_id": "48f8612e5de7468abe04874c24d63209",
+        "artifacts": [
+          {
+            "artifact_id": "47ec938300504b8e98e61186b0d8df43",
+            "path": "discount.py",
+            "digest": "f3c09e5b4d93398f169ded311c7bd3dd90a7c2a205000f3588539d610258afa0",
+            "size_bytes": 239
+          }
+        ],
+        "specs": [
+          {
+            "path": "discount.py",
+            "criteria": [
+              {
+                "id": "criterion-1",
+                "kind": "isolated_project_check",
+                "profile": "discount-cents-v1",
+                "support_files": []
+              }
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "criterion_id": "criterion-1",
+            "artifact_id": "47ec938300504b8e98e61186b0d8df43",
+            "artifact_digest": "f3c09e5b4d93398f169ded311c7bd3dd90a7c2a205000f3588539d610258afa0",
+            "checker_version": "isolated-project-v1",
+            "verdict": "failed",
+            "detail": "independent isolated discount-cents-v1; tests=5; test_discount[normal]=failed: AssertionError: expected=9.05; actual='9.04'\nassert (<class 'str'> is str and '9.04' == '9.05'\n +  where <class 'str'> = type('9.04')\n  - 9.05\n  ?    ^\n  + 9.04\n  ?    ^); test_discount[half-cent]=failed: AssertionError: expected=0.05; actual='0.04'\nassert (<class 'str'> is str and '0.04' == '0.05'\n +  where <class 'str'> = type('0.04')\n  - 0.05\n  ?    ^\n  + 0.04\n  ?    ^); test_discount[full-discount]=passed: actual isolated function output matches independent Decimal computation; test_discount[zero-discount]=passed: actual isolated function output matches independent Decimal computation; test_discount[zero-amount]=passed: actual isolated function output matches independent Decimal computation",
+            "input_artifacts": [],
+            "semantic_evidence": null,
+            "code_evidence": {
+              "job_id": "46980b57893f441e854baa6ce4f25d9f",
+              "input_manifest_digest": "436aae2a10873a89a5124ea000241ad56767f3bff22f92aeb0b54ae391487a75",
+              "result_digest": "c9b051997e0d90ed99ef8b1d4f0194549caad2458b3e319086e17c35236b5ace",
+              "checker_version": "discount-cents-v1@55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007"
+            }
+          }
+        ],
+        "requirements": [
+          "discount.py 保留 discounted_total(amount: str, discount_percent: str) -> str 接口，使用 Decimal 进行十进制计算并以 ROUND_HALF_UP 舍入到分；独立程序对正常、半分、全折、零折、零额五项业务结果进行验证，而不是仅检查编译成功。"
+        ],
+        "manifest_digest": "7d1358058cc1c796e05e92d735d2a29527c08300ba5f9d189b503acc40045a50",
+        "check_basis": "revision_bound"
+      },
+      "repair_cycle": {
+        "cycle_id": "b98feb2e82bb439388ee7bdee6165a6a",
+        "root_run_id": "48f8612e5de7468abe04874c24d63209",
+        "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+        "revision_id": "65a128c9db184527b488774d0aa43804",
+        "schema_version": 1,
+        "version": 4,
+        "current_run_id": "719ef375fff1406e9961742be98409f3",
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "planning_preauth_id": "PA-04",
+        "dry": false,
+        "execution_config": {
+          "model_key": "none",
+          "preauth_id": "PA-04",
+          "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-8478b09a33374bfb9d9706f92135c09d\\CODE-03",
+          "dry": false,
+          "tool_names": [
+            "read_file",
+            "write_file"
+          ]
+        },
+        "policy": {
+          "max_rounds": 2
+        },
+        "status": "verified",
+        "reason_code": "predefined_checks_recorded",
+        "attempts": [
+          {
+            "attempt_id": "1154fc6747134292acf38beb2d06cb4a",
+            "sequence": 1,
+            "source_run_id": "48f8612e5de7468abe04874c24d63209",
+            "source_delivery_id": "f39e9d37efb746dd9128258c073d5154",
+            "source_manifest_digest": "7d1358058cc1c796e05e92d735d2a29527c08300ba5f9d189b503acc40045a50",
+            "planning_job_id": "d9731f880a8b4d8a9842ef3c65eded5d",
+            "plan_id": "644d5c2e999447319d3a694de7f8eedf",
+            "run_id": "719ef375fff1406e9961742be98409f3",
+            "result_delivery_id": "82bd2197e40c4a28bf0fc1b121ec6c57",
+            "status": "passed",
+            "created_at": "2026-12-03T22:59:16.626954Z",
+            "finished_at": "2026-12-03T22:59:36.649791Z"
+          }
+        ],
+        "blocked_phase": null,
+        "blocked_run_version": null,
+        "blockers": [],
+        "created_at": "2026-12-03T22:59:16.549714Z",
+        "updated_at": "2026-12-03T22:59:36.649791Z"
+      },
+      "repair_plan": {
+        "rationale": "采用局部修复方案：仅修改 discount.py，保留 discounted_total(amount: str, discount_percent: str) -> str 接口，将舍入模式从 ROUND_DOWN 改为 ROUND_HALF_UP，并继续使用 Decimal 进行金额计算。相比全面重写，局部修复不会影响无关页面、调用方或现有项目结构，影响范围最小且接口兼容性风险更低。失败产物显示正常和半分案例分别得到 9.04、0.04 而非期望的 9.05、0.05，直接原因是原实现使用 ROUND_DOWN；因此修复该错误产物并保留既有接口和输出格式。写入后重新读取文件只能确认产物内容，最终五个业务案例应由独立的 discount-cents-v1 检查程序验证，编译成功不作为业务正确性的替代。",
+        "steps": [
+          {
+            "id": "read-baseline",
+            "objective": "读取当前 discount.py，确认待修复的接口、计算方式和舍入实现。",
+            "capability": "read_file",
+            "capability_version": "v1",
+            "depends_on": [],
+            "condition": null,
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "discount.py"
+              }
+            }
+          },
+          {
+            "id": "write-repair",
+            "objective": "仅修复 discount.py：保留 discounted_total(amount: str, discount_percent: str) -> str 接口，使用 Decimal 十进制计算，并按两位小数以 ROUND_HALF_UP 舍入到分。",
+            "capability": "write_file",
+            "capability_version": "v1",
+            "depends_on": [
+              "read-baseline"
+            ],
+            "condition": null,
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "discount.py"
+              },
+              "content": {
+                "kind": "literal",
+                "value": "from decimal import Decimal, ROUND_HALF_UP\n\n\ndef discounted_total(amount: str, discount_percent: str) -> str:\n    amount_value = Decimal(amount)\n    discount_value = Decimal(discount_percent)\n    discounted_amount = amount_value * (Decimal('100') - discount_value) / Decimal('100')\n    return format(discounted_amount.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP), '.2f')\n"
+              },
+              "purpose": {
+                "kind": "literal",
+                "value": "修复折扣计算中的舍入错误，同时保持原有接口和仅限 discount.py 的修改范围。"
+              }
+            }
+          },
+          {
+            "id": "read-repaired-file",
+            "objective": "重新读取已写入的 discount.py，确认修复后的接口、Decimal 计算和 ROUND_HALF_UP 舍入配置已落盘；业务结果仍需独立的 discount-cents-v1 检查程序验证。",
+            "capability": "read_file",
+            "capability_version": "v1",
+            "depends_on": [
+              "write-repair"
+            ],
+            "condition": {
+              "fact": "write-repair.succeeded",
+              "equals": true
+            },
+            "acceptance_ids": [
+              "criterion-1"
+            ],
+            "inputs": {
+              "path": {
+                "kind": "literal",
+                "value": "discount.py"
+              }
+            }
+          }
+        ],
+        "options": [
+          {
+            "id": "local-repair",
+            "approach": "仅修改 discount.py，保留 discounted_total(amount: str, discount_percent: str) -> str 接口，将舍入模式改为 ROUND_HALF_UP，并使用 Decimal 继续进行十进制计算。",
+            "assumptions": [
+              "discount.py 当前实现与提供的失败产物一致，且项目允许仅覆盖该文件。",
+              "业务验收程序能够独立加载或导入 discount.py，并覆盖正常、半分、全折、零折和零额五个案例。"
+            ],
+            "risks": [
+              "若其他未提供文件仍依赖旧的 ROUND_DOWN 行为，相关调用方可能出现结果差异。",
+              "只读回文件不能独立证明业务计算正确，仍必须由外层独立检查程序完成验收。"
+            ],
+            "required_permissions": [
+              "file.read",
+              "file.write"
+            ],
+            "verification_method": "写入后由独立程序使用 profile=discount-cents-v1、path=discount.py、support_files=[] 验证正常、半分、全折、零折和零额五个业务结果，并检查函数签名仍为 discounted_total(amount: str, discount_percent: str) -> str；不以编译成功代替业务验证。",
+            "fallback": "若独立检查仍失败，仅继续调整 discount.py 的 Decimal 计算或舍入配置，不修改其他文件；保留失败案例和实际输出供后续定位。",
+            "estimated_cost_cny": null
+          },
+          {
+            "id": "full-rewrite",
+            "approach": "全面重写折扣相关实现及周边结构，再重新验证接口和业务结果。",
+            "assumptions": [
+              "项目允许改变 discount.py 之外的调用链或相关结构。"
+            ],
+            "risks": [
+              "超出只修改 discount.py 的硬约束。",
+              "可能破坏无关页面、调用方或现有接口，回归风险和影响范围显著增加。",
+              "无法满足“不改动无关页面或其他文件”的交付边界。"
+            ],
+            "required_permissions": [
+              "file.read",
+              "file.write"
+            ],
+            "verification_method": "重写后需要更广泛地执行接口、集成和业务回归验证。",
+            "fallback": "不采用全面重写；回到局部修复方案，仅修改 discount.py。",
+            "estimated_cost_cny": null
+          }
+        ],
+        "selected_option_id": "local-repair",
+        "repair": {
+          "source_delivery_id": "f39e9d37efb746dd9128258c073d5154",
+          "failed_criterion_ids": [
+            "criterion-1"
+          ],
+          "cause_hypothesis": "失败产物的 discounted_total 使用 ROUND_DOWN 对折扣结果进行量化，导致正常案例得到 9.04、半分案例得到 0.04，而独立检查期望分别为 9.05 和 0.05；Decimal 舍入模式与验收口径不一致是主要原因。",
+          "strategy_change": "仅重写 discount.py 的舍入与计算实现：保留原函数签名、Decimal 十进制计算和两位小数输出格式，将量化舍入明确改为 ROUND_HALF_UP；随后用独立 discount-cents-v1 程序验证五个业务案例，而不是仅依赖编译或文件回读。"
+        },
+        "plan_id": "644d5c2e999447319d3a694de7f8eedf",
+        "revision_id": "65a128c9db184527b488774d0aa43804",
+        "task_id": "ca8e7d92fe4943b48721da7a1bd03068"
+      },
+      "repair_run": {
+        "run_id": "719ef375fff1406e9961742be98409f3",
+        "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+        "revision_id": "65a128c9db184527b488774d0aa43804",
+        "executor_version": "plan-v1",
+        "checkpoint_key": "590093f997634192b0b66e6865f68436",
+        "status": "ended",
+        "version": 4,
+        "created_at": "2026-12-03T22:59:30.626639Z",
+        "execution_config": {
+          "model_key": "none",
+          "preauth_id": "PA-04",
+          "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m1-code-live-8478b09a33374bfb9d9706f92135c09d\\CODE-03",
+          "dry": false,
+          "tool_names": [
+            "read_file",
+            "write_file"
+          ]
+        },
+        "plan_id": "644d5c2e999447319d3a694de7f8eedf",
+        "problem": null
+      },
+      "repair_check": {
+        "job": {
+          "job_id": "f437466ad7a74e38bb0f874c70621951",
+          "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+          "revision_id": "65a128c9db184527b488774d0aa43804",
+          "run_id": "719ef375fff1406e9961742be98409f3",
+          "criterion_id": "criterion-1",
+          "version": 4,
+          "profile": "discount-cents-v1",
+          "input_manifest_digest": "efda7c513431f5a1211c56df53589f44fe5877f545c483ab6be8baf65db357e5",
+          "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007",
+          "preauth_id": "PA-06",
+          "status": "checked",
+          "dispatch_claimed": true,
+          "cancel_requested": false,
+          "reservation_id": "RS-0017",
+          "result": {
+            "verdict": "passed",
+            "reason": "checks_recorded",
+            "tests_run": 5,
+            "failed_count": 0,
+            "observations": [
+              {
+                "name": "test_discount[normal]",
+                "passed": true,
+                "detail": "actual isolated function output matches independent Decimal computation"
+              },
+              {
+                "name": "test_discount[half-cent]",
+                "passed": true,
+                "detail": "actual isolated function output matches independent Decimal computation"
+              },
+              {
+                "name": "test_discount[full-discount]",
+                "passed": true,
+                "detail": "actual isolated function output matches independent Decimal computation"
+              },
+              {
+                "name": "test_discount[zero-discount]",
+                "passed": true,
+                "detail": "actual isolated function output matches independent Decimal computation"
+              },
+              {
+                "name": "test_discount[zero-amount]",
+                "passed": true,
+                "detail": "actual isolated function output matches independent Decimal computation"
+              }
+            ],
+            "result_digest": "1439dab779ac6e6c4d02ddc452fe6ce7e7d4326a9b804adff7dccd0931195aa0",
+            "stdout_digest": "aaa0181a2b783b0c2076ced97d0b9593f14d1f8904cb498de73fc859c23d38d9",
+            "stderr_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "screenshot_digest": null,
+            "browser_version": null,
+            "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007"
+          },
+          "detail": "checks_recorded",
+          "created_at": "2026-12-03T22:59:31.285866Z",
+          "updated_at": "2026-12-03T22:59:35.914377Z",
+          "finished_at": "2026-12-03T22:59:35.914377Z"
+        },
+        "verification": {
+          "verification_id": "871860dc60f04a9e876e84c607f2d896",
+          "schema_version": 1,
+          "run_id": "719ef375fff1406e9961742be98409f3",
+          "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+          "revision_id": "65a128c9db184527b488774d0aa43804",
+          "status": "recorded",
+          "delivery_id": "82bd2197e40c4a28bf0fc1b121ec6c57",
+          "verdict": "passed",
+          "reason_code": "predefined_checks_recorded",
+          "created_at": "2026-12-03T22:59:36.209037Z",
+          "evidence_basis": "material-v1:4fd3d4a6abd0878b65a27887dc3e381f37b30b0d1cbb70200e8e131c78f6ba76",
+          "review_job_ids": []
+        },
+        "delivery": {
+          "delivery_id": "82bd2197e40c4a28bf0fc1b121ec6c57",
+          "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+          "revision_id": "65a128c9db184527b488774d0aa43804",
+          "run_id": "719ef375fff1406e9961742be98409f3",
+          "artifacts": [
+            {
+              "artifact_id": "8cd0987e3c0e4c62a6bad4a11c616939",
+              "path": "discount.py",
+              "digest": "9b86746fb8a68c31891ca765edec42a5f0bd441f803189b8c380d3769d51ac1e",
+              "size_bytes": 376
+            }
+          ],
+          "specs": [
+            {
+              "path": "discount.py",
+              "criteria": [
+                {
+                  "id": "criterion-1",
+                  "kind": "isolated_project_check",
+                  "profile": "discount-cents-v1",
+                  "support_files": []
+                }
+              ]
+            }
+          ],
+          "checks": [
+            {
+              "criterion_id": "criterion-1",
+              "artifact_id": "8cd0987e3c0e4c62a6bad4a11c616939",
+              "artifact_digest": "9b86746fb8a68c31891ca765edec42a5f0bd441f803189b8c380d3769d51ac1e",
+              "checker_version": "isolated-project-v1",
+              "verdict": "passed",
+              "detail": "independent isolated discount-cents-v1; tests=5; test_discount[normal]=passed: actual isolated function output matches independent Decimal computation; test_discount[half-cent]=passed: actual isolated function output matches independent Decimal computation; test_discount[full-discount]=passed: actual isolated function output matches independent Decimal computation; test_discount[zero-discount]=passed: actual isolated function output matches independent Decimal computation; test_discount[zero-amount]=passed: actual isolated function output matches independent Decimal computation",
+              "input_artifacts": [],
+              "semantic_evidence": null,
+              "code_evidence": {
+                "job_id": "f437466ad7a74e38bb0f874c70621951",
+                "input_manifest_digest": "efda7c513431f5a1211c56df53589f44fe5877f545c483ab6be8baf65db357e5",
+                "result_digest": "1439dab779ac6e6c4d02ddc452fe6ce7e7d4326a9b804adff7dccd0931195aa0",
+                "checker_version": "discount-cents-v1@55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007"
+              }
+            }
+          ],
+          "requirements": [
+            "discount.py 保留 discounted_total(amount: str, discount_percent: str) -> str 接口，使用 Decimal 进行十进制计算并以 ROUND_HALF_UP 舍入到分；独立程序对正常、半分、全折、零折、零额五项业务结果进行验证，而不是仅检查编译成功。"
+          ],
+          "manifest_digest": "ab2b22ef35250695e756758ee822be79383fa2717bcc9e0af4c0c638a06c0089",
+          "check_basis": "revision_bound"
+        }
+      },
+      "original_failed_delivery_unchanged": true,
+      "after": {
+        "discount.py": "9b86746fb8a68c31891ca765edec42a5f0bd441f803189b8c380d3769d51ac1e",
+        "unrelated.html": "9f14dc77f40b8accc34f9b36cb1f863fcad851eca2b1948337a2df427e022cbb"
+      },
+      "unrelated_unchanged": true,
+      "only_allowed_files_changed": true,
+      "actual_target_changed": true,
+      "final_delivery_id": "82bd2197e40c4a28bf0fc1b121ec6c57"
+    }
+  ],
+  "phases": [
+    {
+      "name": "CODE-01:intake",
+      "task_id": "7aab45218e084c2d8ebfac6265c5d3a8",
+      "wire_bytes": 12576,
+      "request_digest": "15cb1c7b3d47dab7c84e95ba33b0448ec98a6015aed45f96c4aa8821a066f3f3",
+      "requests": 1,
+      "status": "returned",
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 4459,
+        "total_characters": 0,
+        "prompt_tokens": 3168,
+        "completion_tokens": 1291,
+        "completion_tokens_details": {
+          "reasoning_tokens": 769
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed"
+    },
+    {
+      "name": "CODE-01:planning",
+      "task_id": "7aab45218e084c2d8ebfac6265c5d3a8",
+      "wire_bytes": 22081,
+      "request_digest": "2796fe500fc93065cf07772016a86081e2a58ef2ffa1cbe3642c3c78a246d9f7",
+      "requests": 1,
+      "status": "returned",
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 9312,
+        "total_characters": 0,
+        "prompt_tokens": 5618,
+        "completion_tokens": 3694,
+        "completion_tokens_details": {
+          "reasoning_tokens": 2126
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed"
+    },
+    {
+      "name": "CODE-02:intake",
+      "task_id": "f5a22b9031d249e9be34b9f524bb18ca",
+      "wire_bytes": 12413,
+      "request_digest": "f38c77cc9adcda296583d4ab7b1fc31b7467d025fe691850d3c0ee1330246094",
+      "requests": 1,
+      "status": "returned",
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 3961,
+        "total_characters": 0,
+        "prompt_tokens": 3120,
+        "completion_tokens": 841,
+        "completion_tokens_details": {
+          "reasoning_tokens": 505
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed"
+    },
+    {
+      "name": "CODE-02:planning",
+      "task_id": "f5a22b9031d249e9be34b9f524bb18ca",
+      "wire_bytes": 21300,
+      "request_digest": "17db761f9bcb3b1906a1adb27e2e198859a7c55802f33f5babe3f62ed7436f3b",
+      "requests": 1,
+      "status": "returned",
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 7519,
+        "total_characters": 0,
+        "prompt_tokens": 5392,
+        "completion_tokens": 2127,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1003
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed"
+    },
+    {
+      "name": "CODE-03:intake",
+      "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+      "wire_bytes": 12395,
+      "request_digest": "a1591f100fd9845247d7303f1e53183572dea0de81987cbf85a2193683878907",
+      "requests": 1,
+      "status": "returned",
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 4802,
+        "total_characters": 0,
+        "prompt_tokens": 3118,
+        "completion_tokens": 1684,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1325
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed"
+    },
+    {
+      "name": "CODE-03:repair",
+      "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+      "wire_bytes": 25144,
+      "request_digest": "d3170a04ef03a1d1fc6c1fdbf0755e6e365517f05c1f7a49819f05b1b8543ad8",
+      "requests": 1,
+      "status": "returned",
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 8549,
+        "total_characters": 0,
+        "prompt_tokens": 6640,
+        "completion_tokens": 1909,
+        "completion_tokens_details": {
+          "reasoning_tokens": 515
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed"
+    }
+  ],
+  "actual_new_tokens": 38602,
+  "current_total_tokens": 192047,
+  "authorized_ceiling": 500000,
+  "m1_status": "not_accepted",
+  "human_acceptance": null,
+  "independent_milestone_review": "not_performed",
+  "cost_cny": null,
+  "supervision_seconds": null,
+  "budget_snapshots": {
+    "7aab45218e084c2d8ebfac6265c5d3a8": {
+      "task_id": "7aab45218e084c2d8ebfac6265c5d3a8",
+      "enabled": true,
+      "spent": {
+        "cost_cny": 0.0,
+        "input_tokens": 8786,
+        "output_tokens": 4985,
+        "total_tokens": 13771,
+        "calls": 2
+      },
+      "budget": {
+        "max_cost_cny": 0.0,
+        "max_input_tokens": 0.0,
+        "max_output_tokens": 0.0,
+        "max_total_tokens": 346555.0
+      },
+      "reserved": {
+        "cost_cny": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "pending_calls": 0,
+      "unknown_calls": 0,
+      "cost_unknown_calls": 2,
+      "remaining_cny": null,
+      "exceeded": false,
+      "reason": ""
+    },
+    "f5a22b9031d249e9be34b9f524bb18ca": {
+      "task_id": "f5a22b9031d249e9be34b9f524bb18ca",
+      "enabled": true,
+      "spent": {
+        "cost_cny": 0.0,
+        "input_tokens": 8512,
+        "output_tokens": 2968,
+        "total_tokens": 11480,
+        "calls": 2
+      },
+      "budget": {
+        "max_cost_cny": 0.0,
+        "max_input_tokens": 0.0,
+        "max_output_tokens": 0.0,
+        "max_total_tokens": 346555.0
+      },
+      "reserved": {
+        "cost_cny": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "pending_calls": 0,
+      "unknown_calls": 0,
+      "cost_unknown_calls": 2,
+      "remaining_cny": null,
+      "exceeded": false,
+      "reason": ""
+    },
+    "ca8e7d92fe4943b48721da7a1bd03068": {
+      "task_id": "ca8e7d92fe4943b48721da7a1bd03068",
+      "enabled": true,
+      "spent": {
+        "cost_cny": 0.0,
+        "input_tokens": 9758,
+        "output_tokens": 3593,
+        "total_tokens": 13351,
+        "calls": 2
+      },
+      "budget": {
+        "max_cost_cny": 0.0,
+        "max_input_tokens": 0.0,
+        "max_output_tokens": 0.0,
+        "max_total_tokens": 346555.0
+      },
+      "reserved": {
+        "cost_cny": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "pending_calls": 0,
+      "unknown_calls": 0,
+      "cost_unknown_calls": 2,
+      "remaining_cny": null,
+      "exceeded": false,
+      "reason": ""
+    }
+  },
+  "overall_total_tokens": 217654,
+  "usage_known": true,
+  "source_unchanged": true,
+  "ended_at": 1796338776.7896128
+}
