@@ -95,8 +95,8 @@ M2-RESEARCH-01 基线、M2-RESEARCH-02 基线、M2-CODE-01 基线都停在需求
 | 独立核验（重算 / 固定检查 / 语义评审）不采信模型自报 | G04、AC-E01 | `src/apcore/verification/automatic.py`、`src/apcore/execution/isolated_checks.py` | `P06-RECORDS/M2-DATA-01-baseline.json`、两个 DATA-02 记录 | 代码类案例的候选侧固定检查未跑到（计划先失败） |
 | 计划执行后写盘、源文件不可改 | G06、AC-E01 | `src/apcore/tasks/planning.py`、`src/apcore/execution/*` | `P06-RECORDS/M2-DATA-*.json` 的 `preserved_files_unchanged` | 跨进程续跑、写盘竞争未测 |
 | 跨进程恢复（进程退出后续跑同一委托） | G05/G06、AC-E01 | `src/apcore/tasks/store.py`、`proposal_runtime.py` | 无 | **M2-FAULT-01 未运行** |
-| 改目标后重规划、旧证据不覆盖新版 | G04/G05 | `src/apcore/tasks/store.py`（revise/影响）、`planner.py` | 无 | **M2-FAULT-02 未运行** |
-| 同一检查反复失败时有界修复 | G05 | `src/apcore/tasks/repair*`、`src/apcore/verification/*` | 无 | **M2-FAULT-03 未运行** |
+| 改目标后重规划、旧证据不覆盖新版 | G04/G05 | `src/apcore/tasks/store.py`（revise）、`src/apcore/tasks/change_impact.py`、`planner.py` | 无 | **M2-FAULT-02 未运行** |
+| 同一检查反复失败时有界修复 | G05 | `src/apcore/tasks/repair.py`、`repair_evidence.py`、`src/apcore/verification/*` | 无 | **M2-FAULT-03 未运行** |
 | 外部结果未知时先对账、停止与撤销后不再派发 | G05/G08 | `src/apcore/tasks/*`（stop/revoke）、`src/apcore/preauth.py` | 无 | **M2-FAULT-04 未运行** |
 | 真人监督时间下降 | W00/W14、AC-E01 | 契约 m2-effects（真人计时） | 无 | **未测**：必须由人显式计时，Agent 不得代记 |
 
