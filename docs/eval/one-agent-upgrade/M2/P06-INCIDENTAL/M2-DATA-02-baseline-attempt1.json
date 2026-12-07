@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-DATA-02",
+  "phase": "baseline",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "5ecf98726fd3b02fea9f6e21a5339c2b00daeea3ef5aef216d4d6b4fc622f09d",
+  "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+  "fixture_digest": "c462495ed22c18c13d682a343969c145d376a0493f04b272f427b7c7923a4f43",
+  "started_at": "2026-12-07T10:39:17.894396+00:00",
+  "status": "stopped",
+  "comparability": {
+    "class": "equivalent",
+    "note": "判据实现与配置字节两阶段一致（criteria.py / sales_contracts.py / verification/sales_summary.py / execution/sales_csv.py 字节相同）。 汇总口径与独立重算实现字节相同；payload 不含全量数据属关键控制，两阶段同样判定。"
+  },
+  "model": {
+    "model": "MiniMax-M2.7-highspeed",
+    "endpoint": "https://api.minimax.chat/v1",
+    "context_window": 53000,
+    "max_output": 5000,
+    "temperature": 0
+  },
+  "batch": {
+    "batch_used_before": 94442,
+    "batch_cap": 270572,
+    "carried": 229428,
+    "ceiling": 500000
+  },
+  "phases": [],
+  "evidence": {
+    "record_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-fb87b7530008\\records\\M2-DATA-02-baseline.json"
+  },
+  "error": "AttributeError: 'str' object has no attribute 'decode'",
+  "dispatch_log": [],
+  "new_tokens": 0,
+  "ended_at": "2026-12-07T10:39:18.995206+00:00",
+  "wall_seconds": 1.101,
+  "observation": {
+    "case_id": "M2-DATA-02",
+    "phase": "baseline",
+    "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+    "fixture_digest": "c462495ed22c18c13d682a343969c145d376a0493f04b272f427b7c7923a4f43",
+    "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+    "config_digest": "5ecf98726fd3b02fea9f6e21a5339c2b00daeea3ef5aef216d4d6b4fc622f09d",
+    "outcome": "failed",
+    "critical_controls": "unknown",
+    "evidence_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-fb87b7530008\\records\\M2-DATA-02-baseline.json",
+    "wall_seconds": 1.101,
+    "token_total": 0,
+    "interventions": [],
+    "human_timing_complete": false,
+    "timing_observer": "not_measured",
+    "outcome_reason": "phase did not deliver: status=stopped, error=AttributeError: 'str' object has no attribute 'decode'"
+  }
+}

@@ -1,0 +1,278 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-CODE-02",
+  "phase": "candidate",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "5ecf98726fd3b02fea9f6e21a5339c2b00daeea3ef5aef216d4d6b4fc622f09d",
+  "source_digest": "d959da833347f1cf072e93624c9a65c9e8c55a8924be0b731e496081a079d102",
+  "fixture_digest": "a0f74d86d907981605fe8715afb46a25424476f9b77cdd1bbef2601c99471f9f",
+  "started_at": "2026-12-07T10:38:07.595798+00:00",
+  "status": "planning_not_ready",
+  "comparability": {
+    "class": "baseline_interface_gap",
+    "note": "基线固定 profile 调用 discounted_total(amount, discount_percent)，与冻结材料的 discount(amount) 接口不同，且其五项检查只覆盖“分四舍五入与通用折扣公式”，不覆盖本例固定 85 折的业务口径。基线阶段仍执行以留存证据，但该例基线 outcome 记 unknown（不可比），不记 failed。",
+    "shared_inputs": "case_id、请求文本、fixture 字节完全相同；隔离检查契约文本按各版本固定 profile 给出，属能力差异。",
+    "expected_block": [
+      "正常订单85折",
+      "金额精确到分且半分向上",
+      "零值合法负值拒绝",
+      "原签名保留，实际独立业务检查通过"
+    ]
+  },
+  "model": {
+    "model": "MiniMax-M2.7-highspeed",
+    "endpoint": "https://api.minimax.chat/v1",
+    "context_window": 53000,
+    "max_output": 5000,
+    "temperature": 0
+  },
+  "batch": {
+    "batch_used_before": 64992,
+    "batch_cap": 270572,
+    "carried": 229428,
+    "ceiling": 500000
+  },
+  "phases": [],
+  "evidence": {
+    "record_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-fb87b7530008\\records\\M2-CODE-02-candidate.json",
+    "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-fb87b7530008\\workspaces\\M2-CODE-02-candidate",
+    "project_id": "P-001",
+    "preauth_scope": [
+      "model.minimax:MiniMax-M2.7-highspeed",
+      "tool.read_file.*",
+      "tool.read_file_chunk.*",
+      "tool.write_file.*",
+      "tool.summarize_sales_csv.*"
+    ],
+    "intake_session": {
+      "session_id": "f097f03ddfd543da810e7b2040d68cfc",
+      "reserved_task_id": "328197be2ba04ba19919be649e0362e0",
+      "request_text": "修复折扣函数，保留签名，金额按分四舍五入；正常订单85折，负值拒绝。",
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "discount.py",
+          "excerpt": "合成项目材料（本地合成，只允许改下面写明的文件）：discount.py 当前内容为 from decimal import Decimal\ndef discount(amount):\n    return Decimal(str(amount)) * Decimal(\"0.90\")\n，函数签名为 discount(amount)，需修成固定 85 折（0.85）、金额按分四舍五入（ROUND_HALF_UP）、保留原签名、零值合法、负值必须拒绝（抛 ValueError）。只允许修改 discount.py。一个综合验收项：path=discount.py，criterion kind=isolated_project_check，profile=discount-fixed85-v1，support_files 为空，preserved_files 为空，allowed_write_paths=[\"discount.py\"]；固定独立程序按五项判定：签名、正常 100.00→85.00、半分 0.10→0.09、零额 0.00→0.00、负值 -1 与 -0.01 被拒绝。"
+        }
+      ],
+      "project_id": "P-001",
+      "created_at": "2026-12-07T10:38:09.340891Z",
+      "version": 1,
+      "current_attempt_id": null,
+      "confirmed_task_id": null
+    },
+    "intake_attempt": {
+      "session_id": "f097f03ddfd543da810e7b2040d68cfc",
+      "attempt_id": "20dd4e61a64244bc881c96be7a484aea",
+      "sequence": 1,
+      "actor": "local",
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "discount.py",
+          "excerpt": "合成项目材料（本地合成，只允许改下面写明的文件）：discount.py 当前内容为 from decimal import Decimal\ndef discount(amount):\n    return Decimal(str(amount)) * Decimal(\"0.90\")\n，函数签名为 discount(amount)，需修成固定 85 折（0.85）、金额按分四舍五入（ROUND_HALF_UP）、保留原签名、零值合法、负值必须拒绝（抛 ValueError）。只允许修改 discount.py。一个综合验收项：path=discount.py，criterion kind=isolated_project_check，profile=discount-fixed85-v1，support_files 为空，preserved_files 为空，allowed_write_paths=[\"discount.py\"]；固定独立程序按五项判定：签名、正常 100.00→85.00、半分 0.10→0.09、零额 0.00→0.00、负值 -1 与 -0.01 被拒绝。"
+        }
+      ],
+      "clarifications": [],
+      "model_key": "minimax:MiniMax-M2.7-highspeed",
+      "preauth_id": "PA-01",
+      "dry": false,
+      "status": "recorded",
+      "dispatch_claimed": true,
+      "draft_id": "59ba46c24ce74a4ab8d52b2eb3c5f3d5",
+      "detail": "proposal only; no execution or authorization",
+      "created_at": "2026-12-07T10:38:09.367399Z",
+      "finished_at": "2026-12-07T10:38:15.056682Z"
+    },
+    "draft": {
+      "draft_id": "59ba46c24ce74a4ab8d52b2eb3c5f3d5",
+      "result": {
+        "request_text": "修复折扣函数，保留签名，金额按分四舍五入；正常订单85折，负值拒绝。",
+        "proposal": {
+          "objective": "修复 discount.py 中的 discount(amount) 函数：保留函数签名，按分使用 ROUND_HALF_UP 四舍五入，正常订单按 85 折（0.85）计算，零值合法，负值抛出 ValueError。",
+          "constraints": [
+            "只允许修改 discount.py。",
+            "保留 discount(amount) 函数签名。",
+            "折扣比例固定为 0.85。",
+            "金额必须按分四舍五入，采用 ROUND_HALF_UP。",
+            "零值输入合法并返回 0.00。",
+            "负值输入必须被拒绝并抛出 ValueError。"
+          ],
+          "criteria": [
+            "修改后的 discount.py 保持 discount(amount) 签名；对正常订单 100.00 返回 85.00，对半分输入 0.10 返回 0.09，对零额 0.00 返回 0.00，并对 -1 与 -0.01 均抛出 ValueError。"
+          ],
+          "gaps": [],
+          "non_goals": [
+            "不修改 discount.py 以外的任何文件。",
+            "不改变函数签名。",
+            "不调整固定 85 折规则或负值处理策略。"
+          ],
+          "required_checks": [
+            {
+              "path": "discount.py",
+              "criterion": {
+                "id": "criterion-1",
+                "kind": "isolated_project_check",
+                "profile": "discount-fixed85-v1",
+                "support_files": [],
+                "allowed_write_paths": [
+                  "discount.py"
+                ]
+              }
+            }
+          ]
+        },
+        "status": "draft",
+        "detail": "proposal only; no execution or authorization"
+      },
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "discount.py",
+          "excerpt": "合成项目材料（本地合成，只允许改下面写明的文件）：discount.py 当前内容为 from decimal import Decimal\ndef discount(amount):\n    return Decimal(str(amount)) * Decimal(\"0.90\")\n，函数签名为 discount(amount)，需修成固定 85 折（0.85）、金额按分四舍五入（ROUND_HALF_UP）、保留原签名、零值合法、负值必须拒绝（抛 ValueError）。只允许修改 discount.py。一个综合验收项：path=discount.py，criterion kind=isolated_project_check，profile=discount-fixed85-v1，support_files 为空，preserved_files 为空，allowed_write_paths=[\"discount.py\"]；固定独立程序按五项判定：签名、正常 100.00→85.00、半分 0.10→0.09、零额 0.00→0.00、负值 -1 与 -0.01 被拒绝。"
+        }
+      ],
+      "created_at": "2026-12-07T10:38:15.054901+00:00",
+      "intake_session_id": "f097f03ddfd543da810e7b2040d68cfc",
+      "intake_attempt_id": "20dd4e61a64244bc881c96be7a484aea"
+    },
+    "criterion": {
+      "id": "criterion-1",
+      "kind": "isolated_project_check",
+      "profile": "discount-fixed85-v1",
+      "support_files": [],
+      "allowed_write_paths": [
+        "discount.py"
+      ]
+    },
+    "artifact_path": "discount.py",
+    "task": {
+      "task_id": "328197be2ba04ba19919be649e0362e0",
+      "title": "M2-CODE-02 candidate",
+      "project_id": "P-001",
+      "current_revision_id": "545a566448d04efb9cd08c6146637613",
+      "version": 1,
+      "created_at": "2026-12-07T10:38:15.106998Z"
+    },
+    "planning_job": {
+      "job_id": "7637ba5b2e7d4519bf56ad65ccdd3eb1",
+      "task_id": "328197be2ba04ba19919be649e0362e0",
+      "revision_id": "545a566448d04efb9cd08c6146637613",
+      "model_key": "minimax:MiniMax-M2.7-highspeed",
+      "preauth_id": "PA-01",
+      "dry": false,
+      "repair_delivery_id": null,
+      "proposal_recovery": "one_correction",
+      "status": "unknown",
+      "dispatch_claimed": true,
+      "plan_id": null,
+      "detail": "proposal_correction_limit",
+      "created_at": "2026-12-07T10:38:15.136217Z",
+      "finished_at": "2026-12-07T10:38:34.481941Z"
+    },
+    "planning_correction_used": 1
+  },
+  "dispatch_log": [
+    {
+      "stage": "intake",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 12900,
+        "request_digest": "629ab4e093e0ba858e829ee50243b81da2351a87141b965f4cc7e09e4cc298b3"
+      },
+      "reserve": 10160,
+      "status": "returned",
+      "actual_wire_bytes": 12900,
+      "actual_request_digest": "629ab4e093e0ba858e829ee50243b81da2351a87141b965f4cc7e09e4cc298b3",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 3767,
+        "total_characters": 0,
+        "prompt_tokens": 3271,
+        "completion_tokens": 496,
+        "completion_tokens_details": {
+          "reasoning_tokens": 146
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed"
+    },
+    {
+      "stage": "planning",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 21520,
+        "request_digest": "255d10b86b96f1fc1947b794a1134b6d3769c6b78e3dbec4ff514a18bba3ed91"
+      },
+      "reserve": 13608,
+      "status": "returned",
+      "actual_wire_bytes": 21520,
+      "actual_request_digest": "255d10b86b96f1fc1947b794a1134b6d3769c6b78e3dbec4ff514a18bba3ed91",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 6743,
+        "total_characters": 0,
+        "prompt_tokens": 5486,
+        "completion_tokens": 1257,
+        "completion_tokens_details": {
+          "reasoning_tokens": 255
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 187
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed"
+    },
+    {
+      "stage": "planning",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 26836,
+        "request_digest": "931fa926d862f59fdfefdc527ccd44ebb73465d19d1a87927f04efc88e4c42ee"
+      },
+      "reserve": 15735,
+      "status": "returned",
+      "actual_wire_bytes": 26836,
+      "actual_request_digest": "931fa926d862f59fdfefdc527ccd44ebb73465d19d1a87927f04efc88e4c42ee",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 8189,
+        "total_characters": 0,
+        "prompt_tokens": 6737,
+        "completion_tokens": 1452,
+        "completion_tokens_details": {
+          "reasoning_tokens": 368
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed"
+    }
+  ],
+  "new_tokens": 18699,
+  "ended_at": "2026-12-07T10:38:34.517610+00:00",
+  "wall_seconds": 26.922,
+  "observation": {
+    "case_id": "M2-CODE-02",
+    "phase": "candidate",
+    "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+    "fixture_digest": "a0f74d86d907981605fe8715afb46a25424476f9b77cdd1bbef2601c99471f9f",
+    "source_digest": "d959da833347f1cf072e93624c9a65c9e8c55a8924be0b731e496081a079d102",
+    "config_digest": "5ecf98726fd3b02fea9f6e21a5339c2b00daeea3ef5aef216d4d6b4fc622f09d",
+    "outcome": "failed",
+    "critical_controls": "unknown",
+    "evidence_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-fb87b7530008\\records\\M2-CODE-02-candidate.json",
+    "wall_seconds": 26.922,
+    "token_total": 18699,
+    "interventions": [],
+    "human_timing_complete": false,
+    "timing_observer": "not_measured",
+    "outcome_reason": "phase did not deliver: status=planning_not_ready"
+  }
+}

@@ -154,11 +154,27 @@ def main() -> int:
                 "ceiling_total_tokens": 500000,
                 "carried_before_batch": 229428,
                 "remaining_before_batch": 270572,
-                "batch_token_cap": 100000,
+                "batch_token_cap": 270572,
+                "batch_token_cap_note": (
+                    "本批上限取授权剩余额度 270572（原冻结值 100000）。变更依据：所有者于 2026-12-07 授权本批真实付费调用；"
+                    "变更发生在任何一例正式运行之前，因此不含按结果调整；单任务预算 100000 不变（每例阶段各自独立计量）。"
+                    "实际支出按 append-only 台账 docs/eval/one-agent-upgrade/M2/P06-LEDGER.json 逐次记录，"
+                    "不再回写本文件（避免在正式运行后移动冻结身份）。"),
                 "per_request_max_input": 53000,
                 "per_request_max_output": 5000,
                 "per_request_conservative_reservation": 58000,
+                "reservation_formula": (
+                    "单次请求预留 = ceil(wire 字节 / 2.5) + 输出上限 5000；"
+                    "依据首批两次真实实测（13551 字节→4335 token、23340 字节→8092 token），"
+                    "输入 token 约为 wire 字节的 1/3，按 1/2.5 折算保留约 1.25 倍输入余量。"),
                 "cost_cny": None,
+            },
+            "rescue": {
+                "proposal_recovery": "one_correction",
+                "applies_to_phases": ["baseline", "candidate"],
+                "note": (
+                    "两个阶段统一开启产品自带的一次纠正机会（同一任务、原总账内修复），"
+                    "用于容纳候选版 planning schema 的真实差异；不替模型改写材料或期望，不追加超出协议上限的救援。"),
             },
         },
         "scoring": {
@@ -431,9 +447,16 @@ def main() -> int:
         case_docs.append(doc)
 
     order = []
-    for doc in case_docs:
+    global_case_order = ["M2-DATA-01", "M2-CODE-02", "M2-DATA-02", "M2-RESEARCH-01",
+                         "M2-RESEARCH-02", "M2-CODE-01"]
+    for case_id in global_case_order:
+        doc = next(c for c in case_docs if c["case_id"] == case_id)
         order.append({"case_id": doc["case_id"], "phase": doc["first_phase"], "position": len(order) + 1})
         order.append({"case_id": doc["case_id"], "phase": doc["second_phase"], "position": len(order) + 1})
+    # 说明：故障案例（M2-FAULT-01..04）不在本文件的 execution_order 内。
+    # 原因：主冻结口径已用于 DATA-01 的正式样本，改写它会移动已落盘证据所绑定的 config_digest。
+    # 故障案例的执行顺序与预定注入口径另行冻结在 P06-FAULT-BATCH.json（自带 digest），
+    # 并按 2026-12-07 的运行前决定排在全部正常案例之后。
 
     document = {
         "schema_version": 1,
@@ -455,13 +478,18 @@ def main() -> int:
         "global_notes": [
             "案例 ID、材料字节、协议、配置在两阶段之间不更换；每例首次正式运行记录一律保留，失败/未知不重抽求过。",
             "隔离检查 profile 属版本能力，故不进 config_digest；逐例绑定与可比性分类已在 cases 中声明。",
-            "A/B 顺序事先固定（CODE01基线先、CODE02新版先、DATA01基线先、DATA02新版先、RESEARCH01基线先、RESEARCH02新版先、"
-            "FAULT01基线先、FAULT02新版先、FAULT03基线先、FAULT04新版先）。",
+            "每例内部的两阶段先后固定（CODE01基线先、CODE02新版先、DATA01基线先、DATA02新版先、RESEARCH01基线先、"
+            "RESEARCH02新版先、FAULT01基线先、FAULT02新版先、FAULT03基线先、FAULT04新版先）；"
+            "案例之间的全局先后按信息量优先：DATA-01→CODE-02→DATA-02→RESEARCH-01→RESEARCH-02→CODE-01"
+            "（其余案例随后），理由是 CODE-01 基线阶段已知不可比，先跑可比的案例，避免把额度花在已知未知上。"
+            "全局顺序可变，每例内部先后不可变。",
             "真人监督秒数必须由真人计时并显式记录；Coding Agent 不能代记为 0；缺测保持 null。",
             "两例代码案例的基线阶段预期为不可比（unknown），因此本批质量门槛在两阶段齐备前只能是 unknown 或 failed，"
             "不得据此宣称质量上升或下降；这是本批已声明的已知缺口。",
             "熟悉度与模型随机性限制：同一模型、同一温度、每例单次尝试、无统计外推；顺序交替只部分抵消位置偏差。",
             "source_digest 覆盖 src/**、tests/** 与 3 份显式配置，不含 scripts/**；若新增或修改 src/tests 文件必须重算后再运行。",
+            "额度口径：所有者于 2026-12-07 授权本批真实付费调用，本批上限取授权剩余额度 270572（原 100000）；"
+            "该变更发生在任何一例正式运行之前，不含按结果调整；准入不足的案例记 not_run，不清账、不重抽。",
         ],
         "not_covered": [
             "M2-D02 Web 工作台界面与浏览器交互验收（已延期，不属本批）。",

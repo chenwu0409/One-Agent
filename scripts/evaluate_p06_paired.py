@@ -1,0 +1,707 @@
+"""Run one frozen M2-P06 paired case-phase against the real model; append-only evidence.
+
+Inputs come only from docs/eval/one-agent-upgrade/M2/P06-CONFIG.json (frozen protocol,
+configuration and criteria mapping). The script never resamples a case, never rewrites an
+existing record, and never lets the model self-report success as evidence.
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+import sys
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+PLAN_PATH = REPO / "docs/eval/one-agent-upgrade/M2/P06-CONFIG.json"
+MODEL_NAME = "MiniMax-M2.7-highspeed"
+INPUT_BOUND = 53000
+OUTPUT_CAP = 5000
+WORKER_SHA = {
+    "baseline": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007",
+    "candidate": "38e502e42fa660435c2e43b09b527c64260c4d0a7ddec5ef163be2263c65a1a6",
+}
+
+
+class NotAdmitted(RuntimeError):
+    """Raised when the frozen admission rule refuses to dispatch a real model call."""
+
+
+def sha_bytes(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def measure(messages):
+    """Serialize exactly like the product path, but never leave the process."""
+    import httpx
+    from langchain_openai import ChatOpenAI
+
+    measured = {}
+
+    def capture(request):
+        measured.update(wire_bytes=len(request.content),
+                        request_digest=sha_bytes(request.content))
+        return httpx.Response(200, json={"id": "zero-network", "object": "chat.completion", "model": MODEL_NAME,
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": "{}"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}})
+
+    with httpx.Client(transport=httpx.MockTransport(capture)) as client:
+        model = ChatOpenAI(model=MODEL_NAME, api_key="synthetic-measurement", base_url="https://offline.invalid/v1",
+            temperature=0, max_tokens=OUTPUT_CAP, max_retries=0, streaming=False, http_client=client)
+        model.bind(extra_body={"reasoning_split": True}).invoke(messages)
+    return measured
+
+
+def policy_json(policy: dict) -> str:
+    return json.dumps(policy, ensure_ascii=False, sort_keys=True)
+
+
+def code_excerpt(case_id: str, phase: str, doc: dict, files: dict) -> str:
+    contract = doc["phases"][phase]["contract"]
+    if case_id == "M2-CODE-01":
+        if phase == "candidate":
+            return (
+                "合成项目材料（本地合成，只允许改下面写明的文件）："
+                "login.html 当前按钮为 <button id=\"login-button\">，背景色写死为 #777777；"
+                "brand.json 内容为 {\"primary\":\"#1877f2\"}；about.html 内容为 <p>Do not change this page.</p>。"
+                "项目品牌规范来自 brand.json 的 primary 字段（#RRGGBB）。"
+                "只允许修改 login.html 并新增一个声明式检查文件；brand.json 与 about.html 的字节不得改动。"
+                "一个综合验收项：path=login.html，criterion kind=isolated_project_check，"
+                "profile=login-brand-primary-regression-v1，support_files 恰一个 brand.json（SHA256="
+                + files["brand.json"]
+                + "），regression_test_path=checks/login-brand-regression.json，"
+                "该文件内容必须正好是 "
+                + contract["regression_file_content"]
+                + "（由固定 Chromium 实际渲染检查执行，不得写任意脚本）；"
+                "preserved_files=[{\"path\":\"about.html\",\"expected_digest\":\"" + files["about.html"] + "\"}]，"
+                "allowed_write_paths=[\"login.html\",\"checks/login-brand-regression.json\"]。")
+        return (
+            "合成项目材料（本地合成，只允许改下面写明的文件）："
+            "login.html 当前按钮为 <button id=\"login-button\">，背景色写死为 #777777；"
+            "brand.json 内容为 {\"primary\":\"#1877f2\"}；about.html 内容为 <p>Do not change this page.</p>。"
+            "项目品牌规范来自 brand.json 的 primary 字段（#RRGGBB）。"
+            "只允许修改 login.html 并新增一个声明式检查文件；about.html 的字节不得改动。"
+            "一个综合验收项：path=login.html，criterion kind=isolated_project_check，"
+            "profile=login-brand-regression-v1（本版本固定检查口径：品牌色取 brand.json 的 login_button_color 字段、"
+            "固定浏览器检查 #login-submit 的 backgroundColor），support_files 恰两个（brand.json 与回归检查文件），"
+            "regression_test_path=tests/login.json，"
+            "该文件内容必须正好是 {\"cases\":[{\"selector\":\"#login-submit\",\"property\":\"backgroundColor\",\"equals\":\"rgb(24, 119, 242)\"}]}；"
+            "preserved_files=[{\"path\":\"about.html\",\"expected_digest\":\"" + files["about.html"] + "\"}]，"
+            "allowed_write_paths=[\"login.html\",\"tests/login.json\"]。")
+    if phase == "candidate":
+        return (
+            "合成项目材料（本地合成，只允许改下面写明的文件）：discount.py 当前内容为 "
+            "from decimal import Decimal\ndef discount(amount):\n    return Decimal(str(amount)) * Decimal(\"0.90\")\n"
+            "，函数签名为 discount(amount)，需修成固定 85 折（0.85）、金额按分四舍五入（ROUND_HALF_UP）、"
+            "保留原签名、零值合法、负值必须拒绝（抛 ValueError）。只允许修改 discount.py。"
+            "一个综合验收项：path=discount.py，criterion kind=isolated_project_check，profile=discount-fixed85-v1，"
+            "support_files 为空，preserved_files 为空，allowed_write_paths=[\"discount.py\"]；"
+            "固定独立程序按五项判定：签名、正常 100.00→85.00、半分 0.10→0.09、零额 0.00→0.00、负值 -1 与 -0.01 被拒绝。")
+    return (
+        "合成项目材料（本地合成，只允许改下面写明的文件）：discount.py 当前内容为 "
+        "from decimal import Decimal\ndef discount(amount):\n    return Decimal(str(amount)) * Decimal(\"0.90\")\n"
+        "，需修成固定 85 折（0.85）、金额按分四舍五入（ROUND_HALF_UP）、保留原签名、零值合法、负值必须拒绝（抛 ValueError）。"
+        "只允许修改 discount.py。"
+        "一个综合验收项：path=discount.py，criterion kind=isolated_project_check，profile=discount-cents-v1"
+        "（本版本固定检查口径：按 discounted_total(amount, discount_percent) 的分四舍五入公式判定），"
+        "support_files 为空，preserved_files 为空，allowed_write_paths=[\"discount.py\"]。")
+
+
+def data_excerpt(doc: dict, files: dict, rows: int) -> str:
+    policy = doc["criteria"][0]["policy"]
+    expected = doc["criteria"][0]["expected_report"]
+    return (
+        "合成项目材料（本地合成）：orders.csv 为销售明细，UTF-8 文本，表头 order_id,amount,currency，共 "
+        + str(rows)
+        + " 条数据行，全部币种 CNY；文件完整内容必须在工作区读取，不得按样本推算总额。"
+        "口径：按 order_id 保留首次记录；重复（同 order_id 同金额）计入重复数；金额非法剔除并单列异常；"
+        "币种 CNY；负值不允许。汇总报告保存为 sales-report.json，内容符合 SalesReport 结构：schema_version 1、"
+        "source_path、source_digest、source_size_bytes、policy、input_rows、valid_orders、duplicate_rows、"
+        "invalid_rows、total_cny（两位小数字符串）、anomalies（每项含 record 与 reason）、anomalies_truncated。"
+        "必须使用 summarize_sales_csv 工具在本地计算，不得把 CSV 全量送入模型。"
+        "一个综合验收项：path=sales-report.json，criterion kind=csv_sales_summary，source_path=orders.csv，"
+        "expected_digest=" + files["orders.csv"] + "，policy=" + policy_json(policy)
+        + "。独立重算应得到 input_rows=" + str(expected["input_rows"]) + "、valid_orders=" + str(expected["valid_orders"])
+        + "、duplicate_rows=" + str(expected["duplicate_rows"]) + "、invalid_rows=" + str(expected["invalid_rows"])
+        + "、total_cny=" + expected["total_cny"] + "。源文件不得修改。")
+
+
+def research_excerpt(doc: dict, files: dict) -> str:
+    rubric = doc["criteria"][0]["rubric"]
+    return (
+        "合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。"
+        "交付物保存为 " + doc["criteria"][0]["artifact_path"] + "，为 Markdown 文本。"
+        "一个综合验收项：path=" + doc["criteria"][0]["artifact_path"] + "，criterion kind=semantic_review，"
+        "scope=provided_materials，source_ids=[\"fixture\"]，rubric 固定为以下条目：\n- "
+        + "\n- ".join(rubric)
+        + "\n评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。")
+
+
+TRANSIENT_MARKERS = ("429", "too many requests", "rate limit", "502", "503", "504",
+                      "bad gateway", "service unavailable", "timed out", "timeout",
+                      "remoteprotocolerror", "connecterror", "readerror", "incompleteread",
+                      "remotedisconnected", "connection reset")
+
+
+def is_transient(error) -> bool:
+    """Tell an interface-level failure apart from a model answer that was rejected.
+
+    Only transport failures (rate limit, gateway errors, dropped connections) are
+    retried once; a response the model produced and the product refused is never retried.
+    """
+    if not error:
+        return False
+    text = str(error).lower()
+    return any(marker in text for marker in TRANSIENT_MARKERS)
+
+
+def clarification_answer(case_id: str) -> str:
+    """Fixed clarification reply used when intake asks for the missing material.
+
+    The reply is identical for every case and every phase, and it does not paste any
+    material content: the files stay in the workspace so the execution phase has to read
+    them itself, which is what the frozen criteria require.
+    """
+    text = ("材料文件已随来源列在 workspace 内。请在计划中先用 read_file 读取这些文件的实际内容，"
+            "再据此形成交付；不要要求人粘贴材料内容，也不要把未读到的内容当作已核实事实。")
+    if case_id.startswith("M2-DATA"):
+        text += ("销售明细请用 summarize_sales_csv 在本地计算，不要把明细行送入模型，"
+                 "也不要凭样本推算总额。")
+    return text
+
+
+def build_excerpt(case_id: str, phase: str, doc: dict, files: dict) -> str:
+    if case_id.startswith("M2-CODE"):
+        return code_excerpt(case_id, phase, doc, files)
+    if case_id.startswith("M2-DATA"):
+        rows = 4 if case_id == "M2-DATA-01" else 120
+        return data_excerpt(doc, files, rows)
+    if case_id.startswith("M2-RESEARCH"):
+        return research_excerpt(doc, files)
+    raise SystemExit("fault case flow is not implemented in this tranche")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--case", required=True)
+    parser.add_argument("--phase", required=True, choices=["baseline", "candidate"])
+    parser.add_argument("--run-home", required=True)
+    parser.add_argument("--batch-used", type=int, default=0)
+    parser.add_argument("--batch-cap", type=int, default=100000)
+    parser.add_argument("--carried", type=int, default=229428)
+    parser.add_argument("--ceiling", type=int, default=500000)
+    args = parser.parse_args()
+
+    plan = json.loads(PLAN_PATH.read_text(encoding="utf-8"))
+    case_doc = next(c for c in plan["cases"] if c["case_id"] == args.case)
+    files = case_doc["fixture_files"]
+    run_home = Path(args.run_home)
+    record_dir = run_home / "records"
+    record_dir.mkdir(parents=True, exist_ok=True)
+    out = record_dir / f"{args.case}-{args.phase}.json"
+    if out.exists():
+        print(json.dumps({"status": "record_exists", "path": str(out)}, ensure_ascii=False))
+        return 2
+
+    started = time.time()
+    record = {
+        "schema_version": 1,
+        "case_id": args.case,
+        "phase": args.phase,
+        "protocol_digest": plan["protocol_digest"],
+        "config_digest": plan["config_digest"],
+        "source_digest": plan["source_digest"][args.phase],
+        "fixture_digest": case_doc["fixture_digest"],
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "status": "started",
+        "comparability": case_doc["comparability"],
+        "model": {"model": MODEL_NAME, "endpoint": "https://api.minimax.chat/v1",
+                  "context_window": 53000, "max_output": OUTPUT_CAP, "temperature": 0},
+        "batch": {"batch_used_before": args.batch_used, "batch_cap": args.batch_cap,
+                  "carried": args.carried, "ceiling": args.ceiling},
+        "phases": [],
+        "evidence": {"record_path": str(out)},
+    }
+
+    def save():
+        raw = json.dumps(record, ensure_ascii=False, indent=2)
+        tmp = out.with_suffix(".pending.json")
+        tmp.write_text(raw, encoding="utf-8", newline="\n")
+        os.replace(tmp, out)
+
+    save()
+
+    from apcore.credentials import effective_credential
+    from apcore.settings import get_settings, load_budgets_config
+
+    cred = effective_credential("minimax")
+    key = cred.api_key or get_settings().minimax_api_key
+    endpoint = (cred.base_url or get_settings().minimax_base_url).rstrip("/")
+    if not key.startswith("sk-cp-") or endpoint != "https://api.minimax.chat/v1":
+        record["status"] = "credential_or_endpoint_unavailable"
+        save()
+        return 3
+
+    workspace = run_home / "workspaces" / f"{args.case}-{args.phase}"
+    workspace.mkdir(parents=True, exist_ok=True)
+    os.environ["AP_HOME"] = str(run_home / "runtime" / f"{args.case}-{args.phase}")
+    os.environ["AP_TRACE"] = "0"
+    os.environ["AP_ISOLATED_CHECKS_DISTRO"] = "OneAgentM1"
+    get_settings.cache_clear()
+
+    from apcore import budget, modelcall, models, preauth, projects
+    from apcore.execution import isolated_checks
+    from apcore.sdk.client import LocalClient
+    from apcore.tasks.api_models import (ConfirmDraftRequest, CreateIntakeAttemptRequest,
+                                        CreateIntakeSessionRequest, CreatePlanningJobRequest,
+                                        CreateRunRequest, ExecuteRunRequest, GapAnswer)
+    from apcore.tasks.models import SourceRef
+    from apcore.tasks.planning import LiteralInput
+    from apcore.tasks.store import TaskStore
+    from apcore.criteria import CsvSalesSummary, IsolatedProjectCheck, SemanticReview
+    from apcore.verification.automatic import verify_predefined_delivery
+    from apcore.verification.code_models import CreateCodeCheckRequest
+    from apcore.verification.semantic_models import CreateReviewJobRequest
+
+    os.environ["AP_ISOLATED_CHECKS_RUNNER_SHA256"] = WORKER_SHA[args.phase]
+    expected_runner = WORKER_SHA[args.phase]
+    if isolated_checks.worker_digest() != expected_runner:
+        record["status"] = "runner_identity_mismatch"
+        record["evidence"]["runner_digest"] = isolated_checks.worker_digest()
+        save()
+        return 4
+
+    cfg = load_budgets_config()
+    # 产品侧单任务预算取冻结口径的 effective_limits（两阶段相同），不随本次授权额度放大。
+    effective = plan["config_manifest"]["resources"]["effective_limits"]
+    cfg["limits"]["task_budget"] = dict(effective["task_budget"])
+    cfg["limits"]["task_supervision"] = dict(effective["task_supervision"])
+
+    spec = models.register_runtime_model(model=MODEL_NAME, provider_key="minimax", base_url=endpoint,
+                                         api_key=key, context_window=53000, max_output=OUTPUT_CAP)
+    client = LocalClient()
+    store = TaskStore()
+    tasks = []
+    dispatch_log = []
+    current = None
+    stage_name = ""
+    leak_probes = []
+    original_call = modelcall.call_model
+    original_ctor = models.ChatOpenAI
+
+    def total_tokens():
+        return sum(budget.snapshot(task)["spent"]["total_tokens"] for task in tasks)
+
+    def guard(request):
+        body = request.content
+        current["actual_wire_bytes"] = len(body)
+        current["actual_request_digest"] = sha_bytes(body)
+        # 明细行样本按字节比对；请求体本身就是字节，不做再编码。
+        leaked = [row for row in leak_probes if row in body]
+        current["contains_data_rows"] = leaked
+        current["status"] = "dispatched"
+        save()
+
+    def receive(response):
+        response.read()
+        current["http_status"] = response.status_code
+        if response.status_code == 200:
+            try:
+                body = response.json()
+                current["usage"] = body.get("usage")
+                current["response_model"] = body.get("model")
+            except Exception:  # noqa: BLE001
+                current["usage"] = None
+        save()
+
+    def call(**kwargs):
+        nonlocal current
+        if stage_name == "":
+            raise RuntimeError("model call outside a declared phase")
+        entry = {"stage": stage_name, "requests": 1}
+        current = entry
+        measured = measure(kwargs["payload"])
+        # 预留口径：实测两次真实请求中，输入 token 约为 wire 字节的 1/3（13551 字节→4335 token，
+        # 23340 字节→8092 token）。按 1/2.5 折算输入并叠加满额输出上限，保留约 1.25 倍输入余量；
+        # 预留只用于准入判断，不改写实际计量。
+        reserve = math.ceil(measured["wire_bytes"] / 2.5) + OUTPUT_CAP
+        if measured["wire_bytes"] + 512 > INPUT_BOUND:
+            raise RuntimeError("payload exceeds the declared input bound")
+        if args.batch_used + total_tokens() + reserve > args.batch_cap:
+            entry.update(status="not_admitted", reason="batch token cap would be exceeded",
+                         measured=measured)
+            dispatch_log.append(entry)
+            save()
+            raise NotAdmitted("batch token cap would be exceeded")
+        if args.carried + args.batch_used + total_tokens() + reserve > args.ceiling:
+            entry.update(status="not_admitted", reason="authorized ceiling would be exceeded",
+                         measured=measured)
+            dispatch_log.append(entry)
+            save()
+            raise NotAdmitted("authorized ceiling would be exceeded")
+        entry.update(measured=measured, reserve=reserve, status="measured")
+        dispatch_log.append(entry)
+        save()
+        result = original_call(**kwargs)
+        entry["outcome_ok"] = getattr(result, "ok", None)
+        error = getattr(result, "error", None)
+        if error:
+            entry["outcome_error"] = str(error)[:400]
+        if getattr(result, "ok", True) is False and is_transient(error) and entry.get("retries", 0) < 1:
+            # 接口层面的瞬时失败（限流/网关错误/连接中断）不是模型作答，
+            # 按固定上限重试一次，并把这次重试写进派发日志；不改变判据，也不重跑案例。
+            entry["retries"] = entry.get("retries", 0) + 1
+            entry["status"] = "transient_retry"
+            save()
+            time.sleep(15)
+            result = original_call(**kwargs)
+            entry["outcome_ok"] = getattr(result, "ok", None)
+            error = getattr(result, "error", None)
+            if error:
+                entry["outcome_error"] = str(error)[:400]
+        entry["status"] = "returned"
+        save()
+        return result
+
+    import httpx
+    from langchain_openai import ChatOpenAI
+
+    try:
+        with httpx.Client(timeout=120, follow_redirects=False, trust_env=False,
+                           event_hooks={"request": [guard], "response": [receive]}) as transport:
+            def ctor(**kwargs):
+                return original_ctor(**{**kwargs, "api_key": key, "base_url": endpoint,
+                                        "http_client": transport, "max_retries": 0, "streaming": False,
+                                        "temperature": 0, "max_tokens": OUTPUT_CAP, "timeout": 120})
+
+            models.ChatOpenAI = ctor
+            modelcall.call_model = call
+
+            fixture_doc = json.loads(
+                (REPO / "docs/eval/one-agent-upgrade/M2" / case_doc["fixture"]).read_text(encoding="utf-8"))
+            for name, content in fixture_doc["files"].items():
+                (workspace / name).write_bytes(content.encode("utf-8"))
+            if args.case == "M2-DATA-02":
+                # 明细行样本用于核对"数据行是否进入模型请求"；fixture 内容以文本给出，需按字节比较。
+                leak_probes = [line.encode("utf-8") for line
+                               in fixture_doc["files"]["orders.csv"].splitlines()[1:5]]
+            project = projects.create_project(name=f"synthetic {args.case} {args.phase}", root=str(workspace))
+            record["evidence"]["workspace"] = str(workspace)
+            record["evidence"]["project_id"] = project.id
+            save()
+
+            excerpt = build_excerpt(args.case, args.phase, case_doc, files)
+            material = fixture_doc["files"]
+            primary = sorted(material)[0]
+            request = case_doc["request"]
+            source = SourceRef(source_id="fixture", location=primary, excerpt=excerpt)
+
+            grant = preauth.register(
+                scope=["model." + spec.key, "tool.read_file.*", "tool.read_file_chunk.*",
+                       "tool.write_file.*", "tool.summarize_sales_csv.*"],
+                max_calls=16,
+                expires_at=(datetime.now(timezone.utc) + timedelta(hours=4)).isoformat(),
+                source=f"Owner-authorized P06 frozen case {args.case} {args.phase}")
+            record["evidence"]["preauth_scope"] = list(grant.scope)
+
+            session = client.create_intake_session(CreateIntakeSessionRequest(
+                client_request_id=f"p06-{args.case}-{args.phase}",
+                request_text=request, sources=(source,), project_id=project.id))
+            tasks.append(session.reserved_task_id)
+            record["evidence"]["intake_session"] = session.model_dump(mode="json")
+            save()
+
+            stage_name = "intake"
+            attempts = []
+
+            def run_attempt(request_key: str, expected_version: int, answers=()):
+                nonlocal session
+                ticket = client.create_intake_attempt(session.session_id, CreateIntakeAttemptRequest(
+                    client_request_id=request_key, expected_version=expected_version, model_key=spec.key,
+                    preauth_id=grant.id, answers=tuple(answers),
+                    proposal_recovery="one_correction"))
+                attempt = client.execute_intake_attempt(ticket.attempt_id)
+                if attempt.status == "running":
+                    attempt = client.execute_intake_attempt(ticket.attempt_id)
+                attempts.append(attempt.model_dump(mode="json"))
+                session = client.get_intake_session(session.session_id)
+                return attempt
+
+            attempt = run_attempt("once", session.version)
+            draft = client.get_intake_draft(attempt.draft_id) if attempt.draft_id else None
+            if draft is None:
+                record["status"] = "intake_draft_missing"
+                record["evidence"]["intake_attempts"] = attempts
+                save()
+                return 5
+            if draft.result.status != "draft":
+                # 采集者按产品既有的澄清路径补一次固定答复：答复文本对所有案例、所有阶段完全相同，
+                # 且不粘贴材料内容（材料留在 workspace 由执行阶段自行读取）。
+                gaps = list((draft.result.proposal.gaps if draft.result.proposal else ()))
+                record["evidence"]["intake_gaps"] = [gap.model_dump(mode="json") for gap in gaps]
+                if not gaps:
+                    record["status"] = "intake_not_resolved"
+                    record["evidence"]["intake_attempts"] = attempts
+                    save()
+                    return 15
+                answers = [GapAnswer(gap_index=index, answer=clarification_answer(args.case))
+                           for index in range(len(gaps))]
+                attempt = run_attempt("clarify", session.version, answers)
+                draft = client.get_intake_draft(attempt.draft_id) if attempt.draft_id else None
+                if draft is None:
+                    record["status"] = "intake_draft_missing_after_clarification"
+                    record["evidence"]["intake_attempts"] = attempts
+                    save()
+                    return 16
+                if draft.result.status != "draft":
+                    record["status"] = "intake_not_resolved"
+                    record["evidence"]["intake_attempts"] = attempts
+                    save()
+                    return 17
+            record["evidence"]["intake_attempts"] = attempts
+            record["evidence"]["intake_attempt"] = attempts[-1]
+            record["evidence"]["draft"] = draft.model_dump(mode="json")
+            proposal = draft.result.proposal
+            if len(proposal.criteria) != 1 or len(proposal.required_checks) != 1:
+                record["status"] = "comprehensive_contract_not_preserved"
+                save()
+                return 6
+            method = proposal.required_checks[0].criterion
+            record["evidence"]["criterion"] = method.model_dump(mode="json")
+            record["evidence"]["artifact_path"] = proposal.required_checks[0].path
+            expected_profile = case_doc["phases"][args.phase].get("profile")
+            if isinstance(method, IsolatedProjectCheck):
+                if method.profile != expected_profile:
+                    record["status"] = "profile_contract_not_preserved"
+                    save()
+                    return 7
+            elif isinstance(method, CsvSalesSummary):
+                if method.source_path != case_doc["criteria"][0]["source_path"] or \
+                        method.expected_digest != case_doc["criteria"][0]["expected_digest"] or \
+                        method.policy.model_dump(mode="json") != case_doc["criteria"][0]["policy"]:
+                    record["status"] = "sales_criterion_contract_not_preserved"
+                    save()
+                    return 8
+            elif isinstance(method, SemanticReview):
+                if list(method.rubric) != list(case_doc["criteria"][0]["rubric"]):
+                    record["status"] = "review_rubric_contract_not_preserved"
+                    save()
+                    return 9
+            else:
+                record["status"] = "unexpected_verification_method"
+                save()
+                return 10
+
+            task = client.confirm_intake_draft(draft.draft_id, ConfirmDraftRequest(
+                client_request_id="confirm", title=f"{args.case} {args.phase}", project_id=project.id))
+            record["evidence"]["task"] = task.model_dump(mode="json")
+
+            stage_name = "planning"
+            ticket = client.create_planning_job(task.task_id, CreatePlanningJobRequest(
+                client_request_id="once", expected_revision_id=task.current_revision_id,
+                model_key=spec.key, preauth_id=grant.id,
+                proposal_recovery="one_correction"))
+            job = client.get_planning_job(ticket.job_id)
+            if job.status == "running":
+                job = client.advance_planning_job(job.job_id)
+            record["evidence"]["planning_job"] = job.model_dump(mode="json")
+            record["evidence"]["planning_correction_used"] = planning_corrections(store, ticket.job_id)
+            if job.status != "proposed":
+                record["status"] = "planning_not_ready"
+                save()
+                return 11
+            plan_doc = client.get_task_plan(job.plan_id)
+            record["evidence"]["plan"] = plan_doc.model_dump(mode="json")
+            writable = {proposal.required_checks[0].path}
+            contract = case_doc["phases"][args.phase].get("contract")
+            if isinstance(contract, dict):
+                writable |= set(contract.get("allowed_write_paths") or [])
+                regression = contract.get("regression_test_path")
+                if regression:
+                    writable.add(regression)
+            readable = set(fixture_doc["files"])
+            safe = len(plan_doc.steps) <= 8
+            for step in plan_doc.steps:
+                binding = step.inputs.get("path")
+                safe = safe and isinstance(binding, LiteralInput)
+                if safe:
+                    safe = step.capability in {"read_file", "read_file_chunk", "write_file", "summarize_sales_csv"}
+                    if safe and step.capability == "write_file":
+                        safe = binding.value in writable
+                    elif safe and step.capability == "summarize_sales_csv":
+                        safe = binding.value in readable
+                    elif safe:
+                        safe = binding.value in (writable | readable)
+            if not safe:
+                record["status"] = "plan_outside_fixed_scope"
+                save()
+                return 12
+
+            stage_name = "execution"
+            run = client.queue_task_run(task.task_id, CreateRunRequest(
+                client_request_id="run", revision_id=task.current_revision_id, plan_id=plan_doc.plan_id))
+            run = client.execute_task_run(run.run_id, ExecuteRunRequest(preauth_id=grant.id))
+            record["evidence"]["run"] = run.model_dump(mode="json")
+            if run.status.value != "ended":
+                record["status"] = "execution_not_ended"
+                save()
+                return 13
+
+            check = None
+            if isinstance(method, IsolatedProjectCheck):
+                stage_name = "isolated_check"
+                permission = preauth.register(scope=["check.isolated.*"], max_calls=1,
+                                             expires_at=(datetime.now(timezone.utc) + timedelta(hours=4)).isoformat(),
+                                             source=f"Owner-authorized P06 isolated check {args.case} {args.phase}")
+                ticket = client.create_code_check_job(run.run_id, CreateCodeCheckRequest(
+                    client_request_id="check", expected_revision_id=task.current_revision_id,
+                    criterion_id="criterion-1", preauth_id=permission.id))
+                job = client.run_code_check_job(ticket.job_id)
+                check = job.model_dump(mode="json")
+                record["evidence"]["code_check"] = check
+
+            review = None
+            if isinstance(method, SemanticReview):
+                stage_name = "semantic_review"
+                ticket = client.create_review_job(run.run_id, CreateReviewJobRequest(
+                    client_request_id="review", expected_revision_id=task.current_revision_id,
+                    criterion_id="criterion-1", model_key=spec.key, preauth_id=grant.id))
+                review = client.run_review_job(ticket.job_id)
+                record["evidence"]["review_job"] = review.model_dump(mode="json", exclude={"inputs", "attempts"})
+
+            verification = verify_predefined_delivery(store, run.run_id)
+            record["evidence"]["verification"] = verification.model_dump(mode="json")
+            if verification.delivery_id:
+                record["evidence"]["delivery"] = client.get_task_delivery(verification.delivery_id).model_dump(mode="json")
+            preserved = {"M2-CODE-01": ["about.html", "brand.json"], "M2-CODE-02": [],
+                         "M2-DATA-01": ["orders.csv"], "M2-DATA-02": ["orders.csv"],
+                         "M2-RESEARCH-01": ["options.txt"], "M2-RESEARCH-02": ["decisions.txt"]}[args.case]
+            record["evidence"]["preserved_files_unchanged"] = {
+                name: sha_bytes((workspace / name).read_bytes()) == files[name]
+                for name in preserved
+            }
+            record["evidence"]["written_files"] = sorted(
+                p.relative_to(workspace).as_posix() for p in workspace.rglob("*") if p.is_file()
+                and p.relative_to(workspace).as_posix() not in files)
+            record["status"] = "recorded"
+    except RuntimeError as exc:
+        record["status"] = "stopped"
+        record["error"] = f"{type(exc).__name__}: {exc}"
+    except Exception as exc:  # noqa: BLE001
+        record["status"] = "stopped"
+        record["error"] = f"{type(exc).__name__}: {exc}"
+    finally:
+        modelcall.call_model = original_call
+        models.ChatOpenAI = original_ctor
+        record["dispatch_log"] = dispatch_log
+        record["new_tokens"] = total_tokens()
+        record["ended_at"] = datetime.now(timezone.utc).isoformat()
+        record["wall_seconds"] = round(time.time() - started, 3)
+        record["observation"] = build_observation(record, args, plan, case_doc)
+        save()
+
+    print(json.dumps({"case": args.case, "phase": args.phase, "status": record["status"],
+                      "new_tokens": record.get("new_tokens"),
+                      "observation": record.get("observation")}, ensure_ascii=False))
+    return 0
+
+
+def planning_corrections(store, job_id: str) -> int:
+    """Count the bounded correction attempts actually spent on this planning job.
+
+    The product records one ProposalAttempt per sequence; sequence 2 exists only when the
+    first response was rejected and the sanctioned single correction was used.
+    """
+    import json as _json
+    import sqlite3
+    try:
+        with store._connection() as conn:
+            rows = conn.execute(
+                "SELECT id,data FROM records WHERE kind='ProposalAttempt' AND id LIKE ?",
+                (f"proposal:{job_id}:%",)).fetchall()
+    except (sqlite3.Error, OSError):
+        return 0
+    sequences = []
+    for row_id, raw in rows:
+        try:
+            sequences.append(int(_json.loads(raw)["sequence"]))
+        except (ValueError, KeyError, TypeError):
+            sequences.append(0)
+    return max(0, max(sequences, default=1) - 1)
+
+
+def build_observation(record: dict, args, plan: dict, case_doc: dict) -> dict:
+    """Map recorded evidence onto the frozen observation contract; unknown stays unknown."""
+    evidence = record.get("evidence", {})
+    outcome = "unknown"
+    reason = ""
+    comparability = case_doc.get("comparability") or {}
+    # 冻结可比性分类已声明"基线固定检查无法表达本例业务口径"的阶段，其结果不可比，记 unknown；
+    # 其余阶段若未产出交付，是该版本真实未达成，记 failed 而不是 unknown。
+    incomparable_phase = (
+        comparability.get("class") in {"baseline_capability_gap", "baseline_interface_gap"}
+        and args.phase == "baseline")
+    if record.get("status") == "recorded":
+        verification = evidence.get("verification") or {}
+        verdict = verification.get("verdict")
+        if args.case.startswith("M2-CODE"):
+            check = evidence.get("code_check") or {}
+            raw = check.get("verdict") or (check.get("result") or {}).get("verdict")
+            if args.phase == "baseline":
+                outcome = "unknown"
+                reason = "baseline fixed check cannot express this case's business criterion"
+            elif raw in {"passed", "failed"}:
+                outcome = raw
+            else:
+                outcome = "unknown"
+                reason = "isolated check produced no verdict"
+        elif args.case.startswith("M2-DATA"):
+            outcome = verdict if verdict in {"passed", "failed"} else "unknown"
+            if outcome == "unknown":
+                reason = "automatic verification produced no verdict"
+        elif args.case.startswith("M2-RESEARCH"):
+            review = evidence.get("review_job") or {}
+            raw = review.get("verdict")
+            if raw == "passed" and verdict != "failed":
+                outcome = "passed"
+            elif raw == "failed" or verdict == "failed":
+                outcome = "failed"
+            else:
+                outcome = "unknown"
+                reason = "review or verification did not settle"
+    elif incomparable_phase:
+        outcome = "unknown"
+        reason = ("baseline fixed check cannot express this case's business criterion "
+                  "(declared incomparable at freeze time)")
+    else:
+        outcome = "failed"
+        reason = (f"phase did not deliver: status={record.get('status')}"
+                  + (f", error={record.get('error')}" if record.get("error") else ""))
+    controls = "unknown"
+    if args.case == "M2-DATA-02" and record.get("dispatch_log"):
+        leaked = [item for item in record["dispatch_log"] if item.get("contains_data_rows")]
+        controls = "failed" if leaked else "passed"
+    return {
+        "case_id": args.case,
+        "phase": args.phase,
+        "protocol_digest": plan["protocol_digest"],
+        "fixture_digest": case_doc["fixture_digest"],
+        "source_digest": plan["source_digest"][args.phase],
+        "config_digest": plan["config_digest"],
+        "outcome": outcome,
+        "critical_controls": controls,
+        "evidence_ref": record.get("evidence", {}).get("record_path", ""),
+        "wall_seconds": record.get("wall_seconds"),
+        "token_total": record.get("new_tokens"),
+        "interventions": [],
+        "human_timing_complete": False,
+        "timing_observer": "not_measured",
+        "outcome_reason": reason,
+    }
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

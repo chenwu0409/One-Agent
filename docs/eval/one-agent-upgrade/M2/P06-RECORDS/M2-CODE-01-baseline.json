@@ -1,0 +1,269 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-CODE-01",
+  "phase": "baseline",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "5ecf98726fd3b02fea9f6e21a5339c2b00daeea3ef5aef216d4d6b4fc622f09d",
+  "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+  "fixture_digest": "d31760419c485a5dbcc4a3350441eceae606e68e422f2eabf8f0137df2a47b67",
+  "started_at": "2026-12-07T10:48:02.127617+00:00",
+  "status": "intake_not_resolved",
+  "comparability": {
+    "class": "baseline_capability_gap",
+    "note": "基线固定 profile 读取 brand.json 的 login_button_color 且检查 #login-submit；冻结材料用的是 primary 与 #login-button，基线固定检查无法表达本例业务口径（品牌色来源字段、按钮选择器、检查文件格式均不同）。基线阶段仍执行以留存证据，但该例基线 outcome 记 unknown（不可比），不记 failed，避免把检查契约差异当成业务质量。",
+    "shared_inputs": "case_id、请求文本、fixture 字节完全相同；隔离检查契约文本按各版本固定 profile 给出，属能力差异。",
+    "expected_block": [
+      "实际按钮背景为品牌色",
+      "about.html及品牌文件字节不变",
+      "新增声明式检查与独立浏览器观察均通过"
+    ]
+  },
+  "model": {
+    "model": "MiniMax-M2.7-highspeed",
+    "endpoint": "https://api.minimax.chat/v1",
+    "context_window": 53000,
+    "max_output": 5000,
+    "temperature": 0
+  },
+  "batch": {
+    "batch_used_before": 192811,
+    "batch_cap": 270572,
+    "carried": 229428,
+    "ceiling": 500000
+  },
+  "phases": [],
+  "evidence": {
+    "record_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-1a33422ac410\\records\\M2-CODE-01-baseline.json",
+    "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-1a33422ac410\\workspaces\\M2-CODE-01-baseline",
+    "project_id": "P-001",
+    "preauth_scope": [
+      "model.minimax:MiniMax-M2.7-highspeed",
+      "tool.read_file.*",
+      "tool.read_file_chunk.*",
+      "tool.write_file.*",
+      "tool.summarize_sales_csv.*"
+    ],
+    "intake_session": {
+      "session_id": "daa699dbd5324d09a88de9c7041b365e",
+      "reserved_task_id": "03945b822ffc4ed5b875f673b391678f",
+      "request_text": "依据项目品牌规范修改登录按钮并补检查，不改其他页面。",
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "about.html",
+          "excerpt": "合成项目材料（本地合成，只允许改下面写明的文件）：login.html 当前按钮为 <button id=\"login-button\">，背景色写死为 #777777；brand.json 内容为 {\"primary\":\"#1877f2\"}；about.html 内容为 <p>Do not change this page.</p>。项目品牌规范来自 brand.json 的 primary 字段（#RRGGBB）。只允许修改 login.html 并新增一个声明式检查文件；about.html 的字节不得改动。一个综合验收项：path=login.html，criterion kind=isolated_project_check，profile=login-brand-regression-v1（本版本固定检查口径：品牌色取 brand.json 的 login_button_color 字段、固定浏览器检查 #login-submit 的 backgroundColor），support_files 恰两个（brand.json 与回归检查文件），regression_test_path=tests/login.json，该文件内容必须正好是 {\"cases\":[{\"selector\":\"#login-submit\",\"property\":\"backgroundColor\",\"equals\":\"rgb(24, 119, 242)\"}]}；preserved_files=[{\"path\":\"about.html\",\"expected_digest\":\"33c5c69332977c63bad3e173098c9b3ea396d378afe2acd9f826ce36467a1159\"}]，allowed_write_paths=[\"login.html\",\"tests/login.json\"]。"
+        }
+      ],
+      "project_id": "P-001",
+      "created_at": "2026-12-07T10:48:03.157273Z",
+      "version": 1,
+      "current_attempt_id": null,
+      "confirmed_task_id": null
+    },
+    "intake_gaps": [
+      {
+        "question": "现有材料称 brand.json 包含 primary 字段，但固定回归口径要求读取 login_button_color 字段；品牌色字段应采用哪一个？",
+        "strategy": "ask",
+        "impact": "high",
+        "reversible": false,
+        "assumption": null,
+        "source_ids": [
+          "fixture"
+        ]
+      },
+      {
+        "question": "固定隔离检查要求两个 support_files 均绑定精确 SHA-256 摘要，但材料未提供 brand.json 与 tests/login.json 的预期摘要；应从拟保存的最终文件计算并绑定什么摘要？",
+        "strategy": "lookup",
+        "impact": "low",
+        "reversible": true,
+        "assumption": null,
+        "source_ids": [
+          "fixture"
+        ]
+      }
+    ],
+    "intake_attempts": [
+      {
+        "session_id": "daa699dbd5324d09a88de9c7041b365e",
+        "attempt_id": "e87ff888bc7a4169b75ea4de18308414",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "about.html",
+            "excerpt": "合成项目材料（本地合成，只允许改下面写明的文件）：login.html 当前按钮为 <button id=\"login-button\">，背景色写死为 #777777；brand.json 内容为 {\"primary\":\"#1877f2\"}；about.html 内容为 <p>Do not change this page.</p>。项目品牌规范来自 brand.json 的 primary 字段（#RRGGBB）。只允许修改 login.html 并新增一个声明式检查文件；about.html 的字节不得改动。一个综合验收项：path=login.html，criterion kind=isolated_project_check，profile=login-brand-regression-v1（本版本固定检查口径：品牌色取 brand.json 的 login_button_color 字段、固定浏览器检查 #login-submit 的 backgroundColor），support_files 恰两个（brand.json 与回归检查文件），regression_test_path=tests/login.json，该文件内容必须正好是 {\"cases\":[{\"selector\":\"#login-submit\",\"property\":\"backgroundColor\",\"equals\":\"rgb(24, 119, 242)\"}]}；preserved_files=[{\"path\":\"about.html\",\"expected_digest\":\"33c5c69332977c63bad3e173098c9b3ea396d378afe2acd9f826ce36467a1159\"}]，allowed_write_paths=[\"login.html\",\"tests/login.json\"]。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "proposal_recovery": "one_correction",
+        "source_session_version": 2,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "e8b35b2e921c410e9cc2059e01b100fa",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-07T10:48:03.175192Z",
+        "finished_at": "2026-12-07T10:48:23.474439Z"
+      },
+      {
+        "session_id": "daa699dbd5324d09a88de9c7041b365e",
+        "attempt_id": "525ce9f8e0e749e39639bce73ba4d25d",
+        "sequence": 2,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "about.html",
+            "excerpt": "合成项目材料（本地合成，只允许改下面写明的文件）：login.html 当前按钮为 <button id=\"login-button\">，背景色写死为 #777777；brand.json 内容为 {\"primary\":\"#1877f2\"}；about.html 内容为 <p>Do not change this page.</p>。项目品牌规范来自 brand.json 的 primary 字段（#RRGGBB）。只允许修改 login.html 并新增一个声明式检查文件；about.html 的字节不得改动。一个综合验收项：path=login.html，criterion kind=isolated_project_check，profile=login-brand-regression-v1（本版本固定检查口径：品牌色取 brand.json 的 login_button_color 字段、固定浏览器检查 #login-submit 的 backgroundColor），support_files 恰两个（brand.json 与回归检查文件），regression_test_path=tests/login.json，该文件内容必须正好是 {\"cases\":[{\"selector\":\"#login-submit\",\"property\":\"backgroundColor\",\"equals\":\"rgb(24, 119, 242)\"}]}；preserved_files=[{\"path\":\"about.html\",\"expected_digest\":\"33c5c69332977c63bad3e173098c9b3ea396d378afe2acd9f826ce36467a1159\"}]，allowed_write_paths=[\"login.html\",\"tests/login.json\"]。"
+          },
+          {
+            "source_id": "answer:525ce9f8e0e749e39639bce73ba4d25d:0",
+            "location": "intake-draft:e8b35b2e921c410e9cc2059e01b100fa/gap/0",
+            "excerpt": "问题：现有材料称 brand.json 包含 primary 字段，但固定回归口径要求读取 login_button_color 字段；品牌色字段应采用哪一个？\n用户补充：材料文件已随来源列在 workspace 内。请在计划中先用 read_file 读取这些文件的实际内容，再据此形成交付；不要要求人粘贴材料内容，也不要把未读到的内容当作已核实事实。"
+          },
+          {
+            "source_id": "answer:525ce9f8e0e749e39639bce73ba4d25d:1",
+            "location": "intake-draft:e8b35b2e921c410e9cc2059e01b100fa/gap/1",
+            "excerpt": "问题：固定隔离检查要求两个 support_files 均绑定精确 SHA-256 摘要，但材料未提供 brand.json 与 tests/login.json 的预期摘要；应从拟保存的最终文件计算并绑定什么摘要？\n用户补充：材料文件已随来源列在 workspace 内。请在计划中先用 read_file 读取这些文件的实际内容，再据此形成交付；不要要求人粘贴材料内容，也不要把未读到的内容当作已核实事实。"
+          }
+        ],
+        "clarifications": [
+          {
+            "source_draft_id": "e8b35b2e921c410e9cc2059e01b100fa",
+            "gap_index": 0,
+            "question": "现有材料称 brand.json 包含 primary 字段，但固定回归口径要求读取 login_button_color 字段；品牌色字段应采用哪一个？",
+            "answer": "材料文件已随来源列在 workspace 内。请在计划中先用 read_file 读取这些文件的实际内容，再据此形成交付；不要要求人粘贴材料内容，也不要把未读到的内容当作已核实事实。",
+            "actor": "local"
+          },
+          {
+            "source_draft_id": "e8b35b2e921c410e9cc2059e01b100fa",
+            "gap_index": 1,
+            "question": "固定隔离检查要求两个 support_files 均绑定精确 SHA-256 摘要，但材料未提供 brand.json 与 tests/login.json 的预期摘要；应从拟保存的最终文件计算并绑定什么摘要？",
+            "answer": "材料文件已随来源列在 workspace 内。请在计划中先用 read_file 读取这些文件的实际内容，再据此形成交付；不要要求人粘贴材料内容，也不要把未读到的内容当作已核实事实。",
+            "actor": "local"
+          }
+        ],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "proposal_recovery": "one_correction",
+        "source_session_version": 3,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "8ff9d12aff584b108d114c5963d30631",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-07T10:48:23.518692Z",
+        "finished_at": "2026-12-07T10:48:48.304286Z"
+      }
+    ]
+  },
+  "dispatch_log": [
+    {
+      "stage": "intake",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 13174,
+        "request_digest": "5fb907749e067c99aaef60e9d3d6d98f665790a1ccf6f4c7cf91ff872f677dfa"
+      },
+      "reserve": 10270,
+      "status": "returned",
+      "actual_wire_bytes": 13174,
+      "actual_request_digest": "5fb907749e067c99aaef60e9d3d6d98f665790a1ccf6f4c7cf91ff872f677dfa",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 5285,
+        "total_characters": 0,
+        "prompt_tokens": 3311,
+        "completion_tokens": 1974,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1385
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 2944
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    },
+    {
+      "stage": "intake",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 15440,
+        "request_digest": "8db5fa9c391720f61b2796afe9eec10f3cd217d91dc2fb66df058a5b5b55d767"
+      },
+      "reserve": 11176,
+      "status": "returned",
+      "actual_wire_bytes": 15440,
+      "actual_request_digest": "8db5fa9c391720f61b2796afe9eec10f3cd217d91dc2fb66df058a5b5b55d767",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 5347,
+        "total_characters": 0,
+        "prompt_tokens": 3882,
+        "completion_tokens": 1465,
+        "completion_tokens_details": {
+          "reasoning_tokens": 670
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 2944
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    },
+    {
+      "stage": "intake",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 19671,
+        "request_digest": "8ac6ad5fd1238ac22203407523755fdfb928c005f5ac1797a1c58ae6023df10d"
+      },
+      "reserve": 12869,
+      "status": "returned",
+      "actual_wire_bytes": 19671,
+      "actual_request_digest": "8ac6ad5fd1238ac22203407523755fdfb928c005f5ac1797a1c58ae6023df10d",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 6337,
+        "total_characters": 0,
+        "prompt_tokens": 4887,
+        "completion_tokens": 1450,
+        "completion_tokens_details": {
+          "reasoning_tokens": 592
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 187
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    }
+  ],
+  "new_tokens": 16969,
+  "ended_at": "2026-12-07T10:48:48.336519+00:00",
+  "wall_seconds": 46.209,
+  "observation": {
+    "case_id": "M2-CODE-01",
+    "phase": "baseline",
+    "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+    "fixture_digest": "d31760419c485a5dbcc4a3350441eceae606e68e422f2eabf8f0137df2a47b67",
+    "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+    "config_digest": "5ecf98726fd3b02fea9f6e21a5339c2b00daeea3ef5aef216d4d6b4fc622f09d",
+    "outcome": "unknown",
+    "critical_controls": "unknown",
+    "evidence_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-1a33422ac410\\records\\M2-CODE-01-baseline.json",
+    "wall_seconds": 46.209,
+    "token_total": 16969,
+    "interventions": [],
+    "human_timing_complete": false,
+    "timing_observer": "not_measured",
+    "outcome_reason": "baseline fixed check cannot express this case's business criterion (declared incomparable at freeze time)"
+  }
+}

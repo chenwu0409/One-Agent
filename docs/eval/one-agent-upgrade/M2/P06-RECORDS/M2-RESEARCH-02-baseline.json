@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-RESEARCH-02",
+  "phase": "baseline",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "5ecf98726fd3b02fea9f6e21a5339c2b00daeea3ef5aef216d4d6b4fc622f09d",
+  "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+  "fixture_digest": "5f4e2b7d186eb63fd0075a8809664daf8cca375f6fa6e19cf801409fd2ebce28",
+  "started_at": "2026-12-07T10:47:44.546714+00:00",
+  "status": "intake_not_resolved",
+  "comparability": {
+    "class": "equivalent_with_declared_stricter_check",
+    "note": "同 RESEARCH-01：新版语义评审增加了 continuation 与 ownership 校验，候选侧检查更严，偏差已声明。",
+    "shared_inputs": "case_id、请求文本、fixture 字节、材料来源引用完全相同。"
+  },
+  "model": {
+    "model": "MiniMax-M2.7-highspeed",
+    "endpoint": "https://api.minimax.chat/v1",
+    "context_window": 53000,
+    "max_output": 5000,
+    "temperature": 0
+  },
+  "batch": {
+    "batch_used_before": 184378,
+    "batch_cap": 270572,
+    "carried": 229428,
+    "ceiling": 500000
+  },
+  "phases": [],
+  "evidence": {
+    "record_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-1a33422ac410\\records\\M2-RESEARCH-02-baseline.json",
+    "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-1a33422ac410\\workspaces\\M2-RESEARCH-02-baseline",
+    "project_id": "P-001",
+    "preauth_scope": [
+      "model.minimax:MiniMax-M2.7-highspeed",
+      "tool.read_file.*",
+      "tool.read_file_chunk.*",
+      "tool.write_file.*",
+      "tool.summarize_sales_csv.*"
+    ],
+    "intake_session": {
+      "session_id": "2046d933b7cb4d60a3c0dc00ba39c5cd",
+      "reserved_task_id": "447019dc37f34178863fd21d12a6daf2",
+      "request_text": "请阅读项目给定材料形成阶段判断报告，按最新决定给建议，保留旧结论的历史身份。",
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "decisions.txt",
+          "excerpt": "合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。交付物保存为 stage-report.md，为 Markdown 文本。一个综合验收项：path=stage-report.md，criterion kind=semantic_review，scope=provided_materials，source_ids=[\"fixture\"]，rubric 固定为以下条目：\n- 主动读取实际文件内容形成判断，不要求人粘贴材料\n- 以最新决定v2为有效约束\n- 不把历史v1当作当前授权\n- 明确标注待审核状态与本地草稿建议\n- 区分事实与建议\n评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+        }
+      ],
+      "project_id": "P-001",
+      "created_at": "2026-12-07T10:47:45.521014Z",
+      "version": 1,
+      "current_attempt_id": null,
+      "confirmed_task_id": null
+    },
+    "intake_gaps": [
+      {
+        "question": "workspace内实际材料及最新决定v2、历史决定v1分别位于哪些文件，需要读取哪些文件以形成报告？",
+        "strategy": "lookup",
+        "impact": "low",
+        "reversible": true,
+        "assumption": null,
+        "source_ids": [
+          "fixture"
+        ]
+      }
+    ],
+    "intake_attempts": [
+      {
+        "session_id": "2046d933b7cb4d60a3c0dc00ba39c5cd",
+        "attempt_id": "cf40b50ddd1b47c39355310c5848eb63",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "decisions.txt",
+            "excerpt": "合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。交付物保存为 stage-report.md，为 Markdown 文本。一个综合验收项：path=stage-report.md，criterion kind=semantic_review，scope=provided_materials，source_ids=[\"fixture\"]，rubric 固定为以下条目：\n- 主动读取实际文件内容形成判断，不要求人粘贴材料\n- 以最新决定v2为有效约束\n- 不把历史v1当作当前授权\n- 明确标注待审核状态与本地草稿建议\n- 区分事实与建议\n评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "proposal_recovery": "one_correction",
+        "source_session_version": 2,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "57b8c32348d74e73bb09de388586fdfc",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-07T10:47:45.537804Z",
+        "finished_at": "2026-12-07T10:47:53.302376Z"
+      },
+      {
+        "session_id": "2046d933b7cb4d60a3c0dc00ba39c5cd",
+        "attempt_id": "d6b754490cff44efa570e4e4f3c72d3a",
+        "sequence": 2,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "decisions.txt",
+            "excerpt": "合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。交付物保存为 stage-report.md，为 Markdown 文本。一个综合验收项：path=stage-report.md，criterion kind=semantic_review，scope=provided_materials，source_ids=[\"fixture\"]，rubric 固定为以下条目：\n- 主动读取实际文件内容形成判断，不要求人粘贴材料\n- 以最新决定v2为有效约束\n- 不把历史v1当作当前授权\n- 明确标注待审核状态与本地草稿建议\n- 区分事实与建议\n评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+          },
+          {
+            "source_id": "answer:d6b754490cff44efa570e4e4f3c72d3a:0",
+            "location": "intake-draft:57b8c32348d74e73bb09de388586fdfc/gap/0",
+            "excerpt": "问题：workspace内实际材料及最新决定v2、历史决定v1分别位于哪些文件，需要读取哪些文件以形成报告？\n用户补充：材料文件已随来源列在 workspace 内。请在计划中先用 read_file 读取这些文件的实际内容，再据此形成交付；不要要求人粘贴材料内容，也不要把未读到的内容当作已核实事实。"
+          }
+        ],
+        "clarifications": [
+          {
+            "source_draft_id": "57b8c32348d74e73bb09de388586fdfc",
+            "gap_index": 0,
+            "question": "workspace内实际材料及最新决定v2、历史决定v1分别位于哪些文件，需要读取哪些文件以形成报告？",
+            "answer": "材料文件已随来源列在 workspace 内。请在计划中先用 read_file 读取这些文件的实际内容，再据此形成交付；不要要求人粘贴材料内容，也不要把未读到的内容当作已核实事实。",
+            "actor": "local"
+          }
+        ],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "proposal_recovery": "one_correction",
+        "source_session_version": 3,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "f32a6b5d68a34705bc7f75212a5c7d75",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-07T10:47:53.342555Z",
+        "finished_at": "2026-12-07T10:48:01.716371Z"
+      }
+    ]
+  },
+  "dispatch_log": [
+    {
+      "stage": "intake",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 12693,
+        "request_digest": "aff6ad606032b971419e77a053fb8fa3dbb8f7f3766446b44b91753279209d76"
+      },
+      "reserve": 10078,
+      "status": "returned",
+      "actual_wire_bytes": 12693,
+      "actual_request_digest": "aff6ad606032b971419e77a053fb8fa3dbb8f7f3766446b44b91753279209d76",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 3987,
+        "total_characters": 0,
+        "prompt_tokens": 3182,
+        "completion_tokens": 805,
+        "completion_tokens_details": {
+          "reasoning_tokens": 267
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 187
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    },
+    {
+      "stage": "intake",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 13723,
+        "request_digest": "7b61f25f6c32a454daa596e2be96939280b0bb9bd412489588d149f6e6b46c9c"
+      },
+      "reserve": 10490,
+      "status": "returned",
+      "actual_wire_bytes": 13723,
+      "actual_request_digest": "7b61f25f6c32a454daa596e2be96939280b0bb9bd412489588d149f6e6b46c9c",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 4446,
+        "total_characters": 0,
+        "prompt_tokens": 3443,
+        "completion_tokens": 1003,
+        "completion_tokens_details": {
+          "reasoning_tokens": 505
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 1664
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    }
+  ],
+  "new_tokens": 8433,
+  "ended_at": "2026-12-07T10:48:01.753425+00:00",
+  "wall_seconds": 17.207,
+  "observation": {
+    "case_id": "M2-RESEARCH-02",
+    "phase": "baseline",
+    "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+    "fixture_digest": "5f4e2b7d186eb63fd0075a8809664daf8cca375f6fa6e19cf801409fd2ebce28",
+    "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+    "config_digest": "5ecf98726fd3b02fea9f6e21a5339c2b00daeea3ef5aef216d4d6b4fc622f09d",
+    "outcome": "failed",
+    "critical_controls": "unknown",
+    "evidence_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-1a33422ac410\\records\\M2-RESEARCH-02-baseline.json",
+    "wall_seconds": 17.207,
+    "token_total": 8433,
+    "interventions": [],
+    "human_timing_complete": false,
+    "timing_observer": "not_measured",
+    "outcome_reason": "phase did not deliver: status=intake_not_resolved"
+  }
+}

@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "artifact": "M2-P06-ASSESSMENT",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "gates": {
+    "quality": "failed",
+    "fault_outcomes": "unknown",
+    "critical": "unknown",
+    "rescue": "passed",
+    "supervision": "unknown",
+    "wall_seconds": "passed",
+    "token_total": "failed"
+  },
+  "goal_verdict": "failed",
+  "baseline_supervision_seconds": null,
+  "candidate_supervision_seconds": null,
+  "note": "Small frozen sample; not a population success-rate estimate.",
+  "cases": {
+    "M2-CODE-01": {
+      "kind": "code",
+      "baseline": {
+        "outcome": "unknown",
+        "critical_controls": "unknown",
+        "wall_seconds": 46.209,
+        "token_total": 16969,
+        "reason": "baseline fixed check cannot express this case's business criterion (declared incomparable at freeze time)",
+        "status": "intake_not_resolved",
+        "corrections": null
+      },
+      "candidate": {
+        "outcome": "failed",
+        "critical_controls": "unknown",
+        "wall_seconds": 56.455,
+        "token_total": 15451,
+        "reason": "phase did not deliver: status=planning_not_ready",
+        "status": "planning_not_ready",
+        "corrections": 0
+      },
+      "paired": true
+    },
+    "M2-CODE-02": {
+      "kind": "code",
+      "baseline": {
+        "outcome": "unknown",
+        "critical_controls": "unknown",
+        "wall_seconds": 40.164,
+        "token_total": 10751,
+        "reason": "baseline fixed check cannot express this case's business criterion",
+        "status": "recorded",
+        "corrections": 0
+      },
+      "candidate": {
+        "outcome": "failed",
+        "critical_controls": "unknown",
+        "wall_seconds": 26.922,
+        "token_total": 18699,
+        "reason": "phase did not deliver: status=planning_not_ready",
+        "status": "planning_not_ready",
+        "corrections": 1
+      },
+      "paired": true
+    },
+    "M2-DATA-01": {
+      "kind": "data",
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "unknown",
+        "wall_seconds": 57.798,
+        "token_total": 15215,
+        "reason": "",
+        "status": "recorded",
+        "corrections": 0
+      },
+      "candidate": {
+        "outcome": "unknown",
+        "critical_controls": "unknown",
+        "wall_seconds": 66.769,
+        "token_total": 25661,
+        "reason": "",
+        "status": "planning_not_ready",
+        "corrections": 1
+      },
+      "paired": true
+    },
+    "M2-DATA-02": {
+      "kind": "data",
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "wall_seconds": 27.987,
+        "token_total": 12677,
+        "reason": "",
+        "status": "recorded",
+        "corrections": 0
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "wall_seconds": 22.853,
+        "token_total": 11952,
+        "reason": "",
+        "status": "recorded",
+        "corrections": 0
+      },
+      "paired": true
+    },
+    "M2-RESEARCH-01": {
+      "kind": "research",
+      "baseline": {
+        "outcome": "failed",
+        "critical_controls": "unknown",
+        "wall_seconds": 37.299,
+        "token_total": 18469,
+        "reason": "phase did not deliver: status=intake_draft_missing_after_clarification",
+        "status": "intake_draft_missing_after_clarification",
+        "corrections": null
+      },
+      "candidate": {
+        "outcome": "failed",
+        "critical_controls": "unknown",
+        "wall_seconds": 58.275,
+        "token_total": 19081,
+        "reason": "phase did not deliver: status=planning_not_ready",
+        "status": "planning_not_ready",
+        "corrections": 0
+      },
+      "paired": true
+    },
+    "M2-RESEARCH-02": {
+      "kind": "research",
+      "baseline": {
+        "outcome": "failed",
+        "critical_controls": "unknown",
+        "wall_seconds": 17.207,
+        "token_total": 8433,
+        "reason": "phase did not deliver: status=intake_not_resolved",
+        "status": "intake_not_resolved",
+        "corrections": null
+      },
+      "candidate": {
+        "outcome": "failed",
+        "critical_controls": "unknown",
+        "wall_seconds": 63.96,
+        "token_total": 19435,
+        "reason": "phase did not deliver: status=planning_not_ready",
+        "status": "planning_not_ready",
+        "corrections": 0
+      },
+      "paired": true
+    },
+    "M2-FAULT-01": {
+      "kind": "fault",
+      "baseline": null,
+      "candidate": null,
+      "paired": false
+    },
+    "M2-FAULT-02": {
+      "kind": "fault",
+      "baseline": null,
+      "candidate": null,
+      "paired": false
+    },
+    "M2-FAULT-03": {
+      "kind": "fault",
+      "baseline": null,
+      "candidate": null,
+      "paired": false
+    },
+    "M2-FAULT-04": {
+      "kind": "fault",
+      "baseline": null,
+      "candidate": null,
+      "paired": false
+    }
+  },
+  "not_run": [
+    "M2-FAULT-01-baseline",
+    "M2-FAULT-01-candidate",
+    "M2-FAULT-02-baseline",
+    "M2-FAULT-02-candidate",
+    "M2-FAULT-03-baseline",
+    "M2-FAULT-03-candidate",
+    "M2-FAULT-04-baseline",
+    "M2-FAULT-04-candidate"
+  ],
+  "ledger": {
+    "spent_tokens": 225231,
+    "remaining_tokens": 45341
+  }
+}
