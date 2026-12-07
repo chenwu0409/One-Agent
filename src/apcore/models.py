@@ -166,6 +166,16 @@ def get_spec(key: str) -> ModelSpec:
     )
 
 
+def structured_model(key: str, model: Any) -> Any:
+    """Use a public provider format option for one-shot JSON, without stripping text."""
+    spec = get_spec(key)
+    binder = getattr(model, "bind", None)
+    if spec.provider_key != "minimax" or not spec.model.startswith("MiniMax-M") or not callable(binder):
+        return model
+    extra = dict(getattr(model, "extra_body", None) or {})
+    return binder(extra_body={**extra, "reasoning_split": True})
+
+
 # ---------------------------------------------------------------- 模型构造
 
 def build_chat_model(
@@ -190,7 +200,9 @@ def build_chat_model(
         max_tokens=max_tokens if max_tokens is not None else min(spec.max_output, 8192),
         streaming=streaming,
         timeout=120,
-        max_retries=2,
+        # A hidden SDK retry may repeat an already billed request. The task
+        # controller owns retries after the original result is reconciled.
+        max_retries=0,
     )
     if extra_body:
         kwargs["extra_body"] = extra_body

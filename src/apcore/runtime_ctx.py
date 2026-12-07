@@ -10,6 +10,8 @@ thread 取回），进程内字典 + 锁，退出即失效，不落盘、不进 
 from __future__ import annotations
 
 import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, Callable
 
 _FACTORIES: dict[str, Callable[..., Any]] = {}
@@ -17,7 +19,23 @@ _GRANTS: dict[str, dict[str, Any]] = {}
 _SCENARIOS: dict[str, str] = {}
 # 按作用域登记的工作根目录（项目的本地目录）
 _WORKSPACES: dict[str, str] = {}
+_BUDGET_TASKS: dict[str, str] = {}
 _LOCK = threading.Lock()
+_EXECUTION_WORKSPACE: ContextVar[str] = ContextVar("execution_workspace", default="")
+
+
+@contextmanager
+def execution_workspace(path):
+    """Bind the trusted workspace to this call context, restoring it on exit."""
+    token = _EXECUTION_WORKSPACE.set(str(path))
+    try:
+        yield
+    finally:
+        _EXECUTION_WORKSPACE.reset(token)
+
+
+def current_execution_workspace() -> str:
+    return _EXECUTION_WORKSPACE.get()
 
 
 def register_model_factory(scope: str, factory: Callable[..., Any] | None) -> None:
@@ -44,6 +62,18 @@ def clear_model_factories() -> None:
         _GRANTS.clear()
         _SCENARIOS.clear()
         _WORKSPACES.clear()
+        _BUDGET_TASKS.clear()
+
+
+def register_budget_task(scope: str, task_id: str) -> None:
+    """Bind a checkpoint/thread to its trusted business budget identity."""
+    with _LOCK:
+        _BUDGET_TASKS[scope] = task_id or scope
+
+
+def get_budget_task(scope: str) -> str:
+    with _LOCK:
+        return _BUDGET_TASKS.get(scope, scope)
 
 
 def register_grants(scope: str, grants: dict[str, Any] | None) -> None:

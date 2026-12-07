@@ -10,7 +10,7 @@ compress 在每次进模型前跑一次预算检查，这是"不撞窗口"的闸
 """
 from __future__ import annotations
 
-from typing import Annotated, Any, Sequence, TypedDict
+from typing import Annotated, Any, Literal, Sequence, TypedDict
 
 from langchain_core.messages import (
     AIMessage,
@@ -52,6 +52,7 @@ from .runtime_ctx import (
     register_workspace,
 )
 from .settings import (
+    get_settings,
     auto_continue_cap,
     budget_for,
     checkpoint_keep,
@@ -269,6 +270,8 @@ def _verify_says_done(text: str) -> bool:
 # 一次模型调用失败 → 状态里的停止原因。
 # 取值与 `runstate._STOP_REASONS` 一一对应（对外报什么，全看这张表）。
 _STOP_REASON_BY_KIND = {
+    modelcall.KIND_RESPONSE_TRUNCATED: "response_truncated",
+    modelcall.KIND_CONTROL: "control_unavailable",
     modelcall.KIND_CANCELED: "stopped_by_user",
     modelcall.KIND_CONTEXT: "context_exceeded",
     modelcall.KIND_BUDGET: "budget_exhausted",
@@ -357,9 +360,17 @@ def make_nodes(
     thread_id: str = "default",
     extra_tools: Sequence[Any] | None = None,
     scenario: str = "",
+    *,
+    tools_override: Sequence[Any] | None = None,
+    tool_runner=None,
+    model_preflight=None,
+    budget_task_id: str = "",
+    constraint_scope: Literal["tenant", "task"] = "tenant",
 ) -> dict[str, Any]:
-    tools = all_tools() if tools_enabled else []
-    if tools_enabled:
+    if constraint_scope not in ("tenant", "task"):
+        raise ValueError("constraint scope must be tenant or task")
+    tools = (list(tools_override) if tools_override is not None else all_tools()) if tools_enabled else []
+    if tools_enabled and tools_override is None:
         # 外部 MCP 工具从同一道沙箱口进：口径一样，审批一样。
         # 连不上就当没有这些工具，不让整个图挂掉。
         mcp_result = mcp.load_tools()
@@ -516,14 +527,17 @@ def make_nodes(
         # 为什么要有这道兜底：压缩跑在调模型之前，历史里那些还没被扫过的约束
         # 可能在这一步就被摘掉了。摘掉之后它们只剩归档里的一份副本。
         # 指纹去重让重复扫一遍没有副作用。
-        try:
-            backstop = promote_mod.promote(
-                dropped,
-                since=0,
-                max_entries=int(limits().get("constraint_max_entries", 30) or 30),
-            )
-        except Exception as exc:  # noqa: BLE001  兜底写不进去也不能让压缩停摆
-            backstop = promote_mod.PromoteResult(failed=True, error=str(exc))
+        if constraint_scope == "task":
+            backstop = promote_mod.PromoteResult()
+        else:
+            try:
+                backstop = promote_mod.promote(
+                    dropped,
+                    since=0,
+                    max_entries=int(limits().get("constraint_max_entries", 30) or 30),
+                )
+            except Exception as exc:  # noqa: BLE001  兜底写不进去也不能让压缩停摆
+                backstop = promote_mod.PromoteResult(failed=True, error=str(exc))
         if backstop.promoted:
             trace.write("constraints_promoted", items=backstop.promoted, stage="compress")
         if backstop.failed:
@@ -585,6 +599,8 @@ def make_nodes(
         失败不阻断：写台账是辅助动作，写不进去记一笔痕迹，任务照跑。
         """
         messages = state.get("messages", [])
+        if constraint_scope == "task":
+            return {"promoted_upto": len(messages)}
         cursor = int(state.get("promoted_upto", 0) or 0)
         patch: dict[str, Any] = {}
         if cursor >= len(messages):
@@ -646,6 +662,7 @@ def make_nodes(
             # 额度实况带上：模型看不见计数器，只会凭感觉猜"我是不是没额度了"，
             # 猜错了就提前收工。把真实数字给它，它才知道还能不能接着做。
             budget_note=_budget_note(turn_rounds, turn_total),
+            include_task_ledger=constraint_scope == "tenant",
         )
         key = force_model or route(report.total_tokens, history_depth=len(messages))
         try:
@@ -670,6 +687,8 @@ def make_nodes(
         # → 真的调用 → 记账。闸门在入口这一层，图自己不再各查各的。
         outcome = modelcall.call_model(
             key=key,
+            budget_task_id=budget_task_id,
+            preflight=model_preflight,
             model=model,
             payload=payload,
             thread_id=thread_id,
@@ -709,7 +728,7 @@ def make_nodes(
             "awaiting_user": waiting,
             "awaiting_note": _ai_text(ai)[:300] if waiting else "",
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_AGENT, patch),
-            # 没有工具调用 = 本轮给出最终答复，任务结束（控制台据此显示"已完成"）
+            # 仅表示执行器结束；不构成交付物验证通过的证据。
             "done": not getattr(ai, "tool_calls", None),
             **turn_patch,
             **promote_patch,
@@ -802,7 +821,7 @@ def make_nodes(
 
         plan = gate_plan(calls, grants=get_grants(thread_id), scope=scenario or None)
         decisions: dict[str, str] = {}
-        if plan.has_approval:
+        if plan.has_approval and tool_runner is None:
             items = _approval_items(plan)
             request = approvals_mod.create(thread_id, items)
             trace.write(
@@ -891,7 +910,7 @@ def make_nodes(
             if item.decision.action == sandbox.DENY:
                 messages.append(rejection_message(item))
                 continue
-            if item.decision.action == sandbox.APPROVE:
+            if item.decision.action == sandbox.APPROVE and tool_runner is None:
                 verdict = decisions.get(call_id, "")
                 if verdict != approvals_mod.APPROVE:
                     messages.append(
@@ -946,6 +965,8 @@ def make_nodes(
                 tool_call_id=item.call_id,
                 name=item.name,
             )
+        if tool_runner is not None:
+            return tool_runner(tool, item)
         if item.name == "delegate_task" and item.decision.grant == "delegate":
             # 授权只在这次委派期间有效，调用结束就收回。
             register_grants(thread_id, grants_mod.grants_for_decision("delegate"))
@@ -1043,6 +1064,8 @@ def make_nodes(
         # 自检同样走统一入口：预算到线、额度到线、主人叫停，一个请求都不发。
         outcome = modelcall.call_model(
             key=key,
+            budget_task_id=budget_task_id,
+            preflight=model_preflight,
             model=model,
             payload=[
                 SystemMessage(content="你是目标自检员，只按要求回答，不要展开。"),
@@ -1091,7 +1114,8 @@ def make_nodes(
                 "unverified": True,
             }
         trace.write("verify", verdict="continue" if wants else "done", note=content[:200])
-        return {"verify_note": content[:200], "done": not wants}
+        # 文本自检可建议继续，但不能授予实际产物的验证通过状态。
+        return {"verify_note": content[:200], "done": not wants, "unverified": True}
 
     def after_continue(state: AgentState) -> str:
         """自动续跑的次数到线就收尾（别让机器自己转个不停）。
@@ -1120,6 +1144,7 @@ def make_nodes(
             # 目标带上：阶段性结论要对着主人的目标说，
             # 不然就变成一堆跟目标无关的流水账。
             goal=str(state.get("task", "") or ""),
+            include_task_ledger=constraint_scope == "tenant",
         )
         key = force_model or route(
             report.total_tokens, history_depth=len(state.get("messages", []))
@@ -1139,6 +1164,8 @@ def make_nodes(
         # 收尾也走统一入口：预算到线之后**不再调用**（闸门在入口这一层）。
         outcome = modelcall.call_model(
             key=key,
+            budget_task_id=budget_task_id,
+            preflight=model_preflight,
             model=model,
             payload=final_payload,
             thread_id=thread_id,
@@ -1151,7 +1178,7 @@ def make_nodes(
         )
         if not outcome.ok:
             detail = outcome.detail or outcome.error
-            if outcome.kind in ("budget_exhausted", "rate_limited", "context_exceeded", "canceled"):
+            if outcome.stopped:
                 text = (
                     f"[系统] {detail}"
                     "本轮到此为止，已完成的进展都还在。"
@@ -1186,6 +1213,8 @@ def make_nodes(
         return {
             "messages": [ai],
             "done": True,
+            "stop_reason": "execution_limit",
+            "unverified": True,
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_FINALIZE, patch),
         }
 
@@ -1214,6 +1243,11 @@ def build_graph(
     extra_tools: Sequence[Any] | None = None,
     scenario: str = "",
     workspace: str = "",
+    tools_override: Sequence[Any] | None = None,
+    tool_runner=None,
+    model_preflight=None,
+    budget_task_id: str = "",
+    constraint_scope: Literal["tenant", "task"] = "tenant",
 ):
     """编译主图。
 
@@ -1236,6 +1270,11 @@ def build_graph(
         thread_id,
         extra_tools,
         scenario,
+        tools_override=tools_override,
+        tool_runner=tool_runner,
+        model_preflight=model_preflight,
+        budget_task_id=budget_task_id,
+        constraint_scope=constraint_scope,
     )
     graph = StateGraph(AgentState)
 
@@ -1279,6 +1318,8 @@ def build_graph(
     saver = checkpointer if checkpointer is not None else get_store().saver
     # 登记模型工厂：委派出去的子 Agent 要沿用同一套模型（离线假模型场景必需）
     register_model_factory(thread_id, model_factory)
+    from .runtime_ctx import register_budget_task
+    register_budget_task(thread_id, budget_task_id or thread_id)
     # 登记场景：委派出去的子 Agent 要沿用同一套能力边界
     register_scenario(thread_id, scenario)
     # 登记工作根目录：工具的读写落在这个目录里（项目目录）
@@ -1312,6 +1353,9 @@ def run_task(
     这一轮的条件（模型、预算档案、工具开关、场景）会记成**运行凭据**放进状态里，
     续跑时按凭据恢复——同一轮次不换条件（见 `runcfg`）。
     """
+    from .tasks.store import TaskStore, Conflict
+    if get_settings().task_db_path.exists() and thread_id in TaskStore().managed_checkpoint_keys():
+        raise Conflict("受控任务的检查点不能从旧运行入口启动")
     saver = checkpointer if checkpointer is not None else get_store().saver
     # 步数预算跟着工具轮次上限走：上限调大后不能先撞图步数上限。
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": recursion_budget()}
@@ -1422,6 +1466,9 @@ def resume_task(
     凭据缺失就明确报错，不悄悄按默认值接着跑；
     调用方要换条件也明确拒绝（同一轮次不换条件）。
     """
+    from .tasks.store import TaskStore, Conflict
+    if get_settings().task_db_path.exists() and thread_id in TaskStore().managed_checkpoint_keys():
+        raise Conflict("受控任务的检查点不能从旧恢复入口启动")
     saver = checkpointer if checkpointer is not None else get_store().saver
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": recursion_budget()}
 

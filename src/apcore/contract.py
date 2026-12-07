@@ -151,6 +151,8 @@ ERROR_BUDGET_EXHAUSTED = "budget_exhausted"  # 这一轮任务自己的预算用
 
 # 错误码 → HTTP 状态码
 ERROR_STATUS = {
+    "task_invalid": 422,
+    "task_storage_unavailable": 503,
     ERROR_UNAUTHENTICATED: 401,
     ERROR_FORBIDDEN: 403,
     ERROR_NOT_FOUND: 404,

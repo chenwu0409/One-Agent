@@ -1,0 +1,591 @@
+"""Authenticated task operations shared by HTTP and local consumers."""
+from contextlib import contextmanager
+from pathlib import Path
+import sqlite3
+
+from .. import contract
+from ..service import ServiceError
+from ..execution.file_access import FileAccessDenied
+from ..tenancy import Identity, require_scope, tenant_scope
+from .api_models import CreateTaskRequest, ReviseTaskRequest, ConfirmDraftRequest, CreateRunRequest, AcceptDeliveryRequest, ExecuteRunRequest, CreatePlanRequest
+from .intake import StoredDraft
+from .models import Revision, Task, Run, TaskPage, RunPage
+from .store import Conflict, IncompatibleSchema, NotFound, TaskStore
+from ..verification import delivery as deliveries
+from ..capabilities import CapabilityView, default_registry
+from .planning import ValidatedPlan
+from .api_models import ResumeRunRequest
+from .models import RecoveryTicket, RunProblem, RunStatus, StepAttempt
+from .api_models import CreatePlanningJobRequest
+from .planning_jobs import PlanningJob, PlanningTicket
+from .api_models import SuperviseRunRequest
+from .supervision import SupervisionObservation
+from .repair import RepairCycle, RepairTicket
+from .api_models import CreateRepairCycleRequest, ResumeRepairCycleRequest
+from ..verification.automatic import AutomaticVerification
+from .api_models import CreateIntakeSessionRequest, CreateIntakeAttemptRequest
+from .intake_sessions import IntakeSession, IntakeAttempt, IntakeTicket, IntakeSessionPage
+from ..verification.semantic_models import CreateReviewJobRequest,ResumeReviewRequest,ReviewJob,ReviewTicket
+
+
+from ..verification.automation_models import ReviewAutomation,CreateReviewAutomationRequest,ResumeReviewAutomationRequest
+
+
+def create_review_automation(task_id: str, request: CreateReviewAutomationRequest, identity: Identity) -> ReviewAutomation:
+    from ..verification.automation import create_automation
+    with _store(identity,contract.SCOPE_RUN) as store:
+        return create_automation(store,task_id,request,actor=identity.principal)
+
+
+def get_review_automation(automation_id: str, identity: Identity) -> ReviewAutomation:
+    from ..verification.automation import get_automation
+    with _store(identity,contract.SCOPE_READ) as store:
+        return get_automation(store,automation_id)
+
+
+def list_review_automations(task_id: str, identity: Identity) -> tuple[ReviewAutomation,...]:
+    from ..verification.automation import list_automations
+    with _store(identity,contract.SCOPE_READ) as store:
+        return list_automations(store,task_id)
+
+
+def advance_review_automation(automation_id: str, identity: Identity) -> ReviewAutomation:
+    from ..verification.automation import advance_automation
+    with _store(identity,contract.SCOPE_RUN) as store:
+        return advance_automation(store,automation_id)
+
+
+def stop_review_automation(automation_id: str, identity: Identity) -> ReviewAutomation:
+    from ..verification.automation import stop_automation
+    with _store(identity,contract.SCOPE_RUN) as store:
+        return stop_automation(store,automation_id)
+
+
+def resume_review_automation(automation_id: str, request: ResumeReviewAutomationRequest, identity: Identity) -> ReviewAutomation:
+    from ..verification.automation import resume_automation
+    with _store(identity,contract.SCOPE_RUN) as store:
+        return resume_automation(store,automation_id,request)
+
+
+def create_code_check_job(run_id, request, identity):
+    from ..verification.code_jobs import create_code_job
+    with _store(identity,contract.SCOPE_RUN) as store:return create_code_job(store,run_id,request)
+
+
+def get_code_check_job(job_id, identity):
+    from ..verification.code_jobs import get_code_job
+    with _store(identity,contract.SCOPE_READ) as store:return get_code_job(store,job_id)
+
+
+def list_code_check_jobs(run_id, identity):
+    from ..verification.code_jobs import list_code_jobs
+    with _store(identity,contract.SCOPE_READ) as store:return list_code_jobs(store,run_id)
+
+
+def run_code_check_job(job_id, identity):
+    from ..verification.code_jobs import run_code_job
+    from ..verification.automatic import verify_predefined_delivery
+    with _store(identity,contract.SCOPE_RUN) as store:
+        job=run_code_job(store,job_id)
+        if job.status=="checked":verify_predefined_delivery(store,job.run_id)
+        return job
+
+
+def stop_code_check_job(job_id, identity):
+    from ..verification.code_jobs import stop_code_job
+    with _store(identity,contract.SCOPE_RUN) as store:return stop_code_job(store,job_id)
+
+
+def get_code_check_logs(job_id, identity):
+    from ..verification.code_jobs import _stored
+    from ..verification.code_evidence import valid_response
+    from ..verification.code_models import CodeCheckLogs
+    with _store(identity,contract.SCOPE_READ) as store:
+        job=_stored(store,job_id)
+        if not valid_response(job):raise NotFound(job_id)
+        return CodeCheckLogs(job_id=job_id,result_digest=job.result.result_digest,
+            stdout=job.worker_result.stdout,stderr=job.worker_result.stderr,screenshot_digest=job.result.screenshot_digest)
+
+
+def get_code_check_screenshot(job_id, identity):
+    import base64
+    from ..verification.code_jobs import _stored
+    from ..verification.code_evidence import valid_response
+    with _store(identity,contract.SCOPE_READ) as store:
+        job=_stored(store,job_id)
+        if not valid_response(job) or not job.worker_result.screenshot_b64:raise NotFound(job_id)
+        return base64.b64decode(job.worker_result.screenshot_b64,validate=True)
+
+
+def create_review_job(run_id: str, request: CreateReviewJobRequest, identity: Identity) -> ReviewTicket:
+    from ..verification.review_jobs import create_review_job as create
+    with _store(identity,contract.SCOPE_RUN) as store:
+        return create(store,run_id,request)
+
+
+def get_review_job(job_id: str, identity: Identity) -> ReviewJob:
+    from ..verification.review_jobs import get_review_job as read
+    with _store(identity,contract.SCOPE_READ) as store:
+        return read(store,job_id)
+
+
+def list_review_jobs(run_id: str, identity: Identity) -> tuple[ReviewJob, ...]:
+    from ..verification.review_jobs import list_review_jobs as read
+    with _store(identity,contract.SCOPE_READ) as store:
+        return read(store,run_id)
+
+
+def run_review_job(job_id: str, identity: Identity) -> ReviewJob:
+    from ..verification.review_jobs import run_review_job as advance
+    from ..verification.automatic import verify_predefined_delivery
+    with _store(identity,contract.SCOPE_RUN) as store:
+        job = advance(store,job_id)
+        if job.status == "reviewed":
+            verify_predefined_delivery(store,job.run_id)
+        return job
+
+
+def resume_review_job(job_id: str, request: ResumeReviewRequest, identity: Identity) -> ReviewJob:
+    from ..verification.review_jobs import resume_review_job as resume
+    with _store(identity,contract.SCOPE_RUN) as store:
+        return resume(store,job_id,request)
+
+
+def stop_review_job(job_id: str, identity: Identity) -> ReviewJob:
+    from ..verification.review_jobs import stop_review_job as stop
+    with _store(identity,contract.SCOPE_RUN) as store:
+        return stop(store,job_id)
+
+
+def create_intake_session(request: CreateIntakeSessionRequest, identity: Identity) -> IntakeSession:
+    from .intake_sessions import create_session
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return create_session(store, request)
+
+
+def get_intake_lookup(session_id,identity):
+    from .intake_lookup import get_lookup
+    with _store(identity,contract.SCOPE_READ) as store:return get_lookup(store,session_id)
+
+
+def resume_intake_lookup(session_id,request,identity):
+    from .intake_lookup import resume_lookup
+    with _store(identity,contract.SCOPE_RUN) as store:return resume_lookup(store,session_id,request,actor=identity.principal)
+
+
+def get_intake_session(session_id: str, identity: Identity) -> IntakeSession:
+    from .intake_sessions import get_session
+    with _store(identity, contract.SCOPE_READ) as store:
+        return get_session(store, session_id)
+
+
+def list_intake_sessions(identity: Identity, *, limit: int = 50, after: str | None = None) -> IntakeSessionPage:
+    from .intake_sessions import list_sessions
+    with _store(identity, contract.SCOPE_READ) as store:
+        return list_sessions(store, limit=limit, after=after)
+
+
+def list_intake_attempts(session_id: str, identity: Identity) -> tuple[IntakeAttempt, ...]:
+    from .intake_sessions import list_attempts
+    with _store(identity, contract.SCOPE_READ) as store:
+        return list_attempts(store, session_id)
+
+
+def create_intake_attempt(session_id: str, request: CreateIntakeAttemptRequest, identity: Identity) -> IntakeTicket:
+    from .intake_sessions import create_attempt
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return create_attempt(store, session_id, request, actor=identity.principal)
+
+
+def get_intake_attempt(attempt_id: str, identity: Identity) -> IntakeAttempt:
+    from .intake_sessions import get_attempt
+    with _store(identity, contract.SCOPE_READ) as store:
+        return get_attempt(store, attempt_id)
+
+
+def execute_intake_attempt(attempt_id: str, identity: Identity) -> IntakeAttempt:
+    from .intake_sessions import run_attempt
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return run_attempt(store, attempt_id)
+
+
+def stop_intake_attempt(attempt_id: str, identity: Identity) -> IntakeAttempt:
+    from .intake_sessions import stop_attempt
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return stop_attempt(store, attempt_id)
+
+
+@contextmanager
+def _store(identity: Identity, scope: str):
+    require_scope(identity, scope)
+    try:
+        with tenant_scope(identity.tenant_id):
+            yield TaskStore()
+    except NotFound as exc:
+        raise ServiceError(contract.ERROR_NOT_FOUND, "task or revision not found") from exc
+    except Conflict as exc:
+        raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+    except ValueError as exc:
+        raise ServiceError("task_invalid", str(exc)) from exc
+    except FileAccessDenied as exc:
+        raise ServiceError(contract.ERROR_FORBIDDEN, "protected artifact path") from exc
+    except (sqlite3.Error, IncompatibleSchema, OSError) as exc:
+        raise ServiceError("task_storage_unavailable", "task storage unavailable") from exc
+
+
+def create_task(request: CreateTaskRequest, identity: Identity) -> Task:
+    with _store(identity, contract.SCOPE_RUN) as store:
+        if request.project_id is not None:
+            from .. import projects
+            if projects.get_project(request.project_id, tenant_id=identity.tenant_id) is None:
+                raise ServiceError(contract.ERROR_NOT_FOUND, "project not found")
+        return store.create_task(request.title, request.spec, project_id=request.project_id,
+                                 client_request_id=request.client_request_id)
+
+
+def get_task(task_id: str, identity: Identity) -> Task:
+    with _store(identity, contract.SCOPE_READ) as store:
+        return store.get_task(task_id)
+
+
+def list_tasks(identity: Identity, *, limit: int = 50, after: str | None = None) -> TaskPage:
+    with _store(identity, contract.SCOPE_READ) as store:
+        return store.list_tasks(limit, after)
+
+
+def list_capabilities(identity: Identity) -> tuple[CapabilityView, ...]:
+    require_scope(identity, contract.SCOPE_READ)
+    return default_registry().views()
+
+
+def create_plan(task_id: str, request: CreatePlanRequest, identity: Identity) -> ValidatedPlan:
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return store.create_plan(task_id, request.expected_revision_id, request.proposal,
+            default_registry().keys(), client_request_id=request.client_request_id)
+
+
+def get_plan(plan_id: str, identity: Identity) -> ValidatedPlan:
+    with _store(identity, contract.SCOPE_READ) as store:
+        return store.get_plan(plan_id)
+
+
+def list_plans(task_id: str, identity: Identity) -> tuple[ValidatedPlan, ...]:
+    with _store(identity, contract.SCOPE_READ) as store:
+        return store.list_plans(task_id)
+
+
+def create_planning_job(task_id: str, request: CreatePlanningJobRequest, identity: Identity) -> PlanningTicket:
+    from .planning_jobs import create_job, run_job
+    with _store(identity, contract.SCOPE_RUN) as store:
+        ticket, job = create_job(store, task_id, request)
+        if job is not None:
+            run_job(store, job.job_id)
+        else:
+            from .planning_jobs import get_job
+            if get_job(store, ticket.job_id).proposal_recovery == "one_correction":
+                run_job(store, ticket.job_id)
+        return ticket
+
+
+def advance_planning_job(job_id: str, identity: Identity) -> PlanningJob:
+    from .planning_jobs import get_job, run_job
+    with _store(identity, contract.SCOPE_RUN) as store:
+        job = get_job(store, job_id)
+        if job.proposal_recovery != "one_correction":
+            raise Conflict("this job did not select bounded proposal recovery")
+        return run_job(store, job_id)
+
+
+def get_planning_job(job_id: str, identity: Identity) -> PlanningJob:
+    from .planning_jobs import get_job
+    with _store(identity, contract.SCOPE_READ) as store:
+        return get_job(store, job_id)
+
+
+def list_planning_jobs(task_id: str, identity: Identity) -> tuple[PlanningJob, ...]:
+    from .planning_jobs import list_jobs
+    with _store(identity, contract.SCOPE_READ) as store:
+        return list_jobs(store, task_id)
+
+
+def stop_planning_job(job_id: str, identity: Identity) -> PlanningJob:
+    from .planning_jobs import stop_job
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return stop_job(store, job_id)
+
+
+def list_runs(task_id: str, identity: Identity, *, limit: int = 50, after: str | None = None) -> RunPage:
+    with _store(identity, contract.SCOPE_READ) as store:
+        return store.list_runs(task_id, limit, after)
+
+
+def get_revision(task_id: str, revision_id: str, identity: Identity) -> Revision:
+    with _store(identity, contract.SCOPE_READ) as store:
+        revision = store.get_revision(revision_id)
+        if revision.task_id != task_id:
+            raise ServiceError(contract.ERROR_NOT_FOUND, "task or revision not found")
+        return revision
+
+
+def revise_task(task_id: str, request: ReviseTaskRequest, identity: Identity) -> Revision:
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return store.revise(task_id, request.expected_revision_id, request.spec,
+                            client_request_id=request.client_request_id)
+
+
+def get_draft(draft_id: str, identity: Identity) -> StoredDraft:
+    with _store(identity, contract.SCOPE_READ) as store:
+        return store.get_draft(draft_id)
+
+
+def confirm_draft(draft_id: str, request: ConfirmDraftRequest, identity: Identity) -> Task:
+    with _store(identity, contract.SCOPE_RUN) as store:
+        replay = store.replay_draft_confirmation(draft_id, request.title, request.client_request_id, request.project_id)
+        if replay is not None:
+            return replay
+        if request.project_id is not None:
+            from .. import projects
+            if projects.get_project(request.project_id, tenant_id=identity.tenant_id) is None:
+                raise ServiceError(contract.ERROR_NOT_FOUND, "project not found")
+        return store.confirm_draft(draft_id, request.title, request.client_request_id, project_id=request.project_id)
+
+
+def create_run(task_id: str, request: CreateRunRequest, identity: Identity) -> Run:
+    with _store(identity, contract.SCOPE_RUN) as store:
+        # Queuing is durable; it grants neither tool access nor automatic execution.
+        version = request.executor_version or ("plan-v1" if request.plan_id else "legacy-v1")
+        return store.create_run(task_id, request.revision_id, version,
+                                client_request_id=request.client_request_id, plan_id=request.plan_id)
+
+
+def get_run(run_id: str, identity: Identity) -> Run:
+    with _store(identity, contract.SCOPE_READ) as store:
+        return store.get_run(run_id)
+
+
+def stop_run(run_id: str, identity: Identity) -> Run:
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return store.stop_run(run_id)
+
+
+def latest_steps(run_id: str, identity: Identity) -> tuple[StepAttempt, ...]:
+    from .progress import latest_steps as read_steps
+    with _store(identity, contract.SCOPE_READ) as store:
+        return read_steps(store, run_id)
+
+
+def supervise_run(run_id: str, request: SuperviseRunRequest, identity: Identity) -> SupervisionObservation:
+    from .supervision import supervise_once
+    from ..settings import limits
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return supervise_once(store, run_id, owner="supervisor:"+identity.principal,
+            lease_seconds=float(limits().get("run_lease_seconds", 300)), request_key=request.client_request_id)
+
+
+def get_supervision(run_id: str, identity: Identity) -> SupervisionObservation | None:
+    from .supervision import latest_observation
+    with _store(identity, contract.SCOPE_READ) as store:
+        return latest_observation(store, run_id)
+
+
+def get_automatic_verification(run_id: str, identity: Identity) -> AutomaticVerification | None:
+    from ..verification.automatic import get_automatic_verification as read_verification
+    with _store(identity, contract.SCOPE_READ) as store:
+        return read_verification(store, run_id)
+
+
+def create_repair_cycle(run_id: str, request: CreateRepairCycleRequest, identity: Identity) -> RepairTicket:
+    from .repair import create_cycle
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return create_cycle(store, run_id, request)
+
+
+def get_repair_cycle(cycle_id: str, identity: Identity) -> RepairCycle:
+    from .repair import get_cycle
+    with _store(identity, contract.SCOPE_READ) as store:
+        return get_cycle(store, cycle_id)
+
+
+def list_repair_cycles(task_id: str, identity: Identity) -> tuple[RepairCycle, ...]:
+    from .repair import list_cycles
+    with _store(identity, contract.SCOPE_READ) as store:
+        return list_cycles(store, task_id)
+
+
+def advance_repair_cycle(cycle_id: str, identity: Identity) -> RepairCycle:
+    from .repair import advance_cycle
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return advance_cycle(store, cycle_id, owner="repair:"+identity.principal)
+
+
+def stop_repair_cycle(cycle_id: str, identity: Identity) -> RepairCycle:
+    from .repair import stop_cycle
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return stop_cycle(store, cycle_id)
+
+
+def resume_repair_cycle(cycle_id: str, request: ResumeRepairCycleRequest, identity: Identity) -> RepairCycle:
+    from .repair import resume_cycle
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return resume_cycle(store,cycle_id,request)
+
+
+def resume_run(run_id: str, request: ResumeRunRequest, identity: Identity) -> RecoveryTicket:
+    from .orchestrator import continue_plan
+    from ..execution.tools import ExecutionBlocked
+    from ..settings import limits
+    with _store(identity, contract.SCOPE_RUN) as store:
+        run = store.get_run(run_id)
+        if run.execution_config is None:
+            raise Conflict("run has no execution configuration")
+        preauth_id = request.preauth_id or run.execution_config.preauth_id
+        replay = store.replay_recovery(run_id, request.expected_version, request.client_request_id, preauth_id)
+        if replay is not None:
+            return replay
+        if _workspace(store, run.task_id, identity).resolve() != Path(run.execution_config.workspace).resolve():
+            raise Conflict("registered project workspace changed")
+        ttl = float(limits().get("run_lease_seconds", 300))
+        ticket, lease = store.claim_recovery(run_id, request.expected_version, request.client_request_id,
+            preauth_id, "api:" + identity.principal, ttl)
+        if lease is not None:
+            try:
+                continue_plan(store, lease, lease_seconds=ttl, preauth_id=ticket.preauth_id)
+            except (ExecutionBlocked, Conflict, ValueError, OSError):
+                # Ticket records a durable claim, not a promise of successful execution.
+                # Idempotent HTTP retries return this ticket and never repeat the work.
+                if store.get_run(run_id).status == RunStatus.RUNNING:
+                    store.block_run(lease, RunStatus.RECOVERING, RunProblem(code="recovery_configuration_unavailable"))
+        return ticket
+
+
+def _workspace(store: TaskStore, task_id: str, identity: Identity) -> Path:
+    from .. import projects
+    task = store.get_task(task_id)
+    project = projects.get_project(task.project_id, tenant_id=identity.tenant_id) if task.project_id else None
+    if project is None or not Path(project.root).is_dir():
+        raise ServiceError(contract.ERROR_CONFLICT, "task requires an available registered project")
+    return Path(project.root)
+
+
+def create_delivery(run_id: str, request: deliveries.CreateDeliveryRequest, identity: Identity) -> deliveries.Delivery:
+    with _store(identity, contract.SCOPE_RUN) as store:
+        run = store.get_run(run_id)
+        return deliveries.create_delivery(store, run_id, _workspace(store, run.task_id, identity), request.specs,
+                                          client_request_id=request.client_request_id)
+
+
+def get_delivery(delivery_id: str, identity: Identity) -> deliveries.Delivery:
+    with _store(identity, contract.SCOPE_READ) as store:
+        return deliveries.get_delivery(store, delivery_id)
+
+
+def list_deliveries(run_id: str, identity: Identity) -> tuple[deliveries.Delivery, ...]:
+    with _store(identity, contract.SCOPE_READ) as store:
+        return deliveries.list_deliveries(store, run_id)
+
+
+def get_acceptance(delivery_id: str, identity: Identity) -> deliveries.Acceptance | None:
+    with _store(identity, contract.SCOPE_READ) as store:
+        return deliveries.get_acceptance(store, delivery_id)
+
+
+def accept_delivery(delivery_id: str, request: AcceptDeliveryRequest, identity: Identity) -> deliveries.Acceptance:
+    with _store(identity, contract.SCOPE_RUN) as store:
+        delivery = deliveries.get_delivery(store, delivery_id)
+        return deliveries.accept_delivery(store, delivery_id, request.expected_manifest,
+            _workspace(store, delivery.task_id, identity), identity.principal,
+            accept_with_limits=request.accept_with_limits, note=request.note)
+
+
+def execute_run(run_id: str, request: ExecuteRunRequest, identity: Identity) -> Run:
+    from ..execution.legacy import run_legacy
+    from ..execution.langchain_agent import run_langchain
+    from ..execution.tools import ExecutionBlocked
+    from ..settings import get_settings, limits
+    from ..models import get_spec
+    from ..fake import fake_factory
+    with _store(identity, contract.SCOPE_RUN) as store:
+        run = store.get_run(run_id)
+        if run.executor_version == "plan-v1":
+            from .orchestrator import execute_plan
+            try:
+                return execute_plan(store, run_id, owner="api:" + identity.principal,
+                    lease_seconds=float(limits().get("run_lease_seconds", 300)),
+                    workspace=_workspace(store, run.task_id, identity), preauth_id=request.preauth_id, dry=request.dry)
+            except ExecutionBlocked as exc:
+                raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+        if run.executor_version not in {"legacy-v1", "langchain-v1"}:
+            raise Conflict("executor version is not available")
+        runner = run_langchain if run.executor_version == "langchain-v1" else run_legacy
+        model_key = request.model_key or get_settings().ap_default_model
+        try:
+            get_spec(model_key)
+        except KeyError as exc:
+            raise ValueError("model is not registered") from exc
+        try:
+            return runner(store, run_id, owner="api:" + identity.principal,
+                lease_seconds=float(limits().get("run_lease_seconds", 300)),
+                workspace=_workspace(store, run.task_id, identity), preauth_id=request.preauth_id,
+                model_key=model_key, model_factory=fake_factory() if request.dry else None, dry=request.dry)
+        except ExecutionBlocked as exc:
+            raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+
+
+# Continuation entry points deliberately share the same tenant/permission mapping.
+def create_continuation(task_id, request, identity):
+    from .continuation import create_continuation as create
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return create(store,task_id,request,actor=identity.principal)
+
+
+def get_continuation(continuation_id, identity):
+    from .continuation import get_continuation as get
+    with _store(identity, contract.SCOPE_READ) as store:
+        return get(store,continuation_id)
+
+
+def list_continuations(task_id, identity):
+    from .continuation import list_continuations as items
+    with _store(identity, contract.SCOPE_READ) as store:
+        return items(store,task_id)
+
+
+def enable_continuation(continuation_id, request, identity):
+    from .continuation import enable_continuation as enable
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return enable(store,continuation_id,request)
+
+
+def advance_continuation(continuation_id, request, identity):
+    from .continuation import advance_continuation as advance
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return advance(store,continuation_id,request,owner="continuation:"+identity.principal)
+
+
+def stop_continuation(continuation_id, request, identity):
+    from .continuation import stop_continuation as stop
+    with _store(identity, contract.SCOPE_RUN) as store:
+        return stop(store,continuation_id,request)
+
+
+def get_check_dispatch_scope(task_id,criterion_id,identity):
+    from ..verification.check_dispatch import get_check_dispatch_scope as get_scope,CheckDispatchScopePreview
+    with _store(identity,contract.SCOPE_READ) as store:
+        scope=get_scope(store,task_id,criterion_id)
+        return CheckDispatchScopePreview(scope=scope,authorization_scope=scope.grant_scope())
+
+
+def resume_continuation(continuation_id,request,identity):
+    from .continuation import resume_continuation as resume
+    with _store(identity,contract.SCOPE_RUN) as store:
+        return resume(store,continuation_id,request,actor=identity.principal)
+
+
+def get_revision_impact(task_id,impact_id,identity):
+    from .change_impact import get_impact
+    with _store(identity,contract.SCOPE_READ) as store:return get_impact(store,task_id,impact_id)
+
+
+def list_revision_impacts(task_id,identity):
+    from .change_impact import list_impacts
+    with _store(identity,contract.SCOPE_READ) as store:return list_impacts(store,task_id)

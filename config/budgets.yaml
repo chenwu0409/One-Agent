@@ -89,6 +89,18 @@ routing:
   complex_model: m3
 
 limits:
+  # 自主监督政策在 Run 首次观察时持久锁定。
+  # 调高这些配置不会清零既有 Run 的尝试计数。
+  task_supervision:
+    max_automatic_attempts: 3
+    max_same_signal_attempts: 2
+  # 修复周期显式启用时锁定；换Run/重启/新请求不能重置。
+  task_repair:
+    max_rounds: 2
+  # 独立语义评审锁定的付费尝试上限；确定未派发的拒绝保留历史但不扣次数。
+  # 未知供应商结果不自动重试；同材料换Run不会清除原评审。
+  task_review:
+    max_attempts: 2
   # 一段（主人一条指令内的一段连续工作）里最多允许几次工具调用。
   # 口径按轮算：主人每下一条新指令就重新算一次，
   # 这样一条指令就能自己连着做下去（写页面、装环境、开浏览器验证这些都放得下）。

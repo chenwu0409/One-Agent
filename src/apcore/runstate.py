@@ -6,8 +6,8 @@
 
 三条纪律（都是踩过坑才写下来的）：
 
-1. **模型说「做完了」不算数**。做没做完由目标自检说了算，自检自己没跑通，
-   就是「结果待核实」，不能报完成。
+1. **模型说「做完了」不算数**。当前文本自检不能验证实际产物；
+   在产物证据检查接通前，执行结束统一标为「结果待核实」。
 2. **额度到线不是失败**。它是「已暂停」，等主人放行；报成失败会让人以为白干了。
 3. **人叫停不是失败**。它是「已停止」，跟「目标完成」分开——两件事混在一起，
    页面就没法告诉主人「这一轮是被你叫停的，不是它做完了」。
@@ -23,6 +23,18 @@ from . import contract
 # 键是图里的 stop_reason，值是这套系统对外统一的说法。
 # 新增停止原因时，只改这一张表，三处口径自动跟着走。
 _STOP_REASONS: dict[str, tuple[str, str]] = {
+    "response_truncated": (
+        contract.STATUS_UNVERIFIED,
+        "模型响应触及输出上限，未采用为完整结果；本次调用已发生，已有成果保留。",
+    ),
+    "control_unavailable": (
+        contract.STATUS_FAILED,
+        "执行前的资源控制检查暂不可用，未发出后续请求；已有成果保留。",
+    ),
+    "execution_limit": (
+        contract.STATUS_UNVERIFIED,
+        "本轮执行额度已到线，已保存阶段性结果；任务尚未验证完成。",
+    ),
     "stopped_by_user": (
         contract.STATUS_STOPPED,
         "已按你的要求停止本次运行；已经发出的外部动作仍在生效，需要时另行核对。",
@@ -95,8 +107,8 @@ def classify(state: Mapping[str, Any] | None) -> tuple[str, str]:
         return contract.STATUS_AWAITING_USER, note or "这一步要你拍板或给信息，等你处理。"
     if bool(st.get("done")):
         return (
-            contract.STATUS_AWAITING_ACCEPTANCE,
-            "交付和验证都做完了，等你确认验收。",
+            contract.STATUS_UNVERIFIED,
+            "本轮执行已结束；实际交付物尚未经过独立检查，结果待核实。",
         )
     # 走到头了但说不清做到哪一步：不能当成完成（这是「自检失败不能标记完成」
     # 那条纪律的兜底）。

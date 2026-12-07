@@ -24,6 +24,29 @@ import time
 from typing import Any, Callable, Iterator
 
 from .. import contract
+from ..tasks.continuation_models import TaskContinuation, CreateContinuationRequest, ContinuationCommand, ResumeContinuationRequest
+from ..verification.check_dispatch import CheckDispatchScopePreview
+from ..tasks.api_models import CreateTaskRequest, ReviseTaskRequest, ConfirmDraftRequest, CreateRunRequest, AcceptDeliveryRequest, ExecuteRunRequest, CreatePlanRequest
+from ..tasks.api_models import ResumeRunRequest
+from ..tasks.models import RecoveryTicket, StepAttempt
+from ..tasks.api_models import CreatePlanningJobRequest
+from ..tasks.planning_jobs import PlanningJob, PlanningTicket
+from ..tasks.api_models import SuperviseRunRequest
+from ..tasks.supervision import SupervisionObservation
+from ..verification.automatic import AutomaticVerification
+from ..tasks.repair import RepairCycle, RepairTicket
+from ..tasks.api_models import CreateRepairCycleRequest, ResumeRepairCycleRequest
+from ..tasks.api_models import CreateIntakeSessionRequest, CreateIntakeAttemptRequest
+from ..tasks.intake_sessions import IntakeSession, IntakeAttempt, IntakeTicket, IntakeSessionPage
+from ..tasks.intake_lookup import IntakeLookupState,ResumeIntakeLookupRequest
+from ..tasks.models import Task, Revision, Run, TaskPage, RunPage
+from ..tasks.intake import StoredDraft
+from ..verification.delivery import CreateDeliveryRequest, Delivery, Acceptance
+from ..tasks.change_impact import RevisionImpactView
+from ..tasks.planning import ValidatedPlan
+from ..capabilities import CapabilityView
+from ..verification.semantic_models import CreateReviewJobRequest,ResumeReviewRequest,ReviewJob,ReviewTicket
+from ..verification.code_models import CreateCodeCheckRequest,CodeCheckTicket,CodeCheckJob,CodeCheckLogs
 from ..contract import (
     ApprovalDecisionRequest,
     ApprovalView,
@@ -220,7 +243,239 @@ class BaseClient:
 # --------------------------------------------------------------------------
 
 
+from ..verification.automation_models import ReviewAutomation,CreateReviewAutomationRequest,ResumeReviewAutomationRequest
+
+
 class ApcoreClient(BaseClient):
+    def get_check_dispatch_scope(self, task_id: str, criterion_id: str) -> CheckDispatchScopePreview:
+        return CheckDispatchScopePreview.model_validate(self._request("GET",f"/v3/tasks/{task_id}/check-dispatch-scopes/{criterion_id}"))
+
+    def create_task_continuation(self, task_id: str, request: CreateContinuationRequest) -> TaskContinuation:
+        return TaskContinuation.model_validate(self._request("POST",f"/v3/tasks/{task_id}/continuations",json_body=request.model_dump(mode="json")))
+
+    def get_task_continuation(self, continuation_id: str) -> TaskContinuation:
+        return TaskContinuation.model_validate(self._request("GET",f"/v3/continuations/{continuation_id}"))
+
+    def list_task_continuations(self, task_id: str) -> tuple[TaskContinuation,...]:
+        return tuple(TaskContinuation.model_validate(x) for x in self._request("GET",f"/v3/tasks/{task_id}/continuations"))
+
+    def enable_task_continuation(self, continuation_id: str, request: ContinuationCommand) -> TaskContinuation:
+        return TaskContinuation.model_validate(self._request("POST",f"/v3/continuations/{continuation_id}/enable",json_body=request.model_dump(mode="json")))
+
+    def advance_task_continuation(self, continuation_id: str, request: ContinuationCommand) -> TaskContinuation:
+        return TaskContinuation.model_validate(self._request("POST",f"/v3/continuations/{continuation_id}/advance",json_body=request.model_dump(mode="json")))
+
+    def resume_task_continuation(self, continuation_id: str, request: ResumeContinuationRequest) -> TaskContinuation:
+        return TaskContinuation.model_validate(self._request("POST",f"/v3/continuations/{continuation_id}/resume",json_body=request.model_dump(mode="json")))
+
+    def stop_task_continuation(self, continuation_id: str, request: ContinuationCommand) -> TaskContinuation:
+        return TaskContinuation.model_validate(self._request("POST",f"/v3/continuations/{continuation_id}/stop",json_body=request.model_dump(mode="json")))
+
+    def create_review_automation(self, task_id: str, request: CreateReviewAutomationRequest) -> ReviewAutomation:
+        return ReviewAutomation.model_validate(self._request("POST",f"/v3/tasks/{task_id}/review-automations",json_body=request.model_dump(mode="json")))
+
+    def get_review_automation(self, automation_id: str) -> ReviewAutomation:
+        return ReviewAutomation.model_validate(self._request("GET",f"/v3/review-automations/{automation_id}"))
+
+    def list_review_automations(self, task_id: str) -> tuple[ReviewAutomation,...]:
+        return tuple(ReviewAutomation.model_validate(item) for item in self._request("GET",f"/v3/tasks/{task_id}/review-automations"))
+
+    def advance_review_automation(self, automation_id: str) -> ReviewAutomation:
+        return ReviewAutomation.model_validate(self._request("POST",f"/v3/review-automations/{automation_id}/advance",json_body={}))
+
+    def stop_review_automation(self, automation_id: str) -> ReviewAutomation:
+        return ReviewAutomation.model_validate(self._request("POST",f"/v3/review-automations/{automation_id}/stop",json_body={}))
+
+    def resume_review_automation(self, automation_id: str, request: ResumeReviewAutomationRequest) -> ReviewAutomation:
+        return ReviewAutomation.model_validate(self._request("POST",f"/v3/review-automations/{automation_id}/resume",json_body=request.model_dump(mode="json")))
+
+    def create_code_check_job(self, run_id: str, request: CreateCodeCheckRequest) -> CodeCheckTicket:
+        return CodeCheckTicket.model_validate(self._request("POST",f"/v3/runs/{run_id}/isolated-checks",json_body=request.model_dump(mode="json")))
+
+    def get_code_check_job(self, job_id: str) -> CodeCheckJob:
+        return CodeCheckJob.model_validate(self._request("GET",f"/v3/isolated-checks/{job_id}"))
+
+    def list_code_check_jobs(self, run_id: str) -> tuple[CodeCheckJob,...]:
+        return tuple(CodeCheckJob.model_validate(item) for item in self._request("GET",f"/v3/runs/{run_id}/isolated-checks"))
+
+    def run_code_check_job(self, job_id: str) -> CodeCheckJob:
+        return CodeCheckJob.model_validate(self._request("POST",f"/v3/isolated-checks/{job_id}/run",json_body={}))
+
+    def stop_code_check_job(self, job_id: str) -> CodeCheckJob:
+        return CodeCheckJob.model_validate(self._request("POST",f"/v3/isolated-checks/{job_id}/stop",json_body={}))
+
+    def get_code_check_logs(self, job_id: str) -> CodeCheckLogs:
+        return CodeCheckLogs.model_validate(self._request("GET",f"/v3/isolated-checks/{job_id}/logs"))
+
+    def get_code_check_screenshot(self, job_id: str) -> bytes:
+        return self._request("GET",f"/v3/isolated-checks/{job_id}/screenshot",raw=True)
+
+    def create_review_job(self, run_id: str, request: CreateReviewJobRequest) -> ReviewTicket:
+        return ReviewTicket.model_validate(self._request("POST",f"/v3/runs/{run_id}/review-jobs",json_body=request.model_dump(mode="json")))
+
+    def get_review_job(self, job_id: str) -> ReviewJob:
+        return ReviewJob.model_validate(self._request("GET",f"/v3/review-jobs/{job_id}"))
+
+    def list_review_jobs(self, run_id: str) -> tuple[ReviewJob,...]:
+        return tuple(ReviewJob.model_validate(item) for item in self._request("GET",f"/v3/runs/{run_id}/review-jobs"))
+
+    def run_review_job(self, job_id: str) -> ReviewJob:
+        return ReviewJob.model_validate(self._request("POST",f"/v3/review-jobs/{job_id}/run",json_body={}))
+
+    def resume_review_job(self, job_id: str, request: ResumeReviewRequest) -> ReviewJob:
+        return ReviewJob.model_validate(self._request("POST",f"/v3/review-jobs/{job_id}/resume",json_body=request.model_dump(mode="json")))
+
+    def stop_review_job(self, job_id: str) -> ReviewJob:
+        return ReviewJob.model_validate(self._request("POST",f"/v3/review-jobs/{job_id}/stop",json_body={}))
+
+    def create_repair_cycle(self, run_id: str, request: CreateRepairCycleRequest) -> RepairTicket:
+        return RepairTicket.model_validate(self._request("POST", f"/v3/runs/{run_id}/repair-cycles", json_body=request.model_dump(mode="json")))
+
+    def get_repair_cycle(self, cycle_id: str) -> RepairCycle:
+        return RepairCycle.model_validate(self._request("GET", f"/v3/repair-cycles/{cycle_id}"))
+
+    def list_repair_cycles(self, task_id: str) -> tuple[RepairCycle, ...]:
+        return tuple(RepairCycle.model_validate(item) for item in self._request("GET", f"/v3/tasks/{task_id}/repair-cycles"))
+
+    def advance_repair_cycle(self, cycle_id: str) -> RepairCycle:
+        return RepairCycle.model_validate(self._request("POST", f"/v3/repair-cycles/{cycle_id}/advance", json_body={}))
+
+    def stop_repair_cycle(self, cycle_id: str) -> RepairCycle:
+        return RepairCycle.model_validate(self._request("POST", f"/v3/repair-cycles/{cycle_id}/stop", json_body={}))
+
+    def resume_repair_cycle(self, cycle_id: str, request: ResumeRepairCycleRequest) -> RepairCycle:
+        return RepairCycle.model_validate(self._request("POST", f"/v3/repair-cycles/{cycle_id}/resume", json_body=request.model_dump(mode="json")))
+
+    def supervise_task_run(self, run_id: str, request: SuperviseRunRequest) -> SupervisionObservation:
+        return SupervisionObservation.model_validate(self._request("POST", f"/v3/runs/{run_id}/supervise", json_body=request.model_dump(mode="json")))
+
+    def get_task_run_supervision(self, run_id: str) -> SupervisionObservation | None:
+        item = self._request("GET", f"/v3/runs/{run_id}/supervision")
+        return SupervisionObservation.model_validate(item) if item is not None else None
+
+    def get_automatic_verification(self, run_id: str) -> AutomaticVerification | None:
+        item = self._request("GET", f"/v3/runs/{run_id}/automatic-verification")
+        return AutomaticVerification.model_validate(item) if item is not None else None
+
+    def create_planning_job(self, task_id: str, request: CreatePlanningJobRequest) -> PlanningTicket:
+        return PlanningTicket.model_validate(self._request("POST", f"/v3/tasks/{task_id}/planning-jobs", json_body=request.model_dump(mode="json")))
+
+    def get_planning_job(self, job_id: str) -> PlanningJob:
+        return PlanningJob.model_validate(self._request("GET", f"/v3/planning-jobs/{job_id}"))
+
+    def list_planning_jobs(self, task_id: str) -> tuple[PlanningJob, ...]:
+        return tuple(PlanningJob.model_validate(item) for item in self._request("GET", f"/v3/tasks/{task_id}/planning-jobs"))
+
+    def advance_planning_job(self, job_id: str) -> PlanningJob:
+        return PlanningJob.model_validate(self._request("POST", f"/v3/planning-jobs/{job_id}/advance"))
+
+    def stop_planning_job(self, job_id: str) -> PlanningJob:
+        return PlanningJob.model_validate(self._request("POST", f"/v3/planning-jobs/{job_id}/stop"))
+    def resume_task_run(self, run_id: str, request: ResumeRunRequest) -> RecoveryTicket:
+        return RecoveryTicket.model_validate(self._request("POST", f"/v3/runs/{run_id}/resume", json_body=request.model_dump(mode="json")))
+
+    def get_task_run_steps(self, run_id: str) -> tuple[StepAttempt, ...]:
+        return tuple(StepAttempt.model_validate(item) for item in self._request("GET", f"/v3/runs/{run_id}/steps"))
+    def list_capabilities(self) -> tuple[CapabilityView, ...]:
+        return tuple(CapabilityView.model_validate(item) for item in self._request("GET", "/v3/capabilities"))
+
+    def create_task_plan(self, task_id: str, request: CreatePlanRequest) -> ValidatedPlan:
+        return ValidatedPlan.model_validate(self._request("POST", f"/v3/tasks/{task_id}/plans", json_body=request.model_dump(mode="json")))
+
+    def get_task_plan(self, plan_id: str) -> ValidatedPlan:
+        return ValidatedPlan.model_validate(self._request("GET", f"/v3/plans/{plan_id}"))
+
+    def list_task_plans(self, task_id: str) -> tuple[ValidatedPlan, ...]:
+        return tuple(ValidatedPlan.model_validate(item) for item in self._request("GET", f"/v3/tasks/{task_id}/plans"))
+
+    def list_task_deliveries(self, run_id: str) -> tuple[Delivery, ...]:
+        return tuple(Delivery.model_validate(item) for item in self._request("GET", f"/v3/runs/{run_id}/deliveries"))
+
+    def get_delivery_acceptance(self, delivery_id: str) -> Acceptance | None:
+        value = self._request("GET", f"/v3/deliveries/{delivery_id}/acceptance")
+        return Acceptance.model_validate(value) if value is not None else None
+
+    def list_tasks(self, *, limit: int = 50, after: str | None = None) -> TaskPage:
+        return TaskPage.model_validate(self._request("GET", "/v3/tasks", params={"limit":limit, "after":after}))
+
+    def get_task_revision(self, task_id: str, revision_id: str) -> Revision:
+        return Revision.model_validate(self._request("GET", f"/v3/tasks/{task_id}/revisions/{revision_id}"))
+
+    def create_intake_session(self, request: CreateIntakeSessionRequest) -> IntakeSession:
+        return IntakeSession.model_validate(self._request("POST", "/v3/intake-sessions", json_body=request.model_dump(mode="json")))
+
+    def get_intake_lookup(self, session_id: str) -> IntakeLookupState:
+        return IntakeLookupState.model_validate(self._request("GET",f"/v3/intake-sessions/{session_id}/lookup"))
+
+    def resume_intake_lookup(self,session_id: str,request: ResumeIntakeLookupRequest) -> IntakeLookupState:
+        return IntakeLookupState.model_validate(self._request("POST",f"/v3/intake-sessions/{session_id}/lookup/resume",json_body=request.model_dump(mode="json")))
+
+    def get_intake_session(self, session_id: str) -> IntakeSession:
+        return IntakeSession.model_validate(self._request("GET", f"/v3/intake-sessions/{session_id}"))
+
+    def list_intake_sessions(self, *, limit: int = 50, after: str | None = None) -> IntakeSessionPage:
+        return IntakeSessionPage.model_validate(self._request("GET", "/v3/intake-sessions", params={"limit":limit,"after":after}))
+
+    def create_intake_attempt(self, session_id: str, request: CreateIntakeAttemptRequest) -> IntakeTicket:
+        return IntakeTicket.model_validate(self._request("POST", f"/v3/intake-sessions/{session_id}/attempts", json_body=request.model_dump(mode="json")))
+
+    def list_intake_attempts(self, session_id: str) -> tuple[IntakeAttempt, ...]:
+        return tuple(IntakeAttempt.model_validate(item) for item in self._request("GET", f"/v3/intake-sessions/{session_id}/attempts"))
+
+    def get_intake_attempt(self, attempt_id: str) -> IntakeAttempt:
+        return IntakeAttempt.model_validate(self._request("GET", f"/v3/intake-attempts/{attempt_id}"))
+
+    def execute_intake_attempt(self, attempt_id: str) -> IntakeAttempt:
+        return IntakeAttempt.model_validate(self._request("POST", f"/v3/intake-attempts/{attempt_id}/execute"))
+
+    def stop_intake_attempt(self, attempt_id: str) -> IntakeAttempt:
+        return IntakeAttempt.model_validate(self._request("POST", f"/v3/intake-attempts/{attempt_id}/stop"))
+
+    def list_task_runs(self, task_id: str, *, limit: int = 50, after: str | None = None) -> RunPage:
+        return RunPage.model_validate(self._request("GET", f"/v3/tasks/{task_id}/runs", params={"limit":limit, "after":after}))
+
+    def execute_task_run(self, run_id: str, request: ExecuteRunRequest) -> Run:
+        return Run.model_validate(self._request("POST", f"/v3/runs/{run_id}/execute", json_body=request.model_dump(mode="json")))
+
+    def create_task_delivery(self, run_id: str, request: CreateDeliveryRequest) -> Delivery:
+        return Delivery.model_validate(self._request("POST", f"/v3/runs/{run_id}/deliveries", json_body=request.model_dump(mode="json")))
+
+    def get_task_delivery(self, delivery_id: str) -> Delivery:
+        return Delivery.model_validate(self._request("GET", f"/v3/deliveries/{delivery_id}"))
+
+    def accept_task_delivery(self, delivery_id: str, request: AcceptDeliveryRequest) -> Acceptance:
+        return Acceptance.model_validate(self._request("POST", f"/v3/deliveries/{delivery_id}/accept", json_body=request.model_dump(mode="json")))
+
+    def queue_task_run(self, task_id: str, request: CreateRunRequest) -> Run:
+        return Run.model_validate(self._request("POST", f"/v3/tasks/{task_id}/runs", json_body=request.model_dump(mode="json")))
+
+    def get_task_run(self, run_id: str) -> Run:
+        return Run.model_validate(self._request("GET", f"/v3/runs/{run_id}"))
+
+    def stop_task_run(self, run_id: str) -> Run:
+        return Run.model_validate(self._request("POST", f"/v3/runs/{run_id}/stop"))
+
+    def get_intake_draft(self, draft_id: str) -> StoredDraft:
+        return StoredDraft.model_validate(self._request("GET", f"/v3/intake-drafts/{draft_id}"))
+
+    def confirm_intake_draft(self, draft_id: str, request: ConfirmDraftRequest) -> Task:
+        return Task.model_validate(self._request("POST", f"/v3/intake-drafts/{draft_id}/confirm", json_body=request.model_dump(mode="json")))
+
+    def create_task(self, request: CreateTaskRequest) -> Task:
+        return Task.model_validate(self._request("POST", "/v3/tasks", json_body=request.model_dump(mode="json")))
+
+    def get_task(self, task_id: str) -> Task:
+        return Task.model_validate(self._request("GET", f"/v3/tasks/{task_id}"))
+
+    def revise_task(self, task_id: str, request: ReviseTaskRequest) -> Revision:
+        return Revision.model_validate(self._request("POST", f"/v3/tasks/{task_id}/revisions", json_body=request.model_dump(mode="json")))
+
+    def get_revision_impact(self,task_id: str,impact_id: str) -> RevisionImpactView:
+        return RevisionImpactView.model_validate(self._request("GET",f"/v3/tasks/{task_id}/revision-impacts/{impact_id}"))
+
+    def list_revision_impacts(self,task_id: str) -> tuple[RevisionImpactView,...]:
+        return tuple(RevisionImpactView.model_validate(v) for v in self._request("GET",f"/v3/tasks/{task_id}/revision-impacts"))
+
     """HTTP 客户端（跨进程 / 跨机器）。"""
 
     def __init__(
@@ -263,6 +518,7 @@ class ApcoreClient(BaseClient):
         *,
         json_body: dict[str, Any] | None = None,
         params: dict[str, Any] | None = None,
+        raw: bool = False,
     ) -> Any:
         resp = self._client.request(
             method, f"{self.base_url}{path}", json=json_body, params=params, headers=self._headers()
@@ -273,6 +529,7 @@ class ApcoreClient(BaseClient):
             except Exception:  # noqa: BLE001
                 body = {}
             raise error_from_response(resp.status_code, body)
+        if raw:return resp.content
         if resp.status_code == 204 or not resp.content:
             return {}
         return resp.json()
@@ -837,6 +1094,308 @@ class ApcoreClient(BaseClient):
 
 
 class LocalClient(BaseClient):
+    def get_check_dispatch_scope(self, task_id: str, criterion_id: str) -> CheckDispatchScopePreview:
+        from ..tasks import service as task_service
+        return task_service.get_check_dispatch_scope(task_id,criterion_id,self._identity)
+
+    def create_task_continuation(self, task_id: str, request: CreateContinuationRequest) -> TaskContinuation:
+        from ..tasks import service as task_service
+        return task_service.create_continuation(task_id,request,self._identity)
+
+    def get_task_continuation(self, continuation_id: str) -> TaskContinuation:
+        from ..tasks import service as task_service
+        return task_service.get_continuation(continuation_id,self._identity)
+
+    def list_task_continuations(self, task_id: str) -> tuple[TaskContinuation,...]:
+        from ..tasks import service as task_service
+        return task_service.list_continuations(task_id,self._identity)
+
+    def enable_task_continuation(self, continuation_id: str, request: ContinuationCommand) -> TaskContinuation:
+        from ..tasks import service as task_service
+        return task_service.enable_continuation(continuation_id,request,self._identity)
+
+    def advance_task_continuation(self, continuation_id: str, request: ContinuationCommand) -> TaskContinuation:
+        from ..tasks import service as task_service
+        return task_service.advance_continuation(continuation_id,request,self._identity)
+
+    def resume_task_continuation(self, continuation_id: str, request: ResumeContinuationRequest) -> TaskContinuation:
+        from ..tasks import service as task_service
+        return task_service.resume_continuation(continuation_id,request,self._identity)
+
+    def stop_task_continuation(self, continuation_id: str, request: ContinuationCommand) -> TaskContinuation:
+        from ..tasks import service as task_service
+        return task_service.stop_continuation(continuation_id,request,self._identity)
+
+    def create_review_automation(self, task_id: str, request: CreateReviewAutomationRequest) -> ReviewAutomation:
+        from ..tasks import service as task_service
+        return task_service.create_review_automation(task_id,request,self._identity)
+
+    def get_review_automation(self, automation_id: str) -> ReviewAutomation:
+        from ..tasks import service as task_service
+        return task_service.get_review_automation(automation_id,self._identity)
+
+    def list_review_automations(self, task_id: str) -> tuple[ReviewAutomation,...]:
+        from ..tasks import service as task_service
+        return task_service.list_review_automations(task_id,self._identity)
+
+    def advance_review_automation(self, automation_id: str) -> ReviewAutomation:
+        from ..tasks import service as task_service
+        return task_service.advance_review_automation(automation_id,self._identity)
+
+    def stop_review_automation(self, automation_id: str) -> ReviewAutomation:
+        from ..tasks import service as task_service
+        return task_service.stop_review_automation(automation_id,self._identity)
+
+    def resume_review_automation(self, automation_id: str, request: ResumeReviewAutomationRequest) -> ReviewAutomation:
+        from ..tasks import service as task_service
+        return task_service.resume_review_automation(automation_id,request,self._identity)
+
+    def create_code_check_job(self, run_id: str, request: CreateCodeCheckRequest) -> CodeCheckTicket:
+        from ..tasks import service as task_service
+        return task_service.create_code_check_job(run_id,request,self._identity)
+
+    def get_code_check_job(self, job_id: str) -> CodeCheckJob:
+        from ..tasks import service as task_service
+        return task_service.get_code_check_job(job_id,self._identity)
+
+    def list_code_check_jobs(self, run_id: str) -> tuple[CodeCheckJob,...]:
+        from ..tasks import service as task_service
+        return task_service.list_code_check_jobs(run_id,self._identity)
+
+    def run_code_check_job(self, job_id: str) -> CodeCheckJob:
+        from ..tasks import service as task_service
+        return task_service.run_code_check_job(job_id,self._identity)
+
+    def stop_code_check_job(self, job_id: str) -> CodeCheckJob:
+        from ..tasks import service as task_service
+        return task_service.stop_code_check_job(job_id,self._identity)
+
+    def get_code_check_logs(self, job_id: str) -> CodeCheckLogs:
+        from ..tasks import service as task_service
+        return task_service.get_code_check_logs(job_id,self._identity)
+
+    def get_code_check_screenshot(self, job_id: str) -> bytes:
+        from ..tasks import service as task_service
+        return task_service.get_code_check_screenshot(job_id,self._identity)
+
+    def create_review_job(self, run_id: str, request: CreateReviewJobRequest) -> ReviewTicket:
+        from ..tasks import service as task_service
+        return task_service.create_review_job(run_id,request,self._identity)
+
+    def get_review_job(self, job_id: str) -> ReviewJob:
+        from ..tasks import service as task_service
+        return task_service.get_review_job(job_id,self._identity)
+
+    def list_review_jobs(self, run_id: str) -> tuple[ReviewJob,...]:
+        from ..tasks import service as task_service
+        return task_service.list_review_jobs(run_id,self._identity)
+
+    def run_review_job(self, job_id: str) -> ReviewJob:
+        from ..tasks import service as task_service
+        return task_service.run_review_job(job_id,self._identity)
+
+    def resume_review_job(self, job_id: str, request: ResumeReviewRequest) -> ReviewJob:
+        from ..tasks import service as task_service
+        return task_service.resume_review_job(job_id,request,self._identity)
+
+    def stop_review_job(self, job_id: str) -> ReviewJob:
+        from ..tasks import service as task_service
+        return task_service.stop_review_job(job_id,self._identity)
+
+    def create_repair_cycle(self, run_id: str, request: CreateRepairCycleRequest) -> RepairTicket:
+        from ..tasks import service as task_service
+        return task_service.create_repair_cycle(run_id, request, self._identity)
+
+    def get_repair_cycle(self, cycle_id: str) -> RepairCycle:
+        from ..tasks import service as task_service
+        return task_service.get_repair_cycle(cycle_id, self._identity)
+
+    def list_repair_cycles(self, task_id: str) -> tuple[RepairCycle, ...]:
+        from ..tasks import service as task_service
+        return task_service.list_repair_cycles(task_id, self._identity)
+
+    def advance_repair_cycle(self, cycle_id: str) -> RepairCycle:
+        from ..tasks import service as task_service
+        return task_service.advance_repair_cycle(cycle_id, self._identity)
+
+    def stop_repair_cycle(self, cycle_id: str) -> RepairCycle:
+        from ..tasks import service as task_service
+        return task_service.stop_repair_cycle(cycle_id, self._identity)
+
+    def resume_repair_cycle(self, cycle_id: str, request: ResumeRepairCycleRequest) -> RepairCycle:
+        from ..tasks import service as task_service
+        return task_service.resume_repair_cycle(cycle_id, request, self._identity)
+
+    def supervise_task_run(self, run_id: str, request: SuperviseRunRequest) -> SupervisionObservation:
+        from ..tasks import service as task_service
+        return task_service.supervise_run(run_id, request, self._identity)
+
+    def get_task_run_supervision(self, run_id: str) -> SupervisionObservation | None:
+        from ..tasks import service as task_service
+        return task_service.get_supervision(run_id, self._identity)
+
+    def get_automatic_verification(self, run_id: str) -> AutomaticVerification | None:
+        from ..tasks import service as task_service
+        return task_service.get_automatic_verification(run_id, self._identity)
+
+    def create_planning_job(self, task_id: str, request: CreatePlanningJobRequest) -> PlanningTicket:
+        from ..tasks import service as task_service
+        return task_service.create_planning_job(task_id, request, self._identity)
+
+    def get_planning_job(self, job_id: str) -> PlanningJob:
+        from ..tasks import service as task_service
+        return task_service.get_planning_job(job_id, self._identity)
+
+    def list_planning_jobs(self, task_id: str) -> tuple[PlanningJob, ...]:
+        from ..tasks import service as task_service
+        return task_service.list_planning_jobs(task_id, self._identity)
+
+    def advance_planning_job(self, job_id: str) -> PlanningJob:
+        from ..tasks import service as task_service
+        return task_service.advance_planning_job(job_id, self._identity)
+
+    def stop_planning_job(self, job_id: str) -> PlanningJob:
+        from ..tasks import service as task_service
+        return task_service.stop_planning_job(job_id, self._identity)
+    def resume_task_run(self, run_id: str, request: ResumeRunRequest) -> RecoveryTicket:
+        from ..tasks import service as task_service
+        return task_service.resume_run(run_id, request, self._identity)
+
+    def get_task_run_steps(self, run_id: str) -> tuple[StepAttempt, ...]:
+        from ..tasks import service as task_service
+        return task_service.latest_steps(run_id, self._identity)
+    def list_capabilities(self) -> tuple[CapabilityView, ...]:
+        from ..tasks import service as task_service
+        return task_service.list_capabilities(self._identity)
+
+    def create_task_plan(self, task_id: str, request: CreatePlanRequest) -> ValidatedPlan:
+        from ..tasks import service as task_service
+        return task_service.create_plan(task_id, request, self._identity)
+
+    def get_task_plan(self, plan_id: str) -> ValidatedPlan:
+        from ..tasks import service as task_service
+        return task_service.get_plan(plan_id, self._identity)
+
+    def list_task_plans(self, task_id: str) -> tuple[ValidatedPlan, ...]:
+        from ..tasks import service as task_service
+        return task_service.list_plans(task_id, self._identity)
+
+    def list_task_deliveries(self, run_id: str) -> tuple[Delivery, ...]:
+        from ..tasks import service as task_service
+        return task_service.list_deliveries(run_id, self._identity)
+
+    def get_delivery_acceptance(self, delivery_id: str) -> Acceptance | None:
+        from ..tasks import service as task_service
+        return task_service.get_acceptance(delivery_id, self._identity)
+
+    def list_tasks(self, *, limit: int = 50, after: str | None = None) -> TaskPage:
+        from ..tasks import service as task_service
+        return task_service.list_tasks(self._identity, limit=limit, after=after)
+
+    def get_task_revision(self, task_id: str, revision_id: str) -> Revision:
+        from ..tasks import service as task_service
+        return task_service.get_revision(task_id, revision_id, self._identity)
+
+    def create_intake_session(self, request: CreateIntakeSessionRequest) -> IntakeSession:
+        from ..tasks import service as task_service
+        return task_service.create_intake_session(request, self._identity)
+
+    def get_intake_lookup(self, session_id: str) -> IntakeLookupState:
+        from ..tasks import service as task_service
+        return task_service.get_intake_lookup(session_id,self._identity)
+
+    def resume_intake_lookup(self,session_id: str,request: ResumeIntakeLookupRequest) -> IntakeLookupState:
+        from ..tasks import service as task_service
+        return task_service.resume_intake_lookup(session_id,request,self._identity)
+
+    def get_intake_session(self, session_id: str) -> IntakeSession:
+        from ..tasks import service as task_service
+        return task_service.get_intake_session(session_id, self._identity)
+
+    def list_intake_sessions(self, *, limit: int = 50, after: str | None = None) -> IntakeSessionPage:
+        from ..tasks import service as task_service
+        return task_service.list_intake_sessions(self._identity, limit=limit, after=after)
+
+    def create_intake_attempt(self, session_id: str, request: CreateIntakeAttemptRequest) -> IntakeTicket:
+        from ..tasks import service as task_service
+        return task_service.create_intake_attempt(session_id, request, self._identity)
+
+    def list_intake_attempts(self, session_id: str) -> tuple[IntakeAttempt, ...]:
+        from ..tasks import service as task_service
+        return task_service.list_intake_attempts(session_id, self._identity)
+
+    def get_intake_attempt(self, attempt_id: str) -> IntakeAttempt:
+        from ..tasks import service as task_service
+        return task_service.get_intake_attempt(attempt_id, self._identity)
+
+    def execute_intake_attempt(self, attempt_id: str) -> IntakeAttempt:
+        from ..tasks import service as task_service
+        return task_service.execute_intake_attempt(attempt_id, self._identity)
+
+    def stop_intake_attempt(self, attempt_id: str) -> IntakeAttempt:
+        from ..tasks import service as task_service
+        return task_service.stop_intake_attempt(attempt_id, self._identity)
+
+    def list_task_runs(self, task_id: str, *, limit: int = 50, after: str | None = None) -> RunPage:
+        from ..tasks import service as task_service
+        return task_service.list_runs(task_id, self._identity, limit=limit, after=after)
+
+    def execute_task_run(self, run_id: str, request: ExecuteRunRequest) -> Run:
+        from ..tasks import service as task_service
+        return task_service.execute_run(run_id, request, self._identity)
+
+    def create_task_delivery(self, run_id: str, request: CreateDeliveryRequest) -> Delivery:
+        from ..tasks import service as task_service
+        return task_service.create_delivery(run_id, request, self._identity)
+
+    def get_task_delivery(self, delivery_id: str) -> Delivery:
+        from ..tasks import service as task_service
+        return task_service.get_delivery(delivery_id, self._identity)
+
+    def accept_task_delivery(self, delivery_id: str, request: AcceptDeliveryRequest) -> Acceptance:
+        from ..tasks import service as task_service
+        return task_service.accept_delivery(delivery_id, request, self._identity)
+
+    def queue_task_run(self, task_id: str, request: CreateRunRequest) -> Run:
+        from ..tasks import service as task_service
+        return task_service.create_run(task_id, request, self._identity)
+
+    def get_task_run(self, run_id: str) -> Run:
+        from ..tasks import service as task_service
+        return task_service.get_run(run_id, self._identity)
+
+    def stop_task_run(self, run_id: str) -> Run:
+        from ..tasks import service as task_service
+        return task_service.stop_run(run_id, self._identity)
+
+    def get_intake_draft(self, draft_id: str) -> StoredDraft:
+        from ..tasks import service as task_service
+        return task_service.get_draft(draft_id, self._identity)
+
+    def confirm_intake_draft(self, draft_id: str, request: ConfirmDraftRequest) -> Task:
+        from ..tasks import service as task_service
+        return task_service.confirm_draft(draft_id, request, self._identity)
+
+    def create_task(self, request: CreateTaskRequest) -> Task:
+        from ..tasks import service as task_service
+        return task_service.create_task(request, self._identity)
+
+    def get_task(self, task_id: str) -> Task:
+        from ..tasks import service as task_service
+        return task_service.get_task(task_id, self._identity)
+
+    def revise_task(self, task_id: str, request: ReviseTaskRequest) -> Revision:
+        from ..tasks import service as task_service
+        return task_service.revise_task(task_id, request, self._identity)
+
+    def get_revision_impact(self,task_id: str,impact_id: str) -> RevisionImpactView:
+        from ..tasks import service as task_service
+        return task_service.get_revision_impact(task_id,impact_id,self._identity)
+
+    def list_revision_impacts(self,task_id: str) -> tuple[RevisionImpactView,...]:
+        from ..tasks import service as task_service
+        return task_service.list_revision_impacts(task_id,self._identity)
+
     """进程内客户端：直接调业务门面，不走网络。
 
     用途：测试、脚本、以及"跑在同一进程里"的嵌入场景。

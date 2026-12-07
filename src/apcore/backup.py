@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
+import tempfile
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -143,10 +145,27 @@ def create_backup(
     # 清单与压缩包必须**逐条对得上**——所以清单是边写边记的：
     # 文件真写进去了才进清单。这样恢复时"清单里的文件一定在包里"。
     entries: list[dict[str, Any]] = []
-    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    with tempfile.TemporaryDirectory(prefix="oneagent-backup-") as staging, zipfile.ZipFile(
+        archive, "w", compression=zipfile.ZIP_DEFLATED
+    ) as zf:
         for entry in manifest["files"]:
+            source_path = home / entry["path"]
+            # Task business WAL files belong to the live database, not the archive.
+            if entry["path"] in ("state/task_runtime.sqlite-wal", "state/task_runtime.sqlite-shm"):
+                continue
+            if entry["path"] == "state/task_runtime.sqlite":
+                snapshot = Path(staging) / "task_runtime.sqlite"
+                source = sqlite3.connect(source_path.resolve().as_uri() + "?mode=ro", uri=True)
+                target = sqlite3.connect(snapshot)
+                try:
+                    source.backup(target)
+                finally:
+                    target.close()
+                    source.close()
+                source_path = snapshot
+                entry = {**entry, "size": snapshot.stat().st_size, "sha256": _sha256(snapshot)}
             try:
-                zf.write(home / entry["path"], arcname=entry["path"])
+                zf.write(source_path, arcname=entry["path"])
             except OSError:
                 # 打包时文件没了（又一次临时日志文件）——跳过这一份。
                 continue

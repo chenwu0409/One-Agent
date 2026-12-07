@@ -49,7 +49,7 @@ def _zero() -> dict[str, Any]:
     }
 
 
-def cost_of(key: str, usage: dict[str, Any] | None) -> dict[str, Any]:
+def cost_of(key: str, usage: dict[str, Any] | None, *, round_cost: bool = True) -> dict[str, Any]:
     """一次模型调用的用量与成本。
 
     返回的字典同时是"这次调用花了多少"的答案，也是记账的原料。
@@ -88,7 +88,9 @@ def cost_of(key: str, usage: dict[str, Any] | None) -> dict[str, Any]:
         + cache_write * price_cache_write / 1_000_000
         + out_tokens * spec.price_out / 1_000_000
     )
-    out["cost_cny"] = round(cost, 6)
+    # Display metrics retain their historic precision. Budget admission must
+    # retain sub-microyuan consumption rather than repeatedly round it to zero.
+    out["cost_cny"] = round(cost, 6) if round_cost else cost
     return out
 
 

@@ -19,11 +19,10 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMe
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 
-from .. import sandbox
-from ..memory import calibration
+from .. import sandbox, modelcall
 from ..memory import layers
-from ..memory.assemble import estimate_messages, estimate_tokens, raw_estimate_messages
-from ..models import METER, build_chat_model
+from ..memory.assemble import estimate_messages, estimate_tokens
+from ..models import build_chat_model
 from ..settings import budget_for
 from .. import scenario as scenario_mod
 from ..runtime_ctx import register_workspace
@@ -84,38 +83,6 @@ def _assemble_payload(state: SubAgentState, role: RoleSpec) -> list[BaseMessage]
     payload: list[BaseMessage] = [HumanMessage(content=system)]
     payload.extend(state.get("messages", []))
     return payload
-
-
-def _rate_limit_blocked(model: Any, trace: TraceWriter) -> str:
-    """限流闸门（第二道）：子 Agent 调模型前再拦一次。
-
-    子 Agent 烧的是同一个租户的预算——主图拦住了、子图没拦，
-    就等于留了一个绕闸的口子。返回空串表示放行。
-    """
-    from .. import ratelimit as rl
-
-    verdict = rl.gate(model)
-    if verdict.get("allowed"):
-        return ""
-    reason = str(verdict.get("reason") or "本租户花费已达上限，本轮不再调用模型。")
-    trace.write("subagent_rate_limited", reason=reason)
-    return reason
-
-
-def _task_budget_blocked(task_id: str, trace: TraceWriter) -> str:
-    """任务级预算硬闸门：子 Agent 也得过这道闸。
-
-    子 Agent 的花费记在**父任务**头上，所以它花的钱一样会把父任务推到线上——
-    子图不拦，就等于留了一个绕闸的口子。返回空串表示放行。
-    """
-    from .. import budget as budget_mod
-
-    verdict = budget_mod.check(task_id)
-    if verdict.get("allowed"):
-        return ""
-    reason = str(verdict.get("reason") or "本轮任务的预算已用尽，子 Agent 不再调用模型。")
-    trace.write("subagent_task_budget_blocked", reason=reason)
-    return reason
 
 
 def _parse_structured(text: str) -> dict[str, Any]:
@@ -234,49 +201,15 @@ def build_subagent_graph(
                 "blocked_reason": f"载荷 {tokens} token 超过硬水位 {hard}",
             }
         model = model_for(with_tools=True)
-        # 限流闸门（第二道）：子 Agent 也要过——它烧的是同一个租户的预算。
-        blocked = _rate_limit_blocked(model, trace)
-        if blocked:
-            return {
-                "done": True,
-                "blocked_reason": blocked,
-            }
-        # 任务级预算硬闸门：子 Agent 花的钱记在父任务上，也一样会被拦。
-        budget_blocked = _task_budget_blocked(spend_task, trace)
-        if budget_blocked:
-            return {
-                "done": True,
-                "blocked_reason": budget_blocked,
-            }
-        ai = model.invoke(payload)
-        usage = getattr(ai, "usage_metadata", None)
-        used = 0
-        if usage:
-            METER.record(role.model, dict(usage))
-            used = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
-            # 限流记账（第三道）：真实调用的花费记到租户账本上
-            from .. import ratelimit as rl
-
-            cost = rl.record_model_call(role.model, ai)
-            # 任务级预算记账：记到父任务头上（离线假模型不计，口径同主图）
-            from .. import budget as budget_mod
-
-            if not calibration.is_offline_sample(ai):
-                budget_mod.record(
-                    spend_task,
-                    cost_cny=cost,
-                    input_tokens=int(usage.get("input_tokens", 0) or 0),
-                    output_tokens=int(usage.get("output_tokens", 0) or 0),
-                )
-            # 真实用量也拿去校准估算（工具签名一并算进分母）
-            actual_in = int(usage.get("input_tokens", 0) or 0)
-            # 离线假模型的用量不参与校准（口径同主图）。
-            if actual_in > 0 and not calibration.is_offline_sample(ai):
-                calibration.observe(
-                    actual_in,
-                    raw_estimate_messages(payload) + raw_tools_tokens,
-                    model=role.model,
-                )
+        outcome = modelcall.call_model(key=role.model, model=model, payload=payload,
+            thread_id=thread_id, budget_task_id=spend_task, trace=trace, node="subagent",
+            estimated_tokens=int(tokens), output_reserve=int(budget.get("output_reserve", 0)),
+            profile=role.budget_profile, calibrate_extra=raw_tools_tokens)
+        if not outcome.ok:
+            return {"done": True, "blocked_reason": outcome.detail or outcome.kind}
+        ai = outcome.message
+        usage = outcome.usage
+        used = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
         trace.write(
             "subagent_model_call",
             role=role.key,
@@ -401,38 +334,22 @@ def build_subagent_graph(
             )
         )
         model = model_for(with_tools=False)
-        blocked = _rate_limit_blocked(model, trace)
-        if blocked:
+        sent = list(payload) + [instruction]
+        tokens = int(estimate_messages(sent))
+        outcome = modelcall.call_model(key=role.model, model=model, payload=sent,
+            thread_id=thread_id, budget_task_id=spend_task, trace=trace, node="subagent_finalize",
+            estimated_tokens=tokens, output_reserve=int(budget.get("output_reserve", 0)),
+            over_hard=tokens > hard, profile=role.budget_profile)
+        if not outcome.ok:
+            blocked = outcome.detail or outcome.kind
             result["status"] = STATUS_BLOCKED
             result["summary"] = blocked
             result["open_issues"] = [blocked]
             trace.write("subagent_result", role=role.key, status=STATUS_BLOCKED)
             return {"result": result, "done": True}
-
-        budget_blocked = _task_budget_blocked(spend_task, trace)
-        if budget_blocked:
-            result["status"] = STATUS_BLOCKED
-            result["summary"] = budget_blocked
-            result["open_issues"] = [budget_blocked]
-            trace.write("subagent_result", role=role.key, status=STATUS_BLOCKED)
-            return {"result": result, "done": True}
-
-        ai = model.invoke(list(payload) + [instruction])
-        usage = getattr(ai, "usage_metadata", None)
+        ai = outcome.message
+        usage = outcome.usage
         if usage:
-            METER.record(role.model, dict(usage))
-            from .. import ratelimit as rl
-
-            cost = rl.record_model_call(role.model, ai)
-            from .. import budget as budget_mod
-
-            if not calibration.is_offline_sample(ai):
-                budget_mod.record(
-                    spend_task,
-                    cost_cny=cost,
-                    input_tokens=int(usage.get("input_tokens", 0) or 0),
-                    output_tokens=int(usage.get("output_tokens", 0) or 0),
-                )
             result["tokens_used"] = int(result["tokens_used"]) + int(usage.get("input_tokens", 0)) + int(
                 usage.get("output_tokens", 0)
             )

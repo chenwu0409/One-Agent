@@ -67,6 +67,11 @@ class Settings(BaseSettings):
         return self.project_root / "eval" / "samples"
 
     @property
+    def task_db_path(self) -> Path:
+        """Business facts database, isolated by the current tenant."""
+        return self.state_dir / "task_runtime.sqlite"
+
+    @property
     def state_dir(self) -> Path:
         """持久化状态目录：checkpoint 库 + 审计快照。
 

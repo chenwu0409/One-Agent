@@ -236,6 +236,7 @@
   <nav class="topnav">
     <button class="navbtn active" id="tab-workbench" onclick="switchView('workbench')">工作台</button>
     <button class="navbtn" id="tab-projects" onclick="switchView('projects')">项目</button>
+    <button class="navbtn" id="tab-tasks" onclick="switchView('tasks')">任务</button>
     <button class="navbtn" id="tab-settings" onclick="switchView('settings')">设置</button>
   </nav>
 </header>
@@ -376,6 +377,44 @@
       <div id="twin-rounds"></div>
       <div id="twin-gaps"></div>
     </div>
+    </div>
+
+    <div class="view scrollview" id="panel-tasks">
+      <div class="toolbar"><button onclick="TaskWorkbench.load()">刷新任务</button><span id="task-notice" role="status"></span></div>
+      <div class="card"><div class="body">
+        <h3>明确委托</h3>
+        <p class="note">记录你的原话与验收要求。保存任务不会启动执行；当前执行范围为项目文件读写。</p>
+        <label>名称 <input id="task-title" maxlength="500" /></label>
+        <label for="task-project">项目</label><select id="task-project"><option value="">暂不绑定</option></select>
+        <label>你的要求 <textarea id="task-request" rows="3" style="width:100%"></textarea></label>
+        <label>怎样算完成（每行一项）<textarea id="task-criteria" rows="3" style="width:100%"></textarea></label>
+        <button id="task-save" onclick="TaskWorkbench.save()">保存委托</button>
+      </div></div>
+      <div class="card"><div class="body">
+        <h3>先梳理需求</h3>
+        <p>填写上面的要求，选择下方的已有授权后，可先梳理目标和待决定事项。确认草案只保存委托，不会开始执行。</p>
+        <label><input id="intake-proposal-recovery" type="checkbox" />允许一次需求草案纠正（最多两次模型调用，不代答需要你决定的问题）</label>
+        <button id="intake-start" onclick="IntakeWorkbench.start()">按授权梳理上面的要求</button>
+        <span id="intake-notice" role="status"></span>
+        <div id="intake-list"></div><button id="intake-more" hidden onclick="IntakeWorkbench.more()">更多梳理记录</button>
+        <div id="intake-detail"></div>
+      </div></div>
+      <div class="card"><div class="body"><h3>任务记录</h3><div id="task-list"></div><button id="task-more" hidden onclick="TaskWorkbench.more()">加载更多</button></div></div>
+      <div class="card"><div class="body"><h3 id="task-selected-title">选择一项任务</h3><pre id="task-original" style="white-space:pre-wrap"></pre>
+        <div id="task-continuation"></div>
+        <label for="task-authorization">本次使用的已有授权</label><select id="task-authorization"><option value="">请选择</option></select>
+        <label><input id="task-dry" type="checkbox" checked />离线演练（假模型，不代表真实效果）</label>
+        <p>离线演练仍可能按已有授权读写项目文件。拟订方案使用当前默认模型；方案保存后再执行。</p>
+        <label><input id="task-proposal-recovery" type="checkbox" />允许一次方案纠正（最多两次规划模型调用，仍受原授权与额度限制）</label>
+        <button id="task-plan" disabled onclick="TaskWorkbench.plan()">按授权拟订方案</button>
+        <label for="task-plan-picker">本次执行的方案</label>
+        <select id="task-plan-picker"><option value="">直接执行（未绑定计划）</option></select>
+        <div id="task-plan-summary"></div>
+        <div id="task-planning-jobs"></div>
+        <button id="task-run" disabled onclick="TaskWorkbench.run()">按授权开始</button>
+        <div id="task-runs"></div>
+        <div id="task-delivery-area"></div>
+      </div></div>
     </div>
 
     <div class="view scrollview" id="panel-projects">
@@ -633,6 +672,9 @@
 </main>
 
 <script src="/static/ap-client.js"></script>
+<script src="/static/continuation-workbench.js"></script>
+<script src="/static/task-workbench.js"></script>
+<script src="/static/intake-workbench.js"></script>
 <script>
 // 这一版页面的指纹（服务端渲染时填入）。跟服务端报的对不上，
 // 说明主人开着的是旧页面——旧脚本不认识现在的事件格式，
@@ -697,13 +739,14 @@ const PENDING_STATUSES = ['waiting_approval', 'awaiting_user', 'awaiting_accepta
 
 function switchView(name) {
   currentView = name;
-  ['workbench', 'projects', 'settings'].forEach(v => {
+  ['workbench', 'projects', 'tasks', 'settings'].forEach(v => {
     const el = document.getElementById('panel-' + v);
     if (el) el.classList.toggle('active', v === name);
     const tab = document.getElementById('tab-' + v);
     if (tab) tab.classList.toggle('active', v === name);
   });
   if (name === 'projects') loadProjects();
+  if (name === 'tasks') TaskWorkbench.load();
   if (name === 'settings') {
     const conn = document.getElementById('panel-conn');
     if (conn && !conn.classList.contains('active')) switchTab('conn');

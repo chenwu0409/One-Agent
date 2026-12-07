@@ -85,7 +85,7 @@ def delegate(
 
     sub_thread = f"sub-{parent}-{task_id}"
     from ..checkpoint.store import get_store
-    from ..runtime_ctx import get_model_factory, get_grants, get_scenario, get_workspace
+    from ..runtime_ctx import get_model_factory, get_grants, get_scenario, get_workspace, get_budget_task
 
     # 父线程登记过的模型工厂优先（离线假模型场景），没有才走真实模型
     factory = model_factory or get_model_factory(parent)
@@ -106,7 +106,7 @@ def delegate(
         grants=grants,
         workspace=workspace,
         # 子 Agent 花的钱记在**父任务**头上：否则父任务的预算闸门管不到它。
-        task_id=parent,
+        task_id=get_budget_task(parent),
         scenario=scenario,
     )
     return result

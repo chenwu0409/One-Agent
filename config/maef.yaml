@@ -10,8 +10,13 @@
 # 两个都没有就调不动真身（离线自检与回归用假 MAEF 替身，不受影响）。
 
 maef:
-  # MAEF CLI 的入口文件（MAEF 仓库里的构建产物）
+  # MAEF release公开入口：<发行目录>/bin/maef.cmd；拒绝开发仓或包内cli.js
   cli_path: ""
+  # 可选固定发行标记；本期真实传输仅开放帮助/只读查询，不启用开发或续跑
+  release_tag: ""
+  # 查询数据根/项目根；空时采用当前租户独立查询目录/项目根，不读取默认真实MAEF数据根
+  query_runtime_root: ""
+  query_workspace: ""
   # 跑 CLI 的 Node 可执行文件名
   node: "node"
   # 单次调用的超时秒数（长轮次要给够；超时**不重试**，如实呈报）
@@ -48,7 +53,7 @@ maef:
     instruction_file: ""
     # 运行数据根：留空时落在**租户自己的目录**里，不去动主人真实的 MAEF 数据根
     runtime_root: ""
-    # 安装根（框架仓本身）：留空时由 MAEF 按项目目录推导
+    # 发行包安装根为<发行目录>/app；真实轮次本期未开放，不能按开发仓推导
     install_root: ""
     # 项目标识（留空时由 MAEF 从授权档推导）
     project_ref: ""

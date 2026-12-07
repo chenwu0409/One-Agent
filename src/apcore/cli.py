@@ -1326,7 +1326,9 @@ def _doctor_tenancy(ok_all: bool) -> bool:
                 if contract.is_terminal(state.status):
                     break
                 time.sleep(0.05)
-            assert state.status == contract.STATUS_AWAITING_ACCEPTANCE, f"A 的任务没跑完：{state}"
+            # 演练跑完不等于交付物被独立检查过：没有产物证据时一律「结果待核实」，
+            # 不能自���成「完成待验收」（那会把没验证的产物说成完成了）。
+            assert state.status == contract.STATUS_UNVERIFIED, f"A 的任务没跑完：{state}"
             assert any(t.thread_id == run.run_id for t in a.threads()), "A 看不到自己的对话"
             assert all(t.thread_id != run.run_id for t in b.threads()), "B 看到了 A 的对话"
             try:
@@ -1440,24 +1442,30 @@ def _doctor_sandbox(ok_all: bool) -> bool:
     assert apath.name == approvals_mod.STATE_FILE and apath.parent.exists(), "待批清单位置不对"
 
     # 7) 全链路：图挂起 → 人批 → 恢复 → 工具真的执行了
+    #
+    # 落点选在一次性临时工作区：运行私有根（.agent/ 等）和安装目录本来就禁写，
+    # 自检不能为了通过就把这条约束放宽——那等于把产品的护栏拆了。
+    import tempfile
+
+    workspace = Path(tempfile.mkdtemp(prefix="apcore-doctor-sandbox-"))
     script = [
         AIMessage(
             content="写个文件。",
             tool_calls=[
                 {
                     "name": "write_file",
-                    "args": {"path": ".agent/state/_doctor_sandbox.txt", "content": "ok"},
+                    "args": {"path": "_doctor_sandbox.txt", "content": "ok"},
                     "id": "d1",
                 }
             ],
         ),
         AIMessage(content="写完了。"),
     ]
-    target = ensure_home() / "state" / "_doctor_sandbox.txt"
+    target = workspace / "_doctor_sandbox.txt"
     if target.exists():
         target.unlink()
 
-    scratch = CheckpointStore(ensure_home() / "state" / "_doctor_sandbox.db", "sqlite")
+    scratch = CheckpointStore(workspace / "_doctor_sandbox.db", "sqlite")
     thread = "doctor-sandbox"
     # 同一个模型实例跨两次运行（脚本按顺序推进）：恢复时不会又从头来一遍
     model = ScriptedChatModel(model_key="fake", script=script)
@@ -1478,6 +1486,7 @@ def _doctor_sandbox(ok_all: bool) -> bool:
             model_factory=factory,
             checkpointer=scratch.saver,
             snapshot=False,
+            workspace=str(workspace),
         )
         assert "__interrupt__" in state, "要审批的动作没有挂起"
         pending = approvals_mod.pending(thread)
@@ -1490,21 +1499,37 @@ def _doctor_sandbox(ok_all: bool) -> bool:
             model_factory=factory,
             checkpointer=scratch.saver,
             snapshot=False,
+            workspace=str(workspace),
         )
         assert "__interrupt__" not in after, "批完还是挂着"
         assert target.exists(), "批准后工具没有执行"
+        assert target.read_text(encoding="utf-8") == "ok", "批准后写入的内容不对"
         # 结论用一次就作废：同一动作再提出来要重新批
         assert not approvals_mod.pending(thread), "批准后仍在待批清单里"
+
+        # 8) 批了也不许写运行私有根：审批只放行"这一次动作"，不拆护栏。
+        from .execution.file_access import FileAccessDenied, check_project_path
+
+        private_target = ensure_home() / "state" / "_doctor_should_not_write.txt"
+        try:
+            check_project_path(private_target, write=True)
+        except FileAccessDenied:
+            pass
+        else:
+            raise AssertionError("运行私有根竟然能写：护栏被放宽了")
     finally:
         scratch.close()
         approvals_mod.clear()
         for suffix in ("", "-wal", "-shm"):
-            p = Path(str(ensure_home() / "state" / "_doctor_sandbox.db") + suffix)
+            p = Path(str(workspace / "_doctor_sandbox.db") + suffix)
             if p.exists():
                 p.unlink()
         if target.exists():
             target.unlink()
         artifacts_file.write_bytes(artifacts_before)
+        import shutil
+
+        shutil.rmtree(workspace, ignore_errors=True)
 
     _ok(
         "沙箱与审批",
@@ -3051,6 +3076,10 @@ def cmd_usage(args: argparse.Namespace) -> int:
 
 def _print_task_budget(snap: dict[str, Any]) -> None:
     """打印任务级预算闸门现状（说得清：花了多少、还剩多少、有没有到线）。"""
+    if snap.get("pending_calls") or snap.get("cost_unknown_calls"):
+        print(f"预算占用：{snap.get('pending_calls', 0)} 次在途／未核实调用；"
+              f"其中结果或用量未知 {snap.get('unknown_calls', 0)} 次，"
+              f"历史定价未知 {snap.get('cost_unknown_calls', 0)} 次。预留不表示实际花费。")
     if not snap.get("enabled"):
         print("任务级预算闸门：未设上限（本轮任务不设花钱上限）。")
         return
@@ -3065,7 +3094,7 @@ def _print_task_budget(snap: dict[str, Any]) -> None:
         f"任务级预算闸门：上限 {cap:.4f} 元，已用 {used:.4f} 元"
     )
     if snap.get("exceeded"):
-        line += " —— 已到线，本轮不再调用模型"
+        line += " —— 预算不足或有待核实占用，本轮不再调用模型"
     print(line)
 
 

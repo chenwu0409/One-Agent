@@ -345,7 +345,7 @@ class Artifact:
 def register_artifact(path: str, purpose: str = "", sha: str = "") -> None:
     home = ensure_home()
     store = home / "artifacts.json"
-    items: list[dict[str, Any]] = json.loads(store.read_text(encoding="utf-8") or "[]")
+    items: list[dict[str, Any]] = json.loads(store.read_text(encoding="utf-8") or "[]") if store.exists() else []
     items = [i for i in items if i.get("path") != path]
     items.append(
         {

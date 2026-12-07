@@ -16,6 +16,14 @@ tools:
     action: allow
     reason: "只读项目内文件，不改任何状态"
 
+  summarize_sales_csv:
+    action: allow
+    reason: "只读版本绑定销售CSV统计，仍须独立工具预授权，不授予写入或Shell权限"
+
+  read_file_chunk:
+    action: allow
+    reason: "只读业务文本片段，必须通过项目路径及版本检查，不授予新权限"
+
   record_decision:
     action: allow
     reason: "写入 L1 决策日志，受控写入且全程有审计"

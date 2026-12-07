@@ -42,7 +42,7 @@ def console_version() -> str:
     import hashlib
 
     h = hashlib.sha256()
-    for f in (CONSOLE_FILE, CLIENT_JS):
+    for f in (CONSOLE_FILE, CLIENT_JS, STATIC_DIR / "task-workbench.js", STATIC_DIR / "intake-workbench.js"):
         if f.exists():
             h.update(f.read_bytes())
     return h.hexdigest()[:12]
@@ -221,12 +221,13 @@ def stream_thread(
             return
         if status is None and values.get("done") and stable_polls >= 1:
             # 没有活跃任务记录（老对话或命令行跑的），状态稳定一帧后判定结束
+            ended_status, _ = runstate.classify(values)
             yield {
                 "event": "done",
                 "data": {
                     "thread_id": thread_id,
-                    "status": contract.STATUS_AWAITING_ACCEPTANCE,
-                    "status_label": contract.status_label(contract.STATUS_AWAITING_ACCEPTANCE),
+                    "status": ended_status,
+                    "status_label": contract.status_label(ended_status),
                 },
             }
             return

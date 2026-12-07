@@ -1,4 +1,4 @@
-"""模型调用的**唯一入口**。
+"""任务模型调用的统一入口（连通性诊断与显式评测探测另有入口）。
 
 为什么收口到一处：模型调用是这套系统里最贵、最容易出事的一步。
 以前主图里有三处 `model.invoke`（干活、自检、收尾），每一处的闸门都不一样——
@@ -23,7 +23,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any, Sequence, Callable, Literal
 
 from langchain_core.messages import AIMessage, BaseMessage
 
@@ -46,6 +46,8 @@ KIND_RATE_LIMIT = "rate_limited"  # 租户花费到上限
 KIND_TIMEOUT = "timeout"  # 接口超时
 KIND_AUTH = "auth"  # 接入信息不对
 KIND_UPSTREAM = "upstream"  # 上游其它故障
+KIND_RESPONSE_TRUNCATED = "response_truncated"  # 已收到且计费，但供应商明确未完整生成
+KIND_CONTROL = "control_unavailable"  # 控制或结算不可核实，不采用正常结果
 
 
 @dataclass
@@ -53,7 +55,7 @@ class CallOutcome:
     """一次模型调用的结果。
 
     成功：`ok=True`，`message` 是模型的回复。
-    失败：`ok=False`，`kind` 说明是哪一类问题，`detail` 是给人看的说明。
+    失败：`ok=False`，`kind` 说明问题，`detail` 供展示；可保留 message 作为失败证据，调用方不得执行或采纳它。
     """
 
     ok: bool
@@ -63,6 +65,7 @@ class CallOutcome:
     detail: str = ""
     model: str = ""
     usage: dict[str, Any] = field(default_factory=dict)
+    dispatch_state: Literal["not_dispatched", "response_received", "unknown"] | None = None
 
     @property
     def stopped(self) -> bool:
@@ -72,6 +75,8 @@ class CallOutcome:
             KIND_CONTEXT,
             KIND_BUDGET,
             KIND_RATE_LIMIT,
+            KIND_CONTROL,
+            KIND_RESPONSE_TRUNCATED,
         )
 
 
@@ -99,9 +104,14 @@ def record_usage(
     if task_id and not calibration.is_offline_sample(ai):
         from . import budget as budget_mod
 
+        try:
+            cost_amount = budget_mod.actual_amount(key, dict(usage)).cost_cny
+        except KeyError:
+            cost_amount = None  # An unregistered price is not a free model call.
+
         budget_mod.record(
             task_id,
-            cost_cny=cost,
+            cost_cny=cost_amount,
             input_tokens=int(usage.get("input_tokens") or 0),
             output_tokens=int(usage.get("output_tokens") or 0),
         )
@@ -211,6 +221,8 @@ def _classify_error(exc: Exception) -> str:
 
 
 _KIND_DETAIL = {
+    KIND_RESPONSE_TRUNCATED: "模型响应触及输出上限，结果不完整；本次用量已记录，未采用为正常结果。",
+    KIND_CONTROL: "调用控制或记录未确认，不能继续采用正常模型结果。",
     KIND_CANCELED: "已按你的要求停止，本次调用没有发出。",
     KIND_CONTEXT: "上下文装不下这次请求，本次调用没有发出。",
     KIND_BUDGET: "这一轮任务自己的预算已用尽，本次调用没有发出。",
@@ -241,14 +253,20 @@ def call_model(
     report: dict[str, Any] | None = None,
     calibrate_extra: int = 0,
     timeout: float | None = None,
+    budget_task_id: str = "",
+    preflight: Callable[[], None] | None = None,
 ) -> CallOutcome:
-    """调一次模型。所有模型调用都必须走这里。
+    """调一次模型。所有委托任务的模型调用都必须走这里。
 
     返回 `CallOutcome`：成功带 `message`，失败带 `kind` 与 `detail`。
     """
+    def undispatched(**fields):
+        return CallOutcome(dispatch_state="not_dispatched", **fields)
+
     # ① 停止信号：主人叫停了就不再发请求。
-    if thread_id and cancel.stop_requested(thread_id):
-        return CallOutcome(
+    if ((thread_id and cancel.stop_requested(thread_id))
+            or (budget_task_id and cancel.stop_requested(budget_task_id))):
+        return undispatched(
             ok=False,
             kind=KIND_CANCELED,
             error="stopped by user",
@@ -265,7 +283,7 @@ def call_model(
                 trace.write("context_blocked", model=key, detail=detail, tokens=estimated_tokens)
             except Exception:  # noqa: BLE001
                 pass
-        return CallOutcome(
+        return undispatched(
             ok=False,
             kind=KIND_CONTEXT,
             error=detail,
@@ -276,8 +294,9 @@ def call_model(
     # ③ 租户限流。
     try:
         verdict = rl.gate(model)
-    except Exception:  # noqa: BLE001  闸门自己出错就放行，别把任务卡死
-        verdict = {"allowed": True}
+    except Exception:  # noqa: BLE001  控制不可用时不能派发付费调用
+        return undispatched(ok=False, kind=KIND_CONTROL, model=key,
+                           detail="限流检查暂不可用，未发出模型请求。")
     if not verdict.get("allowed"):
         reason = str(verdict.get("reason") or "本租户花费已达上限，本轮不再调用模型。")
         if trace is not None:
@@ -285,7 +304,7 @@ def call_model(
                 trace.write("rate_limited", reason=reason)
             except Exception:  # noqa: BLE001
                 pass
-        return CallOutcome(
+        return undispatched(
             ok=False,
             kind=KIND_RATE_LIMIT,
             error=reason,
@@ -294,13 +313,16 @@ def call_model(
         )
 
     # ④ 任务预算：这一轮自己还能不能花。
-    if thread_id:
+    accounting_id = budget_task_id or thread_id
+    reservation = None
+    if accounting_id:
         from . import budget as budget_mod
 
         try:
-            budget_verdict = budget_mod.check(thread_id)
+            budget_verdict = budget_mod.check(accounting_id)
         except Exception:  # noqa: BLE001
-            budget_verdict = {"allowed": True}
+            return undispatched(ok=False, kind=KIND_CONTROL, model=key,
+                               detail="任务预算检查暂不可用，未发出模型请求。")
         if not budget_verdict.get("allowed"):
             reason = str(
                 budget_verdict.get("reason") or "本轮任务的预算已用尽，本轮不再调用模型。"
@@ -314,7 +336,7 @@ def call_model(
                     )
                 except Exception:  # noqa: BLE001
                     pass
-            return CallOutcome(
+            return undispatched(
                 ok=False,
                 kind=KIND_BUDGET,
                 error=reason,
@@ -322,11 +344,55 @@ def call_model(
                 model=key,
             )
 
+        try:
+            reservation = budget_mod.reserve_call(accounting_id, key, offline=rl.is_offline_model(model))
+        except budget_mod.BudgetExceeded as exc:
+            return undispatched(ok=False, kind=KIND_BUDGET, model=key, detail=str(exc))
+        except Exception:
+            return undispatched(ok=False, kind=KIND_CONTROL, model=key,
+                               detail="任务预算无法安全预留，未发出模型请求。")
+    else:
+        from . import budget as budget_mod
+        try:
+            if budget_mod.enabled():
+                return undispatched(ok=False, kind=KIND_CONTROL, model=key,
+                                   detail="模型调用缺少任务预算身份，未发出请求。")
+        except Exception:
+            return undispatched(ok=False, kind=KIND_CONTROL, model=key,
+                               detail="任务预算检查暂不可用，未发出请求。")
+
+    try:
+        if ((thread_id and cancel.stop_requested(thread_id))
+                or (budget_task_id and cancel.stop_requested(budget_task_id))):
+            if reservation is not None:
+                budget_mod.release_call(reservation.id)
+            return undispatched(ok=False, kind=KIND_CANCELED, model=key,
+                               detail=_KIND_DETAIL[KIND_CANCELED])
+        if preflight is not None:
+            preflight()
+    except Exception:
+        if reservation is not None:
+            try:
+                budget_mod.release_call(reservation.id)
+            except Exception:
+                pass  # Held evidence survives a failed release; never silently erase it.
+        return undispatched(ok=False, kind=KIND_CONTROL, model=key,
+                           detail="执行上下文校验未通过，未发出模型请求。")
     # ⑤ 真的调用。
     try:
         ai = model.invoke(list(payload))
     except Exception as exc:  # noqa: BLE001  接口报错要能停下来，而不是整轮崩掉
-        kind = _classify_error(exc)
+        from .execution.models import ModelNotDispatched
+        not_dispatched = isinstance(exc, ModelNotDispatched)
+        if reservation is not None:
+            try:
+                if not_dispatched:
+                    budget_mod.release_call(reservation.id)
+                else:
+                    budget_mod.settle_call(reservation.id, None)
+            except Exception:
+                pass  # Durable held reservation still consumes the original bounds.
+        kind = KIND_CONTROL if not_dispatched else _classify_error(exc)
         error = f"{type(exc).__name__}: {exc}"
         if trace is not None:
             try:
@@ -339,10 +405,24 @@ def call_model(
             error=error,
             detail=_KIND_DETAIL.get(kind, _KIND_DETAIL[KIND_UPSTREAM]),
             model=key,
+            dispatch_state="not_dispatched" if not_dispatched else "unknown",
         )
 
     # ⑥ 记账：用量与费用。
-    usage = record_usage(key, ai, trace, task_id=thread_id)
+    try:
+        if reservation is not None:
+            metadata = getattr(ai, "usage_metadata", None)
+            actual = budget_mod.actual_amount(key, dict(metadata)) if metadata else None
+            settled = budget_mod.settle_call(reservation.id, actual)
+            if settled.status != "settled":
+                return CallOutcome(ok=False, kind=KIND_CONTROL, model=key,
+                                   dispatch_state="response_received",
+                                   detail="模型调用用量尚不能核实，预算占用保留，未采用正常结果。")
+        usage = record_usage(key, ai, trace, task_id="" if reservation is not None else accounting_id)
+    except Exception:
+        return CallOutcome(ok=False, kind=KIND_CONTROL, model=key,
+                           dispatch_state="response_received",
+                           detail="模型调用记账未确认，未采用正常结果。")
     calibrate_tokens(key, ai, payload, trace, extra_raw=calibrate_extra)
     if trace is not None:
         try:
@@ -355,4 +435,10 @@ def call_model(
             )
         except Exception:  # noqa: BLE001
             pass
-    return CallOutcome(ok=True, message=ai, model=key, usage=usage)
+    # Completion syntax cannot override the provider's explicit incomplete result.
+    # Settle the actual call above; truncation is not an unknown/undispatched bill.
+    if (getattr(ai, "response_metadata", None) or {}).get("finish_reason") == "length":
+        return CallOutcome(ok=False, message=ai, kind=KIND_RESPONSE_TRUNCATED,
+                           detail=_KIND_DETAIL[KIND_RESPONSE_TRUNCATED], model=key,
+                           usage=usage, dispatch_state="response_received")
+    return CallOutcome(ok=True, message=ai, model=key, usage=usage, dispatch_state="response_received")

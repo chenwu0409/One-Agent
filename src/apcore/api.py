@@ -14,8 +14,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi import FastAPI, Request, Query
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse, Response
 from pydantic import BaseModel
 
 from . import contract, service
@@ -51,6 +51,427 @@ app = FastAPI(title="Agent Platform", version="0.1.0")
 
 # 契约版本（响应头里带上，接入方能一眼看出自己在用哪一版）
 CONTRACT_VERSION = contract.CONTRACT_VERSION
+
+# Additive v3 task endpoints; existing run/thread endpoints retain their semantics.
+from .tasks import service as task_service
+from .tasks.continuation_models import TaskContinuation, CreateContinuationRequest, ContinuationCommand, ResumeContinuationRequest
+from .verification.check_dispatch import CheckDispatchScopePreview
+
+
+@app.post("/v3/tasks/{task_id}/continuations",response_model=TaskContinuation,status_code=201,operation_id="createTaskContinuation")
+def create_continuation_v3(task_id: str, body: CreateContinuationRequest, request: Request):
+    return task_service.create_continuation(task_id,body,current_identity(request))
+
+
+@app.get("/v3/tasks/{task_id}/continuations",response_model=tuple[TaskContinuation,...],operation_id="listTaskContinuations")
+def list_continuations_v3(task_id: str, request: Request):
+    return task_service.list_continuations(task_id,current_identity(request))
+
+
+@app.get("/v3/continuations/{continuation_id}",response_model=TaskContinuation,operation_id="getTaskContinuation")
+def get_continuation_v3(continuation_id: str, request: Request):
+    return task_service.get_continuation(continuation_id,current_identity(request))
+
+
+@app.post("/v3/continuations/{continuation_id}/enable",response_model=TaskContinuation,status_code=202,operation_id="enableTaskContinuation")
+def enable_continuation_v3(continuation_id: str, body: ContinuationCommand, request: Request):
+    return task_service.enable_continuation(continuation_id,body,current_identity(request))
+
+
+@app.post("/v3/continuations/{continuation_id}/advance",response_model=TaskContinuation,status_code=202,operation_id="advanceTaskContinuation")
+def advance_continuation_v3(continuation_id: str, body: ContinuationCommand, request: Request):
+    return task_service.advance_continuation(continuation_id,body,current_identity(request))
+
+
+@app.post("/v3/continuations/{continuation_id}/stop",response_model=TaskContinuation,operation_id="stopTaskContinuation")
+def stop_continuation_v3(continuation_id: str, body: ContinuationCommand, request: Request):
+    return task_service.stop_continuation(continuation_id,body,current_identity(request))
+
+
+@app.post("/v3/continuations/{continuation_id}/resume",response_model=TaskContinuation,status_code=202,operation_id="resumeTaskContinuation")
+def resume_continuation_v3(continuation_id: str,body: ResumeContinuationRequest,request: Request):
+    return task_service.resume_continuation(continuation_id,body,current_identity(request))
+
+
+from .tasks.api_models import CreateTaskRequest, ReviseTaskRequest, ConfirmDraftRequest, CreateRunRequest, AcceptDeliveryRequest, ExecuteRunRequest, CreatePlanRequest
+from .tasks.models import Task, Revision, Run, TaskPage, RunPage
+from .tasks.intake import StoredDraft
+from .verification.delivery import Delivery, CreateDeliveryRequest, Acceptance
+from .capabilities import CapabilityView
+from .tasks.planning import ValidatedPlan
+from .tasks.api_models import ResumeRunRequest
+from .tasks.models import RecoveryTicket, StepAttempt
+from .tasks.api_models import CreatePlanningJobRequest
+from .tasks.planning_jobs import PlanningJob, PlanningTicket
+from .tasks.api_models import SuperviseRunRequest
+from .tasks.supervision import SupervisionObservation
+from .verification.automatic import AutomaticVerification
+from .tasks.api_models import CreateRepairCycleRequest, RepairCycleActionRequest, ResumeRepairCycleRequest
+from .tasks.repair import RepairCycle, RepairTicket
+from .tasks.api_models import CreateIntakeSessionRequest, CreateIntakeAttemptRequest, IntakeAttemptActionRequest
+from .tasks.intake_sessions import IntakeSession, IntakeAttempt, IntakeTicket, IntakeSessionPage
+from .tasks.intake_lookup import IntakeLookupState,ResumeIntakeLookupRequest
+from .verification.semantic_models import CreateReviewJobRequest,ResumeReviewRequest,ReviewJobActionRequest,ReviewJob,ReviewTicket
+
+
+from .verification.automation_models import (ReviewAutomation,CreateReviewAutomationRequest,
+    ResumeReviewAutomationRequest,ReviewAutomationActionRequest)
+
+
+@app.post("/v3/tasks/{task_id}/review-automations",response_model=ReviewAutomation,status_code=201,operation_id="createReviewAutomation")
+def create_review_automation_v3(task_id: str, body: CreateReviewAutomationRequest, request: Request):
+    return task_service.create_review_automation(task_id,body,current_identity(request))
+
+
+@app.get("/v3/tasks/{task_id}/review-automations",response_model=tuple[ReviewAutomation,...],operation_id="listReviewAutomations")
+def list_review_automations_v3(task_id: str, request: Request):
+    return task_service.list_review_automations(task_id,current_identity(request))
+
+
+@app.get("/v3/review-automations/{automation_id}",response_model=ReviewAutomation,operation_id="getReviewAutomation")
+def get_review_automation_v3(automation_id: str, request: Request):
+    return task_service.get_review_automation(automation_id,current_identity(request))
+
+
+@app.post("/v3/review-automations/{automation_id}/advance",response_model=ReviewAutomation,operation_id="advanceReviewAutomation")
+def advance_review_automation_v3(automation_id: str, request: Request, body: ReviewAutomationActionRequest | None = None):
+    return task_service.advance_review_automation(automation_id,current_identity(request))
+
+
+@app.post("/v3/review-automations/{automation_id}/stop",response_model=ReviewAutomation,operation_id="stopReviewAutomation")
+def stop_review_automation_v3(automation_id: str, request: Request, body: ReviewAutomationActionRequest | None = None):
+    return task_service.stop_review_automation(automation_id,current_identity(request))
+
+
+@app.post("/v3/review-automations/{automation_id}/resume",response_model=ReviewAutomation,operation_id="resumeReviewAutomation")
+def resume_review_automation_v3(automation_id: str, body: ResumeReviewAutomationRequest, request: Request):
+    return task_service.resume_review_automation(automation_id,body,current_identity(request))
+
+
+from .verification.code_models import CreateCodeCheckRequest,CodeCheckActionRequest,CodeCheckTicket,CodeCheckJob,CodeCheckLogs
+
+
+@app.post("/v3/runs/{run_id}/isolated-checks",response_model=CodeCheckTicket,status_code=201,operation_id="createCodeCheckJob")
+def create_code_check_v3(run_id: str, body: CreateCodeCheckRequest, request: Request):
+    return task_service.create_code_check_job(run_id,body,current_identity(request))
+
+
+@app.get("/v3/runs/{run_id}/isolated-checks",response_model=tuple[CodeCheckJob,...],operation_id="listCodeCheckJobs")
+def list_code_checks_v3(run_id: str, request: Request):
+    return task_service.list_code_check_jobs(run_id,current_identity(request))
+
+
+@app.get("/v3/isolated-checks/{job_id}",response_model=CodeCheckJob,operation_id="getCodeCheckJob")
+def get_code_check_v3(job_id: str, request: Request):
+    return task_service.get_code_check_job(job_id,current_identity(request))
+
+
+@app.post("/v3/isolated-checks/{job_id}/run",response_model=CodeCheckJob,operation_id="runCodeCheckJob")
+def run_code_check_v3(job_id: str, request: Request, body: CodeCheckActionRequest | None = None):
+    return task_service.run_code_check_job(job_id,current_identity(request))
+
+
+@app.post("/v3/isolated-checks/{job_id}/stop",response_model=CodeCheckJob,operation_id="stopCodeCheckJob")
+def stop_code_check_v3(job_id: str, request: Request, body: CodeCheckActionRequest | None = None):
+    return task_service.stop_code_check_job(job_id,current_identity(request))
+
+
+@app.get("/v3/isolated-checks/{job_id}/logs",response_model=CodeCheckLogs,operation_id="getCodeCheckLogs")
+def code_check_logs_v3(job_id: str, request: Request):
+    return task_service.get_code_check_logs(job_id,current_identity(request))
+
+
+@app.get("/v3/isolated-checks/{job_id}/screenshot",operation_id="getCodeCheckScreenshot",response_class=Response)
+def code_check_screenshot_v3(job_id: str, request: Request):
+    import hashlib
+    raw=task_service.get_code_check_screenshot(job_id,current_identity(request))
+    return Response(content=raw,media_type="image/png",headers={"ETag":'"'+hashlib.sha256(raw).hexdigest()+'"',"Cache-Control":"private, no-store"})
+
+
+@app.post("/v3/runs/{run_id}/review-jobs",response_model=ReviewTicket,status_code=201,operation_id="createReviewJob")
+def create_review_job_v3(run_id: str, body: CreateReviewJobRequest, request: Request):
+    return task_service.create_review_job(run_id,body,current_identity(request))
+
+
+@app.get("/v3/runs/{run_id}/review-jobs",response_model=tuple[ReviewJob,...],operation_id="listReviewJobs")
+def list_review_jobs_v3(run_id: str, request: Request):
+    return task_service.list_review_jobs(run_id,current_identity(request))
+
+
+@app.get("/v3/review-jobs/{job_id}",response_model=ReviewJob,operation_id="getReviewJob")
+def get_review_job_v3(job_id: str, request: Request):
+    return task_service.get_review_job(job_id,current_identity(request))
+
+
+@app.post("/v3/review-jobs/{job_id}/run",response_model=ReviewJob,operation_id="runReviewJob")
+def run_review_job_v3(job_id: str, request: Request, body: ReviewJobActionRequest | None = None):
+    return task_service.run_review_job(job_id,current_identity(request))
+
+
+@app.post("/v3/review-jobs/{job_id}/resume",response_model=ReviewJob,operation_id="resumeReviewJob")
+def resume_review_job_v3(job_id: str, body: ResumeReviewRequest, request: Request):
+    return task_service.resume_review_job(job_id,body,current_identity(request))
+
+
+@app.post("/v3/review-jobs/{job_id}/stop",response_model=ReviewJob,operation_id="stopReviewJob")
+def stop_review_job_v3(job_id: str, request: Request, body: ReviewJobActionRequest | None = None):
+    return task_service.stop_review_job(job_id,current_identity(request))
+
+
+@app.post("/v3/intake-sessions", response_model=IntakeSession, status_code=201, operation_id="createIntakeSession")
+def create_intake_session_v3(body: CreateIntakeSessionRequest, request: Request):
+    return task_service.create_intake_session(body, current_identity(request))
+
+
+@app.get("/v3/intake-sessions/{session_id}/lookup", response_model=IntakeLookupState, operation_id="getIntakeLookup")
+def get_intake_lookup_v3(session_id: str, request: Request):
+    return task_service.get_intake_lookup(session_id,current_identity(request))
+
+
+@app.post("/v3/intake-sessions/{session_id}/lookup/resume",response_model=IntakeLookupState,status_code=202,operation_id="resumeIntakeLookup")
+def resume_intake_lookup_v3(session_id: str,body: ResumeIntakeLookupRequest,request: Request):
+    return task_service.resume_intake_lookup(session_id,body,current_identity(request))
+
+
+@app.get("/v3/intake-sessions/{session_id}", response_model=IntakeSession, operation_id="getIntakeSession")
+def get_intake_session_v3(session_id: str, request: Request):
+    return task_service.get_intake_session(session_id, current_identity(request))
+
+
+@app.get("/v3/intake-sessions", response_model=IntakeSessionPage, operation_id="listIntakeSessions")
+def list_intake_sessions_v3(request: Request, limit: int = Query(50, ge=1, le=100), after: str | None = None):
+    return task_service.list_intake_sessions(current_identity(request), limit=limit, after=after)
+
+
+@app.post("/v3/intake-sessions/{session_id}/attempts", response_model=IntakeTicket, status_code=202, operation_id="createIntakeAttempt")
+def create_intake_attempt_v3(session_id: str, body: CreateIntakeAttemptRequest, request: Request):
+    return task_service.create_intake_attempt(session_id, body, current_identity(request))
+
+
+@app.get("/v3/intake-sessions/{session_id}/attempts", response_model=tuple[IntakeAttempt, ...], operation_id="listIntakeAttempts")
+def list_intake_attempts_v3(session_id: str, request: Request):
+    return task_service.list_intake_attempts(session_id, current_identity(request))
+
+
+@app.get("/v3/intake-attempts/{attempt_id}", response_model=IntakeAttempt, operation_id="getIntakeAttempt")
+def get_intake_attempt_v3(attempt_id: str, request: Request):
+    return task_service.get_intake_attempt(attempt_id, current_identity(request))
+
+
+@app.post("/v3/intake-attempts/{attempt_id}/execute", response_model=IntakeAttempt, operation_id="executeIntakeAttempt")
+def execute_intake_attempt_v3(attempt_id: str, request: Request, body: IntakeAttemptActionRequest | None = None):
+    return task_service.execute_intake_attempt(attempt_id, current_identity(request))
+
+
+@app.post("/v3/intake-attempts/{attempt_id}/stop", response_model=IntakeAttempt, operation_id="stopIntakeAttempt")
+def stop_intake_attempt_v3(attempt_id: str, request: Request, body: IntakeAttemptActionRequest | None = None):
+    return task_service.stop_intake_attempt(attempt_id, current_identity(request))
+
+
+@app.post("/v3/runs/{run_id}/supervise", response_model=SupervisionObservation, operation_id="superviseTaskRun")
+def supervise_task_run_v3(run_id: str, body: SuperviseRunRequest, request: Request):
+    return task_service.supervise_run(run_id, body, current_identity(request))
+
+
+@app.get("/v3/runs/{run_id}/supervision", response_model=SupervisionObservation | None, operation_id="getTaskRunSupervision")
+def get_task_run_supervision_v3(run_id: str, request: Request):
+    return task_service.get_supervision(run_id, current_identity(request))
+
+
+@app.get("/v3/runs/{run_id}/automatic-verification", response_model=AutomaticVerification | None, operation_id="getAutomaticVerification")
+def get_automatic_verification_v3(run_id: str, request: Request):
+    return task_service.get_automatic_verification(run_id, current_identity(request))
+
+
+@app.post("/v3/runs/{run_id}/repair-cycles", response_model=RepairTicket, status_code=201, operation_id="createRepairCycle")
+def create_repair_cycle_v3(run_id: str, body: CreateRepairCycleRequest, request: Request):
+    return task_service.create_repair_cycle(run_id, body, current_identity(request))
+
+
+@app.get("/v3/repair-cycles/{cycle_id}", response_model=RepairCycle, operation_id="getRepairCycle")
+def get_repair_cycle_v3(cycle_id: str, request: Request):
+    return task_service.get_repair_cycle(cycle_id, current_identity(request))
+
+
+@app.get("/v3/tasks/{task_id}/repair-cycles", response_model=tuple[RepairCycle, ...], operation_id="listRepairCycles")
+def list_repair_cycles_v3(task_id: str, request: Request):
+    return task_service.list_repair_cycles(task_id, current_identity(request))
+
+
+@app.post("/v3/repair-cycles/{cycle_id}/advance", response_model=RepairCycle, operation_id="advanceRepairCycle")
+def advance_repair_cycle_v3(cycle_id: str, request: Request, body: RepairCycleActionRequest | None = None):
+    return task_service.advance_repair_cycle(cycle_id, current_identity(request))
+
+
+@app.post("/v3/repair-cycles/{cycle_id}/stop", response_model=RepairCycle, operation_id="stopRepairCycle")
+def stop_repair_cycle_v3(cycle_id: str, request: Request, body: RepairCycleActionRequest | None = None):
+    return task_service.stop_repair_cycle(cycle_id, current_identity(request))
+
+
+@app.post("/v3/repair-cycles/{cycle_id}/resume", response_model=RepairCycle, operation_id="resumeRepairCycle")
+def resume_repair_cycle_v3(cycle_id: str, body: ResumeRepairCycleRequest, request: Request):
+    return task_service.resume_repair_cycle(cycle_id, body, current_identity(request))
+
+
+@app.post("/v3/tasks/{task_id}/planning-jobs", response_model=PlanningTicket, status_code=202, operation_id="createPlanningJob")
+def create_planning_job_v3(task_id: str, body: CreatePlanningJobRequest, request: Request):
+    return task_service.create_planning_job(task_id, body, current_identity(request))
+
+
+@app.get("/v3/tasks/{task_id}/planning-jobs", response_model=tuple[PlanningJob, ...], operation_id="listPlanningJobs")
+def list_planning_jobs_v3(task_id: str, request: Request):
+    return task_service.list_planning_jobs(task_id, current_identity(request))
+
+
+@app.get("/v3/planning-jobs/{job_id}", response_model=PlanningJob, operation_id="getPlanningJob")
+def get_planning_job_v3(job_id: str, request: Request):
+    return task_service.get_planning_job(job_id, current_identity(request))
+
+
+@app.post("/v3/planning-jobs/{job_id}/advance", response_model=PlanningJob, operation_id="advancePlanningJob")
+def advance_planning_job_v3(job_id: str, request: Request):
+    return task_service.advance_planning_job(job_id, current_identity(request))
+
+
+@app.post("/v3/planning-jobs/{job_id}/stop", response_model=PlanningJob, operation_id="stopPlanningJob")
+def stop_planning_job_v3(job_id: str, request: Request):
+    return task_service.stop_planning_job(job_id, current_identity(request))
+
+
+@app.post("/v3/runs/{run_id}/resume", response_model=RecoveryTicket, status_code=202, operation_id="resumeTaskRun")
+def resume_task_run_v3(run_id: str, body: ResumeRunRequest, request: Request):
+    return task_service.resume_run(run_id, body, current_identity(request))
+
+
+@app.get("/v3/runs/{run_id}/steps", response_model=tuple[StepAttempt, ...], operation_id="getTaskRunSteps")
+def get_task_run_steps_v3(run_id: str, request: Request):
+    return task_service.latest_steps(run_id, current_identity(request))
+
+
+@app.get("/v3/capabilities", response_model=tuple[CapabilityView, ...], operation_id="listCapabilities")
+def capabilities_v3(request: Request):
+    return task_service.list_capabilities(current_identity(request))
+
+
+@app.post("/v3/tasks/{task_id}/plans", response_model=ValidatedPlan, status_code=201, operation_id="createTaskPlan")
+def create_plan_v3(task_id: str, body: CreatePlanRequest, request: Request):
+    return task_service.create_plan(task_id, body, current_identity(request))
+
+
+@app.get("/v3/tasks/{task_id}/plans", response_model=tuple[ValidatedPlan, ...], operation_id="listTaskPlans")
+def list_plans_v3(task_id: str, request: Request):
+    return task_service.list_plans(task_id, current_identity(request))
+
+
+@app.get("/v3/plans/{plan_id}", response_model=ValidatedPlan, operation_id="getTaskPlan")
+def get_plan_v3(plan_id: str, request: Request):
+    return task_service.get_plan(plan_id, current_identity(request))
+
+
+@app.get("/static/intake-workbench.js")
+def intake_workbench_js():
+    from pathlib import Path
+    return HTMLResponse((Path(__file__).parent / "static" / "intake-workbench.js").read_text(encoding="utf-8"),
+                        media_type="application/javascript", headers={"Cache-Control":"no-store"})
+
+
+@app.get("/static/continuation-workbench.js")
+def continuation_workbench_js():
+    from pathlib import Path
+    return HTMLResponse((Path(__file__).parent / "static" / "continuation-workbench.js").read_text(encoding="utf-8"),
+                        media_type="application/javascript", headers={"Cache-Control":"no-store"})
+
+
+@app.get("/static/task-workbench.js")
+def task_workbench_js():
+    from pathlib import Path
+    return HTMLResponse((Path(__file__).parent / "static" / "task-workbench.js").read_text(encoding="utf-8"),
+                        media_type="application/javascript", headers={"Cache-Control":"no-store"})
+
+
+@app.get("/v3/tasks", response_model=TaskPage, operation_id="listTasks")
+def list_tasks_v3(request: Request, limit: int = Query(50, ge=1, le=100), after: str | None = Query(None, max_length=64)):
+    return task_service.list_tasks(current_identity(request), limit=limit, after=after)
+
+
+@app.get("/v3/tasks/{task_id}/runs", response_model=RunPage, operation_id="listTaskRuns")
+def list_task_runs_v3(task_id: str, request: Request, limit: int = Query(50, ge=1, le=100), after: str | None = Query(None, max_length=64)):
+    return task_service.list_runs(task_id, current_identity(request), limit=limit, after=after)
+
+
+@app.post("/v3/runs/{run_id}/execute", response_model=Run, operation_id="executeTaskRun")
+def execute_task_run_v3(run_id: str, body: ExecuteRunRequest, request: Request):
+    return task_service.execute_run(run_id, body, current_identity(request))
+
+
+@app.post("/v3/runs/{run_id}/deliveries", response_model=Delivery, status_code=201, operation_id="createDelivery")
+def create_delivery_v3(run_id: str, body: CreateDeliveryRequest, request: Request):
+    return task_service.create_delivery(run_id, body, current_identity(request))
+
+
+@app.get("/v3/runs/{run_id}/deliveries", response_model=tuple[Delivery, ...], operation_id="listDeliveries")
+def list_deliveries_v3(run_id: str, request: Request):
+    return task_service.list_deliveries(run_id, current_identity(request))
+
+
+@app.get("/v3/deliveries/{delivery_id}/acceptance", response_model=Acceptance | None, operation_id="getDeliveryAcceptance")
+def get_acceptance_v3(delivery_id: str, request: Request):
+    return task_service.get_acceptance(delivery_id, current_identity(request))
+
+
+@app.get("/v3/deliveries/{delivery_id}", response_model=Delivery, operation_id="getDelivery")
+def get_delivery_v3(delivery_id: str, request: Request):
+    return task_service.get_delivery(delivery_id, current_identity(request))
+
+
+@app.post("/v3/deliveries/{delivery_id}/accept", response_model=Acceptance, operation_id="acceptDelivery")
+def accept_delivery_v3(delivery_id: str, body: AcceptDeliveryRequest, request: Request):
+    return task_service.accept_delivery(delivery_id, body, current_identity(request))
+
+
+@app.post("/v3/tasks/{task_id}/runs", response_model=Run, status_code=202, operation_id="queueTaskRun")
+def create_task_run_v3(task_id: str, body: CreateRunRequest, request: Request):
+    return task_service.create_run(task_id, body, current_identity(request))
+
+
+@app.get("/v3/runs/{run_id}", response_model=Run, operation_id="getTaskRun")
+def get_task_run_v3(run_id: str, request: Request):
+    return task_service.get_run(run_id, current_identity(request))
+
+
+@app.post("/v3/runs/{run_id}/stop", response_model=Run, operation_id="stopTaskRun")
+def stop_task_run_v3(run_id: str, request: Request):
+    return task_service.stop_run(run_id, current_identity(request))
+
+
+@app.get("/v3/intake-drafts/{draft_id}", response_model=StoredDraft, operation_id="getIntakeDraft")
+def get_draft_v3(draft_id: str, request: Request):
+    return task_service.get_draft(draft_id, current_identity(request))
+
+
+@app.post("/v3/intake-drafts/{draft_id}/confirm", response_model=Task, status_code=201, operation_id="confirmIntakeDraft")
+def confirm_draft_v3(draft_id: str, body: ConfirmDraftRequest, request: Request):
+    return task_service.confirm_draft(draft_id, body, current_identity(request))
+
+
+@app.post("/v3/tasks", response_model=Task, status_code=201, operation_id="createTask")
+def create_task_v3(body: CreateTaskRequest, request: Request):
+    return task_service.create_task(body, current_identity(request))
+
+
+@app.get("/v3/tasks/{task_id}", response_model=Task, operation_id="getTask")
+def get_task_v3(task_id: str, request: Request):
+    return task_service.get_task(task_id, current_identity(request))
+
+
+@app.post("/v3/tasks/{task_id}/revisions", response_model=Revision, status_code=201, operation_id="reviseTask")
+def revise_task_v3(task_id: str, body: ReviseTaskRequest, request: Request):
+    return task_service.revise_task(task_id, body, current_identity(request))
+
+
+@app.get("/v3/tasks/{task_id}/revisions/{revision_id}", response_model=Revision, operation_id="getTaskRevision")
+def get_revision_v3(task_id: str, revision_id: str, request: Request):
+    return task_service.get_revision(task_id, revision_id, current_identity(request))
 
 
 # --------------------------------------------------------------------------
@@ -1434,3 +1855,21 @@ def api_test_model(req: ModelTestRequest, request: Request) -> dict[str, Any]:
         return service.test_model(req, identity)
     except service.ServiceError as exc:
         raise exc
+
+
+@app.get("/v3/tasks/{task_id}/check-dispatch-scopes/{criterion_id}",response_model=CheckDispatchScopePreview,operation_id="getCheckDispatchScope")
+def get_check_dispatch_scope_v3(task_id: str,criterion_id: str,request: Request):
+    return task_service.get_check_dispatch_scope(task_id,criterion_id,current_identity(request))
+
+
+from .tasks.change_impact import RevisionImpactView
+
+
+@app.get("/v3/tasks/{task_id}/revision-impacts",response_model=tuple[RevisionImpactView,...],operation_id="listRevisionImpacts")
+def list_revision_impacts_v3(task_id: str,request: Request):
+    return task_service.list_revision_impacts(task_id,current_identity(request))
+
+
+@app.get("/v3/tasks/{task_id}/revision-impacts/{impact_id}",response_model=RevisionImpactView,operation_id="getRevisionImpact")
+def get_revision_impact_v3(task_id: str,impact_id: str,request: Request):
+    return task_service.get_revision_impact(task_id,impact_id,current_identity(request))

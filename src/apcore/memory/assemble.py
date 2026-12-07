@@ -152,6 +152,7 @@ def build_payload(
     goal: str = "",
     continuation: str = "",
     budget_note: str = "",
+    include_task_ledger: bool = True,
 ) -> tuple[list[BaseMessage], PayloadReport]:
     """装配最终送进模型的消息序列。顺序固定，前缀稳定，便于命中缓存。
 
@@ -174,7 +175,7 @@ def build_payload(
         head.append(SystemMessage(content="以下是本任务的宪法层（不可违反）：\n" + cons))
         report.constitution_tokens = estimate_tokens(cons)
 
-    ledger = layers.task_card()
+    ledger = layers.task_card() if include_task_ledger else ""
     if ledger:
         head.append(SystemMessage(content="以下是任务账本：\n" + ledger))
         report.ledger_tokens = estimate_tokens(ledger)

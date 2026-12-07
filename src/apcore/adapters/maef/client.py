@@ -3,7 +3,7 @@
 这一层只做四件事，别的都不做：
 
 1. **拼命令**：按备忘里的命令名与参数拼 argv（不臆造参数）；
-2. **跑进程**：`node <cli.js> ...`，带超时，超时不重试；
+2. **跑进程**：仅发行包 `bin/maef.cmd`；本期真实传输只开放查询，超时不重试；
 3. **解析输出**：只解析 stdout 的 JSON；**stderr 一律忽略**
    （Node 的 SQLite 实验性警告打在那里，它不是失败信号）；
 4. **分类结果**：按退出码分类，**1 与 3 都是合法结果**，如实呈报。
@@ -18,8 +18,6 @@
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -48,6 +46,11 @@ class MaefError(RuntimeError):
 
     **被拒与没跑完不走这里**——那两个是合法结果，用返回值表达。
     """
+
+    def __init__(self,message,*,code="maef_error",called: bool | None = None):
+        self.called=called
+        self.code=code
+        super().__init__(message)
 
 
 @dataclass
@@ -85,7 +88,7 @@ class MaefResult:
         if reason:
             return reason
         return {
-            OUTCOME_OK: "完成",
+            OUTCOME_OK: "调用成功（不表示轮次完成或验收通过）",
             OUTCOME_NOT_FINISHED: "这一轮没跑完",
             OUTCOME_REFUSED: "被拒绝",
             OUTCOME_INVALID: "用法不对（适配层的问题）",
@@ -120,32 +123,21 @@ class ProcessTransport:
     cli_path: Path | str = ""
     cwd: Path | str | None = None
 
+    runtime_root: Path | str | None = None
+    workspace: Path | str | None = None
+    release_tag: str | None = None
+
     def run(self, argv: list[str], timeout: float) -> tuple[int, str, str]:
-        cli = str(self.cli_path or "").strip()
-        if not cli:
-            raise MaefError(
-                "没配 MAEF 的 CLI 路径：请设置 AP_MAEF_CLI 指向 "
-                "<MAEF 仓库>/packages/maef-cli/dist/cli.js"
-            )
-        if not Path(cli).exists():
-            raise MaefError(f"MAEF 的 CLI 不存在：{cli}")
-        node = shutil.which(self.node) or self.node
-        cmd = [node, cli, *argv]
+        from .release import inspect_release,run_query,ReleaseError
+        from ...settings import get_settings
         try:
-            proc = subprocess.run(  # noqa: S603 - 命令固定拼装，不带 shell
-                cmd,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                cwd=str(self.cwd) if self.cwd else None,
-            )
-        except subprocess.TimeoutExpired:
-            raise MaefError(f"MAEF 调用超时（{timeout} 秒）") from None
-        except OSError as exc:
-            raise MaefError(f"MAEF 调用起不来：{type(exc).__name__}: {exc}") from exc
-        return proc.returncode, proc.stdout or "", proc.stderr or ""
+            identity=inspect_release(self.cli_path,self.release_tag)
+            settings=get_settings()
+            return run_query(identity,argv,timeout,node=self.node,cwd=self.cwd,
+                runtime_root=self.runtime_root or settings.tenant_home/"maef-release-query",
+                workspace=self.workspace or settings.project_root)
+        except ReleaseError as exc:
+            raise MaefError(str(exc),code=exc.code,called=False if exc.code not in {"release_timeout_unknown","release_process_unavailable"} else None) from exc
 
 
 class MaefClient:
@@ -172,6 +164,9 @@ class MaefClient:
             transport = ProcessTransport(
                 node=str(cfg.get("node", "node") or "node"),
                 cli_path=_cli_path_from_env(),
+                release_tag=cfg.get("release_tag") or None,
+                runtime_root=cfg.get("query_runtime_root") or None,
+                workspace=cfg.get("query_workspace") or None,
             )
         self.transport: MaefTransport = transport
         self.timeout = float(
@@ -185,7 +180,14 @@ class MaefClient:
         argv = [str(a) for a in args]
         limit = float(timeout if timeout is not None else self.timeout)
         started = time.monotonic()
-        code, stdout, stderr = self.transport.run(argv, limit)
+        try:
+            code, stdout, stderr = self.transport.run(argv, limit)
+        except MaefError as exc:
+            if exc.called is not False:
+                raise
+            return MaefResult(outcome=OUTCOME_INVALID,exit_code=EXIT_INVALID,
+                data={"ok":False,"reason":str(exc),"problem":exc.code},called=False,
+                duration_s=time.monotonic()-started,argv=argv)
         elapsed = time.monotonic() - started
         data = _parse_stdout(stdout)
         outcome = _classify(code, data)

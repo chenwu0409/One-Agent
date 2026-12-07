@@ -160,6 +160,14 @@ def _accepted_on_disk(run_id: str, tenant_id: str) -> bool:
     return str(run_id) in _accepted_threads_on_disk(tenant_id)
 
 
+def _reject_managed_checkpoint(thread_id: str) -> None:
+    if not thread_id:
+        return
+    from .tasks.store import TaskStore
+    if thread_id in TaskStore().managed_checkpoint_keys():
+        raise ServiceError(contract.ERROR_CONFLICT, "这是受控任务的内部执行记录，请从任务入口操作。")
+
+
 def _status_from_view(
     run_id: str,
     view: dict[str, Any],
@@ -364,6 +372,7 @@ def _resolve_workspace(
 def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
     """提交一个任务，立即返回句柄（不阻塞等结果）。"""
     require_scope(identity, contract.SCOPE_RUN)
+    _reject_managed_checkpoint(req.thread_id or "")
 
     # 限流闸门（第一道）：提交前就拒，调用方立刻拿到 429，
     # 不用等任务跑起来才发现超了额度。演练（dry）不花钱，不拦。
@@ -544,6 +553,7 @@ def accept_run(run_id: str, identity: Identity) -> RunResponse:
     不然服务重启后，页面明明写着「完成待验收」，点「确认验收」却报"run 不存在"。
     """
     require_scope(identity, contract.SCOPE_RUN)
+    _reject_managed_checkpoint(run_id)
     rec = _get_run(run_id)
     current = str(rec.get("status") or contract.STATUS_RUNNING) if rec else ""
     if not rec:
@@ -556,7 +566,7 @@ def accept_run(run_id: str, identity: Identity) -> RunResponse:
         current, _ = _status_from_view(run_id, view)
     if current == contract.STATUS_ACCEPTED:
         return _run_response(run_id, rec or {"status": contract.STATUS_ACCEPTED})
-    if current not in (contract.STATUS_AWAITING_ACCEPTANCE, contract.STATUS_UNVERIFIED):
+    if current != contract.STATUS_AWAITING_ACCEPTANCE:
         raise ServiceError(
             contract.ERROR_CONFLICT,
             f"当前状态是「{contract.status_label(current)}」，还不能验收。",
@@ -575,6 +585,7 @@ def accept_run(run_id: str, identity: Identity) -> RunResponse:
 def resume_run(run_id: str, identity: Identity) -> RunResponse:
     """审批结论给出后，从断点继续跑。"""
     require_scope(identity, contract.SCOPE_RUN)
+    _reject_managed_checkpoint(run_id)
     from .approvals import PendingApprovalError
     from .graph import resume_task
     from .runcfg import ResumeCredentialsConflict, ResumeCredentialsMissing
@@ -710,8 +721,12 @@ def list_threads(identity: Identity) -> list[ThreadSummary]:
     accepted_threads = _accepted_threads_on_disk(identity.tenant_id)
 
     store = get_store()
+    from .tasks.store import TaskStore
+    managed = TaskStore().managed_checkpoint_keys()
     items: list[ThreadSummary] = []
     for t in store.list_threads():
+        if t["thread_id"] in managed:
+            continue
         summary = ThreadSummary(
             thread_id=t["thread_id"],
             checkpoints=int(t.get("checkpoints", 0)),
