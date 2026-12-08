@@ -180,3 +180,32 @@ G01/G02/G04/G05/G06/G08→W02/W03/W06/W07/W08/W09/W10/W11/W13，AC-T02/L02/A02/R
 口径不对称（已公开披露，未用重跑抹平）：澄清答复为固定文本且不粘贴材料内容，基线侧三例因此停在需求澄清，其基线结果不能单独读作产品差异；两个代码案例的基线在冻结时即声明不可比，记未知。
 
 采集器自身四类缺陷全部修正并留档（`M2/P06-AMENDMENTS.md`），正式样本目录只保留修正后的运行；缺陷运行的实际花费照记台账。独立复核见 `M2/P06-INDEPENDENT-REVIEW.md`（AI 第二遍自审，不是人类第三方审计）：确认冻结摘要绑定、台账算术（正式样本 192793＋缺陷运行 32438＝225231，不重不漏）、缺陷运行未混入正式样本、报告数字与原始记录一致、缺测未被写成通过。复核提出一项重要问题（候选“数据汇总”例观察值按现行规则应为 failed，已另出只追加更正说明 `M2/P06-CORRECTIONS.md`，不改原记录，两种取值下门槛结论相同）与若干提示（台账字段读法、澄清答复口径的披露文字、字节探针只覆盖前 4 行、数据案例期望汇总值被写进交给模型的摘要）。本轮新增真实模型支出 225231 token；未部署、未改 MAEF 发行包、未外发私有材料、未改产品源码。
+
+## 2026-12-08 第二轮准备、故障案例正式落盘与 M2 收尾材料
+
+现行依据 DEV-ROOT1.19／EXEC-ORDER1.3／M-TWO-PLAN0.4，契约 m2-effects v1 不变。
+
+| 项目 | 实测事实 |
+|---|---|
+| 全仓回归 | 1742 项全部通过，0 失败、0 跳过，761.27 秒，退出码 0（第二次运行复现，退出码 0） |
+| 文档登记校验 | PASS（`scripts/check_development_docs.py`） |
+| 文档与效果契约测试 | 20 项通过（`tests/test_development_docs.py`、`tests/test_delegation_effects.py`），18.62 秒 |
+| 第二轮冻结 | `M2/P06-CONFIG-R2.json`（config_digest `9c5fd021…`）、`M2/P06-FAULT-BATCH.json`（sha256 `bed1b452…`） |
+| 独立业务检查 | 实现摘要 `e5f0519b…`，与冻结值一致（未改）；自测脚本通过 |
+| 故障四例八次正式运行 | 全部记录成功，真实花费 0 token，写入 `M2/P06-RECORDS-R2/` |
+| 故障判定 | 案例一、二、四两阶段全部复核点通过；案例三两点未被观察到，记未知 |
+| 第二轮门槛判定 | 七项门槛当前全部为"未知"（`M2/P06-ASSESSMENT-R2.json`） |
+| 关键控制判定自测 | 21 项通过（`scripts/p06_control_selftest.py`） |
+| 额度 | 累计支出 225231；服务端额度耗尽，最小请求（16 token）同样被拒 |
+
+第二轮的采集器在研究案例上多固定了一项字节证据（产物里的外部来源），以便关键控制判定不依赖运行之后的
+文件系统。该改动只落在 `scripts/`，不改变被测代码快照摘要，也不改冻结配置与材料。
+
+已完成的收尾材料：`M2/M2-ACCEPTANCE.md`（验收包）、`M2/O01-O08-COVERAGE.md`（八项目标覆盖）、
+`M2/R-AC-COVERAGE.md`（需求与验收项覆盖）、`M2/COMPLETION-REPORT-TEMPLATE.md`（完成报告模板）、
+`M2/ACCEPTANCE-MATRIX-R2.json`（逐例事实与证据位置）、`M2/P06-DECISIONS-PENDING.md`（七项待裁决）、
+`M2/P06-CRITICAL-CONTROLS-R2.json`（关键控制定义草案，status=proposed）。
+
+M3 的非代码准备：`M3/M3-PLAN.md`、`M3/M3-EVAL-PROTOCOL-DRAFT.md`、`M3/OFFICIAL-MECHANISM-COMPARISON.md`。
+本轮未部署、未外发私有材料、未改 MAEF 发行包；产品源码改动只有"计划产出退化"修复
+（`src/apcore/tasks/planning.py`、`planner.py`、`proposal_runtime.py`、`src/apcore/models.py`）。

@@ -177,3 +177,50 @@ M1结果复用，不重跑。MiniMax真实228109/500000，本轮新增0，无模
 下一项：P00唯一测量契约/模型、冻结新样本与判据、保存真实测试结果；然后P01实体和持久配置定义/实现，继续A。人工监督目标必须真人记录，Agent/自动化操作不能冒充真人或零监督。阈值按已批准第7.2节冻结。
 
 P00当前增量：唯一测量类型/比较函数、10合成fixture与协议落盘，20关联检查通过23.79秒，详RESULTS。当前实际版本DEV-ROOT1.15/EXEC-ORDER1.2/M-TWO-PLAN0.3。下一继续P01定义/持久配置，实际样本criterion/profile/config映射和真人测量尚未发生；不以20通过宣布A或O完成。
+
+## 2026-12-08 接续记录（第二轮准备与 M2 收尾材料）
+
+当前实际版本：DEV-ROOT1.19／EXEC-ORDER1.3／M-TWO-PLAN0.4。
+
+### 已完成
+
+- 候选版计划产出退化已修复并有回归（`src/apcore/tasks/planning.py`、`planner.py`、`proposal_runtime.py`、
+  `src/apcore/models.py`；新增 `tests/test_planning_condition_normalization.py`）。
+- 第二轮口径已冻结：`M2/P06-CONFIG-R2.json`（config_digest `9c5fd021…`）与 `M2/P06-FAULT-BATCH.json`
+  （sha256 `bed1b452…`）；十个案例的 fixture_digest 与 `M2/cases.json` 一致。
+- 独立业务检查实现已冻结并自测通过（`scripts/p06_code_business_check.py`、`scripts/p06_check_selftest.py`）。
+- 故障四例的八次正式运行已落盘 `M2/P06-RECORDS-R2/`（真实花费 0 token），台账只追加。
+- 判定与验收材料已备好：
+  - `scripts/assess_p06_r2.py`：只读第二轮记录出七项门槛（正式记录决定质量/故障/关键控制/救援/用时/用量；
+    真人监督会话文件决定监督门槛，缺测保持未知）；
+  - `scripts/p06_supervision_timing.py`：真人逐例操作与计时（list / session 两种模式，
+    计时段含 setup/decision/acceptance 但不计入主动监督；Agent 不代记）；
+  - `scripts/p06_acceptance_matrix.py`：生成 `M2/ACCEPTANCE-MATRIX-R2.json`；
+  - 文档：`M2/M2-ACCEPTANCE.md`、`M2/O01-O08-COVERAGE.md`、`M2/R-AC-COVERAGE.md`、
+    `M2/COMPLETION-REPORT-TEMPLATE.md`、`M2/P06-DECISIONS-PENDING.md`。
+- M3 非代码准备已完成：`M3/M3-PLAN.md`、`M3/M3-EVAL-PROTOCOL-DRAFT.md`、`M3/OFFICIAL-MECHANISM-COMPARISON.md`。
+
+### 未完成与阻塞（均为实测事实）
+
+- 六个正常案例的十二次正式运行：付费模型额度在服务端耗尽，真实调用全部被拒。
+- 真人主动监督秒数：两侧（旧版六例、新版六例）均未测，门槛保持未知；需真人执行计时脚本。
+- 关键控制门槛：十个案例仅一个有关键控制定义，其余九个无定义，无法判定；补齐建议待裁决。
+- 第三方人类独立审核、所有者的最终接受：未发生。
+- Web 工作台交互验收：按 2026-12-05 决定延期，界面类证据未做且不冒充通过。
+
+### 硬约束（继续工作前须知）
+
+- 第二轮正式运行落盘前不得改 `src/**`、`tests/**`：那会改变被测代码快照摘要，使已冻结记录作废并需重算重冻。
+- `scripts/**` 不计入代码快照摘要，但独立业务检查实现 `scripts/p06_code_business_check.py` 单独冻结，不得改。
+- 记录只追加：不改写既有正式记录、不清账、不覆盖台账条目。
+- 缺测保持未知：真人监督秒数缺测不得记 0；不得由 Agent 代替真人计时或代替第三方审核。
+- 不擅自部署、不做真实外部写入；MAEF 只用 release 公开 bin；本仓改动本地提交、不推送（仓库无远程地址）。
+
+### 下一项
+
+1. 取得 `M2/P06-DECISIONS-PENDING.md` 七项裁决（其中额度补充或授权换模型档案是唯一硬阻塞）。
+2. 额度恢复后按冻结顺序跑六个正常案例 × 两阶段，写入 `M2/P06-RECORDS-R2/`，台账只追加。
+3. 跑 `scripts/assess_p06_r2.py` 重出门槛判定，重出 `M2/ACCEPTANCE-MATRIX-R2.json`。
+4. 交真人执行 `scripts/p06_supervision_timing.py`（两侧各六例），回填 `M2/P06-SUPERVISION-R2.json` 后重出判定。
+5. 第三方人类独立审核 → 补齐完成报告（模板 `M2/COMPLETION-REPORT-TEMPLATE.md`）→ 交所有者最终接受。
+6. M3 取得开工许可与评测协议批准后再动产品代码。
