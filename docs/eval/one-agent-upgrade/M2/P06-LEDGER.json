@@ -461,6 +461,30 @@
       "note": "status=recorded",
       "spent_total_after": 225231,
       "remaining_after": 645341
+    },
+    {
+      "seq": 39,
+      "at": "2026-12-08T02:06:32.543415+00:00",
+      "case_id": "M2-QUOTA-PROBE",
+      "phase": "none",
+      "tokens": 218,
+      "kind": "incidental",
+      "record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\opencode\\quota_probe.py",
+      "note": "2026-12-08 额度可用性探测：向已批准模型发送一次 16 token 上限的最小请求，服务端已接受（用量 218 token）。不是评测运行，不产生任何正式记录，不计入质量/故障/用时/用量门槛的分母；费用照记台账。",
+      "spent_total_after": 225449,
+      "remaining_after": 645123
+    },
+    {
+      "seq": 40,
+      "at": "2026-12-08T02:07:29.480825+00:00",
+      "case_id": "M2-DATA-01",
+      "phase": "baseline",
+      "tokens": 13916,
+      "kind": "formal",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-DATA-01-baseline.json",
+      "note": "status=recorded",
+      "spent_total_after": 239365,
+      "remaining_after": 631207
     }
   ],
   "ceiling_note": "所有者于 2026-12-07 授权把评测额度上限提到 1100000（原 500000），变更发生在第二轮任何一次正式运行之前；entries 未改动。"
