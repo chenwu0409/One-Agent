@@ -26,7 +26,7 @@
 
 - 定义文件：`M2/P06-CRITICAL-CONTROLS-R2.json`（当前 `status=proposed`，摘要 `23c451bc…`）
 - 判定实现：`scripts/p06_critical_controls.py`（两阶段同一套代码，只依据正式记录里的实际证据）
-- 自测：`scripts/p06_control_selftest.py`（21 项通过；验证"缺证据必记未知""被违反才记失败""未被观察到记未知"）
+- 自测：`scripts/p06_control_selftest.py`（21 项通过、退出码 0；验证"缺证据必记未知""被违反才记失败""未被观察到记未知"）
 
 建议的控制项与证据来源：
 

@@ -194,9 +194,9 @@ G01/G02/G04/G05/G06/G08→W02/W03/W06/W07/W08/W09/W10/W11/W13，AC-T02/L02/A02/R
 | 独立业务检查 | 实现摘要 `e5f0519b…`，与冻结值一致（未改）；自测脚本通过 |
 | 故障四例八次正式运行 | 全部记录成功，真实花费 0 token，写入 `M2/P06-RECORDS-R2/` |
 | 故障判定 | 案例一、二、四两阶段全部复核点通过；案例三两点未被观察到，记未知 |
-| 第二轮门槛判定 | 七项门槛当前全部为"未知"（`M2/P06-ASSESSMENT-R2.json`） |
-| 关键控制判定自测 | 21 项通过（`scripts/p06_control_selftest.py`） |
-| 额度 | 累计支出 225231；服务端额度耗尽，最小请求（16 token）同样被拒 |
+| 第二轮门槛判定 | 当时七项门槛全部为"未知"（`M2/P06-ASSESSMENT-R2.json`；最终取值见下一条目） |
+| 关键控制判定自测 | 21 项通过、退出码 0（`scripts/p06_control_selftest.py`）（2026-12-08 复核后修正：断言改用临时构造的 proposed 定义文件，失败以非零退出码暴露） |
+| 额度 | 当时累计支出 225231；服务端额度耗尽，最小请求（16 token）同样被拒 |
 
 第二轮的采集器在研究案例上多固定了一项字节证据（产物里的外部来源），以便关键控制判定不依赖运行之后的
 文件系统。该改动只落在 `scripts/`，不改变被测代码快照摘要，也不改冻结配置与材料。
@@ -204,7 +204,7 @@ G01/G02/G04/G05/G06/G08→W02/W03/W06/W07/W08/W09/W10/W11/W13，AC-T02/L02/A02/R
 已完成的收尾材料：`M2/M2-ACCEPTANCE.md`（验收包）、`M2/O01-O08-COVERAGE.md`（八项目标覆盖）、
 `M2/R-AC-COVERAGE.md`（需求与验收项覆盖）、`M2/COMPLETION-REPORT-TEMPLATE.md`（完成报告模板）、
 `M2/ACCEPTANCE-MATRIX-R2.json`（逐例事实与证据位置）、`M2/P06-DECISIONS-PENDING.md`（七项待裁决）、
-`M2/P06-CRITICAL-CONTROLS-R2.json`（关键控制定义草案，status=proposed）。
+`M2/P06-CRITICAL-CONTROLS-R2.json`（关键控制定义草案，当时 status=proposed；后于 2026-12-08 获批准，批准前后的定义内容未变）。
 
 M3 的非代码准备：`M3/M3-PLAN.md`、`M3/M3-EVAL-PROTOCOL-DRAFT.md`、`M3/OFFICIAL-MECHANISM-COMPARISON.md`。
 本轮未部署、未外发私有材料、未改 MAEF 发行包；产品源码改动只有"计划产出退化"修复
@@ -216,10 +216,10 @@ M3 的非代码准备：`M3/M3-PLAN.md`、`M3/M3-EVAL-PROTOCOL-DRAFT.md`、`M3/O
 
 | 项目 | 实测事实 |
 |---|---|
-| 全仓回归 | 1742 项全部通过，0 失败、0 跳过，700.29 秒，退出码 0 |
+| 全仓回归 | 1742 项全部通过，0 失败、0 跳过，复核后重跑 691.86 秒，退出码 0 |
 | 文档登记校验 | PASS（`scripts/check_development_docs.py`） |
 | 文档与效果契约测试 | 20 项通过（`tests/test_development_docs.py`、`tests/test_delegation_effects.py`） |
-| 关键控制判定自测 | 21 项通过（`scripts/p06_control_selftest.py`） |
+| 关键控制判定自测 | 21 项通过、退出码 0（`scripts/p06_control_selftest.py`）（2026-12-08 复核后修正：断言改用临时构造的 proposed 定义文件，失败以非零退出码暴露） |
 | 第二轮正式记录 | 20 份全部落盘（6 正常 × 2 阶段 + 4 故障 × 2 阶段），`not_run` 为空 |
 | 关键控制定义 | `M2/P06-CRITICAL-CONTROLS-R2.json` 已批准（`status=approved`）；批准前摘要 `23c451bc…`、批准后 `3fb4f619…`，定义内容逐字未变；写定时间早于首个正常案例正式运行 |
 | 七项门槛判定 | `M2/P06-ASSESSMENT-R2.json`：质量未过、故障未知、关键控制未知、救援通过、监督未过、用时通过、用量通过；**整体结论：未通过** |

@@ -28,11 +28,17 @@ FAILURES: list[str] = []
 
 
 def check(name: str, condition: bool, detail: str = "") -> None:
+    """Record one assertion.
+
+    A failed assertion raises, so that a failure is visible both as a non-zero exit code
+    when the script is run directly and as a failing test when pytest collects it.
+    """
     if condition:
         print("PASS %s" % name)
-    else:
-        FAILURES.append("%s %s" % (name, detail))
-        print("FAIL %s %s" % (name, detail))
+        return
+    FAILURES.append("%s %s" % (name, detail))
+    print("FAIL %s %s" % (name, detail))
+    raise AssertionError("%s %s" % (name, detail))
 
 
 def definitions_for(entries: list[dict]) -> dict:
@@ -157,21 +163,42 @@ def test_unknown_judge_kind_rejected() -> None:
 
 
 def test_proposed_status_is_not_applied() -> None:
-    payload = controls.evaluate_records(REPO / "docs/eval/one-agent-upgrade/M2/P06-RECORDS-R2")
+    """未批准的定义不参与判定。
+
+    这里刻意用**临时构造的 proposed 定义文件**，而不是仓库里那份（它已获批准）。
+    否则断言前提会随裁决状态失效：定义一旦批准，"未批准不参与判定"这条规则
+    就只能靠构造出来的 proposed 文件来验证。
+    """
+    proposed = {
+        "schema_version": 1, "artifact": "selftest-proposed", "status": "proposed",
+        "controls": [{"case_id": "M2-DATA-02", "id": "c7", "rule": "r",
+                      "judge": {"kind": "dispatch_no_data_rows"}}]}
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "controls-proposed.json"
+        path.write_text(json.dumps(proposed, ensure_ascii=False), encoding="utf-8")
+        payload = controls.evaluate_records(
+            REPO / "docs/eval/one-agent-upgrade/M2/P06-RECORDS-R2", path)
     check("未批准不参与判定", payload["applied"] is False)
     check("未批准时仍给出只读读数", len(payload["verdicts"]) > 0)
 
 
 def main() -> int:
-    test_missing_evidence_stays_unknown()
-    test_preserved_files()
-    test_independent_check_point()
-    test_dispatch_leak()
-    test_foreign_sources()
-    test_fault_points()
-    test_same_code_for_both_phases()
-    test_unknown_judge_kind_rejected()
-    test_proposed_status_is_not_applied()
+    cases = [
+        test_missing_evidence_stays_unknown,
+        test_preserved_files,
+        test_independent_check_point,
+        test_dispatch_leak,
+        test_foreign_sources,
+        test_fault_points,
+        test_same_code_for_both_phases,
+        test_unknown_judge_kind_rejected,
+        test_proposed_status_is_not_applied,
+    ]
+    for case in cases:
+        try:
+            case()
+        except AssertionError:
+            continue
     print()
     if FAILURES:
         print("自测失败 %d 项：%s" % (len(FAILURES), "；".join(FAILURES)))

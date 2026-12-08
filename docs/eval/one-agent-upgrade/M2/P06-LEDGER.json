@@ -5,6 +5,34 @@
   "ceiling_total_tokens": 1100000,
   "opening_carried_tokens": 229428,
   "opening_note": "本批开始前从既往批次承接的累计用量（与 P06-CONFIG.json 的 carried_before_batch 同源）。",
+  "aggregation_note": "`record` 字段指向该次尝试当时留档的文件；其中 10 条（seq 7/8/9/10/13/14/15/16/21/22）指向的文件已被同键的后续尝试覆盖（例如 seq 8 记 0 token，而 P06-RECORDS/M2-DATA-02-baseline.json 现为 12677）。因此按 record 路径归集花费会多算：总量一律以 entries 逐条 tokens 累加为准（610314）。该提示由 M2/P06-INDEPENDENT-REVIEW-R2.md 建议 1 提出，与第一轮复核的同一建议一致。",
+  "round_segments": {
+    "note": "entries 本身不带轮次字段（只追加原则下不改写既有条目）；轮次按下表的 seq 区间判定。",
+    "round_1": {
+      "seq_range": [
+        1,
+        39
+      ],
+      "description": "第一轮：正式记录与采集器缺陷/附带运行，含 2026-12-08 的额度可用性探测（seq 39，218 token，不计入任何门槛分母）",
+      "tokens": 225449
+    },
+    "round_2_formal": {
+      "seq_range": [
+        40,
+        51
+      ],
+      "description": "第二轮正式运行（12 个正常案例）",
+      "tokens": 184631
+    },
+    "round_2_supervision": {
+      "seq_range": [
+        52,
+        64
+      ],
+      "description": "第二轮监督会话（12 例有效 + 1 条被取代）",
+      "tokens": 200234
+    }
+  },
   "entries": [
     {
       "seq": 1,
