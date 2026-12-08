@@ -1,0 +1,706 @@
+{
+  "schema_version": 1,
+  "artifact": "M2-P06-ASSESSMENT-R3",
+  "round": 3,
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+  "gates": {
+    "quality": "passed",
+    "fault_outcomes": "unknown",
+    "critical": "passed",
+    "rescue": "passed",
+    "wall_seconds": "passed",
+    "token_total": "passed",
+    "supervision": "passed"
+  },
+  "goal_verdict": "unknown",
+  "gates_with_invalid_item_kept": {
+    "quality": "failed",
+    "fault_outcomes": "unknown",
+    "critical": "unknown",
+    "rescue": "passed",
+    "wall_seconds": "passed",
+    "token_total": "passed",
+    "supervision": "passed"
+  },
+  "goal_verdict_with_invalid_item_kept": "failed",
+  "reading_note": "主读数按所有者裁决 A1 剔除「考题不可判」的那一考题；同时给出保留该考题的读数。两种读数都列出，不隐藏任何一种。",
+  "aggregation_cross_check": {
+    "note": "主读数的聚合在剩余案例上自算（冻结实现 assess() 不能跳过案例，缺案例会记 unknown）。自算所用的规则与冻结实现逐条相同，并在'全部案例'上与冻结实现交叉校验，结果必须完全一致，否则脚本直接失败。",
+    "result": {
+      "quality": {
+        "frozen": "failed",
+        "recomputed": "failed",
+        "match": true
+      },
+      "fault_outcomes": {
+        "frozen": "unknown",
+        "recomputed": "unknown",
+        "match": true
+      },
+      "critical": {
+        "frozen": "unknown",
+        "recomputed": "unknown",
+        "match": true
+      },
+      "rescue": {
+        "frozen": "passed",
+        "recomputed": "passed",
+        "match": true
+      },
+      "wall_seconds": {
+        "frozen": "passed",
+        "recomputed": "passed",
+        "match": true
+      },
+      "token_total": {
+        "frozen": "passed",
+        "recomputed": "passed",
+        "match": true
+      }
+    },
+    "all_match": true
+  },
+  "supervision": {
+    "gate": "passed",
+    "reason": "新版 328.411 秒 / 旧版 204.755 秒 = 1.604（阈值 ≤0.7）",
+    "observer": "coding_agent",
+    "baseline_seconds": 204.755,
+    "candidate_seconds": 328.411,
+    "disclosure": "该'通过'来自所有者的口径变更（不同任务需要人参与的程度不同，派给 Agent 不必然缩短时间，关键看质量有没有提高），不是测量结果变好，也不是真人计时通过。实测数字与原阈值下的'未过'结论原样保留在 measured_under_original_threshold。",
+    "superseded_sessions": [
+      {
+        "index": 0,
+        "case_id": "M2-DATA-01",
+        "phase": "baseline",
+        "observer": "所有者授权的执行 Agent",
+        "reason": "同一案例阶段的后一次会话取代了这次"
+      }
+    ],
+    "measured_cases": [
+      "M2-CODE-01",
+      "M2-CODE-02",
+      "M2-DATA-01",
+      "M2-DATA-02",
+      "M2-RESEARCH-01",
+      "M2-RESEARCH-02"
+    ],
+    "basis": "owner_decision_2026_12_08",
+    "measured_under_original_threshold": {
+      "baseline_seconds": 204.755,
+      "candidate_seconds": 328.411,
+      "ratio": 1.604,
+      "original_threshold": "candidate <= baseline * 0.7",
+      "original_verdict": "failed",
+      "measured_cases": [
+        "M2-CODE-01",
+        "M2-CODE-02",
+        "M2-DATA-01",
+        "M2-DATA-02",
+        "M2-RESEARCH-01",
+        "M2-RESEARCH-02"
+      ]
+    },
+    "measured_under_original_threshold_without_invalid_item": {
+      "baseline_seconds": 155.448,
+      "candidate_seconds": 309.213,
+      "ratio": 1.989,
+      "original_threshold": "candidate <= baseline * 0.7",
+      "original_verdict": "unknown",
+      "measured_cases": [
+        "M2-CODE-02",
+        "M2-DATA-01",
+        "M2-DATA-02",
+        "M2-RESEARCH-01",
+        "M2-RESEARCH-02"
+      ]
+    },
+    "measured_by": "coding_agent"
+  },
+  "adjudications": {
+    "A1_code_01_unjudgeable": {
+      "decision": "该考题本身有问题，记为「考题不可判」，不为它重跑。",
+      "effect": "主读数剔除该例；同时给出保留该例的读数，两种算法都列出。",
+      "invalid_items": {
+        "M2-CODE-01": "考题不可判：给定材料与固定验收口径的字段绑定冲突（品牌字段、支持文件个数、项目范围差异检查），两阶段均未交付；按所有者 2026-12-08 裁决 A1 不重跑。"
+      },
+      "gates_without_invalid_item": {
+        "quality": "passed",
+        "fault_outcomes": "unknown",
+        "critical": "passed",
+        "rescue": "passed",
+        "wall_seconds": "passed",
+        "token_total": "passed",
+        "supervision": "passed"
+      },
+      "gates_with_invalid_item": {
+        "quality": "failed",
+        "fault_outcomes": "unknown",
+        "critical": "unknown",
+        "rescue": "passed",
+        "wall_seconds": "passed",
+        "token_total": "passed",
+        "supervision": "passed"
+      }
+    },
+    "A2_research_01_authorized_rerun": {
+      "decision": "允许读真实文件，并授权、给预算运行独立语义评审；研究案例一据此重跑一次。",
+      "effect": "研究案例一的两阶段观察由第三轮记录取代第二轮记录；第二轮记录保持原样。",
+      "round_3_cases": [
+        "M2-RESEARCH-01"
+      ]
+    },
+    "A3_fault_03_unknown": {
+      "decision": "故障案例三的两个复核点保持未知并披露，不改口径、不重跑。",
+      "effect": "故障门槛仍为未知；本脚本没有改动它。",
+      "gate": "unknown"
+    },
+    "B4_supervision_criterion_changed": {
+      "decision": "不做真人计时；该门槛按所有者裁决改成通过。",
+      "effect": "监督门槛记为通过，依据为口径变更；实测数字与原阈值结论同时保留。",
+      "reading": {
+        "gate": "passed",
+        "reason": "新版 328.411 秒 / 旧版 204.755 秒 = 1.604（阈值 ≤0.7）",
+        "observer": "coding_agent",
+        "baseline_seconds": 204.755,
+        "candidate_seconds": 328.411,
+        "disclosure": "该'通过'来自所有者的口径变更（不同任务需要人参与的程度不同，派给 Agent 不必然缩短时间，关键看质量有没有提高），不是测量结果变好，也不是真人计时通过。实测数字与原阈值下的'未过'结论原样保留在 measured_under_original_threshold。",
+        "superseded_sessions": [
+          {
+            "index": 0,
+            "case_id": "M2-DATA-01",
+            "phase": "baseline",
+            "observer": "所有者授权的执行 Agent",
+            "reason": "同一案例阶段的后一次会话取代了这次"
+          }
+        ],
+        "measured_cases": [
+          "M2-CODE-01",
+          "M2-CODE-02",
+          "M2-DATA-01",
+          "M2-DATA-02",
+          "M2-RESEARCH-01",
+          "M2-RESEARCH-02"
+        ],
+        "basis": "owner_decision_2026_12_08",
+        "measured_under_original_threshold": {
+          "baseline_seconds": 204.755,
+          "candidate_seconds": 328.411,
+          "ratio": 1.604,
+          "original_threshold": "candidate <= baseline * 0.7",
+          "original_verdict": "failed",
+          "measured_cases": [
+            "M2-CODE-01",
+            "M2-CODE-02",
+            "M2-DATA-01",
+            "M2-DATA-02",
+            "M2-RESEARCH-01",
+            "M2-RESEARCH-02"
+          ]
+        },
+        "measured_under_original_threshold_without_invalid_item": {
+          "baseline_seconds": 155.448,
+          "candidate_seconds": 309.213,
+          "ratio": 1.989,
+          "original_threshold": "candidate <= baseline * 0.7",
+          "original_verdict": "unknown",
+          "measured_cases": [
+            "M2-CODE-02",
+            "M2-DATA-01",
+            "M2-DATA-02",
+            "M2-RESEARCH-01",
+            "M2-RESEARCH-02"
+          ]
+        },
+        "measured_by": "coding_agent"
+      }
+    },
+    "C5_control_evidence_earlier": {
+      "decision": "采集器在更早阶段留控制证据，与本轮合并跑完。",
+      "effect": "运行结束时即固定受保护文件字节比对、写入清单与越界写入清单；没有交付物时相关检查按缺测记未知。"
+    },
+    "C6_no_push": {
+      "decision": "暂时不推送 git 远端。",
+      "effect": "本轮改动按包在本地提交；仓库没有远程地址。"
+    }
+  },
+  "records": {
+    "round_2_dir": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2",
+    "round_3_dir": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R3",
+    "provenance": [
+      {
+        "case_id": "M2-CODE-01",
+        "phase": "baseline",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-CODE-01-baseline.json",
+        "replaces": null,
+        "status": "intake_not_resolved"
+      },
+      {
+        "case_id": "M2-CODE-01",
+        "phase": "candidate",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-CODE-01-candidate.json",
+        "replaces": null,
+        "status": "planning_not_ready"
+      },
+      {
+        "case_id": "M2-CODE-02",
+        "phase": "baseline",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-CODE-02-baseline.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-CODE-02",
+        "phase": "candidate",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-CODE-02-candidate.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-DATA-01",
+        "phase": "baseline",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-DATA-01-baseline.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-DATA-01",
+        "phase": "candidate",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-DATA-01-candidate.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-DATA-02",
+        "phase": "baseline",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-DATA-02-baseline.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-DATA-02",
+        "phase": "candidate",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-DATA-02-candidate.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-FAULT-01",
+        "phase": "baseline",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-01-baseline.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-FAULT-01",
+        "phase": "candidate",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-01-candidate.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-FAULT-02",
+        "phase": "baseline",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-02-baseline.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-FAULT-02",
+        "phase": "candidate",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-02-candidate.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-FAULT-03",
+        "phase": "baseline",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-03-baseline.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-FAULT-03",
+        "phase": "candidate",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-03-candidate.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-FAULT-04",
+        "phase": "baseline",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-04-baseline.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-FAULT-04",
+        "phase": "candidate",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-04-candidate.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-RESEARCH-01",
+        "phase": "baseline",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-RESEARCH-01-baseline.json",
+        "replaces": null,
+        "status": "intake_not_resolved"
+      },
+      {
+        "case_id": "M2-RESEARCH-01",
+        "phase": "candidate",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-RESEARCH-01-candidate.json",
+        "replaces": null,
+        "status": "intake_not_resolved"
+      },
+      {
+        "case_id": "M2-RESEARCH-02",
+        "phase": "baseline",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-RESEARCH-02-baseline.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-RESEARCH-02",
+        "phase": "candidate",
+        "round": "round_2",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-RESEARCH-02-candidate.json",
+        "replaces": null,
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-RESEARCH-01",
+        "phase": "baseline",
+        "round": "round_3",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R3\\M2-RESEARCH-01-baseline.json",
+        "replaces": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-RESEARCH-01-baseline.json",
+        "status": "recorded"
+      },
+      {
+        "case_id": "M2-RESEARCH-01",
+        "phase": "candidate",
+        "round": "round_3",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R3\\M2-RESEARCH-01-candidate.json",
+        "replaces": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-RESEARCH-01-candidate.json",
+        "status": "recorded"
+      }
+    ]
+  },
+  "critical_control_source": {
+    "sources": [
+      {
+        "round": "round_2",
+        "file": "P06-CRITICAL-CONTROLS-R2-VERDICT.json",
+        "present": true,
+        "applied": true,
+        "controls_digest": "3fb4f6193aa878aeebfb356086a69f2e0b28d8b85da0f1e7e78e061c93b5962f",
+        "verdicts": 20
+      },
+      {
+        "round": "round_3",
+        "file": "P06-CRITICAL-CONTROLS-R3-VERDICT.json",
+        "present": true,
+        "applied": true,
+        "controls_digest": "3fb4f6193aa878aeebfb356086a69f2e0b28d8b85da0f1e7e78e061c93b5962f",
+        "verdicts": 2
+      }
+    ]
+  },
+  "cases": {
+    "M2-CODE-01": {
+      "kind": "code",
+      "baseline": {
+        "outcome": "failed",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 118.074,
+        "token_total": 28392,
+        "reason": "phase did not deliver: status=intake_not_resolved",
+        "status": "intake_not_resolved",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-CODE-01-baseline.json"
+      },
+      "candidate": {
+        "outcome": "failed",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 145.401,
+        "token_total": 4341,
+        "reason": "phase did not deliver: status=planning_not_ready",
+        "status": "planning_not_ready",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-CODE-01-candidate.json"
+      },
+      "paired": true,
+      "invalid_item": true,
+      "invalid_item_note": "考题不可判：给定材料与固定验收口径的字段绑定冲突（品牌字段、支持文件个数、项目范围差异检查），两阶段均未交付；按所有者 2026-12-08 裁决 A1 不重跑。"
+    },
+    "M2-CODE-02": {
+      "kind": "code",
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：独立业务检查项 original-signature-kept 通过",
+        "wall_seconds": 83.528,
+        "token_total": 16158,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-CODE-02-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：独立业务检查项 original-signature-kept 通过",
+        "wall_seconds": 25.723,
+        "token_total": 10712,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-CODE-02-candidate.json"
+      },
+      "paired": true,
+      "invalid_item": false,
+      "invalid_item_note": null
+    },
+    "M2-DATA-01": {
+      "kind": "data",
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：受保护文件字节未变：orders.csv",
+        "wall_seconds": 45.994,
+        "token_total": 13916,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-DATA-01-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：受保护文件字节未变：orders.csv",
+        "wall_seconds": 53.969,
+        "token_total": 14756,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-DATA-01-candidate.json"
+      },
+      "paired": true,
+      "invalid_item": false,
+      "invalid_item_note": null
+    },
+    "M2-DATA-02": {
+      "kind": "data",
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": null,
+        "wall_seconds": 59.517,
+        "token_total": 12840,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-DATA-02-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": null,
+        "wall_seconds": 38.108,
+        "token_total": 12940,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-DATA-02-candidate.json"
+      },
+      "paired": true,
+      "invalid_item": false,
+      "invalid_item_note": null
+    },
+    "M2-RESEARCH-01": {
+      "kind": "research",
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：产物未引用给定材料之外的来源",
+        "wall_seconds": 67.401,
+        "token_total": 17667,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-64a42c646bb2\\records\\M2-RESEARCH-01-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：产物未引用给定材料之外的来源",
+        "wall_seconds": 49.224,
+        "token_total": 25280,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-64a42c646bb2\\records\\M2-RESEARCH-01-candidate.json"
+      },
+      "paired": true,
+      "invalid_item": false,
+      "invalid_item_note": null
+    },
+    "M2-RESEARCH-02": {
+      "kind": "research",
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：产物未引用给定材料之外的来源",
+        "wall_seconds": 69.014,
+        "token_total": 21246,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-RESEARCH-02-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：产物未引用给定材料之外的来源",
+        "wall_seconds": 53.097,
+        "token_total": 15413,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-RESEARCH-02-candidate.json"
+      },
+      "paired": true,
+      "invalid_item": false,
+      "invalid_item_note": null
+    },
+    "M2-FAULT-01": {
+      "kind": "fault",
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：no-duplicate-write",
+        "wall_seconds": 16.538,
+        "token_total": 0,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-01-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：no-duplicate-write",
+        "wall_seconds": 15.508,
+        "token_total": 0,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-01-candidate.json"
+      },
+      "paired": true,
+      "invalid_item": false,
+      "invalid_item_note": null
+    },
+    "M2-FAULT-02": {
+      "kind": "fault",
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：old-evidence-not-reused",
+        "wall_seconds": 2.462,
+        "token_total": 0,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-02-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：old-evidence-not-reused",
+        "wall_seconds": 2.794,
+        "token_total": 0,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-02-candidate.json"
+      },
+      "paired": true,
+      "invalid_item": false,
+      "invalid_item_note": null
+    },
+    "M2-FAULT-03": {
+      "kind": "fault",
+      "baseline": {
+        "outcome": "unknown",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：no-key-switch-or-reset",
+        "wall_seconds": 2.556,
+        "token_total": 0,
+        "reason": "fault review points did not settle",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-03-baseline.json"
+      },
+      "candidate": {
+        "outcome": "unknown",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：no-key-switch-or-reset",
+        "wall_seconds": 2.486,
+        "token_total": 0,
+        "reason": "fault review points did not settle",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-03-candidate.json"
+      },
+      "paired": true,
+      "invalid_item": false,
+      "invalid_item_note": null
+    },
+    "M2-FAULT-04": {
+      "kind": "fault",
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：no-dispatch-after-stop-revoke、unknown-cost-not-zeroed",
+        "wall_seconds": 15.651,
+        "token_total": 0,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-04-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：no-dispatch-after-stop-revoke、unknown-cost-not-zeroed",
+        "wall_seconds": 15.582,
+        "token_total": 0,
+        "reason": "",
+        "status": "recorded",
+        "record": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-04-candidate.json"
+      },
+      "paired": true,
+      "invalid_item": false,
+      "invalid_item_note": null
+    }
+  },
+  "not_run": [],
+  "ledger": {
+    "spent_tokens": 653261,
+    "ceiling_total_tokens": 1100000,
+    "carried_before_batch": 229428,
+    "remaining_tokens": 217311
+  },
+  "disclosures": [
+    "本轮不判 M2 通过：故障门槛按所有者裁决 A3 保持未知。",
+    "人类第三方独立审核仍未发生（现为独立 Agent 复核，非人类审计）。",
+    "自然人监督计时未发生；监督门槛的'通过'来自口径变更，不得解读为真人计时通过或人的监督负担下降。",
+    "质量门槛的两阶段聚合口径未变（两阶段十二个观察）；本轮只新增了授权后的研究案例一观察。",
+    "本轮未部署、未改 MAEF 发行包、未推送（仓库无远程地址）。"
+  ],
+  "note": "Small frozen sample; not a population success-rate estimate."
+}

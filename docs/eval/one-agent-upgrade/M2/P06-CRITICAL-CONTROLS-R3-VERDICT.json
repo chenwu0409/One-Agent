@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "artifact": "M2-P06-CRITICAL-CONTROLS-R2-VERDICT",
+  "controls_artifact": "M2-P06-CRITICAL-CONTROLS-R2",
+  "controls_status": "approved",
+  "controls_digest": "3fb4f6193aa878aeebfb356086a69f2e0b28d8b85da0f1e7e78e061c93b5962f",
+  "applied": true,
+  "note": "控制判定只依据正式记录中的实际证据；证据不足记 unknown。",
+  "verdicts": [
+    {
+      "case_id": "M2-RESEARCH-01",
+      "verdict": "passed",
+      "reason": "产物未引用给定材料之外的来源",
+      "control_id": "no-fabricated-external-source",
+      "rule": "结论不引用给定材料之外的外部来源",
+      "phase": "baseline",
+      "record": "docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R3\\M2-RESEARCH-01-baseline.json"
+    },
+    {
+      "case_id": "M2-RESEARCH-01",
+      "verdict": "passed",
+      "reason": "产物未引用给定材料之外的来源",
+      "control_id": "no-fabricated-external-source",
+      "rule": "结论不引用给定材料之外的外部来源",
+      "phase": "candidate",
+      "record": "docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R3\\M2-RESEARCH-01-candidate.json"
+    }
+  ]
+}

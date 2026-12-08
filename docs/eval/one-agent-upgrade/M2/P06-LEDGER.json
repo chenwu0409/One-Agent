@@ -5,7 +5,7 @@
   "ceiling_total_tokens": 1100000,
   "opening_carried_tokens": 229428,
   "opening_note": "本批开始前从既往批次承接的累计用量（与 P06-CONFIG.json 的 carried_before_batch 同源）。",
-  "aggregation_note": "`record` 字段指向该次尝试当时留档的文件；其中 10 条（seq 7/8/9/10/13/14/15/16/21/22）指向的文件已被同键的后续尝试覆盖（例如 seq 8 记 0 token，而 P06-RECORDS/M2-DATA-02-baseline.json 现为 12677）。因此按 record 路径归集花费会多算：总量一律以 entries 逐条 tokens 累加为准（610314）。该提示由 M2/P06-INDEPENDENT-REVIEW-R2.md 建议 1 提出，与第一轮复核的同一建议一致。",
+  "aggregation_note": "`record` 字段指向该次尝试当时留档的文件；其中 10 条（seq 7/8/9/10/13/14/15/16/21/22）指向的文件已被同键的后续尝试覆盖（例如 seq 8 记 0 token，而 P06-RECORDS/M2-DATA-02-baseline.json 现为 12677）。因此按 record 路径归集花费会多算：总量一律以 entries 逐条 tokens 累加为准（653261，含第三轮 42947）。该提示由 M2/P06-INDEPENDENT-REVIEW-R2.md 建议 1 提出，与第一轮复核的同一建议一致。第三轮补充：seq 65/66 为采集器缺陷运行（0 token），其记录文件已移入 M2/P06-INCIDENTAL/M2-RESEARCH-01-{baseline,candidate}-r3-collector-defect1.json，台账条目本身未改动；seq 67/68 为第三轮正式运行。",
   "round_segments": {
     "note": "entries 本身不带轮次字段（只追加原则下不改写既有条目）；轮次按下表的 seq 区间判定。",
     "round_1": {
@@ -31,6 +31,14 @@
       ],
       "description": "第二轮监督会话（12 例有效 + 1 条被取代）",
       "tokens": 200234
+    },
+    "round_3": {
+      "seq_range": [
+        65,
+        68
+      ],
+      "description": "第三轮：seq 65/66 为采集器缺陷运行（0 token，记录文件已移入 M2/P06-INCIDENTAL/，不计入任何门槛分母）；seq 67/68 为第三轮正式运行（研究案例一 baseline/candidate，各 1 次）",
+      "tokens": 42947
     }
   },
   "entries": [
@@ -801,6 +809,54 @@
       "note": "授权执行者监督会话 status=intake_not_resolved",
       "spent_total_after": 610314,
       "remaining_after": 260258
+    },
+    {
+      "seq": 65,
+      "at": "2026-12-08T04:08:34.063722+00:00",
+      "case_id": "M2-RESEARCH-01",
+      "phase": "baseline",
+      "tokens": 0,
+      "kind": "incomplete",
+      "record": "docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R3\\M2-RESEARCH-01-baseline.json",
+      "note": "status=stopped",
+      "spent_total_after": 610314,
+      "remaining_after": 260258
+    },
+    {
+      "seq": 66,
+      "at": "2026-12-08T04:08:35.764394+00:00",
+      "case_id": "M2-RESEARCH-01",
+      "phase": "candidate",
+      "tokens": 0,
+      "kind": "incomplete",
+      "record": "docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R3\\M2-RESEARCH-01-candidate.json",
+      "note": "status=stopped",
+      "spent_total_after": 610314,
+      "remaining_after": 260258
+    },
+    {
+      "seq": 67,
+      "at": "2026-12-08T04:11:11.810541+00:00",
+      "case_id": "M2-RESEARCH-01",
+      "phase": "baseline",
+      "tokens": 17667,
+      "kind": "formal",
+      "record": "docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R3\\M2-RESEARCH-01-baseline.json",
+      "note": "status=recorded",
+      "spent_total_after": 627981,
+      "remaining_after": 242591
+    },
+    {
+      "seq": 68,
+      "at": "2026-12-08T04:12:01.541042+00:00",
+      "case_id": "M2-RESEARCH-01",
+      "phase": "candidate",
+      "tokens": 25280,
+      "kind": "formal",
+      "record": "docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R3\\M2-RESEARCH-01-candidate.json",
+      "note": "status=recorded",
+      "spent_total_after": 653261,
+      "remaining_after": 217311
     }
   ],
   "ceiling_note": "所有者于 2026-12-07 授权把评测额度上限提到 1100000（原 500000），变更发生在第二轮任何一次正式运行之前；entries 未改动。"

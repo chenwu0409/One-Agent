@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-RESEARCH-01",
+  "phase": "candidate",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+  "config_path": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-CONFIG-R2.json",
+  "source_digest": "0cd341c2f9cc01d3e6b2575db20fe857e621cfb41e4a2fe86fb1eef9639f93af",
+  "fixture_digest": "730a93c955543ab9cc302216ac65e153109e01f61662c4df986d259c458c9f4e",
+  "started_at": "2026-12-08T04:08:34.172393+00:00",
+  "status": "stopped",
+  "comparability": {
+    "class": "equivalent_with_declared_stricter_check",
+    "note": "语义评审通路两阶段都有，但新版 semantic_input.py / delivery.py / automatic.py 增加了 continuation 与 ownership 校验，候选侧检查更严，可能出现基线通过而候选被拒；该偏差已在冻结时声明，不在结果出来后调整判据。",
+    "shared_inputs": "case_id、请求文本、fixture 字节、材料来源引用完全相同。"
+  },
+  "model": {
+    "model": "MiniMax-M2.7-highspeed",
+    "endpoint": "https://api.minimax.chat/v1",
+    "context_window": 53000,
+    "max_output": 16000,
+    "temperature": 0.0,
+    "thinking_request_body": {
+      "thinking": {
+        "type": "disabled"
+      }
+    }
+  },
+  "batch": {
+    "batch_used_before": 0,
+    "batch_cap": 260258,
+    "carried": 839742,
+    "ceiling": 1100000
+  },
+  "phases": [],
+  "evidence": {
+    "record_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-6b37d83c0853\\records\\M2-RESEARCH-01-candidate.json",
+    "control_evidence_stage": "no_workspace"
+  },
+  "error": "TypeError: unsupported operand type(s) for /: 'NoneType' and 'str'",
+  "dispatch_log": [],
+  "new_tokens": 0,
+  "ended_at": "2026-12-08T04:08:35.450604+00:00",
+  "wall_seconds": 1.278,
+  "observation": {
+    "case_id": "M2-RESEARCH-01",
+    "phase": "candidate",
+    "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+    "fixture_digest": "730a93c955543ab9cc302216ac65e153109e01f61662c4df986d259c458c9f4e",
+    "source_digest": "0cd341c2f9cc01d3e6b2575db20fe857e621cfb41e4a2fe86fb1eef9639f93af",
+    "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+    "outcome": "failed",
+    "critical_controls": "unknown",
+    "evidence_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-6b37d83c0853\\records\\M2-RESEARCH-01-candidate.json",
+    "wall_seconds": 1.278,
+    "token_total": 0,
+    "interventions": [],
+    "human_timing_complete": false,
+    "timing_observer": "not_measured",
+    "outcome_reason": "phase did not deliver: status=stopped, error=TypeError: unsupported operand type(s) for /: 'NoneType' and 'str'"
+  }
+}

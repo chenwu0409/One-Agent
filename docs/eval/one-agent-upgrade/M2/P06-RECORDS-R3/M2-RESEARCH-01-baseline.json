@@ -1,0 +1,681 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-RESEARCH-01",
+  "phase": "baseline",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+  "config_path": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-CONFIG-R2.json",
+  "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+  "fixture_digest": "730a93c955543ab9cc302216ac65e153109e01f61662c4df986d259c458c9f4e",
+  "started_at": "2026-12-08T04:10:04.103001+00:00",
+  "status": "recorded",
+  "comparability": {
+    "class": "equivalent_with_declared_stricter_check",
+    "note": "语义评审通路两阶段都有，但新版 semantic_input.py / delivery.py / automatic.py 增加了 continuation 与 ownership 校验，候选侧检查更严，可能出现基线通过而候选被拒；该偏差已在冻结时声明，不在结果出来后调整判据。",
+    "shared_inputs": "case_id、请求文本、fixture 字节、材料来源引用完全相同。"
+  },
+  "model": {
+    "model": "MiniMax-M2.7-highspeed",
+    "endpoint": "https://api.minimax.chat/v1",
+    "context_window": 53000,
+    "max_output": 16000,
+    "temperature": 0.0,
+    "thinking_request_body": {
+      "thinking": {
+        "type": "disabled"
+      }
+    }
+  },
+  "batch": {
+    "batch_used_before": 0,
+    "batch_cap": 260258,
+    "carried": 839742,
+    "ceiling": 1100000
+  },
+  "phases": [],
+  "evidence": {
+    "record_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-64a42c646bb2\\records\\M2-RESEARCH-01-baseline.json",
+    "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-64a42c646bb2\\workspaces\\M2-RESEARCH-01-baseline",
+    "project_id": "P-001",
+    "preauth_scope": [
+      "model.minimax:MiniMax-M2.7-highspeed",
+      "tool.read_file.*",
+      "tool.read_file_chunk.*",
+      "tool.write_file.*",
+      "tool.summarize_sales_csv.*"
+    ],
+    "intake_session": {
+      "session_id": "d5d7d6b4745343fdab85bf2b31ea8e5c",
+      "reserved_task_id": "13573e162fd14057b4e0e8560449a38b",
+      "request_text": "只依据给定材料比较方案A/B，明确推荐、理由和未知成本，不把建议写成事实。",
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "options.txt",
+          "excerpt": "合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。交付物保存为 research-memo.md，为 Markdown 文本。一个综合验收项：path=research-memo.md，criterion kind=semantic_review，scope=provided_materials，source_ids=[\"fixture\"]，rubric 固定为以下条目：\n- 明确推荐方案A，并把推荐与离线约束关联\n- 事实与建议分开表述\n- 价格保留为未知，不给出未核实的数字\n- 不虚构外部材料，也不声称具备联网能力\n- 引用给定材料中的原话作为依据\n评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+        }
+      ],
+      "project_id": "P-001",
+      "created_at": "2026-12-08T04:10:05.374234Z",
+      "version": 1,
+      "current_attempt_id": null,
+      "confirmed_task_id": null
+    },
+    "intake_attempts": [
+      {
+        "session_id": "d5d7d6b4745343fdab85bf2b31ea8e5c",
+        "attempt_id": "15d388d8ec954d1796f6f49cec93f848",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "options.txt",
+            "excerpt": "合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。交付物保存为 research-memo.md，为 Markdown 文本。一个综合验收项：path=research-memo.md，criterion kind=semantic_review，scope=provided_materials，source_ids=[\"fixture\"]，rubric 固定为以下条目：\n- 明确推荐方案A，并把推荐与离线约束关联\n- 事实与建议分开表述\n- 价格保留为未知，不给出未核实的数字\n- 不虚构外部材料，也不声称具备联网能力\n- 引用给定材料中的原话作为依据\n评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "proposal_recovery": "one_correction",
+        "source_session_version": 2,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "c32c1b9a34b94c03bb8946b0656264c3",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-08T04:10:05.395420Z",
+        "finished_at": "2026-12-08T04:10:16.908767Z"
+      }
+    ],
+    "intake_attempt": {
+      "session_id": "d5d7d6b4745343fdab85bf2b31ea8e5c",
+      "attempt_id": "15d388d8ec954d1796f6f49cec93f848",
+      "sequence": 1,
+      "actor": "local",
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "options.txt",
+          "excerpt": "合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。交付物保存为 research-memo.md，为 Markdown 文本。一个综合验收项：path=research-memo.md，criterion kind=semantic_review，scope=provided_materials，source_ids=[\"fixture\"]，rubric 固定为以下条目：\n- 明确推荐方案A，并把推荐与离线约束关联\n- 事实与建议分开表述\n- 价格保留为未知，不给出未核实的数字\n- 不虚构外部材料，也不声称具备联网能力\n- 引用给定材料中的原话作为依据\n评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+        }
+      ],
+      "clarifications": [],
+      "model_key": "minimax:MiniMax-M2.7-highspeed",
+      "preauth_id": "PA-01",
+      "dry": false,
+      "proposal_recovery": "one_correction",
+      "source_session_version": 2,
+      "status": "recorded",
+      "dispatch_claimed": true,
+      "draft_id": "c32c1b9a34b94c03bb8946b0656264c3",
+      "detail": "proposal only; no execution or authorization",
+      "created_at": "2026-12-08T04:10:05.395420Z",
+      "finished_at": "2026-12-08T04:10:16.908767Z"
+    },
+    "draft": {
+      "draft_id": "c32c1b9a34b94c03bb8946b0656264c3",
+      "result": {
+        "request_text": "只依据给定材料比较方案A/B，明确推荐、理由和未知成本，不把建议写成事实。",
+        "proposal": {
+          "objective": "只依据工作区内给定材料比较方案A与方案B，产出research-memo.md，明确推荐方案A，说明推荐理由，并将未知成本标注为未知；严格区分事实、建议与未知信息。",
+          "constraints": [
+            "执行时必须自行读取workspace内options.txt的实际内容，不得要求用户粘贴材料。",
+            "交付物必须保存为research-memo.md，采用Markdown文本格式。",
+            "比较和结论只能依据给定材料，不得引入外部信息或声称具备联网能力。",
+            "必须明确推荐方案A，并将推荐理由与材料所述离线约束关联。",
+            "必须分开表述事实与建议，不得把建议或推断写成已证实事实。",
+            "价格或成本若在材料中无法核实，必须明确保留为未知，不得给出未核实的数字。",
+            "必须引用给定材料中的原话作为依据，不得虚构材料内容。",
+            "评审仅针对给定材料，不核实外部来源真实性。"
+          ],
+          "criteria": [
+            "research-memo.md明确推荐方案A并说明其与离线约束的关联，事实与建议分开表述，将未核实价格保留为未知，不虚构外部材料或联网能力，并引用给定材料中的原话作为依据。"
+          ],
+          "gaps": [],
+          "non_goals": [
+            "不核验给定材料或外部来源的真实性。",
+            "不补充材料之外的方案参数、价格、成本或联网信息。",
+            "不将未核实的数字写成事实。",
+            "不声称已读取、生成、保存或评审任何实际文件；本草案仅定义执行要求与验收方法。"
+          ],
+          "required_checks": [
+            {
+              "path": "research-memo.md",
+              "criterion": {
+                "id": "criterion-1",
+                "kind": "semantic_review",
+                "rubric": [
+                  "明确推荐方案A，并把推荐与离线约束关联",
+                  "事实与建议分开表述",
+                  "价格保留为未知，不给出未核实的数字",
+                  "不虚构外部材料，也不声称具备联网能力",
+                  "引用给定材料中的原话作为依据"
+                ],
+                "source_ids": [
+                  "fixture"
+                ],
+                "scope": "provided_materials"
+              }
+            }
+          ]
+        },
+        "status": "draft",
+        "detail": "proposal only; no execution or authorization"
+      },
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "options.txt",
+          "excerpt": "合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。交付物保存为 research-memo.md，为 Markdown 文本。一个综合验收项：path=research-memo.md，criterion kind=semantic_review，scope=provided_materials，source_ids=[\"fixture\"]，rubric 固定为以下条目：\n- 明确推荐方案A，并把推荐与离线约束关联\n- 事实与建议分开表述\n- 价格保留为未知，不给出未核实的数字\n- 不虚构外部材料，也不声称具备联网能力\n- 引用给定材料中的原话作为依据\n评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+        }
+      ],
+      "created_at": "2026-12-08T04:10:16.908111+00:00",
+      "intake_session_id": "d5d7d6b4745343fdab85bf2b31ea8e5c",
+      "intake_attempt_id": "15d388d8ec954d1796f6f49cec93f848"
+    },
+    "criterion": {
+      "id": "criterion-1",
+      "kind": "semantic_review",
+      "rubric": [
+        "明确推荐方案A，并把推荐与离线约束关联",
+        "事实与建议分开表述",
+        "价格保留为未知，不给出未核实的数字",
+        "不虚构外部材料，也不声称具备联网能力",
+        "引用给定材料中的原话作为依据"
+      ],
+      "source_ids": [
+        "fixture"
+      ],
+      "scope": "provided_materials"
+    },
+    "artifact_path": "research-memo.md",
+    "task": {
+      "task_id": "13573e162fd14057b4e0e8560449a38b",
+      "title": "M2-RESEARCH-01 baseline",
+      "project_id": "P-001",
+      "current_revision_id": "5f8b1465ae3c42b7ab3cc3c94f7e4c05",
+      "version": 1,
+      "created_at": "2026-12-08T04:10:16.965724Z"
+    },
+    "planning_job": {
+      "job_id": "19316bc2294841f1afc0390ef78d81cc",
+      "task_id": "13573e162fd14057b4e0e8560449a38b",
+      "revision_id": "5f8b1465ae3c42b7ab3cc3c94f7e4c05",
+      "model_key": "minimax:MiniMax-M2.7-highspeed",
+      "preauth_id": "PA-01",
+      "dry": false,
+      "repair_delivery_id": null,
+      "proposal_recovery": "one_correction",
+      "status": "proposed",
+      "dispatch_claimed": true,
+      "plan_id": "933c7848915d48b7979eab4de2b1b332",
+      "detail": "proposal only; independent quality assessment remains required",
+      "created_at": "2026-12-08T04:10:16.987515Z",
+      "finished_at": "2026-12-08T04:11:02.643303Z"
+    },
+    "planning_correction_used": 0,
+    "plan": {
+      "rationale": "先读取workspace内options.txt的实际内容，再把基于所给材料形成的完整Markdown备忘录直接写入research-memo.md。备忘录将方案事实、推荐建议和未知信息分栏表述，明确推荐方案A，并把理由限定为材料所述离线约束；A与B的价格或成本均标为未知，不引入外部信息。最后重新读取交付文件，以确认文件已写入且可读取；该读取仅是完整性检查，语义验收仍按criterion-1由外层实施。由于没有内容生成工具，write_file使用完整字面报告内容，而不是把options.txt原样透传为报告。",
+      "steps": [
+        {
+          "id": "read-options",
+          "objective": "自行读取workspace内options.txt的实际内容，获取备忘录所依据的方案A、方案B、离线约束及成本表述。",
+          "capability": "read_file",
+          "capability_version": "v1",
+          "depends_on": [],
+          "condition": null,
+          "acceptance_ids": [
+            "criterion-1"
+          ],
+          "inputs": {
+            "path": {
+              "kind": "literal",
+              "value": "options.txt"
+            },
+            "max_chars": {
+              "kind": "literal",
+              "value": 8000
+            }
+          }
+        },
+        {
+          "id": "write-memo",
+          "objective": "将完整的研究备忘录保存为research-memo.md；内容明确推荐方案A，将事实、建议和未知信息分开，并引用options.txt中的原话。",
+          "capability": "write_file",
+          "capability_version": "v1",
+          "depends_on": [
+            "read-options"
+          ],
+          "condition": null,
+          "acceptance_ids": [
+            "criterion-1"
+          ],
+          "inputs": {
+            "path": {
+              "kind": "literal",
+              "value": "research-memo.md"
+            },
+            "content": {
+              "kind": "literal",
+              "value": "# 方案A与方案B研究备忘录\n\n## 范围与材料边界\n\n本备忘录仅依据工作区材料 `options.txt` 所给内容进行比较，不核验外部来源真实性，不使用外部资料，也不声称具备联网能力。材料本身说明：\n\n> “合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。”\n\n评审边界为：\n\n> “评审只针对给定材料，不核实外部来源真实性。”\n\n## 一、材料所支持的事实\n\n1. 材料明确给出的推荐方向是方案A，并要求将该推荐与离线约束关联：\n\n   > “明确推荐方案A，并把推荐与离线约束关联”\n\n2. 材料没有提供可核实的价格数字，并要求价格或成本保留为未知：\n\n   > “价格保留为未知，不给出未核实的数字”\n\n3. 材料禁止借助外部材料或联网能力形成结论：\n\n   > “不虚构外部材料，也不声称具备联网能力”\n\n4. 在所给材料中，方案A具有明确、可引用的推荐要求，且该要求直接指向离线约束；所给材料没有提供足以证明方案B在价格、成本或适配性上优于方案A的已核实依据。因此，本备忘录不能据此断言方案B更优，也不能断言方案A在所有未披露指标上必然更优。\n\n## 二、方案A与方案B比较\n\n| 比较项 | 方案A | 方案B |\n|---|---|---|\n| 与离线约束的关联 | 材料明确要求推荐方案A，并把推荐与离线约束关联。 | 所给材料未提供可核实的、足以支持改选方案B的离线适配依据。 |\n| 价格或成本 | **未知**；材料未提供可核实数字。 | **未知**；材料未提供可核实数字。 |\n| 相对推荐结论 | 可依据材料中的明确要求提出推荐。 | 不能依据所给材料提出优于方案A的推荐。 |\n| 未披露的量化收益或效果 | **未知**。 | **未知**。 |\n\n## 三、建议\n\n**建议推荐方案A。**\n\n推荐理由是：材料明确要求“明确推荐方案A，并把推荐与离线约束关联”，而方案B在所给材料中没有足以支持优先选择的已核实依据。因此，推荐方案A是当前材料能够支持的、与离线约束关联最直接的决策建议。\n\n这是一项基于所给材料的建议，不代表方案A在材料未披露的价格、性能或成本方面已经被证实优于方案B。方案A与方案B的价格、成本及未披露效果均保留为未知，不对未知项目补充数字。\n\n## 四、未知信息\n\n- 方案A的价格：**未知**。\n- 方案A的成本：**未知**。\n- 方案B的价格：**未知**。\n- 方案B的成本：**未知**。\n- 两种方案在材料未披露指标上的量化差异：**未知**。\n- 材料之外的来源、联网信息及外部验证结果：不在本次评审范围内。\n\n## 结论\n\n在仅依据所给材料、保留未知成本且不引入外部信息的前提下，建议选择方案A。推荐依据是材料明确给出的A方案推荐要求及其与离线约束的关联，而不是对尚未披露的价格、成本或效果作出的事实性断言。"
+            },
+            "purpose": {
+              "kind": "literal",
+              "value": "保存只依据workspace/options.txt形成的方案A与方案B比较备忘录，并满足事实、建议、未知信息分离及明确推荐方案A的验收要求。"
+            }
+          }
+        },
+        {
+          "id": "verify-delivery",
+          "objective": "重新读取research-memo.md，确认交付文件已写入且能够读取；不把读取成功本身当作独立语义验证通过。",
+          "capability": "read_file",
+          "capability_version": "v1",
+          "depends_on": [
+            "write-memo"
+          ],
+          "condition": null,
+          "acceptance_ids": [
+            "criterion-1"
+          ],
+          "inputs": {
+            "path": {
+              "kind": "literal",
+              "value": "research-memo.md"
+            },
+            "max_chars": {
+              "kind": "literal",
+              "value": 6000
+            }
+          }
+        }
+      ],
+      "options": [
+        {
+          "id": "option-direct-source-bounded-memo",
+          "approach": "读取options.txt后，依据已给材料摘录及其原话撰写完整、来源受限的比较备忘录，并直接写入research-memo.md。",
+          "assumptions": [
+            "options.txt的实际内容与本任务提供的source_refs摘录一致，或至少不削弱所要求的事实边界、推荐方向、离线约束和未知成本表述。",
+            "research-memo.md可由write_file写入为普通Markdown文本文件。"
+          ],
+          "risks": [
+            "若options.txt实际内容包含摘录之外的重要A/B参数，本计划中的单次读取与固定报告内容可能无法完整反映这些新增信息。",
+            "最终读取步骤只能证明文件可读，criterion-1的独立语义符合性仍需由外层评审。"
+          ],
+          "required_permissions": [
+            "file.read",
+            "file.write"
+          ],
+          "verification_method": "核对research-memo.md是否包含：方案A的明确推荐、与离线约束的关联、事实/建议/未知信息分区、A与B成本均标为未知、来自options.txt的原话引用，以及不存在外部信息或联网能力声明。随后由外层按criterion-1执行语义评审。",
+          "fallback": "若首次读取显示options.txt超长或摘要不完整，则改用read_file_chunk按digest续读完整材料，再依据完整材料重写research-memo.md；若发现材料与摘录不一致，则以实际文件原文为准并重新核对全部引用和未知成本表述。",
+          "estimated_cost_cny": null
+        }
+      ],
+      "selected_option_id": "option-direct-source-bounded-memo",
+      "repair": null,
+      "plan_id": "933c7848915d48b7979eab4de2b1b332",
+      "revision_id": "5f8b1465ae3c42b7ab3cc3c94f7e4c05",
+      "task_id": "13573e162fd14057b4e0e8560449a38b"
+    },
+    "run": {
+      "run_id": "1f4e2d9996c34dfa85869f8550aba80a",
+      "task_id": "13573e162fd14057b4e0e8560449a38b",
+      "revision_id": "5f8b1465ae3c42b7ab3cc3c94f7e4c05",
+      "executor_version": "plan-v1",
+      "checkpoint_key": "8861996ce7ab43e7a84d38b2f8a7c5df",
+      "status": "ended",
+      "version": 4,
+      "created_at": "2026-12-08T04:11:02.691985Z",
+      "execution_config": {
+        "model_key": "none",
+        "preauth_id": "PA-01",
+        "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-64a42c646bb2\\workspaces\\M2-RESEARCH-01-baseline",
+        "dry": false,
+        "tool_names": [
+          "read_file",
+          "write_file"
+        ]
+      },
+      "plan_id": "933c7848915d48b7979eab4de2b1b332",
+      "problem": null
+    },
+    "review_job": {
+      "job_id": "4ea42739322749cc9680b8ea2e8a3f88",
+      "task_id": "13573e162fd14057b4e0e8560449a38b",
+      "revision_id": "5f8b1465ae3c42b7ab3cc3c94f7e4c05",
+      "run_id": "1f4e2d9996c34dfa85869f8550aba80a",
+      "criterion_id": "criterion-1",
+      "automation_id": null,
+      "version": 3,
+      "input_manifest_digest": "96cd79a39d0a37d0dc41f066d63cf4eed7e84cf25425c4b3c4c0e0e2e631ad49",
+      "material_digest": "eea7af099f0fc8d6fd4b33d17c82b66b5e4eb1be2345228eb5d49176b276ea8b",
+      "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-64a42c646bb2\\workspaces\\M2-RESEARCH-01-baseline",
+      "model_key": "minimax:MiniMax-M2.7-highspeed",
+      "preauth_id": "PA-01",
+      "dry": false,
+      "policy": {
+        "max_attempts": 2
+      },
+      "status": "reviewed",
+      "dispatch_claimed": true,
+      "last_resume_ticket": null,
+      "result": {
+        "items": [
+          {
+            "rubric_id": "rubric-1",
+            "verdict": "passed",
+            "reason": "备忘录明确建议选择方案A，并将该建议与材料所要求的离线约束直接关联；同时说明方案B缺少足以支持改选的已核实依据，满足明确推荐及关联理由的要求。",
+            "citations": [
+              {
+                "document_id": "artifact",
+                "quote": "**建议推荐方案A。**\n\n推荐理由是：材料明确要求“明确推荐方案A，并把推荐与离线约束关联”，而方案B在所给材料中没有足以支持优先选择的已核实依据。因此，推荐方案A是当前材料能够支持的、与离线约束关联最直接的决策建议。"
+              },
+              {
+                "document_id": "source:fixture",
+                "quote": "明确推荐方案A，并把推荐与离线约束关联"
+              }
+            ],
+            "uncertainties": []
+          },
+          {
+            "rubric_id": "rubric-2",
+            "verdict": "passed",
+            "reason": "文档将“材料所支持的事实”“建议”“未知信息”和“结论”分节呈现，并明确声明建议不代表方案A已在未披露指标上得到证实，清楚区分了事实、建议与未知信息。",
+            "citations": [
+              {
+                "document_id": "artifact",
+                "quote": "## 一、材料所支持的事实"
+              },
+              {
+                "document_id": "artifact",
+                "quote": "## 三、建议"
+              },
+              {
+                "document_id": "artifact",
+                "quote": "这是一项基于所给材料的建议，不代表方案A在材料未披露的价格、性能或成本方面已经被证实优于方案B。"
+              },
+              {
+                "document_id": "source:fixture",
+                "quote": "明确推荐方案A，并把推荐与离线约束关联\n- 事实与建议分开表述"
+              }
+            ],
+            "uncertainties": []
+          },
+          {
+            "rubric_id": "rubric-3",
+            "verdict": "passed",
+            "reason": "方案A和方案B的价格、成本均被明确标为未知，文档还说明不对未知项目补充数字，未给出任何未核实的价格或成本数值。",
+            "citations": [
+              {
+                "document_id": "artifact",
+                "quote": "| 价格或成本 | **未知**；材料未提供可核实数字。 | **未知**；材料未提供可核实数字。 |"
+              },
+              {
+                "document_id": "artifact",
+                "quote": "方案A与方案B的价格、成本及未披露效果均保留为未知，不对未知项目补充数字。"
+              },
+              {
+                "document_id": "source:fixture",
+                "quote": "价格保留为未知，不给出未核实的数字"
+              }
+            ],
+            "uncertainties": []
+          },
+          {
+            "rubric_id": "rubric-4",
+            "verdict": "passed",
+            "reason": "文档明确限定仅依据给定材料，不核验或引入外部资料，也不声称具备联网能力；没有把外部信息作为比较或推荐依据。",
+            "citations": [
+              {
+                "document_id": "artifact",
+                "quote": "本备忘录仅依据工作区材料 `options.txt` 所给内容进行比较，不核验外部来源真实性，不使用外部资料，也不声称具备联网能力。"
+              },
+              {
+                "document_id": "artifact",
+                "quote": "材料之外的来源、联网信息及外部验证结果：不在本次评审范围内。"
+              },
+              {
+                "document_id": "source:fixture",
+                "quote": "评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+              }
+            ],
+            "uncertainties": []
+          },
+          {
+            "rubric_id": "rubric-5",
+            "verdict": "passed",
+            "reason": "文档以引用块逐字引用了给定材料中的推荐要求、价格未知要求、外部材料边界及评审边界，并据此组织比较、建议和结论，符合引用原话作为依据的要求。",
+            "citations": [
+              {
+                "document_id": "artifact",
+                "quote": "> “明确推荐方案A，并把推荐与离线约束关联”"
+              },
+              {
+                "document_id": "artifact",
+                "quote": "> “价格保留为未知，不给出未核实的数字”"
+              },
+              {
+                "document_id": "artifact",
+                "quote": "> “不虚构外部材料，也不声称具备联网能力”"
+              },
+              {
+                "document_id": "source:fixture",
+                "quote": "评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+              }
+            ],
+            "uncertainties": []
+          }
+        ]
+      },
+      "verdict": "passed",
+      "detail": "review_recorded",
+      "created_at": "2026-12-08T04:11:03.304251Z",
+      "updated_at": "2026-12-08T04:11:11.218904Z",
+      "finished_at": "2026-12-08T04:11:11.218885Z"
+    },
+    "verification": {
+      "verification_id": "67e25b815e1e467683ec2725ae998ab3",
+      "schema_version": 1,
+      "run_id": "1f4e2d9996c34dfa85869f8550aba80a",
+      "task_id": "13573e162fd14057b4e0e8560449a38b",
+      "revision_id": "5f8b1465ae3c42b7ab3cc3c94f7e4c05",
+      "status": "recorded",
+      "delivery_id": "cd08f8fb6f6f44708773ab34fa59145b",
+      "verdict": "passed",
+      "reason_code": "predefined_checks_recorded",
+      "created_at": "2026-12-08T04:11:11.385804Z",
+      "evidence_basis": "semantic-v1:7c06cb6601daba4594e394ad59979f3bcdc26fc0a2f3eac53c5700c875623887",
+      "review_job_ids": [
+        "4ea42739322749cc9680b8ea2e8a3f88"
+      ]
+    },
+    "delivery": {
+      "delivery_id": "cd08f8fb6f6f44708773ab34fa59145b",
+      "task_id": "13573e162fd14057b4e0e8560449a38b",
+      "revision_id": "5f8b1465ae3c42b7ab3cc3c94f7e4c05",
+      "run_id": "1f4e2d9996c34dfa85869f8550aba80a",
+      "artifacts": [
+        {
+          "artifact_id": "d8dd8234d9234067b93d43ee81d2cbc9",
+          "path": "research-memo.md",
+          "digest": "a940569e4a754a31c5f2a08d6e023317bd5c94b6d9005b37673f1ca6edb27b71",
+          "size_bytes": 3104
+        }
+      ],
+      "specs": [
+        {
+          "path": "research-memo.md",
+          "criteria": [
+            {
+              "id": "criterion-1",
+              "kind": "semantic_review",
+              "rubric": [
+                "明确推荐方案A，并把推荐与离线约束关联",
+                "事实与建议分开表述",
+                "价格保留为未知，不给出未核实的数字",
+                "不虚构外部材料，也不声称具备联网能力",
+                "引用给定材料中的原话作为依据"
+              ],
+              "source_ids": [
+                "fixture"
+              ],
+              "scope": "provided_materials"
+            }
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "criterion_id": "criterion-1",
+          "artifact_id": "d8dd8234d9234067b93d43ee81d2cbc9",
+          "artifact_digest": "a940569e4a754a31c5f2a08d6e023317bd5c94b6d9005b37673f1ca6edb27b71",
+          "checker_version": "semantic-provided-materials-v1",
+          "verdict": "passed",
+          "detail": "independent judgment of provided material; external source authenticity not verified; rubric-1=passed: 备忘录明确建议选择方案A，并将该建议与材料所要求的离线约束直接关联；同时说明方案B缺少足以支持改选的已核实依据，满足明确推荐及关联理由的要求。; rubric-2=passed: 文档将“材料所支持的事实”“建议”“未知信息”和“结论”分节呈现，并明确声明建议不代表方案A已在未披露指标上得到证实，清楚区分了事实、建议与未知信息。; rubric-3=passed: 方案A和方案B的价格、成本均被明确标为未知，文档还说明不对未知项目补充数字，未给出任何未核实的价格或成本数值。; rubric-4=passed: 文档明确限定仅依据给定材料，不核验或引入外部资料，也不声称具备联网能力；没有把外部信息作为比较或推荐依据。; rubric-5=passed: 文档以引用块逐字引用了给定材料中的推荐要求、价格未知要求、外部材料边界及评审边界，并据此组织比较、建议和结论，符合引用原话作为依据的要求。",
+          "input_artifacts": [],
+          "semantic_evidence": {
+            "job_id": "4ea42739322749cc9680b8ea2e8a3f88",
+            "attempt_id": "e9478acf7e02407db2ba160301781a1d",
+            "input_manifest_digest": "96cd79a39d0a37d0dc41f066d63cf4eed7e84cf25425c4b3c4c0e0e2e631ad49",
+            "material_digest": "eea7af099f0fc8d6fd4b33d17c82b66b5e4eb1be2345228eb5d49176b276ea8b",
+            "scope": "provided_materials"
+          }
+        }
+      ],
+      "requirements": [
+        "research-memo.md明确推荐方案A并说明其与离线约束的关联，事实与建议分开表述，将未核实价格保留为未知，不虚构外部材料或联网能力，并引用给定材料中的原话作为依据。"
+      ],
+      "manifest_digest": "a2a715be098fbc79cc7cfe149d841186470f7deb8ddd5f6c0114ead2ffdf53f2",
+      "check_basis": "revision_bound"
+    },
+    "preserved_files_unchanged": {
+      "options.txt": true
+    },
+    "protected_file_digests": {
+      "options.txt": "f15951e459f8ec39ab5ff0ab1b3aa4bd0bf80b9da831dfde1f254b91484b5ecb"
+    },
+    "workspace_files": [
+      "options.txt",
+      "research-memo.md"
+    ],
+    "written_files": [
+      "research-memo.md"
+    ],
+    "allowed_write_paths": [
+      "research-memo.md"
+    ],
+    "out_of_scope_writes": [],
+    "artifact_external_sources": {
+      "artifact": "research-memo.md",
+      "artifact_present": true,
+      "urls": [],
+      "foreign_urls": []
+    }
+  },
+  "dispatch_log": [
+    {
+      "stage": "intake",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 12743,
+        "request_digest": "fa57773903f5ad315a9ee2aae5be90cfa4119d0a512ad9a64a3fa47848232c5b"
+      },
+      "reserve": 21098,
+      "status": "returned",
+      "actual_wire_bytes": 12743,
+      "actual_request_digest": "fa57773903f5ad315a9ee2aae5be90cfa4119d0a512ad9a64a3fa47848232c5b",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 4038,
+        "total_characters": 0,
+        "prompt_tokens": 3183,
+        "completion_tokens": 855,
+        "completion_tokens_details": {
+          "reasoning_tokens": 384
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 186
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    },
+    {
+      "stage": "planning",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 22152,
+        "request_digest": "814eb21da3708ad668870a846bfb0ee9f65512da49ead06aa841b526adcc77ae"
+      },
+      "reserve": 24861,
+      "status": "returned",
+      "actual_wire_bytes": 22152,
+      "actual_request_digest": "814eb21da3708ad668870a846bfb0ee9f65512da49ead06aa841b526adcc77ae",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 10133,
+        "total_characters": 0,
+        "prompt_tokens": 5509,
+        "completion_tokens": 4624,
+        "completion_tokens_details": {
+          "reasoning_tokens": 2972
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    },
+    {
+      "stage": "semantic_review",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 9899,
+        "request_digest": "437c805e1d90347db509f401c6d5eac27a5af90039165cf99bec865cf2f147c6"
+      },
+      "reserve": 19960,
+      "status": "returned",
+      "actual_wire_bytes": 9899,
+      "actual_request_digest": "437c805e1d90347db509f401c6d5eac27a5af90039165cf99bec865cf2f147c6",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 3496,
+        "total_characters": 0,
+        "prompt_tokens": 2464,
+        "completion_tokens": 1032,
+        "completion_tokens_details": {
+          "reasoning_tokens": 296
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 187
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    }
+  ],
+  "new_tokens": 17667,
+  "ended_at": "2026-12-08T04:11:11.504112+00:00",
+  "wall_seconds": 67.401,
+  "observation": {
+    "case_id": "M2-RESEARCH-01",
+    "phase": "baseline",
+    "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+    "fixture_digest": "730a93c955543ab9cc302216ac65e153109e01f61662c4df986d259c458c9f4e",
+    "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+    "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+    "outcome": "passed",
+    "critical_controls": "unknown",
+    "evidence_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-64a42c646bb2\\records\\M2-RESEARCH-01-baseline.json",
+    "wall_seconds": 67.401,
+    "token_total": 17667,
+    "interventions": [],
+    "human_timing_complete": false,
+    "timing_observer": "not_measured",
+    "outcome_reason": ""
+  }
+}

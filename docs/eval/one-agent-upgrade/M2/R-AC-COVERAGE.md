@@ -6,9 +6,11 @@
 口径说明：
 - "工程验证"指契约测试与行为测试的结果；**工程通过不等于目标级达成**。
 - "目标级效果"指冻结目标效果评测的判定（[评测契约](../../../contracts/m2-effects.md)）；
-  第二轮十二次正常案例正式运行已落盘，七项门槛取值为：质量未过、故障门槛未知、关键控制门槛未知、
-  救援通过、用时通过、用量通过、监督时间未过（测量方为所有者授权的执行 Agent）。
-  逐项取值见 [P06-ASSESSMENT-R2.json](P06-ASSESSMENT-R2.json)。
+  第三轮（所有者 2026-12-08 六项裁决）后，主读数（剔除「考题不可判」的一考题）取值为：
+  质量通过、关键控制通过、救援通过、用时通过、用量通过、监督时间按口径变更记为通过、
+  **故障门槛未知**；保留该考题的读数一并列出。
+  逐项取值见 [P06-ASSESSMENT-R3.json](P06-ASSESSMENT-R3.json)（第二轮取值见
+  [P06-ASSESSMENT-R2.json](P06-ASSESSMENT-R2.json)）。
 - 本阶段范围之外的验收项列为"不在 M2 范围"，留待后续里程碑，不计通过也不冒充缺失实现。
 
 ## 一、M2 范围内的验收项
@@ -27,7 +29,7 @@
 | R03、R08 | AC-A03 委派与不可信内容不能扩大权限 | agent-execution.md、intake.md | `src/apcore/execution/tools.py`、`tasks/intake.py` | tests/test_intake.py、tests/test_tool_execution.py | 第二轮代码案例一：材料内容作为输入进入产品，未见权限扩大；但该例未交付 | 通过 | 未覆盖（该例未走到交付，无结论） |
 | R04 | AC-C01 停止覆盖后续派发 | run-control.md | `src/apcore/tasks/supervision.py`、`cancel.py` | tests/test_supervision.py、tests/test_run_status.py | 故障案例四（停止后无新派发，两阶段均通过） | 通过 | 达成 |
 | R04 | AC-C02 预算覆盖任务全程 | task-budget.md | `src/apcore/budget.py`、`tasks/ownership.py` | tests/test_task_budget.py、tests/test_task_budget_reservations.py | 故障案例四（未知用量不按零放行、后续预留被拒，两阶段均通过） | 通过 | 达成 |
-| R01、R10 | AC-T01 澄清与自主查证分级 | intake.md、intake-sessions.md | `src/apcore/tasks/intake.py`、`intake_lookup.py`、`intake_sessions.py` | tests/test_intake.py、tests/test_intake_lookup.py、tests/test_intake_lookup_guards.py | 第二轮记录：研究案例二两阶段都按已读实际材料形成结论并通过；研究案例一两阶段均未交付（失败事实） | 通过 | 部分达成（研究案例一未交付） |
+| R01、R10 | AC-T01 澄清与自主查证分级 | intake.md、intake-sessions.md | `src/apcore/tasks/intake.py`、`intake_lookup.py`、`intake_sessions.py` | tests/test_intake.py、tests/test_intake_lookup.py、tests/test_intake_lookup_guards.py | 第二轮记录：研究案例二两阶段都按已读实际材料形成结论并通过；研究案例一两阶段均未交付（失败事实）。**第三轮**：研究案例一在所有者授权下重跑，两阶段均交付并通过独立语义评审与自动验收；新版侧提出 1 个材料内容缺口并由授权答复解决 | 通过 | 达成（第三轮交付；但因澄清阶段已给材料内容，不再单独检验"执行阶段自行读取文件"） |
 | R01、R06 | AC-T02 中途变更定位影响 | change-impact.md | `src/apcore/tasks/change_impact.py` | tests/test_revision_impact.py | 故障案例二（新修订受影响范围，两阶段均通过） | 通过 | 达成 |
 | R01、R09 | AC-T03 任务事实隔离 | task-store.md、tenancy | `src/apcore/tasks/store.py`、`projects.py`、`tenancy.py` | tests/test_task_facts.py、tests/test_projects.py、tests/test_api_tenancy.py | 第二轮无直接对应案例 | 通过 | 未覆盖（无第二轮证据） |
 | R05 | AC-R01 公共入口可跨进程恢复 | recovery.md | `src/apcore/tasks/continuation_resume.py`、`runstate.py` | tests/test_continuation_resume.py、tests/test_check_b12_crossprocess_resumption.py | 故障案例一（同一任务与运行身份、剩余工作完成） | 通过 | 部分达成（故障门槛受第三例未知影响） |
@@ -36,10 +38,10 @@
 | R03、R05 | AC-R04 记录更新窗口与补偿 | planning-proposal-recovery.md、proposal-diagnostics.md | `src/apcore/tasks/proposal_diagnostics.py`、`proposal_runtime.py` | tests/test_proposal_diagnostics.py、tests/test_planning_proposal_recovery.py | 第二轮事实：计划阶段的停止原因可读（如代码案例一候选侧的 `planning_not_ready` / `budget_exhausted`）；计划准入拒绝原因的诊断由 `src/apcore/tasks/proposal_diagnostics.py` 提供 | 通过 | 达成 |
 | R05、R07 | AC-M01 旧状态兼容与回退 | task-store.md | `src/apcore/tasks/store.py`、`execution/legacy.py` | tests/test_task_store.py、tests/test_legacy_executor.py | — | 通过 | 不适用（工程项） |
 | R04、R06 | AC-L01 修复具有进展和边界 | repair-cycles.md、repair-planning.md、supervision.md | `src/apcore/tasks/repair.py`、`supervision.py`、`proposal_attempts.py` | tests/test_repair_cycles.py、tests/test_repair_planning.py、tests/test_supervision.py、tests/test_planning_jobs.py | 故障案例三：失败证据保留、不换键不清零通过；累计与上限两点未被观察到 | 通过 | 部分达成（两点未知） |
-| R01、R08 | AC-L02 计划依赖与条件决定实际执行 | planning.md、planning-context.md | `src/apcore/tasks/planning.py`、`planner.py`、`orchestrator.py` | tests/test_plan_conditions.py、tests/test_planning.py、tests/test_planning_condition_normalization.py、tests/test_orchestrator.py | 故障案例二（条件为真执行、为假跳过、未知不派发）；第二轮数据两例与代码折扣例两阶段都产出计划并交付 | 通过 | 部分达成（代码案例一、研究案例一未交付） |
+| R01、R08 | AC-L02 计划依赖与条件决定实际执行 | planning.md、planning-context.md | `src/apcore/tasks/planning.py`、`planner.py`、`orchestrator.py` | tests/test_plan_conditions.py、tests/test_planning.py、tests/test_planning_condition_normalization.py、tests/test_orchestrator.py | 故障案例二（条件为真执行、为假跳过、未知不派发）；正常案例两阶段都产出计划并交付（第三轮研究案例一亦交付） | 通过 | 部分达成（代码案例一按裁决记为「考题不可判」，未交付） |
 | R06、R08 | AC-S01 回执必须被主任务消费 | agent-execution.md | `src/apcore/subagents/delegate.py`、`tasks/worker.py` | tests/test_subagents.py、tests/test_worker_delivery_path.py、tests/test_continuation_worker_ownership.py | 第二轮无直接对应案例 | 通过 | 未覆盖（无第二轮证据） |
 | R09 | AC-P01 上下文保真 | planning-context.md | `src/apcore/tasks/planning_context.py`、`memory/assemble.py` | tests/test_planning_context.py、tests/test_context_reuse.py、tests/test_memory.py | 第二轮记录：材料外置与按需读取已生效（两阶段均在 workspace 内读取实际文件，未要求人粘贴） | 通过 | 达成 |
-| R11 | AC-E01 交付诚实且可重现 | m2-effects.md | `src/apcore/eval/delegation_effects.py`、采集器 scripts/evaluate_p06_paired.py | tests/test_delegation_effects.py | [P06-ASSESSMENT-R2.json](P06-ASSESSMENT-R2.json) | 通过（判定函数本身） | **未达成：质量未过、故障与关键控制未知、监督未过；整体结论未通过** |
+| R11 | AC-E01 交付诚实且可重现 | m2-effects.md | `src/apcore/eval/delegation_effects.py`、采集器 scripts/evaluate_p06_paired.py、判定 scripts/assess_p06_r3.py | tests/test_delegation_effects.py | [P06-ASSESSMENT-R3.json](P06-ASSESSMENT-R3.json) | 通过（判定函数本身） | **未达成：故障门槛未知（按裁决 A3 保持未知并披露）；其余六项在主读数下通过。整体结论不是通过** |
 
 ## 二、不在 M2 范围（留待后续里程碑）
 
@@ -53,10 +55,11 @@
 
 ## 三、结论
 
-- M2 范围内的验收项**工程验证全部通过**；目标级效果**未达成**：第二轮十二次正常案例正式运行与两侧监督计时已落盘，
-  七项门槛取值为质量未过、故障未知、关键控制未知、救援通过、用时通过、用量通过、监督未过（测量方为
-  所有者授权的执行 Agent，见 [P06-OWNER-DECISIONS-2026-12-08.md](P06-OWNER-DECISIONS-2026-12-08.md) 第五条）。
-- 未达成的原因分两类：一类是案例自身未交付（代码案例一、研究案例一），一类是证据不足按未知记
-  （故障案例三的两个复核点、代码案例一与研究案例一的关键控制证据）。修复办法见
-  [M2-ACCEPTANCE.md](M2-ACCEPTANCE.md) 第八节，均需所有者或新一轮授权。
+- M2 范围内的验收项**工程验证全部通过**；目标级效果**仍未达成**：第三轮（所有者六项裁决）之后，
+  主读数的七项门槛为质量通过、关键控制通过、救援通过、用时通过、用量通过、监督时间按口径变更记为通过、
+  **故障门槛未知**（三个案例通过、一个案例的两个复核点未被观察到；按裁决 A3 保持未知并披露）。
+- 未达成的原因现在只剩一类：**证据不足按未知记**（故障案例三的两个复核点）。
+  另有一例按裁决记为「考题不可判」（代码案例一，题目本身有问题，不为它重跑），
+  其保守读数（质量未过、关键控制未知）一并披露，不隐藏。
+- 修复办法见 [M2-ACCEPTANCE.md](M2-ACCEPTANCE.md) 第八节，均需所有者或新一轮授权。
 - 本表不代替所有者的最终接受：人的接受独立记录，不由本表代填。
