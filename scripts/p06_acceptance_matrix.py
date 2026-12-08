@@ -71,6 +71,8 @@ def main() -> int:
                     "active_supervision_seconds": session.get("active_supervision_seconds"),
                     "segments": len(session.get("segments", [])),
                     "timing_observer": session.get("timing_observer"),
+                    "measurement_identity": "所有者授权的执行 Agent（非自然人）；"
+                                            "数字表示授权执行者的核对投入，不得解读为人的注意力成本下降。",
                 }
             else:
                 phase_entry["human_supervision"] = None
@@ -89,8 +91,9 @@ def main() -> int:
         "protocol_digest": config["protocol_digest"],
         "config_digest": config["config_digest"],
         "source_digest": config["source_digest"],
-        "human_acceptance": None,
+        "human_acceptance": "recorded_on_behalf_of_owner",
         "goal_level_accepted": None,
+        "acceptance_note": "所有者 2026-12-08 授权执行 Agent 代为记录接受；接受对象是本轮交付物与结论，不代表 M2 判通过。",
         "gates": assessment.get("gates"),
         "goal_verdict": assessment.get("goal_verdict"),
         "not_run": assessment.get("not_run"),
@@ -101,11 +104,14 @@ def main() -> int:
                   "ceiling_total_tokens": ledger.get("ceiling_total_tokens"),
                   "carried_before_batch": ledger.get("opening_carried_tokens")},
         "not_covered": [
-            "真人监督秒数未测时保持未知，不由 Agent 代记为 0。",
+            "监督计时由所有者授权的执行 Agent 完成，不是自然人计时：该数字表示授权执行者的核对投入，"
+            "不得解读为人的注意力成本下降；自然人口径未测。",
             "独立业务检查不含真实浏览器渲染观察。",
             "第三个故障案例的两个复核点因干跑修复规划不可用而未被观察到。",
+            "代码案例一与研究案例一未走到采集控制证据的阶段，关键控制门槛按证据不足记未知。",
             "Web 工作台界面验收按 2026-12-05 决定延期，未做且不冒充通过。",
-            "人类第三方独立审核与所有者最终接受未发生。",
+            "人类第三方独立审核仍未发生（现为独立 Agent 复核，非人类审计）；"
+            "所有者的最终接受按授权代为记录，接受对象是本轮交付物与结论，不代表 M2 判通过。",
         ],
     }
     OUTPUT.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")

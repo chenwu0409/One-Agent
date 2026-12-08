@@ -1,7 +1,9 @@
 # M2 验收包（2026-12-08，含第二轮正式运行结果）
 
 **当前结论：M2 的工程闭环达成，目标级效果未达成，M2 不能被判通过。**
-本包不代所有者接受：`human_acceptance=null`，`goal_level_accepted=null`。
+所有者的最终接受按 2026-12-08 授权代为记录：`human_acceptance=recorded_on_behalf_of_owner`
+（接受对象是本轮交付物与结论，**不代表 M2 判通过**），`goal_level_accepted=null`。
+人类第三方独立审核仍未发生（现为独立 Agent 复核，非人类审计）。
 
 ## 一、工程闭环（本轮新增与既有）
 

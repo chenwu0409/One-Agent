@@ -1,4 +1,9 @@
-# M2-P06 真实配对评测报告（2026-12-07）
+# M2-P06 真实配对评测报告（2026-12-07，第一轮）
+
+> **本文件是第一轮的原文，保留供追溯。** 第二轮（配置摘要 `9c5fd021…`）已全部跑完，
+> 其结论与证据索引见 [COMPLETION-REPORT.md](COMPLETION-REPORT.md)、
+> [M2-ACCEPTANCE.md](M2-ACCEPTANCE.md)、[P06-ASSESSMENT-R2.json](P06-ASSESSMENT-R2.json)
+> 与 [P06-RECORDS-R2/](P06-RECORDS-R2/)；不要按本文件的旧结论读当前状态。
 
 本报告是 M2-P06 这一批**真实模型配对评测**的结论与证据索引，供所有者 review。
 评测对象是 M2 阶段引入的产品变更；对照方式是同一模型、同一材料、同一冻结口径下，

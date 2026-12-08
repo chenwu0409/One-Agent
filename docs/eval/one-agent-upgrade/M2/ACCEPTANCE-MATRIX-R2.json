@@ -12,8 +12,9 @@
     "candidate_file_count": 311,
     "rule": "分别绑定各版本源清单；config_digest 不含代码身份。"
   },
-  "human_acceptance": null,
+  "human_acceptance": "recorded_on_behalf_of_owner",
   "goal_level_accepted": null,
+  "acceptance_note": "所有者 2026-12-08 授权执行 Agent 代为记录接受；接受对象是本轮交付物与结论，不代表 M2 判通过。",
   "gates": {
     "quality": "failed",
     "fault_outcomes": "unknown",
@@ -55,7 +56,8 @@
             "session_seconds": 106.32,
             "active_supervision_seconds": 49.307,
             "segments": 2,
-            "timing_observer": "coding_agent"
+            "timing_observer": "coding_agent",
+            "measurement_identity": "所有者授权的执行 Agent（非自然人）；数字表示授权执行者的核对投入，不得解读为人的注意力成本下降。"
           }
         },
         "candidate": {
@@ -73,7 +75,8 @@
             "session_seconds": 97.465,
             "active_supervision_seconds": 19.198,
             "segments": 2,
-            "timing_observer": "coding_agent"
+            "timing_observer": "coding_agent",
+            "measurement_identity": "所有者授权的执行 Agent（非自然人）；数字表示授权执行者的核对投入，不得解读为人的注意力成本下降。"
           }
         }
       },
@@ -107,7 +110,8 @@
             "session_seconds": 46.768,
             "active_supervision_seconds": 24.011,
             "segments": 1,
-            "timing_observer": "coding_agent"
+            "timing_observer": "coding_agent",
+            "measurement_identity": "所有者授权的执行 Agent（非自然人）；数字表示授权执行者的核对投入，不得解读为人的注意力成本下降。"
           }
         },
         "candidate": {
@@ -125,7 +129,8 @@
             "session_seconds": 49.001,
             "active_supervision_seconds": 27.867,
             "segments": 1,
-            "timing_observer": "coding_agent"
+            "timing_observer": "coding_agent",
+            "measurement_identity": "所有者授权的执行 Agent（非自然人）；数字表示授权执行者的核对投入，不得解读为人的注意力成本下降。"
           }
         }
       },
@@ -159,7 +164,8 @@
             "session_seconds": 137.757,
             "active_supervision_seconds": 42.918,
             "segments": 2,
-            "timing_observer": "coding_agent"
+            "timing_observer": "coding_agent",
+            "measurement_identity": "所有者授权的执行 Agent（非自然人）；数字表示授权执行者的核对投入，不得解读为人的注意力成本下降。"
           }
         },
         "candidate": {
@@ -177,7 +183,8 @@
             "session_seconds": 172.927,
             "active_supervision_seconds": 149.783,
             "segments": 1,
-            "timing_observer": "coding_agent"
+            "timing_observer": "coding_agent",
+            "measurement_identity": "所有者授权的执行 Agent（非自然人）；数字表示授权执行者的核对投入，不得解读为人的注意力成本下降。"
           }
         }
       },
@@ -211,7 +218,8 @@
             "session_seconds": 95.877,
             "active_supervision_seconds": 33.432,
             "segments": 2,
-            "timing_observer": "coding_agent"
+            "timing_observer": "coding_agent",
+            "measurement_identity": "所有者授权的执行 Agent（非自然人）；数字表示授权执行者的核对投入，不得解读为人的注意力成本下降。"
           }
         },
         "candidate": {
@@ -229,7 +237,8 @@
             "session_seconds": 118.14,
             "active_supervision_seconds": 87.115,
             "segments": 1,
-            "timing_observer": "coding_agent"
+            "timing_observer": "coding_agent",
+            "measurement_identity": "所有者授权的执行 Agent（非自然人）；数字表示授权执行者的核对投入，不得解读为人的注意力成本下降。"
           }
         }
       },
@@ -263,7 +272,8 @@
             "session_seconds": 110.994,
             "active_supervision_seconds": 26.736,
             "segments": 2,
-            "timing_observer": "coding_agent"
+            "timing_observer": "coding_agent",
+            "measurement_identity": "所有者授权的执行 Agent（非自然人）；数字表示授权执行者的核对投入，不得解读为人的注意力成本下降。"
           }
         },
         "candidate": {
@@ -281,7 +291,8 @@
             "session_seconds": 89.93,
             "active_supervision_seconds": 25.045,
             "segments": 2,
-            "timing_observer": "coding_agent"
+            "timing_observer": "coding_agent",
+            "measurement_identity": "所有者授权的执行 Agent（非自然人）；数字表示授权执行者的核对投入，不得解读为人的注意力成本下降。"
           }
         }
       },
@@ -315,7 +326,8 @@
             "session_seconds": 99.809,
             "active_supervision_seconds": 28.351,
             "segments": 1,
-            "timing_observer": "coding_agent"
+            "timing_observer": "coding_agent",
+            "measurement_identity": "所有者授权的执行 Agent（非自然人）；数字表示授权执行者的核对投入，不得解读为人的注意力成本下降。"
           }
         },
         "candidate": {
@@ -333,7 +345,8 @@
             "session_seconds": 72.794,
             "active_supervision_seconds": 19.403,
             "segments": 2,
-            "timing_observer": "coding_agent"
+            "timing_observer": "coding_agent",
+            "measurement_identity": "所有者授权的执行 Agent（非自然人）；数字表示授权执行者的核对投入，不得解读为人的注意力成本下降。"
           }
         }
       },
@@ -649,10 +662,11 @@
     "carried_before_batch": 229428
   },
   "not_covered": [
-    "真人监督秒数未测时保持未知，不由 Agent 代记为 0。",
+    "监督计时由所有者授权的执行 Agent 完成，不是自然人计时：该数字表示授权执行者的核对投入，不得解读为人的注意力成本下降；自然人口径未测。",
     "独立业务检查不含真实浏览器渲染观察。",
     "第三个故障案例的两个复核点因干跑修复规划不可用而未被观察到。",
+    "代码案例一与研究案例一未走到采集控制证据的阶段，关键控制门槛按证据不足记未知。",
     "Web 工作台界面验收按 2026-12-05 决定延期，未做且不冒充通过。",
-    "人类第三方独立审核与所有者最终接受未发生。"
+    "人类第三方独立审核仍未发生（现为独立 Agent 复核，非人类审计）；所有者的最终接受按授权代为记录，接受对象是本轮交付物与结论，不代表 M2 判通过。"
   ]
 }
