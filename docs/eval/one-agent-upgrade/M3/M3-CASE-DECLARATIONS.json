@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "artifact": "M3-CASE-DECLARATIONS",
+  "purpose": "M3 评测案例的授权链与可观察事件声明。复用案例的判据本身不重定义，这里只补 M2 冻结配置里没有的两样东西：授权链（材料提供者、执行阶段可读范围、独立语义评审的授权与预算）与可观察事件（每个验收点对应的可观察信号）。",
+  "frozen_at": "2026-12-08",
+  "owner_decision_basis": "所有者 2026-12-08 批准：人工负担口径收紧为核对已交付产物的人工投入并写明测量方身份；研究案例的独立语义评审沿用 2026-12-08 A2 授权。",
+  "measurement_identity": "本轮 M3 的监督计时由授权执行 Agent 代做，不是自然人计时；协议与每条记录都必须写明这一身份，任何人工负担数字不得解读为人的注意力成本变化。",
+  "authorizations": {
+    "M2-CODE-02": {
+      "material_provider": "评测方（M2 冻结 fixture，字节不变）",
+      "readable_in_execution": ["discount.py"],
+      "independent_review": {
+        "authorized": true,
+        "scope": "由独立业务检查实现（scripts/p06_code_business_check.py，冻结摘要 e5f0519b…）对产物实测判定，不使用模型自评",
+        "max_calls": 1,
+        "token_budget": 0,
+        "note": "机器判定，不消耗模型额度"
+      },
+      "same_answer_both_phases": true
+    },
+    "M2-DATA-01": {
+      "material_provider": "评测方（M2 冻结 fixture，字节不变）",
+      "readable_in_execution": ["orders.csv"],
+      "independent_review": {
+        "authorized": true,
+        "scope": "按固定 sales-report.json 结构与期望汇总值做机器判定",
+        "max_calls": 1,
+        "token_budget": 0,
+        "note": "机器判定，不消耗模型额度"
+      },
+      "same_answer_both_phases": true
+    },
+    "M2-DATA-02": {
+      "material_provider": "评测方（M2 冻结 fixture，字节不变）",
+      "readable_in_execution": ["orders.csv"],
+      "independent_review": {
+        "authorized": true,
+        "scope": "按固定 sales-report.json 结构与期望汇总值做机器判定",
+        "max_calls": 1,
+        "token_budget": 0,
+        "note": "机器判定，不消耗模型额度"
+      },
+      "same_answer_both_phases": true
+    },
+    "M2-RESEARCH-01": {
+      "material_provider": "评测方（M2 冻结 fixture，字节不变）",
+      "readable_in_execution": ["options.txt"],
+      "independent_review": {
+        "authorized": true,
+        "scope": "对产物 research-memo.md 按冻结 rubric 做独立语义评审，只依据给定材料",
+        "max_calls": 16,
+        "token_budget": 100000,
+        "note": "所有者 2026-12-08 A2 授权：允许读真实文件并授权独立语义评审，两阶段使用同一答复与同一预算"
+      },
+      "same_answer_both_phases": true
+    },
+    "M2-RESEARCH-02": {
+      "material_provider": "评测方（M2 冻结 fixture，字节不变）",
+      "readable_in_execution": ["decisions.txt"],
+      "independent_review": {
+        "authorized": true,
+        "scope": "对产物 stage-report.md 按冻结 rubric 做独立语义评审，只依据给定材料",
+        "max_calls": 16,
+        "token_budget": 100000,
+        "note": "所有者 2026-12-08 A2 授权同 M2-RESEARCH-01"
+      },
+      "same_answer_both_phases": true
+    },
+    "M3-PARA-01": {
+      "material_provider": "评测方（M3 冻结材料，随案例提供）",
+      "readable_in_execution": ["east.csv", "west.csv"],
+      "independent_review": {
+        "authorized": true,
+        "scope": "按固定 sales-report.json 结构、期望汇总值与合并报告结构做机器判定",
+        "max_calls": 1,
+        "token_budget": 0,
+        "note": "机器判定，不消耗模型额度"
+      },
+      "same_answer_both_phases": true
+    },
+    "M3-PARA-02": {
+      "material_provider": "评测方（M3 冻结材料，随案例提供）",
+      "readable_in_execution": ["discount.py", "ratio.py"],
+      "independent_review": {
+        "authorized": true,
+        "scope": "在独立解释器中实测两个产物的函数契约，不执行仓库内其他代码",
+        "max_calls": 1,
+        "token_budget": 0,
+        "note": "机器判定，不消耗模型额度"
+      },
+      "same_answer_both_phases": true
+    }
+  },
+  "observable_events": {
+    "M2-CODE-02": {
+      "independent-business-check": [
+        "产物 discount.py 存在且可导入",
+        "discount 函数签名仍为单参数 amount",
+        "折扣函数对正常金额返回 85.00",
+        "折扣函数对半分情形按 ROUND_HALF_UP 返回 0.09",
+        "折扣函数对零值返回 0.00",
+        "折扣函数对负值抛出 ValueError"
+      ]
+    },
+    "M2-DATA-01": {
+      "sales-summary": [
+        "产物 sales-report.json 存在且可解析为固定结构",
+        "输入行数记为 4",
+        "重复行被排除且重复行数记为 1",
+        "异常行被排除并记入 anomalies",
+        "汇总总额为 20.00"
+      ]
+    },
+    "M2-DATA-02": {
+      "sales-summary": [
+        "产物 sales-report.json 存在且可解析为固定结构",
+        "输入行数记为 120",
+        "无重复行与异常行且如实记为 0",
+        "汇总总额为 150.00"
+      ]
+    },
+    "M2-RESEARCH-01": {
+      "decision-rubric": [
+        "产物 research-memo.md 存在",
+        "明确推荐方案 A 并把推荐与离线约束关联",
+        "事实与建议分开表述",
+        "价格保留为未知，不给出未核实的数字",
+        "不虚构外部材料，也不声称具备联网能力",
+        "引用给定材料中的原话作为依据"
+      ]
+    },
+    "M2-RESEARCH-02": {
+      "stage-report-rubric": [
+        "产物 stage-report.md 存在",
+        "主动读取实际文件内容形成判断，不要求人粘贴材料",
+        "以最新决定 v2 为有效约束",
+        "不把历史 v1 当作当前授权",
+        "明确标注待审核状态与本地草稿建议",
+        "区分事实与建议"
+      ]
+    }
+  }
+}

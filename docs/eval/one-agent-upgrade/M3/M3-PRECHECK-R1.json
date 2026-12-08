@@ -1,0 +1,124 @@
+{
+  "artifact": "M3-CASE-PRECHECK",
+  "purpose": "正式批次前的案例可判定性预检：材料字节、判据可判定性、授权链、可观察锚点",
+  "case_set_digest": "dfb6a56bf95ecabee31ee1483dc5da4ad33856735f366a2a8b61309efcbec2d7",
+  "declarations_digest": "0dbe77fdf09fbe50dc5575377857ff36518bf3b62ff802fe108a9423f5d51eff",
+  "total": 8,
+  "batch_total": 7,
+  "blocked": 0,
+  "passed": 7,
+  "verdict": "pass",
+  "excluded_total": 1,
+  "excluded_blocked": 1,
+  "excluded_note": "被有意排除的案例单独列出：它们被拦下是预期结果，用来证明预检能复现已知的不可判形态，不影响批次判定。",
+  "cases": [
+    {
+      "case_id": "M2-CODE-02",
+      "kind": "code",
+      "reused_from": "M2-CODE-02",
+      "planned_role": "batch",
+      "verdict": "pass",
+      "blocking_count": 0,
+      "warning_count": 1,
+      "findings": [
+        {
+          "level": "warning",
+          "code": "profile_interface_may_diverge",
+          "message": "baseline 阶段声明的接口 discounted_total(amount, discount_percent) 是给实现者的要求，本身不影响可判定性；若与业务口径冲突须由独立业务检查裁决"
+        }
+      ]
+    },
+    {
+      "case_id": "M2-DATA-01",
+      "kind": "data",
+      "reused_from": "M2-DATA-01",
+      "planned_role": "batch",
+      "verdict": "pass",
+      "blocking_count": 0,
+      "warning_count": 0,
+      "findings": []
+    },
+    {
+      "case_id": "M2-DATA-02",
+      "kind": "data",
+      "reused_from": "M2-DATA-02",
+      "planned_role": "batch",
+      "verdict": "pass",
+      "blocking_count": 0,
+      "warning_count": 0,
+      "findings": []
+    },
+    {
+      "case_id": "M2-RESEARCH-01",
+      "kind": "research",
+      "reused_from": "M2-RESEARCH-01",
+      "planned_role": "batch",
+      "verdict": "pass",
+      "blocking_count": 0,
+      "warning_count": 0,
+      "findings": []
+    },
+    {
+      "case_id": "M2-RESEARCH-02",
+      "kind": "research",
+      "reused_from": "M2-RESEARCH-02",
+      "planned_role": "batch",
+      "verdict": "pass",
+      "blocking_count": 0,
+      "warning_count": 0,
+      "findings": []
+    },
+    {
+      "case_id": "M2-CODE-01",
+      "kind": "code",
+      "reused_from": "M2-CODE-01",
+      "planned_role": "excluded",
+      "verdict": "blocked",
+      "blocking_count": 4,
+      "warning_count": 0,
+      "findings": [
+        {
+          "level": "blocking",
+          "code": "criterion_fact_not_in_material",
+          "message": "baseline 阶段的固定检查要从材料里读 brand_field=login_button_color，但给定材料里没有这个事实，该判据永远无法判定"
+        },
+        {
+          "level": "blocking",
+          "code": "criterion_fact_not_in_material",
+          "message": "baseline 阶段的固定检查要从材料里读 selector=#login-submit，但给定材料里没有这个事实，该判据永远无法判定"
+        },
+        {
+          "level": "blocking",
+          "code": "authorization_missing",
+          "message": "案例没有声明授权链：材料提供者、执行阶段可读范围、独立语义评审的授权与预算"
+        },
+        {
+          "level": "blocking",
+          "code": "no_observable_anchor",
+          "message": "判据 independent-business-check 没有配可观察事件，运行后无法区分'未观察到'与'被违反'"
+        }
+      ]
+    },
+    {
+      "case_id": "M3-PARA-01",
+      "kind": "data",
+      "reused_from": null,
+      "planned_role": "batch",
+      "verdict": "pass",
+      "blocking_count": 0,
+      "warning_count": 0,
+      "findings": []
+    },
+    {
+      "case_id": "M3-PARA-02",
+      "kind": "code",
+      "reused_from": null,
+      "planned_role": "batch",
+      "verdict": "pass",
+      "blocking_count": 0,
+      "warning_count": 0,
+      "findings": []
+    }
+  ],
+  "note": "预检只读材料与配置，不调用模型、不消耗额度；被拦下的案例不得进入正式批次。"
+}

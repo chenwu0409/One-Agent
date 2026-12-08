@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "artifact": "M3-SPEND-LEDGER",
+  "purpose": "M3 评测的真实花费只追加台账（append-only）。总量一律以逐条累加为准，记录文件不覆盖。",
+  "frozen_at": "2026-12-08",
+  "ceiling_total_tokens": 1900000,
+  "opening_carried_tokens": 229428,
+  "opening_note": "本台账起始承接 M2 的承接额 229428（与 M2/P06-LEDGER.json 的 opening_carried_tokens 同源）。",
+  "opening_spent_tokens": 653261,
+  "opening_spent_note": "承接 M2 累计已支 653261（M2/P06-LEDGER.json 68 条 entries 逐条累加结果）。",
+  "available_tokens": 1017311,
+  "available_note": "可用 = 上限 1900000 - 承接 229428 - 已支 653261 = 1017311。",
+  "ceiling_note": "所有者 2026-12-08 批准：额度上限提到约 1900000，重复 1 次跑三方对比并留余量。",
+  "aggregation_note": "entries 只追加，不改写既有条目；总量以 entries 的 tokens 逐条累加为准。记录路径使用不可变序号，不用会被覆盖的同名文件。",
+  "budget_plan": {
+    "note": "以下为按 M3 评测协议冻结口径的预算分配；实际花费以 entries 为准，估算只用于事前核对。",
+    "case_count": 7,
+    "contrast_objects": 3,
+    "repeats": 1,
+    "formal_runs_planned": 21,
+    "supervision_sessions_planned": 21,
+    "estimated_formal_tokens": 336000,
+    "estimated_supervision_tokens": 350000,
+    "estimated_total": 686000,
+    "reserve": 331311,
+    "estimate_basis": "M2 第二轮 12 次正式运行 184631 token（均值约 15400/次）、第三轮 2 次 42947（均值约 21500/次）；M2 第二轮 12 次监督会话 200234 token（均值约 16700/次）。",
+    "contingency": "若预算允许，第二轮重复（N=2）只对关键案例补做，不整体翻倍。"
+  },
+  "entries": []
+}

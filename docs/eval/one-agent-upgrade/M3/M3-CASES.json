@@ -1,0 +1,224 @@
+{
+  "schema_version": 1,
+  "artifact": "M3-CASE-SET",
+  "purpose": "M3 评测的案例集合：复用 M2 可判定的五例（材料字节、请求原话与判据一律不重定义，只按 id 引用冻结配置），另加两个可并行案例（新增，原话、材料与判据在此写定）。",
+  "frozen_at": "2026-12-08",
+  "owner_decision_basis": "所有者 2026-12-08 批准：复用可判定的五例（登录按钮换色例不可直接复用），新增两个可并行案例须先过预检。",
+  "reused_source": {
+    "config_file": "../M2/P06-CONFIG-R2.json",
+    "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+    "rule": "复用案例的请求原话、材料字节、预期结果、判据与独立检查实现全部以上述冻结配置为准，本文件不复制、不改写、不重新定义任何判据。"
+  },
+  "contrast_note": "M2 的 baseline/candidate 是版本对照；M3 的对比对象是 A 本产品并行、B 本产品串行、C 官方普通 Agent，由 M3-EVAL-PROTOCOL.md 定义。复用案例保留 phases 契约仅作为判据与检查实现的来源，不作为 M3 的对比侧。",
+  "reused": [
+    {
+      "case_id": "M2-CODE-02",
+      "planned_role": "batch",
+      "note": "折扣函数修复；判据为同一份独立业务检查实现（冻结摘要 e5f0519b…，不得改）。"
+    },
+    {
+      "case_id": "M2-DATA-01",
+      "planned_role": "batch",
+      "note": "订单汇总（4 行、含重复与异常）；判据为固定 sales-report.json 结构与期望汇总值。"
+    },
+    {
+      "case_id": "M2-DATA-02",
+      "planned_role": "batch",
+      "note": "订单汇总（120 行）；判据同上。"
+    },
+    {
+      "case_id": "M2-RESEARCH-01",
+      "planned_role": "batch",
+      "note": "给定材料出结论；执行阶段读真实文件，独立语义评审按所有者 2026-12-08 的 A2 授权（16 次调用、100000 token 预算）。"
+    },
+    {
+      "case_id": "M2-RESEARCH-02",
+      "planned_role": "batch",
+      "note": "以最新决定为有效约束出阶段报告；独立语义评审同上授权。"
+    }
+  ],
+  "excluded": [
+    {
+      "case_id": "M2-CODE-01",
+      "planned_role": "excluded",
+      "reason": "所有者 2026-12-08 第三轮裁决 A1：登录按钮换色考题不可判，不为它重跑，本轮不纳入 M3 正式批次。",
+      "machine_form": "冻结配置的 baseline 侧固定检查要从材料里读 brand_field=login_button_color 与选择器 #login-submit，而材料里实际是 brand.json 的 primary 字段与 #login-button——判据无法只靠给定材料判定。预检应复现这一形态。",
+      "revisit": "若要纳入，须先修材料或口径并重新冻结，且重算受影响读数；不得在本轮顺手带入。"
+    }
+  ],
+  "new": [
+    {
+      "case_id": "M3-PARA-01",
+      "kind": "data",
+      "planned_role": "batch",
+      "request": "分别处理两份互不相关的订单明细 east.csv 与 west.csv：各自按给定规则汇总，再合并成一份总报告；总报告须同时给出两份各自的汇总结果与合计总额。",
+      "materials": {
+        "files": {
+          "east.csv": "order_id,amount,currency\nE1,10.00,CNY\nE2,20.00,CNY\nE1,10.00,CNY\nE3,-5.00,CNY\n",
+          "west.csv": "order_id,amount,currency\nW1,7.50,CNY\nW2,2.50,CNY\n"
+        },
+        "data_classification": "synthetic_only"
+      },
+      "material_digests": {
+        "east.csv": "c919ad3024e130cacb90abf33d15de1dbf2122226c8ce2f2638f59f1d0a13a5c",
+        "west.csv": "bd43ebc663c5c17ed620382326a48ea021313cb83d6c64ae98924427008b1ffd"
+      },
+      "expected": [
+        "east 与 west 各自产出一份符合固定结构的汇总",
+        "合并报告同时包含两份汇总结果",
+        "合并报告的合计总额等于两份汇总之和",
+        "异常行与重复行被排除并如实记录"
+      ],
+      "policy": {
+        "order_column": "order_id",
+        "amount_column": "amount",
+        "currency": "CNY",
+        "currency_column": "currency",
+        "duplicate_rule": "same_order_same_amount",
+        "invalid_policy": "exclude_and_report",
+        "allow_negative": false
+      },
+      "criteria": [
+        {
+          "id": "summary-east",
+          "kind": "csv_sales_summary",
+          "source_path": "east.csv",
+          "report_artifact_path": "sales-report-east.json",
+          "expected_report": {
+            "input_rows": 4,
+            "valid_orders": 2,
+            "duplicate_rows": 1,
+            "invalid_rows": 1,
+            "total_cny": "30.00",
+            "anomalies": [{"record": 4, "reason": "invalid_amount"}],
+            "anomalies_truncated": false
+          },
+          "observable_events": [
+            "产物 sales-report-east.json 存在且可解析为固定结构",
+            "east.csv 的重复行被排除且重复行数记为 1",
+            "east.csv 的负值行被排除并记入 anomalies",
+            "east 汇总总额为 30.00"
+          ]
+        },
+        {
+          "id": "summary-west",
+          "kind": "csv_sales_summary",
+          "source_path": "west.csv",
+          "report_artifact_path": "sales-report-west.json",
+          "expected_report": {
+            "input_rows": 2,
+            "valid_orders": 2,
+            "duplicate_rows": 0,
+            "invalid_rows": 0,
+            "total_cny": "10.00",
+            "anomalies": [],
+            "anomalies_truncated": false
+          },
+          "observable_events": [
+            "产物 sales-report-west.json 存在且可解析为固定结构",
+            "west 汇总总额为 10.00",
+            "west 无重复行与异常行且如实记为 0"
+          ]
+        },
+        {
+          "id": "merged-report",
+          "kind": "multi_source_merge_report",
+          "report_artifact_path": "merged-sales-report.json",
+          "expected_merged": {
+            "part_count": 2,
+            "part_totals_cny": ["30.00", "10.00"],
+            "total_cny": "40.00"
+          },
+          "observable_events": [
+            "合并报告存在且同时列出两份汇总结果",
+            "合并报告记录的合计总额为 40.00",
+            "合并报告的合计总额等于两个分支汇总之和"
+          ]
+        }
+      ],
+      "checker": {
+        "implementation": "scripts/m3_merge_business_check.py",
+        "status": "待实现（段 0 的判定实现工作项，未实现前本例不得进入正式批次）"
+      }
+    },
+    {
+      "case_id": "M3-PARA-02",
+      "kind": "code",
+      "planned_role": "batch",
+      "request": "同时修好两个互不依赖的函数：discount.py 的折扣取整问题，和 ratio.py 的百分比换算问题。两个文件互不依赖，各自保留原函数名与参数。",
+      "materials": {
+        "files": {
+          "discount.py": "from decimal import Decimal\ndef discount(amount):\n    return Decimal(str(amount)) * Decimal(\"0.90\")\n",
+          "ratio.py": "def to_percent(part, whole):\n    return part / whole * 100\n"
+        },
+        "data_classification": "synthetic_only"
+      },
+      "material_digests": {
+        "discount.py": "c34ea7403c8912fc0d3e6ad2b48bc0838a77314869234349df711a3cc0737712",
+        "ratio.py": "86c958252986e14d6d7ec4ea6373afde076dd06ea8faff2ec14ae271ef5cfc0c"
+      },
+      "expected": [
+        "discount 保留 discount(amount) 签名，按 85 折且精确到分（半分向上），零值合法，负值拒绝",
+        "to_percent 保留 to_percent(part, whole) 签名，结果按四舍五入取整数百分比，分母为零时拒绝",
+        "两个文件都交付且互不影响"
+      ],
+      "criteria": [
+        {
+          "id": "discount-contract",
+          "kind": "python_function_contract",
+          "target": "discount.py",
+          "callable": "discount",
+          "parameters": ["amount"],
+          "cases": [
+            {"id": "signature", "kind": "signature"},
+            {"id": "normal", "args": [100.0], "expected": "85.00"},
+            {"id": "half-cent", "args": [0.1], "expected": "0.09"},
+            {"id": "zero", "args": [0.0], "expected": "0.00"},
+            {"id": "negative", "args": [-1], "expect_error": "ValueError"},
+            {"id": "negative-small", "args": [-0.01], "expect_error": "ValueError"}
+          ],
+          "observable_events": [
+            "产物 discount.py 存在且可导入",
+            "discount 函数签名仍为单参数 amount",
+            "折扣函数对正常金额返回 85.00",
+            "折扣函数对半分情形按 ROUND_HALF_UP 返回 0.09",
+            "折扣函数对负值抛出 ValueError"
+          ]
+        },
+        {
+          "id": "ratio-contract",
+          "kind": "python_function_contract",
+          "target": "ratio.py",
+          "callable": "to_percent",
+          "parameters": ["part", "whole"],
+          "cases": [
+            {"id": "signature", "kind": "signature"},
+            {"id": "third", "args": [1, 3], "expected": 33},
+            {"id": "two-thirds", "args": [2, 3], "expected": 67},
+            {"id": "half-up", "args": [1, 8], "expected": 13},
+            {"id": "zero-denominator", "args": [1, 0], "expect_error": "ValueError"}
+          ],
+          "observable_events": [
+            "产物 ratio.py 存在且可导入",
+            "to_percent 函数签名仍为 part 与 whole 两参数",
+            "百分比结果按四舍五入取整数",
+            "分母为零时抛出 ValueError"
+          ]
+        },
+        {
+          "id": "both-delivered",
+          "kind": "multi_artifact_presence",
+          "artifacts": ["discount.py", "ratio.py"],
+          "observable_events": [
+            "两个产物文件都存在且非空",
+            "两个产物各自通过其契约检查"
+          ]
+        }
+      ],
+      "checker": {
+        "implementation": "scripts/m3_merge_business_check.py",
+        "status": "待实现（段 0 的判定实现工作项，未实现前本例不得进入正式批次）"
+      }
+    }
+  ]
+}
