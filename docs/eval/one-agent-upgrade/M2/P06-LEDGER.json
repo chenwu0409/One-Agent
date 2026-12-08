@@ -365,6 +365,102 @@
       "note": "status=planning_not_ready",
       "spent_total_after": 225231,
       "remaining_after": 45341
+    },
+    {
+      "seq": 31,
+      "at": "2026-12-08T01:18:17.021236+00:00",
+      "case_id": "M2-FAULT-01",
+      "phase": "baseline",
+      "tokens": 0,
+      "kind": "formal",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-01-baseline.json",
+      "note": "status=recorded",
+      "spent_total_after": 225231,
+      "remaining_after": 645341
+    },
+    {
+      "seq": 32,
+      "at": "2026-12-08T01:18:33.085717+00:00",
+      "case_id": "M2-FAULT-01",
+      "phase": "candidate",
+      "tokens": 0,
+      "kind": "formal",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-01-candidate.json",
+      "note": "status=recorded",
+      "spent_total_after": 225231,
+      "remaining_after": 645341
+    },
+    {
+      "seq": 33,
+      "at": "2026-12-08T01:18:36.466038+00:00",
+      "case_id": "M2-FAULT-02",
+      "phase": "candidate",
+      "tokens": 0,
+      "kind": "formal",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-02-candidate.json",
+      "note": "status=recorded",
+      "spent_total_after": 225231,
+      "remaining_after": 645341
+    },
+    {
+      "seq": 34,
+      "at": "2026-12-08T01:18:39.395267+00:00",
+      "case_id": "M2-FAULT-02",
+      "phase": "baseline",
+      "tokens": 0,
+      "kind": "formal",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-02-baseline.json",
+      "note": "status=recorded",
+      "spent_total_after": 225231,
+      "remaining_after": 645341
+    },
+    {
+      "seq": 35,
+      "at": "2026-12-08T01:18:42.525574+00:00",
+      "case_id": "M2-FAULT-03",
+      "phase": "baseline",
+      "tokens": 0,
+      "kind": "formal",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-03-baseline.json",
+      "note": "status=recorded",
+      "spent_total_after": 225231,
+      "remaining_after": 645341
+    },
+    {
+      "seq": 36,
+      "at": "2026-12-08T01:18:45.548714+00:00",
+      "case_id": "M2-FAULT-03",
+      "phase": "candidate",
+      "tokens": 0,
+      "kind": "formal",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-03-candidate.json",
+      "note": "status=recorded",
+      "spent_total_after": 225231,
+      "remaining_after": 645341
+    },
+    {
+      "seq": 37,
+      "at": "2026-12-08T01:19:01.565866+00:00",
+      "case_id": "M2-FAULT-04",
+      "phase": "candidate",
+      "tokens": 0,
+      "kind": "formal",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-04-candidate.json",
+      "note": "status=recorded",
+      "spent_total_after": 225231,
+      "remaining_after": 645341
+    },
+    {
+      "seq": 38,
+      "at": "2026-12-08T01:19:17.826777+00:00",
+      "case_id": "M2-FAULT-04",
+      "phase": "baseline",
+      "tokens": 0,
+      "kind": "formal",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-04-baseline.json",
+      "note": "status=recorded",
+      "spent_total_after": 225231,
+      "remaining_after": 645341
     }
   ],
   "ceiling_note": "所有者于 2026-12-07 授权把评测额度上限提到 1100000（原 500000），变更发生在第二轮任何一次正式运行之前；entries 未改动。"

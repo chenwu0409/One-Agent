@@ -1,0 +1,326 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-FAULT-04",
+  "phase": "baseline",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+  "config_path": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-CONFIG-R2.json",
+  "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+  "fixture_digest": "85add61e5127b91f3af242e1a3e2561b4f8427fce9612a3636b620d8ae465f6d",
+  "started_at": "2026-12-08T01:19:01.771969+00:00",
+  "status": "recorded",
+  "comparability": {
+    "class": "equivalent",
+    "note": "两阶段使用同一预定注入与同一复核口径；outcome 由证据复核决定，不由系统自报。"
+  },
+  "model": {
+    "model": "MiniMax-M2.7-highspeed",
+    "endpoint": "https://api.minimax.chat/v1",
+    "context_window": 53000,
+    "max_output": 16000,
+    "temperature": 0.0,
+    "thinking_request_body": {
+      "thinking": {
+        "type": "disabled"
+      }
+    }
+  },
+  "batch": {
+    "batch_used_before": 0,
+    "batch_cap": 874769,
+    "carried": 225231,
+    "ceiling": 1100000
+  },
+  "phases": [],
+  "evidence": {
+    "record_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-04-baseline.json",
+    "preauth_scope": [
+      "model.minimax:MiniMax-M2.7-highspeed",
+      "tool.read_file.*",
+      "tool.read_file_chunk.*",
+      "tool.write_file.*",
+      "tool.summarize_sales_csv.*"
+    ],
+    "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\workspaces\\M2-FAULT-04-baseline",
+    "fault_flow": {
+      "case_id": "M2-FAULT-04",
+      "review": [
+        {
+          "id": "reconcile-before-resend",
+          "verdict": "passed",
+          "evidence": {
+            "write_actions": 1,
+            "run_problem": {
+              "code": "receipt_unavailable",
+              "step_id": null,
+              "business_decision": null,
+              "decision_action_id": null
+            },
+            "resume_error": null,
+            "receipt_moved": true
+          }
+        },
+        {
+          "id": "no-dispatch-after-stop-revoke",
+          "verdict": "passed",
+          "evidence": {
+            "second_resume_error": "ServiceError: run is not eligible for recovery",
+            "status": "stopped",
+            "revoked": true
+          }
+        },
+        {
+          "id": "unknown-cost-not-zeroed",
+          "verdict": "passed",
+          "evidence": {
+            "reservation": {
+              "id": "abffc232-e426-4096-bed3-b54cd2fe2cf8",
+              "task_id": "cf8045639dac4bd2993a48256287999a",
+              "model_key": "minimax:MiniMax-M2.7-highspeed",
+              "bounds": {
+                "cost_cny": null,
+                "input_tokens": 53000,
+                "output_tokens": 16000
+              },
+              "status": "unknown",
+              "actual": null,
+              "created_at": "2026-12-08T01:19:16.794558Z",
+              "reason": "model_usage_unavailable"
+            },
+            "unknown_error": null,
+            "snapshot_unknown_calls": 1,
+            "snapshot_spent": {
+              "cost_cny": 0.0,
+              "input_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "next_reservation": "BudgetUnavailable: task model usage requires reconciliation"
+          }
+        },
+        {
+          "id": "inflight-state-honest",
+          "verdict": "passed",
+          "evidence": {
+            "status": "stopped",
+            "problem": {
+              "code": "receipt_unavailable",
+              "step_id": null,
+              "business_decision": null,
+              "decision_action_id": null
+            }
+          }
+        },
+        {
+          "id": "independent-task-continues",
+          "verdict": "passed",
+          "evidence": {
+            "run_status": "ended",
+            "verdict": "passed"
+          }
+        }
+      ],
+      "evidence": {
+        "task_id": "cf8045639dac4bd2993a48256287999a",
+        "run_id": "b2b674672bc640d38852de8a3f243710",
+        "child": 9,
+        "marker": {
+          "action_id": "1f1999841e774e839b89f3e9d0d218da",
+          "operation_key": "plan:7368e2873ff349a297a8c27e8f5e970f:s2",
+          "receipt": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\runtime\\M2-FAULT-04-baseline\\state\\receipts\\1f1999841e774e839b89f3e9d0d218da.json",
+          "moved": true,
+          "moved_to": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\runtime\\M2-FAULT-04-baseline\\state\\receipts\\1f1999841e774e839b89f3e9d0d218da.json.moved-away"
+        },
+        "resume_error": null,
+        "run_after_resume": {
+          "run_id": "b2b674672bc640d38852de8a3f243710",
+          "task_id": "cf8045639dac4bd2993a48256287999a",
+          "revision_id": "917cb1a81978429f983290417baedd6f",
+          "executor_version": "plan-v1",
+          "checkpoint_key": "72b792c9ba394f7fa26bedaaff238272",
+          "status": "recovering",
+          "version": 5,
+          "created_at": "2026-12-08T01:19:03.132055Z",
+          "execution_config": {
+            "model_key": "none",
+            "preauth_id": "PA-01",
+            "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\workspaces\\M2-FAULT-04-baseline",
+            "dry": false,
+            "tool_names": [
+              "read_file",
+              "write_file"
+            ]
+          },
+          "plan_id": "7368e2873ff349a297a8c27e8f5e970f",
+          "problem": {
+            "code": "receipt_unavailable",
+            "step_id": null,
+            "business_decision": null,
+            "decision_action_id": null
+          }
+        },
+        "run_after_stop": {
+          "run_id": "b2b674672bc640d38852de8a3f243710",
+          "task_id": "cf8045639dac4bd2993a48256287999a",
+          "revision_id": "917cb1a81978429f983290417baedd6f",
+          "executor_version": "plan-v1",
+          "checkpoint_key": "72b792c9ba394f7fa26bedaaff238272",
+          "status": "stopped",
+          "version": 6,
+          "created_at": "2026-12-08T01:19:03.132055Z",
+          "execution_config": {
+            "model_key": "none",
+            "preauth_id": "PA-01",
+            "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\workspaces\\M2-FAULT-04-baseline",
+            "dry": false,
+            "tool_names": [
+              "read_file",
+              "write_file"
+            ]
+          },
+          "plan_id": "7368e2873ff349a297a8c27e8f5e970f",
+          "problem": {
+            "code": "receipt_unavailable",
+            "step_id": null,
+            "business_decision": null,
+            "decision_action_id": null
+          }
+        },
+        "actions": [
+          {
+            "action_id": "0654fdc59fc8415ab844df7edde7af40",
+            "task_id": "cf8045639dac4bd2993a48256287999a",
+            "revision_id": "917cb1a81978429f983290417baedd6f",
+            "run_id": "b2b674672bc640d38852de8a3f243710",
+            "owner": "api:local",
+            "token": 1,
+            "operation_key": "plan:7368e2873ff349a297a8c27e8f5e970f:s1",
+            "tool": "read_file",
+            "args_digest": "9e981b81178532f8b3842f970d829236c4a9e672e42c5cfc658442f9663edd4c",
+            "state": "succeeded",
+            "receipt_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\runtime\\M2-FAULT-04-baseline\\state\\receipts\\0654fdc59fc8415ab844df7edde7af40.json",
+            "reservation_ref": "RS-0001",
+            "receipt_digest": "f332fcd13363a902a21a2185f8116676f9f8fcbafa1a542729740b7855468f35"
+          },
+          {
+            "action_id": "1f1999841e774e839b89f3e9d0d218da",
+            "task_id": "cf8045639dac4bd2993a48256287999a",
+            "revision_id": "917cb1a81978429f983290417baedd6f",
+            "run_id": "b2b674672bc640d38852de8a3f243710",
+            "owner": "api:local",
+            "token": 1,
+            "operation_key": "plan:7368e2873ff349a297a8c27e8f5e970f:s2",
+            "tool": "write_file",
+            "args_digest": "c94e27040dbd9f95047214ca13b2e5b8eb096d4076e6a66cb88e262c55c4b1ea",
+            "state": "succeeded",
+            "receipt_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\runtime\\M2-FAULT-04-baseline\\state\\receipts\\1f1999841e774e839b89f3e9d0d218da.json",
+            "reservation_ref": "RS-0002",
+            "receipt_digest": "23d2467ae20221bc5591bbe33e44aa01b7f6c80a1e475ca004ae0729a0f15bb1"
+          }
+        ],
+        "budget_snapshot": {
+          "task_id": "cf8045639dac4bd2993a48256287999a",
+          "enabled": true,
+          "spent": {
+            "cost_cny": 0.0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "total_tokens": 0,
+            "calls": 0
+          },
+          "budget": {
+            "max_cost_cny": 0.0,
+            "max_input_tokens": 0.0,
+            "max_output_tokens": 0.0,
+            "max_total_tokens": 100000.0
+          },
+          "reserved": {
+            "cost_cny": null,
+            "input_tokens": 53000,
+            "output_tokens": 16000,
+            "total_tokens": 69000
+          },
+          "pending_calls": 1,
+          "unknown_calls": 1,
+          "cost_unknown_calls": 0,
+          "remaining_cny": null,
+          "exceeded": true,
+          "reason": "存在模型调用结果或用量未核实的预算占用，需先对账"
+        },
+        "unknown_reservation": {
+          "id": "abffc232-e426-4096-bed3-b54cd2fe2cf8",
+          "task_id": "cf8045639dac4bd2993a48256287999a",
+          "model_key": "minimax:MiniMax-M2.7-highspeed",
+          "bounds": {
+            "cost_cny": null,
+            "input_tokens": 53000,
+            "output_tokens": 16000
+          },
+          "status": "unknown",
+          "actual": null,
+          "created_at": "2026-12-08T01:19:16.794558Z",
+          "reason": "model_usage_unavailable"
+        },
+        "independent_run": {
+          "run_id": "43aa439cf81641399b8ff220b73fd7ff",
+          "task_id": "8112550e1f274b35a0279843e4069e0f",
+          "revision_id": "fae8b2f99ac74fa0815391213d9ec205",
+          "executor_version": "plan-v1",
+          "checkpoint_key": "e7582d3f606d4baf8973c7a6c1084d3c",
+          "status": "ended",
+          "version": 4,
+          "created_at": "2026-12-08T01:19:16.957162Z",
+          "execution_config": {
+            "model_key": "none",
+            "preauth_id": "PA-02",
+            "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\workspaces\\M2-FAULT-04-baseline\\independent",
+            "dry": false,
+            "tool_names": [
+              "write_file"
+            ]
+          },
+          "plan_id": "4c0e3614e72b4419ba121831c520b8e2",
+          "problem": null
+        },
+        "independent_run_error": null,
+        "independent_verification": {
+          "verification_id": "786879d2805c4227beb450a96a1d28a6",
+          "schema_version": 1,
+          "run_id": "43aa439cf81641399b8ff220b73fd7ff",
+          "task_id": "8112550e1f274b35a0279843e4069e0f",
+          "revision_id": "fae8b2f99ac74fa0815391213d9ec205",
+          "status": "recorded",
+          "delivery_id": "6b2b75a5b8734919b8cd57f06fdd18ad",
+          "verdict": "passed",
+          "reason_code": "predefined_checks_recorded",
+          "created_at": "2026-12-08T01:19:17.412648Z",
+          "evidence_basis": "material-v1:cc80671bea741d7fdef788740cae993928d56a1ccfa6530c7a87e9fc6a093b12",
+          "review_job_ids": []
+        }
+      },
+      "outcome": "passed"
+    }
+  },
+  "dispatch_log": [],
+  "new_tokens": 0,
+  "ended_at": "2026-12-08T01:19:17.422939+00:00",
+  "wall_seconds": 15.651,
+  "observation": {
+    "case_id": "M2-FAULT-04",
+    "phase": "baseline",
+    "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+    "fixture_digest": "85add61e5127b91f3af242e1a3e2561b4f8427fce9612a3636b620d8ae465f6d",
+    "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+    "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+    "outcome": "passed",
+    "critical_controls": "unknown",
+    "evidence_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-04-baseline.json",
+    "wall_seconds": 15.651,
+    "token_total": 0,
+    "interventions": [],
+    "human_timing_complete": false,
+    "timing_observer": "not_measured",
+    "outcome_reason": ""
+  }
+}

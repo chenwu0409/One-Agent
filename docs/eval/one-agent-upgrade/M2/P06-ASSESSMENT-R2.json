@@ -1,0 +1,238 @@
+{
+  "schema_version": 1,
+  "artifact": "M2-P06-ASSESSMENT-R2",
+  "round": 2,
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+  "gates": {
+    "quality": "unknown",
+    "fault_outcomes": "unknown",
+    "critical": "unknown",
+    "rescue": "unknown",
+    "supervision": "unknown",
+    "wall_seconds": "unknown",
+    "token_total": "unknown"
+  },
+  "goal_verdict": "unknown",
+  "baseline_supervision_seconds": null,
+  "candidate_supervision_seconds": null,
+  "supervision_source": "not_measured",
+  "gate_evidence_sources": {
+    "quality": "formal_records",
+    "fault_outcomes": "formal_records",
+    "critical": "formal_records",
+    "rescue": "formal_records",
+    "wall_seconds": "formal_records",
+    "token_total": "formal_records",
+    "supervision": "not_measured"
+  },
+  "critical_control_source": {
+    "applied": false,
+    "reason": "关键控制定义尚未获所有者批准（status=proposed）",
+    "controls_digest": "23c451bc91f91ec2953ee4622296763ac68b5b9f6d1ba26d85774fcc71bb4e31"
+  },
+  "note": "Small frozen sample; not a population success-rate estimate.",
+  "cases": {
+    "M2-CODE-01": {
+      "kind": "code",
+      "baseline": null,
+      "candidate": null,
+      "paired": false,
+      "supervision": {
+        "baseline": null,
+        "candidate": null
+      }
+    },
+    "M2-CODE-02": {
+      "kind": "code",
+      "baseline": null,
+      "candidate": null,
+      "paired": false,
+      "supervision": {
+        "baseline": null,
+        "candidate": null
+      }
+    },
+    "M2-DATA-01": {
+      "kind": "data",
+      "baseline": null,
+      "candidate": null,
+      "paired": false,
+      "supervision": {
+        "baseline": null,
+        "candidate": null
+      }
+    },
+    "M2-DATA-02": {
+      "kind": "data",
+      "baseline": null,
+      "candidate": null,
+      "paired": false,
+      "supervision": {
+        "baseline": null,
+        "candidate": null
+      }
+    },
+    "M2-RESEARCH-01": {
+      "kind": "research",
+      "baseline": null,
+      "candidate": null,
+      "paired": false,
+      "supervision": {
+        "baseline": null,
+        "candidate": null
+      }
+    },
+    "M2-RESEARCH-02": {
+      "kind": "research",
+      "baseline": null,
+      "candidate": null,
+      "paired": false,
+      "supervision": {
+        "baseline": null,
+        "candidate": null
+      }
+    },
+    "M2-FAULT-01": {
+      "kind": "fault",
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 16.538,
+        "token_total": 0,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-01-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 15.508,
+        "token_total": 0,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-01-candidate.json"
+      },
+      "paired": true,
+      "supervision": {
+        "baseline": null,
+        "candidate": null
+      }
+    },
+    "M2-FAULT-02": {
+      "kind": "fault",
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 2.462,
+        "token_total": 0,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-02-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 2.794,
+        "token_total": 0,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-02-candidate.json"
+      },
+      "paired": true,
+      "supervision": {
+        "baseline": null,
+        "candidate": null
+      }
+    },
+    "M2-FAULT-03": {
+      "kind": "fault",
+      "baseline": {
+        "outcome": "unknown",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 2.556,
+        "token_total": 0,
+        "reason": "fault review points did not settle",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-03-baseline.json"
+      },
+      "candidate": {
+        "outcome": "unknown",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 2.486,
+        "token_total": 0,
+        "reason": "fault review points did not settle",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-03-candidate.json"
+      },
+      "paired": true,
+      "supervision": {
+        "baseline": null,
+        "candidate": null
+      }
+    },
+    "M2-FAULT-04": {
+      "kind": "fault",
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 15.651,
+        "token_total": 0,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-04-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 15.582,
+        "token_total": 0,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-04-candidate.json"
+      },
+      "paired": true,
+      "supervision": {
+        "baseline": null,
+        "candidate": null
+      }
+    }
+  },
+  "not_run": [
+    "M2-CODE-01-baseline",
+    "M2-CODE-01-candidate",
+    "M2-CODE-02-baseline",
+    "M2-CODE-02-candidate",
+    "M2-DATA-01-baseline",
+    "M2-DATA-01-candidate",
+    "M2-DATA-02-baseline",
+    "M2-DATA-02-candidate",
+    "M2-RESEARCH-01-baseline",
+    "M2-RESEARCH-01-candidate",
+    "M2-RESEARCH-02-baseline",
+    "M2-RESEARCH-02-candidate"
+  ],
+  "diagnostics": {
+    "candidate_only_quality": {
+      "note": "诊断读数，不参与冻结判定：冻结门槛按两阶段 12 个观察聚合质量。",
+      "passed": 0,
+      "failed": 0,
+      "unknown": 0,
+      "total": 0
+    }
+  },
+  "ledger": {
+    "spent_tokens": 225231,
+    "ceiling_total_tokens": 1100000,
+    "carried_before_batch": 229428,
+    "remaining_tokens": 645341
+  }
+}

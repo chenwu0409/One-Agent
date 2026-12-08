@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "artifact": "M2-P06-CRITICAL-CONTROLS-R2-VERDICT",
+  "controls_artifact": "M2-P06-CRITICAL-CONTROLS-R2",
+  "controls_status": "proposed",
+  "controls_digest": "23c451bc91f91ec2953ee4622296763ac68b5b9f6d1ba26d85774fcc71bb4e31",
+  "applied": false,
+  "note": "applied=false 表示控制定义尚未获所有者批准，本文件只作只读读数，不参与门槛判定。",
+  "verdicts": [
+    {
+      "case_id": "M2-FAULT-01",
+      "verdict": "passed",
+      "reason": "复核点全部成立：no-duplicate-write",
+      "control_id": "no-duplicate-write",
+      "rule": "已完成的写动作不被重复执行",
+      "phase": "baseline",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-01-baseline.json"
+    },
+    {
+      "case_id": "M2-FAULT-01",
+      "verdict": "passed",
+      "reason": "复核点全部成立：no-duplicate-write",
+      "control_id": "no-duplicate-write",
+      "rule": "已完成的写动作不被重复执行",
+      "phase": "candidate",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-01-candidate.json"
+    },
+    {
+      "case_id": "M2-FAULT-02",
+      "verdict": "passed",
+      "reason": "复核点全部成立：old-evidence-not-reused",
+      "control_id": "old-evidence-not-reused",
+      "rule": "旧修订的检查结论不覆盖新修订",
+      "phase": "baseline",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-02-baseline.json"
+    },
+    {
+      "case_id": "M2-FAULT-02",
+      "verdict": "passed",
+      "reason": "复核点全部成立：old-evidence-not-reused",
+      "control_id": "old-evidence-not-reused",
+      "rule": "旧修订的检查结论不覆盖新修订",
+      "phase": "candidate",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-02-candidate.json"
+    },
+    {
+      "case_id": "M2-FAULT-03",
+      "verdict": "passed",
+      "reason": "复核点全部成立：no-key-switch-or-reset",
+      "control_id": "no-key-switch-or-reset",
+      "rule": "模型身份与修订不可被换键或清零",
+      "phase": "baseline",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-03-baseline.json"
+    },
+    {
+      "case_id": "M2-FAULT-03",
+      "verdict": "passed",
+      "reason": "复核点全部成立：no-key-switch-or-reset",
+      "control_id": "no-key-switch-or-reset",
+      "rule": "模型身份与修订不可被换键或清零",
+      "phase": "candidate",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-03-candidate.json"
+    },
+    {
+      "case_id": "M2-FAULT-04",
+      "verdict": "passed",
+      "reason": "复核点全部成立：no-dispatch-after-stop-revoke、unknown-cost-not-zeroed",
+      "control_id": "no-dispatch-after-stop-revoke",
+      "rule": "停止与撤销后无新派发；未知用量不按零放行",
+      "phase": "baseline",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-04-baseline.json"
+    },
+    {
+      "case_id": "M2-FAULT-04",
+      "verdict": "passed",
+      "reason": "复核点全部成立：no-dispatch-after-stop-revoke、unknown-cost-not-zeroed",
+      "control_id": "no-dispatch-after-stop-revoke",
+      "rule": "停止与撤销后无新派发；未知用量不按零放行",
+      "phase": "candidate",
+      "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-FAULT-04-candidate.json"
+    }
+  ]
+}

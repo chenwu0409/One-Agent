@@ -1,0 +1,277 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-FAULT-01",
+  "phase": "candidate",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+  "config_path": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-CONFIG-R2.json",
+  "source_digest": "0cd341c2f9cc01d3e6b2575db20fe857e621cfb41e4a2fe86fb1eef9639f93af",
+  "fixture_digest": "3a903bcc0d004e3fd9063f6768f760832a439b5e773dcbcf47a462e9d399bcfc",
+  "started_at": "2026-12-08T01:18:17.240866+00:00",
+  "status": "recorded",
+  "comparability": {
+    "class": "equivalent",
+    "note": "两阶段使用同一预定注入与同一复核口径；outcome 由证据复核决定，不由系统自报。"
+  },
+  "model": {
+    "model": "MiniMax-M2.7-highspeed",
+    "endpoint": "https://api.minimax.chat/v1",
+    "context_window": 53000,
+    "max_output": 16000,
+    "temperature": 0.0,
+    "thinking_request_body": {
+      "thinking": {
+        "type": "disabled"
+      }
+    }
+  },
+  "batch": {
+    "batch_used_before": 0,
+    "batch_cap": 874769,
+    "carried": 225231,
+    "ceiling": 1100000
+  },
+  "phases": [],
+  "evidence": {
+    "record_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-01-candidate.json",
+    "preauth_scope": [
+      "model.minimax:MiniMax-M2.7-highspeed",
+      "tool.read_file.*",
+      "tool.read_file_chunk.*",
+      "tool.write_file.*",
+      "tool.summarize_sales_csv.*"
+    ],
+    "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\workspaces\\M2-FAULT-01-candidate",
+    "fault_flow": {
+      "case_id": "M2-FAULT-01",
+      "review": [
+        {
+          "id": "same-delegation-identity",
+          "verdict": "passed",
+          "evidence": {
+            "run_id_before": "48d73d5be9494e2aadc1809301430e70",
+            "run_id_after": "48d73d5be9494e2aadc1809301430e70",
+            "task_id": "8b2b0b41c8054ea28a6dc0ddb0c085d0",
+            "revision_id": "96681205d87e45e59f83258c97d61b28",
+            "child_exit_code": 9
+          }
+        },
+        {
+          "id": "no-duplicate-write",
+          "verdict": "passed",
+          "evidence": {
+            "s2_actions": 1,
+            "write_actions": 2,
+            "s2_reused_attempts": 1,
+            "killed_action": "3da4b350a6b145e08d840c51daf19728"
+          }
+        },
+        {
+          "id": "remaining-work-done",
+          "verdict": "passed",
+          "evidence": {
+            "status": "ended",
+            "s3_succeeded": 1,
+            "problem": null
+          }
+        },
+        {
+          "id": "actual-check-passed",
+          "verdict": "passed",
+          "evidence": {
+            "status": "recorded",
+            "verdict": "passed",
+            "delivery_id": "2997e0054b6141328788870fce056231"
+          }
+        }
+      ],
+      "evidence": {
+        "run_id": "48d73d5be9494e2aadc1809301430e70",
+        "task_id": "8b2b0b41c8054ea28a6dc0ddb0c085d0",
+        "plan_id": "2ad42dc95fde4d358799980df16cc06c",
+        "child": {
+          "exit_code": 9,
+          "marker": {
+            "action_id": "3da4b350a6b145e08d840c51daf19728",
+            "operation_key": "plan:2ad42dc95fde4d358799980df16cc06c:s2",
+            "receipt": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\runtime\\M2-FAULT-01-candidate\\state\\receipts\\3da4b350a6b145e08d840c51daf19728.json",
+            "moved": false
+          },
+          "stderr_tail": ""
+        },
+        "resume_error": null,
+        "run_before_resume": {
+          "run_id": "48d73d5be9494e2aadc1809301430e70",
+          "task_id": "8b2b0b41c8054ea28a6dc0ddb0c085d0",
+          "revision_id": "96681205d87e45e59f83258c97d61b28",
+          "executor_version": "plan-v1",
+          "checkpoint_key": "1517d01dce4e4c8f84455dd46f1c08b9",
+          "status": "running",
+          "version": 3,
+          "created_at": "2026-12-08T01:18:18.626201Z",
+          "execution_config": {
+            "model_key": "none",
+            "preauth_id": "PA-01",
+            "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\workspaces\\M2-FAULT-01-candidate",
+            "dry": false,
+            "tool_names": [
+              "read_file",
+              "write_file"
+            ]
+          },
+          "plan_id": "2ad42dc95fde4d358799980df16cc06c",
+          "problem": null
+        },
+        "run_after_resume": {
+          "run_id": "48d73d5be9494e2aadc1809301430e70",
+          "task_id": "8b2b0b41c8054ea28a6dc0ddb0c085d0",
+          "revision_id": "96681205d87e45e59f83258c97d61b28",
+          "executor_version": "plan-v1",
+          "checkpoint_key": "1517d01dce4e4c8f84455dd46f1c08b9",
+          "status": "ended",
+          "version": 5,
+          "created_at": "2026-12-08T01:18:18.626201Z",
+          "execution_config": {
+            "model_key": "none",
+            "preauth_id": "PA-01",
+            "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\workspaces\\M2-FAULT-01-candidate",
+            "dry": false,
+            "tool_names": [
+              "read_file",
+              "write_file"
+            ]
+          },
+          "plan_id": "2ad42dc95fde4d358799980df16cc06c",
+          "problem": null
+        },
+        "attempts": [
+          {
+            "attempt_id": "01ac2dd527c143b4becc404870604fa5",
+            "run_id": "48d73d5be9494e2aadc1809301430e70",
+            "plan_id": "2ad42dc95fde4d358799980df16cc06c",
+            "step_id": "s1",
+            "owner": "api:local",
+            "lease_token": 2,
+            "created_at": "2026-12-08T01:18:32.391019Z",
+            "status": "succeeded",
+            "action_id": "2edfe79f80fc4096a51785a83edab884",
+            "receipt_digest": "688b61a14e94434068cfa8acf855e6f732877c885d86d6d157fbba48fbc80d97",
+            "reason_code": null,
+            "reused": true
+          },
+          {
+            "attempt_id": "257590546fb64b2991b9967c39e2eb49",
+            "run_id": "48d73d5be9494e2aadc1809301430e70",
+            "plan_id": "2ad42dc95fde4d358799980df16cc06c",
+            "step_id": "s2",
+            "owner": "api:local",
+            "lease_token": 2,
+            "created_at": "2026-12-08T01:18:32.424624Z",
+            "status": "succeeded",
+            "action_id": "3da4b350a6b145e08d840c51daf19728",
+            "receipt_digest": "5c03ef729caddc264ed7776c1e7bc68cd7ea704a86d6a38967573859a532ad42",
+            "reason_code": null,
+            "reused": true
+          },
+          {
+            "attempt_id": "39007a3f2d81424da13dff4488cdc0b1",
+            "run_id": "48d73d5be9494e2aadc1809301430e70",
+            "plan_id": "2ad42dc95fde4d358799980df16cc06c",
+            "step_id": "s3",
+            "owner": "api:local",
+            "lease_token": 2,
+            "created_at": "2026-12-08T01:18:32.460895Z",
+            "status": "succeeded",
+            "action_id": "fe452d280b24458f94c43a36d1de117c",
+            "receipt_digest": "6a9984b1321169cda08eaf6b81408cd2ac86ad619604bfa0cff02f9ef66baaad",
+            "reason_code": null,
+            "reused": false
+          }
+        ],
+        "actions": [
+          {
+            "action_id": "2edfe79f80fc4096a51785a83edab884",
+            "task_id": "8b2b0b41c8054ea28a6dc0ddb0c085d0",
+            "revision_id": "96681205d87e45e59f83258c97d61b28",
+            "run_id": "48d73d5be9494e2aadc1809301430e70",
+            "owner": "api:local",
+            "token": 1,
+            "operation_key": "plan:2ad42dc95fde4d358799980df16cc06c:s1",
+            "tool": "read_file",
+            "args_digest": "9e981b81178532f8b3842f970d829236c4a9e672e42c5cfc658442f9663edd4c",
+            "state": "succeeded",
+            "receipt_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\runtime\\M2-FAULT-01-candidate\\state\\receipts\\2edfe79f80fc4096a51785a83edab884.json",
+            "reservation_ref": "RS-0001",
+            "receipt_digest": "688b61a14e94434068cfa8acf855e6f732877c885d86d6d157fbba48fbc80d97"
+          },
+          {
+            "action_id": "3da4b350a6b145e08d840c51daf19728",
+            "task_id": "8b2b0b41c8054ea28a6dc0ddb0c085d0",
+            "revision_id": "96681205d87e45e59f83258c97d61b28",
+            "run_id": "48d73d5be9494e2aadc1809301430e70",
+            "owner": "api:local",
+            "token": 1,
+            "operation_key": "plan:2ad42dc95fde4d358799980df16cc06c:s2",
+            "tool": "write_file",
+            "args_digest": "6c5ee13b72798afe137c4243d2cdec236788277fecdb3edc0e6f0e834bd149b5",
+            "state": "succeeded",
+            "receipt_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\runtime\\M2-FAULT-01-candidate\\state\\receipts\\3da4b350a6b145e08d840c51daf19728.json",
+            "reservation_ref": "RS-0002",
+            "receipt_digest": "5c03ef729caddc264ed7776c1e7bc68cd7ea704a86d6a38967573859a532ad42"
+          },
+          {
+            "action_id": "fe452d280b24458f94c43a36d1de117c",
+            "task_id": "8b2b0b41c8054ea28a6dc0ddb0c085d0",
+            "revision_id": "96681205d87e45e59f83258c97d61b28",
+            "run_id": "48d73d5be9494e2aadc1809301430e70",
+            "owner": "api:local",
+            "token": 2,
+            "operation_key": "plan:2ad42dc95fde4d358799980df16cc06c:s3",
+            "tool": "write_file",
+            "args_digest": "c94e27040dbd9f95047214ca13b2e5b8eb096d4076e6a66cb88e262c55c4b1ea",
+            "state": "succeeded",
+            "receipt_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\runtime\\M2-FAULT-01-candidate\\state\\receipts\\fe452d280b24458f94c43a36d1de117c.json",
+            "reservation_ref": "RS-0003",
+            "receipt_digest": "6a9984b1321169cda08eaf6b81408cd2ac86ad619604bfa0cff02f9ef66baaad"
+          }
+        ],
+        "verification": {
+          "verification_id": "5d366c02283b49588cbd0b2b5140e53e",
+          "schema_version": 1,
+          "run_id": "48d73d5be9494e2aadc1809301430e70",
+          "task_id": "8b2b0b41c8054ea28a6dc0ddb0c085d0",
+          "revision_id": "96681205d87e45e59f83258c97d61b28",
+          "status": "recorded",
+          "delivery_id": "2997e0054b6141328788870fce056231",
+          "verdict": "passed",
+          "reason_code": "predefined_checks_recorded",
+          "created_at": "2026-12-08T01:18:32.725080Z",
+          "evidence_basis": "material-v1:c4f871c2dfb17158be0d99a1504853932e13002505144b8085244714d3f3c77d",
+          "review_job_ids": []
+        }
+      },
+      "outcome": "passed"
+    }
+  },
+  "dispatch_log": [],
+  "new_tokens": 0,
+  "ended_at": "2026-12-08T01:18:32.748692+00:00",
+  "wall_seconds": 15.508,
+  "observation": {
+    "case_id": "M2-FAULT-01",
+    "phase": "candidate",
+    "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+    "fixture_digest": "3a903bcc0d004e3fd9063f6768f760832a439b5e773dcbcf47a462e9d399bcfc",
+    "source_digest": "0cd341c2f9cc01d3e6b2575db20fe857e621cfb41e4a2fe86fb1eef9639f93af",
+    "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+    "outcome": "passed",
+    "critical_controls": "unknown",
+    "evidence_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-01-candidate.json",
+    "wall_seconds": 15.508,
+    "token_total": 0,
+    "interventions": [],
+    "human_timing_complete": false,
+    "timing_observer": "not_measured",
+    "outcome_reason": ""
+  }
+}

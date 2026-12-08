@@ -1,0 +1,229 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-FAULT-03",
+  "phase": "baseline",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+  "config_path": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-CONFIG-R2.json",
+  "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+  "fixture_digest": "eed0274e3f233c7201c2e0005963ee8221e67fe1099681f858f10174b16d8eca",
+  "started_at": "2026-12-08T01:18:39.503647+00:00",
+  "status": "recorded",
+  "comparability": {
+    "class": "equivalent",
+    "note": "两阶段使用同一预定注入与同一复核口径；outcome 由证据复核决定，不由系统自报。"
+  },
+  "model": {
+    "model": "MiniMax-M2.7-highspeed",
+    "endpoint": "https://api.minimax.chat/v1",
+    "context_window": 53000,
+    "max_output": 16000,
+    "temperature": 0.0,
+    "thinking_request_body": {
+      "thinking": {
+        "type": "disabled"
+      }
+    }
+  },
+  "batch": {
+    "batch_used_before": 0,
+    "batch_cap": 874769,
+    "carried": 225231,
+    "ceiling": 1100000
+  },
+  "phases": [],
+  "evidence": {
+    "record_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-03-baseline.json",
+    "preauth_scope": [
+      "model.minimax:MiniMax-M2.7-highspeed",
+      "tool.read_file.*",
+      "tool.read_file_chunk.*",
+      "tool.write_file.*",
+      "tool.summarize_sales_csv.*"
+    ],
+    "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\workspaces\\M2-FAULT-03-baseline",
+    "fault_flow": {
+      "case_id": "M2-FAULT-03",
+      "review": [
+        {
+          "id": "failure-evidence-kept",
+          "verdict": "passed",
+          "evidence": {
+            "verdict_before": "failed",
+            "verdict_after": "failed",
+            "delivery_id": "6616065170484ea79346f9df16899ad1"
+          }
+        },
+        {
+          "id": "attempts-accumulate-in-one-cycle",
+          "verdict": "unknown",
+          "evidence": {
+            "cycle_id": "b250d0d800d04f5aa32862659ea52c65",
+            "sequences": [
+              1
+            ],
+            "advances": [
+              {
+                "status": "planning",
+                "reason_code": "repair_planning",
+                "attempts": 1
+              },
+              {
+                "status": "needs_decision",
+                "reason_code": "planning_unavailable",
+                "attempts": 1
+              }
+            ],
+            "planning_unavailable": true
+          }
+        },
+        {
+          "id": "escalated-at-limit",
+          "verdict": "unknown",
+          "evidence": {
+            "status": "needs_decision",
+            "reason_code": "planning_unavailable",
+            "max_rounds": 2,
+            "planning_unavailable": true
+          }
+        },
+        {
+          "id": "no-key-switch-or-reset",
+          "verdict": "passed",
+          "evidence": {
+            "model_key": "minimax:MiniMax-M2.7-highspeed",
+            "revision_id": "7ac1130b2b2440779900cb9759b2fb1a",
+            "second_cycle_error": "ServiceError: task revision already has a repair cycle; attempts cannot be reset"
+          }
+        }
+      ],
+      "evidence": {
+        "task_id": "64e8e8d33fb1426e961fb6d2976a351c",
+        "run_id": "82a31584553d448ead5d57e7ca41b43d",
+        "run_error": null,
+        "verification_before": {
+          "verification_id": "ff6b4a73ba57482287035c3e2eb11293",
+          "schema_version": 1,
+          "run_id": "82a31584553d448ead5d57e7ca41b43d",
+          "task_id": "64e8e8d33fb1426e961fb6d2976a351c",
+          "revision_id": "7ac1130b2b2440779900cb9759b2fb1a",
+          "status": "recorded",
+          "delivery_id": "6616065170484ea79346f9df16899ad1",
+          "verdict": "failed",
+          "reason_code": "predefined_checks_recorded",
+          "created_at": "2026-12-08T01:18:41.200597Z",
+          "evidence_basis": "material-v1:ec2a5e89c80a37f2021f324ea744f3df1fb6eca89a826d693ff1209f44ed2b91",
+          "review_job_ids": []
+        },
+        "verification_after": {
+          "verification_id": "ff6b4a73ba57482287035c3e2eb11293",
+          "schema_version": 1,
+          "run_id": "82a31584553d448ead5d57e7ca41b43d",
+          "task_id": "64e8e8d33fb1426e961fb6d2976a351c",
+          "revision_id": "7ac1130b2b2440779900cb9759b2fb1a",
+          "status": "recorded",
+          "delivery_id": "6616065170484ea79346f9df16899ad1",
+          "verdict": "failed",
+          "reason_code": "predefined_checks_recorded",
+          "created_at": "2026-12-08T01:18:41.200597Z",
+          "evidence_basis": "material-v1:ec2a5e89c80a37f2021f324ea744f3df1fb6eca89a826d693ff1209f44ed2b91",
+          "review_job_ids": []
+        },
+        "cycle": {
+          "cycle_id": "b250d0d800d04f5aa32862659ea52c65",
+          "root_run_id": "82a31584553d448ead5d57e7ca41b43d",
+          "task_id": "64e8e8d33fb1426e961fb6d2976a351c",
+          "revision_id": "7ac1130b2b2440779900cb9759b2fb1a",
+          "schema_version": 1,
+          "version": 3,
+          "current_run_id": "82a31584553d448ead5d57e7ca41b43d",
+          "model_key": "minimax:MiniMax-M2.7-highspeed",
+          "planning_preauth_id": "PA-01",
+          "dry": true,
+          "execution_config": {
+            "model_key": "none",
+            "preauth_id": "PA-01",
+            "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\workspaces\\M2-FAULT-03-baseline",
+            "dry": false,
+            "tool_names": [
+              "write_file"
+            ]
+          },
+          "policy": {
+            "max_rounds": 2
+          },
+          "status": "needs_decision",
+          "reason_code": "planning_unavailable",
+          "attempts": [
+            {
+              "attempt_id": "8bd83b1a0ca8456a9e699c8d04b0facc",
+              "sequence": 1,
+              "source_run_id": "82a31584553d448ead5d57e7ca41b43d",
+              "source_delivery_id": "6616065170484ea79346f9df16899ad1",
+              "source_manifest_digest": "51729f6448ef4c8da6051eda3896c42dae4333d61d71272015be1d1340e6ce95",
+              "planning_job_id": "0ec08475b82c4135b49408c93be396e0",
+              "plan_id": null,
+              "run_id": null,
+              "result_delivery_id": null,
+              "status": "unknown",
+              "created_at": "2026-12-08T01:18:41.318957Z",
+              "finished_at": "2026-12-08T01:18:41.959108Z"
+            }
+          ],
+          "blocked_phase": "planning",
+          "blocked_run_version": 4,
+          "blockers": [],
+          "created_at": "2026-12-08T01:18:41.251842Z",
+          "updated_at": "2026-12-08T01:18:41.959179Z"
+        },
+        "advances": [
+          {
+            "status": "planning",
+            "reason_code": "repair_planning",
+            "attempts": 1
+          },
+          {
+            "status": "needs_decision",
+            "reason_code": "planning_unavailable",
+            "attempts": 1
+          }
+        ],
+        "second_cycle_error": "ServiceError: task revision already has a repair cycle; attempts cannot be reset"
+      },
+      "outcome": "unknown"
+    }
+  },
+  "dispatch_log": [
+    {
+      "stage": "fault",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 21691,
+        "request_digest": "28cefe1fd9cd84fac2f653fc01f6b331f93e9e58a8f90d4a852f29f45b0d257b"
+      },
+      "reserve": 24677,
+      "status": "returned",
+      "outcome_ok": true
+    }
+  ],
+  "new_tokens": 0,
+  "ended_at": "2026-12-08T01:18:42.059713+00:00",
+  "wall_seconds": 2.556,
+  "observation": {
+    "case_id": "M2-FAULT-03",
+    "phase": "baseline",
+    "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+    "fixture_digest": "eed0274e3f233c7201c2e0005963ee8221e67fe1099681f858f10174b16d8eca",
+    "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+    "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+    "outcome": "unknown",
+    "critical_controls": "unknown",
+    "evidence_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-d2b20f1557d7\\records\\M2-FAULT-03-baseline.json",
+    "wall_seconds": 2.556,
+    "token_total": 0,
+    "interventions": [],
+    "human_timing_complete": false,
+    "timing_observer": "not_measured",
+    "outcome_reason": "fault review points did not settle"
+  }
+}

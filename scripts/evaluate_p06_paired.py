@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import sys
 import time
 import uuid
@@ -636,6 +637,23 @@ def main() -> int:
             record["evidence"]["written_files"] = sorted(
                 p.relative_to(workspace).as_posix() for p in workspace.rglob("*") if p.is_file()
                 and p.relative_to(workspace).as_posix() not in files)
+            if args.case.startswith("M2-RESEARCH"):
+                # 研究案例的关键控制："不引用给定材料之外的外部来源"。
+                # 判定所需的字节证据在运行时就固定进正式记录，判定阶段不再依赖文件系统。
+                artifact = record["evidence"].get("artifact_path")
+                allowed = "\n".join(str(value) for value in material.values())
+                urls: list[str] = []
+                if artifact:
+                    target = workspace / artifact
+                    if target.is_file():
+                        body = target.read_bytes()
+                        urls = [match.decode("utf-8", "replace")
+                                for match in re.findall(rb"https?://[^\s\"'<>)\]]+", body)]
+                record["evidence"]["artifact_external_sources"] = {
+                    "artifact": artifact,
+                    "urls": sorted(set(urls)),
+                    "foreign_urls": sorted({url for url in urls if url not in allowed}),
+                }
             if args.case.startswith("M2-CODE"):
                 # 业务判定由同一份独立业务检查给出（两阶段同一实现、同一口径）；
                 # 阶段自带的固定检查结论只作补充证据留在记录里。
