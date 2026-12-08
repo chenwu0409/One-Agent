@@ -97,20 +97,25 @@ class ResourceLocks:
 
 
 def run_lanes(lanes: Sequence[Lane], execute: Callable[[str], None], *,
-              stop: threading.Event | None = None) -> None:
+              stop: threading.Event | None = None, serial: bool = False) -> None:
     """并发跑各条车道；任何一条失败，其余立刻停下，并把失败抛给调用方。
 
     只有一条车道时按原样顺序执行（不额外开线程），这样"没有并行"的运行与
     之前的串行行为完全一致。
+
+    ``serial=True`` 是**同一份计划的强制串行执行**：车道一条接一条地跑，
+    车道内仍按计划顺序，步骤与产物完全相同，只是不再重叠。
+    它是协作收益的内部对照——变的只有"是否重叠"这一个变量。
     """
     lanes = tuple(lanes)
     if not lanes:
         return
-    if len(lanes) == 1:
-        for step_id in lanes[0].steps:
-            if stop is not None and stop.is_set():
-                return
-            execute(step_id)
+    if len(lanes) == 1 or serial:
+        for lane in lanes:
+            for step_id in lane.steps:
+                if stop is not None and stop.is_set():
+                    return
+                execute(step_id)
         return
     failures: list[BaseException] = []
 

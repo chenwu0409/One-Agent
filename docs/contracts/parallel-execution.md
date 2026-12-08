@@ -1,9 +1,12 @@
-# 并行分支与合并契约 v1
+# 并行分支与合并契约 v1.1
 
 G03/G06→S03/S06→W06→I05（为协作收益可证与控制面一致提供接缝）。产品层实现分三块：
 车道与子作用域（`tasks/parallel.py`）、合并规则与证据（`tasks/merge.py`）、
 计划里的分支与合并声明（`tasks/planning.py`、`tasks/planner.py`）。
 运行时（`tasks/orchestrator.py`）按车道派发，证据落 `tasks/store.py`。
+
+v1.1 新增第八节「强制串行对照」：`ExecuteRunRequest.execution_mode` 提供 `serial`，
+用**同一份计划**强制串行执行，作为协作收益的内部对照。v1.0 为段 2 交付版。
 
 ## 一、分支是车道，不是任务
 
@@ -81,9 +84,29 @@ G03/G06→S03/S06→W06→I05（为协作收益可证与控制面一致提供接
 合并产物形状与冻结的判定口径（`scripts/m3_merge_business_check.py`）一致：
 `parts` 按声明顺序排列，`total_cny` 是两位小数字符串。
 
-## 七、不在本契约内
+## 七、强制串行对照（v1.1）
 
-- 官方普通 Agent 的同口径对照（段 3，需所有者提供账号与调用方式，在此之前记未知）；
+`ExecuteRunRequest.execution_mode` 有两个取值，缺省 `parallel`：
+
+| 取值 | 含义 |
+|---|---|
+| `parallel`（缺省） | 常规方式：计划里声明的不同分支同时做，同分支内按序 |
+| `serial` | **同一份计划**强制串行：车道一条接一条地跑，车道内仍按计划顺序 |
+
+`serial` 的步骤、产物、判据与 `parallel` **完全相同**，变的只有"是否重叠"这一个变量。
+它是**协作收益的内部对照**：冻结评测协议要求"强制串行必须是同一份计划的一个真实可切分支"，
+不是把两次不同运行拿来比，因此这个开关是产品能力而不是评测脚本里的把戏。
+
+- 传参路径：`ExecuteRunRequest.execution_mode` → `service.execute_run` → `orchestrator.execute_plan`
+  → `parallel.run_lanes(serial=...)`；非法取值（如 `turbo`）在请求校验处拒绝（422）。
+- `serial` 下**不开线程**：所有步骤在同一个调用线程里顺序执行，因此不存在分支重叠。
+- 串行不改变控制面：授权复核、预算归属、取消传播、共享资源加锁、合并证据落库全都照旧生效。
+- 恢复与接续（`continue_plan`）同样接受 `execution_mode`，缺省 `parallel`，旧运行行为不变。
+
+## 八、不在本契约内
+
+- 官方普通 Agent 的同口径对照（段 3，对照对象已由所有者 2026-12-08 指定为 OpenCode，
+  口径见 [官方机制对比方案](../eval/one-agent-upgrade/M3/OFFICIAL-MECHANISM-COMPARISON.md) 第六节）；
 - 企业能力扩充与 MCP 入册桥（M5 阶段 A，按 M5-A-DESIGN 0.2 的边界排在 M3 之后）；
 - Web 工作台界面（M4 之后）、真实模型调用与额度消耗、部署与推送。
 

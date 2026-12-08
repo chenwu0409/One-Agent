@@ -69,6 +69,10 @@ class ExecuteRunRequest(Record):
     preauth_id: str = Field(min_length=1)
     model_key: str | None = Field(default=None, min_length=1)
     dry: bool = Field(default=False, strict=True)
+    #: 执行方式。``parallel``（缺省）是常规方式：计划里声明的不同分支同时做。
+    #: ``serial`` 用**同一份计划**强制串行执行——步骤与产物完全相同，只是不再重叠。
+    #: 它是协作收益的内部对照：变的只有"是否重叠"这一个变量。
+    execution_mode: Literal["parallel", "serial"] = "parallel"
 
 
 class CreatePlanRequest(Record):

@@ -520,7 +520,8 @@ def execute_run(run_id: str, request: ExecuteRunRequest, identity: Identity) -> 
             try:
                 return execute_plan(store, run_id, owner="api:" + identity.principal,
                     lease_seconds=float(limits().get("run_lease_seconds", 300)),
-                    workspace=_workspace(store, run.task_id, identity), preauth_id=request.preauth_id, dry=request.dry)
+                    workspace=_workspace(store, run.task_id, identity), preauth_id=request.preauth_id, dry=request.dry,
+                    execution_mode=request.execution_mode)
             except ExecutionBlocked as exc:
                 raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
         if run.executor_version not in {"legacy-v1", "langchain-v1"}:

@@ -67,15 +67,19 @@ def _context(store, run_id):
 
 
 def execute_plan(store: TaskStore, run_id: str, *, owner: str, lease_seconds: float,
-                 workspace: Path, preauth_id: str, dry: bool = False) -> Run:
+                 workspace: Path, preauth_id: str, dry: bool = False,
+                 execution_mode: str = "parallel") -> Run:
     _, plan, _, _ = _context(store, run_id)
     workspace = workspace.resolve()
     if not workspace.is_dir():
         raise ValueError("workspace must exist")
+    if execution_mode not in {"parallel", "serial"}:
+        raise ValueError("execution mode must be parallel or serial")
     store.configure_run(run_id, ExecutionConfig(model_key="none", preauth_id=preauth_id,
         workspace=str(workspace), dry=dry, tool_names=tuple(sorted({s.capability for s in plan.steps}))))
     lease = store.claim_run(run_id, owner, lease_seconds)
-    return continue_plan(store, lease, lease_seconds=lease_seconds, preauth_id=preauth_id)
+    return continue_plan(store, lease, lease_seconds=lease_seconds, preauth_id=preauth_id,
+                          execution_mode=execution_mode)
 
 
 def _receipt(store, action, *, allow_decision=False):
@@ -295,7 +299,8 @@ class _Execution:
         return bool(entry and entry[1])
 
 
-def continue_plan(store: TaskStore, lease: RunLease, *, lease_seconds: float, preauth_id: str) -> Run:
+def continue_plan(store: TaskStore, lease: RunLease, *, lease_seconds: float, preauth_id: str,
+                  execution_mode: str = "parallel") -> Run:
     run, plan, revision, registry = _context(store, lease.run_id)
     if run.execution_config is None:
         raise Conflict("run execution configuration is missing")
@@ -327,7 +332,8 @@ def continue_plan(store: TaskStore, lease: RunLease, *, lease_seconds: float, pr
                 # lane); different lanes run at the same time.
                 ready = set(readiness.ready)
                 lanes = plan_lanes([s for s in plan.steps if s.id in ready])
-                run_lanes(lanes, execution.execute_step, stop=stop)
+                run_lanes(lanes, execution.execute_step, stop=stop,
+                          serial=execution_mode == "serial")
             covered = {criterion for step in plan.steps if execution.statuses.get(step.id) == "succeeded"
                        for criterion in step.acceptance_ids}
             required = {f"criterion-{n}" for n in range(1, len(revision.criteria) + 1)}

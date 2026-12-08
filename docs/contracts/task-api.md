@@ -17,3 +17,5 @@ POST /v3/tasks/{task_id}/revisions：ReviseTaskRequest(client_request_id、expec
 消费者：任务客户端及后续UI。正例：重复创建只产生一个Task；修订后同请求重放返回同Revision。反例：同键不同title拒绝；其他租户不能读取；scope不足不能写；revision不属于task不可读。该接口不暴露通用SQL、状态直接写入、外部授权或模型成功状态。
 
 草案增量：GET /v3/intake-drafts/{draft_id}需read scope返回StoredDraft；POST /v3/intake-drafts/{draft_id}/confirm需run scope，输入ConfirmDraftRequest(title,client_request_id)，返回201 Task。来源及草案只在当前租户可见；未解决草案409，同草案重复确认按Intake契约处理。SDK同名get_intake_draft/confirm_intake_draft。暂不提供默认付费的公开“生成草案”接口；草案由可信调用方interpret后save_draft产生。确认仅创建委托，不开始执行。
+
+执行方式增量：POST /v3/runs/{run_id}/execute 的 ExecuteRunRequest 新增 execution_mode，可选 "parallel"（缺省）或 "serial"。parallel 是常规方式（计划里声明的不同分支同时做）；serial 用**同一份计划**强制串行（车道一条接一条、车道内仍按序），步骤与产物与 parallel 完全相同，只是不再重叠——它是协作收益的内部对照。非法取值在请求校验处拒绝（422）。该字段只对 plan-v1 生效，legacy-v1/langchain-v1 忽略它（其执行方式由执行器决定）。详见[并行分支与合并契约](parallel-execution.md) 第七节。

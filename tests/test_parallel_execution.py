@@ -16,6 +16,7 @@ import hashlib
 import importlib.util
 import json
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -140,6 +141,101 @@ def _attempts(store, run_id):
     from apcore.tasks.progress import latest_steps
 
     return latest_steps(store, run_id)
+
+
+# ------------------------------------------------------- 强制串行（内部对照）
+
+
+def _record_writes(monkeypatch):
+    """Replace write_file with a recorder: when each write happened, in which thread."""
+    from apcore import tools
+
+    original = tools.write_file
+    log: list[tuple[str, int, float, float]] = []
+
+    from langchain_core.tools import tool
+
+    @tool(args_schema=original.args_schema)
+    def recording_write_file(path: str, content: str, purpose: str = ""):
+        start = time.monotonic()
+        result = original.invoke({"path": path, "content": content, "purpose": purpose})
+        log.append((path, threading.get_ident(), start, time.monotonic()))
+        return result
+
+    recording_write_file.name = "write_file"
+    monkeypatch.setattr(tools, "write_file", recording_write_file)
+    return log
+
+
+def test_serial_mode_runs_the_same_plan_without_overlapping(tmp_path, monkeypatch):
+    """强制串行：同一份计划，步骤一个接一个做，不重叠。
+
+    这是协作收益的内部对照——变的只有"是否重叠"这一个变量。
+    """
+    log = _record_writes(monkeypatch)
+    store, _, run, workspace = make_plan(tmp_path, monkeypatch, [
+        write_step("east", branch="east", path="east.txt", content="东"),
+        write_step("west", branch="west", path="west.txt", content="西"),
+    ])
+    approval = grant("tool.write_file.*")
+    result = execute_plan(store, run.run_id, owner="worker", lease_seconds=60,
+                          workspace=workspace, preauth_id=approval.id,
+                          execution_mode="serial")
+    assert result.status == RunStatus.ENDED
+    assert sorted(path for path, _, _, _ in log) == ["east.txt", "west.txt"]
+    threads = {thread for _, thread, _, _ in log}
+    assert len(threads) == 1, "强制串行时步骤必须在同一个线程里顺序执行"
+    first = min(log, key=lambda item: item[2])
+    second = max(log, key=lambda item: item[2])
+    assert first[3] <= second[2], "强制串行时两个分支的写入不许重叠"
+
+
+def test_serial_mode_produces_the_same_artifacts_as_the_parallel_one(tmp_path, monkeypatch):
+    """同一份计划，两种执行方式，产物必须一模一样。"""
+    files = {"east.csv": EAST_CSV, "west.csv": WEST_CSV}
+
+    def run(workspace_name: str, mode: str) -> dict:
+        root = tmp_path / workspace_name
+        root.mkdir()
+        (root / "home").mkdir()
+        monkeypatch.setenv("AP_HOME", str(root / "home"))
+        store = TaskStore()
+        task = store.create_task("对照", RevisionSpec(request_text="并行处理并合并",
+                                                     objective="并行交付", criteria=("交付",)))
+        plan = store.create_plan(task.task_id, task.current_revision_id,
+                                 PlanProposal(rationale="并行处理后合并", steps=tuple([
+                                     summarize_step("sum-east", branch="east", source="east.csv",
+                                                    content=EAST_CSV),
+                                     summarize_step("sum-west", branch="west", source="west.csv",
+                                                    content=WEST_CSV),
+                                     merge_step("merge", parts=("sum-east", "sum-west"),
+                                                rule="sales_summary_total", path="merged.json",
+                                                depends_on=("sum-east", "sum-west"))])),
+                                 default_registry().keys())
+        run = store.create_run(task.task_id, task.current_revision_id, "plan-v1", plan_id=plan.plan_id)
+        workspace = root / "project"
+        workspace.mkdir()
+        for name, content in files.items():
+            (workspace / name).write_bytes(content.encode("utf-8"))
+        approval = grant("tool.summarize_sales_csv.*", "tool.merge_branch_outputs.*")
+        result = execute_plan(store, run.run_id, owner="worker", lease_seconds=60,
+                              workspace=workspace, preauth_id=approval.id, execution_mode=mode)
+        assert result.status == RunStatus.ENDED
+        merged = json.loads((workspace / "merged.json").read_text(encoding="utf-8"))
+        return merged
+
+    parallel = run("parallel", "parallel")
+    serial = run("serial", "serial")
+    assert parallel == serial
+
+
+def test_the_request_shape_only_accepts_the_two_execution_modes():
+    from apcore.tasks.api_models import ExecuteRunRequest
+
+    assert ExecuteRunRequest(preauth_id="x").execution_mode == "parallel"
+    assert ExecuteRunRequest(preauth_id="x", execution_mode="serial").execution_mode == "serial"
+    with pytest.raises(Exception):
+        ExecuteRunRequest(preauth_id="x", execution_mode="turbo")
 
 
 # ------------------------------------------------------------------ 合并结果
