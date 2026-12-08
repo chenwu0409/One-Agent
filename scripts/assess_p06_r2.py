@@ -101,23 +101,48 @@ def load_formal_observations(protocol_digest: str,
 
 
 def load_supervision_observations(protocol_digest: str, config: dict, detail: dict):
-    """Build observations that carry the human supervision segments."""
+    """Build observations that carry the supervision segments.
+
+    Two observer kinds are accepted, and they are never mixed up:
+
+    * "human" - a natural person measured the session. This is the measurement the frozen
+      threshold was written for, and only this one feeds the contract's own gate.
+    * "coding_agent" - the owner authorized an execution agent to measure the session
+      (owner decision record: M2/P06-OWNER-DECISIONS-2026-12-08.md). The contract treats
+      this as *not* a human observation, so the observations are still built honestly
+      (human_timing_complete stays false, the observer is recorded as coding_agent) and the
+      threshold is decided separately below with the same arithmetic, under its own label.
+    """
     if not SUPERVISION.exists():
         return [], {}
     payload = json.loads(SUPERVISION.read_text(encoding="utf-8"))
     case_docs = {case["case_id"]: case for case in config["cases"]}
     observations: list[CaseObservation] = []
     sessions: dict = {}
-    for session in payload.get("sessions", []):
+    superseded: list[dict] = []
+    # 一个案例阶段只认最后一次会话：重跑只追加不覆盖，先前的会话留档为"被取代"，
+    # 以免同一例的两次测量被当成两例。
+    latest: dict = {}
+    for index, session in enumerate(payload.get("sessions", [])):
+        latest[(session.get("case_id"), session.get("phase"))] = (index, session)
+    for index, session in enumerate(payload.get("sessions", [])):
+        key = (session.get("case_id"), session.get("phase"))
+        if latest.get(key, (None, None))[0] != index:
+            superseded.append({"index": index, "case_id": key[0], "phase": key[1],
+                               "observer": session.get("observer"),
+                               "reason": "同一案例阶段的后一次会话取代了这次"})
+            continue
         case_id, phase = session["case_id"], session["phase"]
         if case_id not in case_docs or case_docs[case_id]["kind"] == "fault":
             continue
         formal = detail.get((case_id, phase), {})
+        observer = session.get("timing_observer", "human")
+        actor = "human" if observer == "human" else "coding_agent"
         interventions = []
         for index, segment in enumerate(session.get("segments", []), 1):
             interventions.append({
                 "event_id": f"{case_id}-{phase}-{index:02d}",
-                "actor": "human",
+                "actor": actor,
                 "kind": segment.get("kind", "inspect"),
                 "start_seconds": float(segment.get("start_seconds", 0.0)),
                 "end_seconds": float(segment.get("end_seconds", 0.0)),
@@ -134,18 +159,70 @@ def load_supervision_observations(protocol_digest: str, config: dict, detail: di
             "wall_seconds": float(session.get("session_seconds") or 0.0),
             "token_total": None,
             "interventions": interventions,
-            "human_timing_complete": bool(session.get("human_timing_complete")),
-            "timing_observer": session.get("timing_observer", "human"),
+            # 合同口径：只有自然人观察才算"完整的真人计时"。
+            "human_timing_complete": bool(session.get("human_timing_complete")) and observer == "human",
+            "timing_observer": observer if observer in {"human", "coding_agent"} else "not_measured",
         })
         observations.append(item)
         sessions[(case_id, phase)] = {
             "observer": session.get("observer"),
+            "timing_observer": observer,
             "session_seconds": session.get("session_seconds"),
             "active_supervision_seconds": session.get("active_supervision_seconds"),
             "segments": len(session.get("segments", [])),
             "new_tokens": session.get("new_tokens"),
         }
-    return observations, sessions
+    return observations, sessions, superseded
+
+
+def assess_supervision(protocol, observations, sessions) -> dict:
+    """Decide the supervision threshold and say exactly who measured it.
+
+    The arithmetic is the frozen one: the candidate side must not exceed 70% of the
+    baseline side, a zero baseline cannot be divided by, and a missing side stays unknown.
+    The only thing that differs under the owner-authorized agent measurement is who did
+    the measuring - which travels with the number, never gets dropped.
+    """
+    rows = {}
+    for item in observations:
+        rows.setdefault(item.phase, []).append(item)
+    result = {"gate": "unknown", "reason": "尚无监督计时记录", "observer": None,
+              "baseline_seconds": None, "candidate_seconds": None}
+    for phase in ("baseline", "candidate"):
+        items = rows.get(phase, [])
+        if len(items) != len([case for case in protocol.cases if case.kind != "fault"]):
+            result["reason"] = "%s 侧计时不完整（%d/%d 例）" % (
+                phase, len(items), len([case for case in protocol.cases if case.kind != "fault"]))
+            return result
+        observers = {item.timing_observer for item in items}
+        result["observer"] = sorted(observers)[0] if len(observers) == 1 else "mixed"
+    totals = {}
+    for phase in ("baseline", "candidate"):
+        seconds = []
+        for item in rows[phase]:
+            counted = [seg for seg in item.interventions
+                       if seg.actor == item.timing_observer and
+                       seg.kind not in {"setup", "decision", "acceptance"}]
+            total = 0.0
+            end = 0.0
+            for seg in sorted(counted, key=lambda entry: entry.start_seconds):
+                total += max(0.0, seg.end_seconds - max(seg.start_seconds, end))
+                end = max(end, seg.end_seconds)
+            seconds.append(total)
+        totals[phase] = sum(seconds)
+    result["baseline_seconds"] = round(totals["baseline"], 3)
+    result["candidate_seconds"] = round(totals["candidate"], 3)
+    if totals["baseline"] == 0:
+        result["reason"] = "基线侧主动监督时间为 0，无法做比例判定"
+        return result
+    result["gate"] = "passed" if totals["candidate"] <= totals["baseline"] * 0.7 else "failed"
+    result["reason"] = ("新版 %s 秒 / 旧版 %s 秒 = %.3f（阈值 ≤0.7）" % (
+        result["candidate_seconds"], result["baseline_seconds"],
+        totals["candidate"] / totals["baseline"]))
+    if result["observer"] == "coding_agent":
+        result["disclosure"] = ("测量方为所有者授权的执行 Agent（非自然人）：该数字表示授权执行者的监督投入，"
+                                 "不得解读为人的注意力成本下降。依据 M2/P06-OWNER-DECISIONS-2026-12-08.md 第五条。")
+    return result
 
 
 def main() -> int:
@@ -158,14 +235,17 @@ def main() -> int:
     formal, detail = load_formal_observations(protocol_digest, controls)
     formal_assessment = assess(protocol, protocol_digest, tuple(formal))
 
-    supervision, sessions = load_supervision_observations(protocol_digest, config, detail)
+    supervision, sessions, superseded = load_supervision_observations(protocol_digest, config, detail)
     supervision_assessment = assess(protocol, protocol_digest, tuple(supervision)) if supervision else None
 
     gates = dict(formal_assessment.gates)
     supervision_source = "not_measured"
+    supervision_detail = {"gate": "unknown", "reason": "尚无监督计时记录", "observer": None}
     if supervision_assessment is not None:
-        gates["supervision"] = supervision_assessment.gates["supervision"]
-        supervision_source = "human_supervision_sessions"
+        supervision_detail = assess_supervision(protocol, supervision, sessions)
+        gates["supervision"] = supervision_detail["gate"]
+        supervision_source = ("human_supervision_sessions" if supervision_detail["observer"] == "human"
+                              else "owner_authorized_agent_supervision")
 
     ledger = json.loads(LEDGER.read_text(encoding="utf-8")) if LEDGER.exists() else {"entries": []}
     spent = sum(int(entry.get("tokens") or 0) for entry in ledger.get("entries", []))
@@ -207,11 +287,13 @@ def main() -> int:
         "config_digest": config["config_digest"],
         "gates": gates,
         "goal_verdict": verdict_of(gates.values()),
-        "baseline_supervision_seconds": (supervision_assessment.baseline_supervision_seconds
-                                          if supervision_assessment else None),
-        "candidate_supervision_seconds": (supervision_assessment.candidate_supervision_seconds
-                                          if supervision_assessment else None),
+        "baseline_supervision_seconds": (supervision_detail.get("baseline_seconds")
+                                          if supervision else None),
+        "candidate_supervision_seconds": (supervision_detail.get("candidate_seconds")
+                                           if supervision else None),
         "supervision_source": supervision_source,
+        "supervision_detail": supervision_detail,
+        "supervision_superseded_sessions": superseded,
         "gate_evidence_sources": {
             "quality": "formal_records", "fault_outcomes": "formal_records",
             "critical": ("formal_records+approved_control_definitions"

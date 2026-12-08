@@ -52,6 +52,8 @@ OUTPUT = M2 / "P06-SUPERVISION-R2.json"
 SCRATCH = Path(os.environ.get("P06_SUPERVISION_HOME",
                               Path(os.environ.get("TEMP", r"C:\Windows\Temp")))) / "p06-supervision"
 
+PENDING = SCRATCH / "pending-session.json"
+
 COUNTED_KINDS = ("inspect", "diagnose", "orchestrate", "rescue", "repeat_context", "edit_artifact")
 ALL_KINDS = COUNTED_KINDS + ("setup", "decision", "acceptance")
 
@@ -186,6 +188,23 @@ def session(args) -> int:
         else:
             print("  [手工模式] 请按上面的请求与核对要求，直接操作该版本的产品；"
                   "操作期间用计时段记录你的主动监督时间。")
+        if getattr(args, "defer_segments", False):
+            # 授权执行者模式：监督者自己在核对产物期间记录计时段，因此先把会话挂起，
+            # 由 note / finalize 两个子命令补齐分段与结论，脚本不替监督者填数。
+            PENDING.parent.mkdir(parents=True, exist_ok=True)
+            PENDING.write_text(json.dumps({
+                "case_id": case["case_id"], "phase": args.phase, "observer": args.observer,
+                "started_at": started_at, "session_start": t0,
+                "product_run_record": str(record_path) if record_path else None,
+                "product_run_status": record.get("status"),
+                "new_tokens": int(record.get("new_tokens") or 0),
+                "notes": args.notes, "markers": [],
+            }, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
+            print("  [授权执行者模式] 会话已挂起。核对产物期间用以下命令记录计时段：")
+            print("    python scripts/p06_supervision_timing.py note --kind inspect --state start")
+            print("    python scripts/p06_supervision_timing.py note --kind inspect --state end")
+            print("    python scripts/p06_supervision_timing.py finalize")
+            continue
         segments = capture_segments(t0)
         session_seconds = round(time.time() - t0, 3)
         counted = [item for item in segments if item["counted_as_active_supervision"]]
@@ -217,6 +236,80 @@ def session(args) -> int:
     return 0
 
 
+def note_marker(args) -> int:
+    """Record one supervision segment boundary for the suspended session.
+
+    The timestamp is the moment the supervisor actually declares the segment, so the
+    measured interval is the real work interval and nothing is filled in afterwards.
+    """
+    if not PENDING.exists():
+        print("没有挂起的会话：请先运行 session --defer-segments。")
+        return 2
+    pending = json.loads(PENDING.read_text(encoding="utf-8"))
+    pending.setdefault("markers", []).append({
+        "at": time.time(), "kind": args.kind, "state": args.state, "note": args.note,
+    })
+    PENDING.write_text(json.dumps(pending, ensure_ascii=False, indent=2),
+                       encoding="utf-8", newline="\n")
+    print("  已记录：%s %s @ %.3f" % (args.kind, args.state, pending["markers"][-1]["at"]))
+    return 0
+
+
+def finalize_pending() -> int:
+    """Close the suspended session: turn the recorded markers into the session entry."""
+    if not PENDING.exists():
+        print("没有挂起的会话。")
+        return 2
+    pending = json.loads(PENDING.read_text(encoding="utf-8"))
+    markers = pending.get("markers", [])
+    segments = []
+    open_marker = None
+    for marker in markers:
+        if marker["state"] == "start":
+            open_marker = marker
+        elif marker["state"] == "end" and open_marker is not None:
+            segments.append({
+                "kind": open_marker["kind"],
+                "start_seconds": round(open_marker["at"] - pending["session_start"], 3),
+                "end_seconds": round(marker["at"] - pending["session_start"], 3),
+                "counted_as_active_supervision": open_marker["kind"] in COUNTED_KINDS,
+            })
+            open_marker = None
+    last_at = max([marker["at"] for marker in markers], default=pending["session_start"])
+    session_seconds = round(last_at - pending["session_start"], 3)
+    counted = [item for item in segments if item["counted_as_active_supervision"]]
+    active_seconds = round(sum(item["end_seconds"] - item["start_seconds"] for item in counted), 3)
+    tokens = int(pending.get("new_tokens") or 0)
+    entry = {
+        "case_id": pending["case_id"], "phase": pending["phase"],
+        "observer": pending["observer"],
+        "timing_observer": "coding_agent",
+        "human_timing_complete": False,
+        "observer_note": ("所有者 2026-12-08 授权的执行 Agent 代为监督并计时；"
+                          "不是自然人观察，不得解读为人的注意力成本下降。"),
+        "started_at": pending["started_at"],
+        "session_seconds": session_seconds,
+        "active_supervision_seconds": active_seconds,
+        "segments": segments,
+        "auto_run": True,
+        "product_run_record": pending.get("product_run_record"),
+        "product_run_status": pending.get("product_run_status"),
+        "new_tokens": tokens,
+        "notes": pending.get("notes", ""),
+    }
+    append_session(entry)
+    if tokens:
+        ledger = p06_ledger.load()
+        p06_ledger.append(ledger, case_id=entry["case_id"], phase=entry["phase"], tokens=tokens,
+                          kind="supervision", record=str(entry["product_run_record"] or ""),
+                          note=f"授权执行者监督会话 status={entry['product_run_status']}")
+        p06_ledger.save(ledger)
+    PENDING.unlink()
+    print("  本例：会话 %.1fs，主动监督 %.1fs（%d 段），真实花费 %d token。已写入 %s"
+          % (session_seconds, active_seconds, len(segments), tokens, OUTPUT.name))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
@@ -227,8 +320,19 @@ def main() -> int:
     run.add_argument("--observer", required=True)
     run.add_argument("--auto-run", action="store_true",
                      help="由产品自动运行本例，人在旁边监督（不自动运行时为纯手工模式）")
+    run.add_argument("--defer-segments", action="store_true",
+                     help="授权执行者模式：运行后挂起会话，由 note/finalize 补齐计时段")
     run.add_argument("--notes", default="")
+    note = sub.add_parser("note")
+    note.add_argument("--kind", required=True, choices=list(ALL_KINDS))
+    note.add_argument("--state", required=True, choices=["start", "end"])
+    note.add_argument("--note", default="")
+    sub.add_parser("finalize")
     args = parser.parse_args()
+    if args.command == "note":
+        return note_marker(args)
+    if args.command == "finalize":
+        return finalize_pending()
     if args.command == "list":
         encoding_hint()
         for case in normal_cases(load_config()):

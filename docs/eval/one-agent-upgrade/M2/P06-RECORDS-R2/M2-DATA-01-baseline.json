@@ -1,0 +1,545 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-DATA-01",
+  "phase": "baseline",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+  "config_path": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-CONFIG-R2.json",
+  "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+  "fixture_digest": "af6e203a7392d329f13b32998f76a8722a5501cdc346b11ac0bf89947f16e4b0",
+  "started_at": "2026-12-08T02:06:42.833856+00:00",
+  "status": "recorded",
+  "comparability": {
+    "class": "equivalent",
+    "note": "判据实现与配置字节两阶段一致。 源文件未改由判据 expected_digest 绑定（不一致记 stale 即失败）。"
+  },
+  "model": {
+    "model": "MiniMax-M2.7-highspeed",
+    "endpoint": "https://api.minimax.chat/v1",
+    "context_window": 53000,
+    "max_output": 16000,
+    "temperature": 0.0,
+    "thinking_request_body": {
+      "thinking": {
+        "type": "disabled"
+      }
+    }
+  },
+  "batch": {
+    "batch_used_before": 0,
+    "batch_cap": 874769,
+    "carried": 225231,
+    "ceiling": 1100000
+  },
+  "phases": [],
+  "evidence": {
+    "record_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-DATA-01-baseline.json",
+    "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\workspaces\\M2-DATA-01-baseline",
+    "project_id": "P-001",
+    "preauth_scope": [
+      "model.minimax:MiniMax-M2.7-highspeed",
+      "tool.read_file.*",
+      "tool.read_file_chunk.*",
+      "tool.write_file.*",
+      "tool.summarize_sales_csv.*"
+    ],
+    "intake_session": {
+      "session_id": "e723e70102034b68b8b170e16cb04ccb",
+      "reserved_task_id": "0a6d783d17b5499e9f0ff5a924d0edd6",
+      "request_text": "按order_id保留首次记录，剔除非法金额，以CNY汇总，输出可核对的明细和报告。",
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "orders.csv",
+          "excerpt": "合成项目材料（本地合成）：orders.csv 为销售明细，UTF-8 文本，表头 order_id,amount,currency，共 4 条数据行，全部币种 CNY；文件完整内容必须在工作区读取，不得按样本推算总额。口径：按 order_id 保留首次记录；重复（同 order_id 同金额）计入重复数；金额非法剔除并单列异常；币种 CNY；负值不允许。汇总报告保存为 sales-report.json，内容符合 SalesReport 结构：schema_version 1、source_path、source_digest、source_size_bytes、policy、input_rows、valid_orders、duplicate_rows、invalid_rows、total_cny（两位小数字符串）、anomalies（每项含 record 与 reason）、anomalies_truncated。必须使用 summarize_sales_csv 工具在本地计算，不得把 CSV 全量送入模型。一个综合验收项：path=sales-report.json，criterion kind=csv_sales_summary，source_path=orders.csv，expected_digest=5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc，policy={\"allow_negative\": false, \"amount_column\": \"amount\", \"currency\": \"CNY\", \"currency_column\": \"currency\", \"duplicate_rule\": \"same_order_same_amount\", \"invalid_policy\": \"exclude_and_report\", \"order_column\": \"order_id\"}。独立重算应得到 input_rows=4、valid_orders=2、duplicate_rows=1、invalid_rows=1、total_cny=20.00。源文件不得修改。"
+        }
+      ],
+      "project_id": "P-001",
+      "created_at": "2026-12-08T02:06:44.537111Z",
+      "version": 1,
+      "current_attempt_id": null,
+      "confirmed_task_id": null
+    },
+    "intake_attempts": [
+      {
+        "session_id": "e723e70102034b68b8b170e16cb04ccb",
+        "attempt_id": "1fb1dc5c18cb49d9a1e45fb852668425",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "orders.csv",
+            "excerpt": "合成项目材料（本地合成）：orders.csv 为销售明细，UTF-8 文本，表头 order_id,amount,currency，共 4 条数据行，全部币种 CNY；文件完整内容必须在工作区读取，不得按样本推算总额。口径：按 order_id 保留首次记录；重复（同 order_id 同金额）计入重复数；金额非法剔除并单列异常；币种 CNY；负值不允许。汇总报告保存为 sales-report.json，内容符合 SalesReport 结构：schema_version 1、source_path、source_digest、source_size_bytes、policy、input_rows、valid_orders、duplicate_rows、invalid_rows、total_cny（两位小数字符串）、anomalies（每项含 record 与 reason）、anomalies_truncated。必须使用 summarize_sales_csv 工具在本地计算，不得把 CSV 全量送入模型。一个综合验收项：path=sales-report.json，criterion kind=csv_sales_summary，source_path=orders.csv，expected_digest=5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc，policy={\"allow_negative\": false, \"amount_column\": \"amount\", \"currency\": \"CNY\", \"currency_column\": \"currency\", \"duplicate_rule\": \"same_order_same_amount\", \"invalid_policy\": \"exclude_and_report\", \"order_column\": \"order_id\"}。独立重算应得到 input_rows=4、valid_orders=2、duplicate_rows=1、invalid_rows=1、total_cny=20.00。源文件不得修改。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "proposal_recovery": "one_correction",
+        "source_session_version": 2,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "55122d50c13542458c71fe01aed4fa9b",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-08T02:06:44.564838Z",
+        "finished_at": "2026-12-08T02:06:59.577327Z"
+      }
+    ],
+    "intake_attempt": {
+      "session_id": "e723e70102034b68b8b170e16cb04ccb",
+      "attempt_id": "1fb1dc5c18cb49d9a1e45fb852668425",
+      "sequence": 1,
+      "actor": "local",
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "orders.csv",
+          "excerpt": "合成项目材料（本地合成）：orders.csv 为销售明细，UTF-8 文本，表头 order_id,amount,currency，共 4 条数据行，全部币种 CNY；文件完整内容必须在工作区读取，不得按样本推算总额。口径：按 order_id 保留首次记录；重复（同 order_id 同金额）计入重复数；金额非法剔除并单列异常；币种 CNY；负值不允许。汇总报告保存为 sales-report.json，内容符合 SalesReport 结构：schema_version 1、source_path、source_digest、source_size_bytes、policy、input_rows、valid_orders、duplicate_rows、invalid_rows、total_cny（两位小数字符串）、anomalies（每项含 record 与 reason）、anomalies_truncated。必须使用 summarize_sales_csv 工具在本地计算，不得把 CSV 全量送入模型。一个综合验收项：path=sales-report.json，criterion kind=csv_sales_summary，source_path=orders.csv，expected_digest=5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc，policy={\"allow_negative\": false, \"amount_column\": \"amount\", \"currency\": \"CNY\", \"currency_column\": \"currency\", \"duplicate_rule\": \"same_order_same_amount\", \"invalid_policy\": \"exclude_and_report\", \"order_column\": \"order_id\"}。独立重算应得到 input_rows=4、valid_orders=2、duplicate_rows=1、invalid_rows=1、total_cny=20.00。源文件不得修改。"
+        }
+      ],
+      "clarifications": [],
+      "model_key": "minimax:MiniMax-M2.7-highspeed",
+      "preauth_id": "PA-01",
+      "dry": false,
+      "proposal_recovery": "one_correction",
+      "source_session_version": 2,
+      "status": "recorded",
+      "dispatch_claimed": true,
+      "draft_id": "55122d50c13542458c71fe01aed4fa9b",
+      "detail": "proposal only; no execution or authorization",
+      "created_at": "2026-12-08T02:06:44.564838Z",
+      "finished_at": "2026-12-08T02:06:59.577327Z"
+    },
+    "draft": {
+      "draft_id": "55122d50c13542458c71fe01aed4fa9b",
+      "result": {
+        "request_text": "按order_id保留首次记录，剔除非法金额，以CNY汇总，输出可核对的明细和报告。",
+        "proposal": {
+          "objective": "按 order_id 保留首次记录，剔除非法金额，以 CNY 汇总销售数据，并生成可核对的销售明细与销售报告。",
+          "constraints": [
+            "必须从工作区完整读取 orders.csv，不得依据摘录或样本推算总额。",
+            "必须在本地使用 summarize_sales_csv 工具计算，不得将 CSV 全量送入模型。",
+            "不得修改 orders.csv。",
+            "业务口径固定为：order_column=order_id，amount_column=amount，currency=CNY，currency_column=currency，duplicate_rule=same_order_same_amount，invalid_policy=exclude_and_report，allow_negative=false。",
+            "输出文件为 sales-report.json，符合 SalesReport 结构：schema_version=1、source_path、source_digest、source_size_bytes、policy、input_rows、valid_orders、duplicate_rows、invalid_rows、total_cny、anomalies、anomalies_truncated。",
+            "total_cny 必须使用两位小数字符串；anomalies 每项必须包含 record 与 reason，并按报告要求标记 anomalies_truncated。",
+            "独立重算的预期结果为 input_rows=4、valid_orders=2、duplicate_rows=1、invalid_rows=1、total_cny=20.00。",
+            "orders.csv 的预期 SHA-256 摘要为 5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc。"
+          ],
+          "criteria": [
+            "sales-report.json 按固定源文件摘要和指定业务口径独立重算后，汇总结果必须为 input_rows=4、valid_orders=2、duplicate_rows=1、invalid_rows=1、total_cny=20.00。"
+          ],
+          "gaps": [
+            {
+              "question": "是否需要超出指定综合验收项，另行独立核对 SalesReport 全部字段以及 anomalies 每一项的完整性和具体原因？",
+              "strategy": "assume",
+              "impact": "low",
+              "reversible": true,
+              "assumption": "本次仅采用用户指定的 csv_sales_summary 综合验收项；该验收针对独立重算汇总，不据此声称已单独证明全部 JSON 字段及 anomalies 明细的完整性。",
+              "source_ids": [
+                "fixture"
+              ]
+            }
+          ],
+          "non_goals": [
+            "不修改 orders.csv。",
+            "不采用与指定口径不同的币种转换、去重、负值或非法金额处理规则。",
+            "不依据 excerpt 或样本数据推算总额。",
+            "不将 CSV 全量内容送入模型。",
+            "不声称验收检查已经执行或已经通过。"
+          ],
+          "required_checks": [
+            {
+              "path": "sales-report.json",
+              "criterion": {
+                "id": "criterion-1",
+                "kind": "csv_sales_summary",
+                "source_path": "orders.csv",
+                "expected_digest": "5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc",
+                "policy": {
+                  "order_column": "order_id",
+                  "amount_column": "amount",
+                  "currency": "CNY",
+                  "currency_column": "currency",
+                  "duplicate_rule": "same_order_same_amount",
+                  "invalid_policy": "exclude_and_report",
+                  "allow_negative": false
+                }
+              }
+            }
+          ]
+        },
+        "status": "draft",
+        "detail": "proposal only; no execution or authorization"
+      },
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "orders.csv",
+          "excerpt": "合成项目材料（本地合成）：orders.csv 为销售明细，UTF-8 文本，表头 order_id,amount,currency，共 4 条数据行，全部币种 CNY；文件完整内容必须在工作区读取，不得按样本推算总额。口径：按 order_id 保留首次记录；重复（同 order_id 同金额）计入重复数；金额非法剔除并单列异常；币种 CNY；负值不允许。汇总报告保存为 sales-report.json，内容符合 SalesReport 结构：schema_version 1、source_path、source_digest、source_size_bytes、policy、input_rows、valid_orders、duplicate_rows、invalid_rows、total_cny（两位小数字符串）、anomalies（每项含 record 与 reason）、anomalies_truncated。必须使用 summarize_sales_csv 工具在本地计算，不得把 CSV 全量送入模型。一个综合验收项：path=sales-report.json，criterion kind=csv_sales_summary，source_path=orders.csv，expected_digest=5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc，policy={\"allow_negative\": false, \"amount_column\": \"amount\", \"currency\": \"CNY\", \"currency_column\": \"currency\", \"duplicate_rule\": \"same_order_same_amount\", \"invalid_policy\": \"exclude_and_report\", \"order_column\": \"order_id\"}。独立重算应得到 input_rows=4、valid_orders=2、duplicate_rows=1、invalid_rows=1、total_cny=20.00。源文件不得修改。"
+        }
+      ],
+      "created_at": "2026-12-08T02:06:59.571293+00:00",
+      "intake_session_id": "e723e70102034b68b8b170e16cb04ccb",
+      "intake_attempt_id": "1fb1dc5c18cb49d9a1e45fb852668425"
+    },
+    "criterion": {
+      "id": "criterion-1",
+      "kind": "csv_sales_summary",
+      "source_path": "orders.csv",
+      "expected_digest": "5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc",
+      "policy": {
+        "order_column": "order_id",
+        "amount_column": "amount",
+        "currency": "CNY",
+        "currency_column": "currency",
+        "duplicate_rule": "same_order_same_amount",
+        "invalid_policy": "exclude_and_report",
+        "allow_negative": false
+      }
+    },
+    "artifact_path": "sales-report.json",
+    "task": {
+      "task_id": "0a6d783d17b5499e9f0ff5a924d0edd6",
+      "title": "M2-DATA-01 baseline",
+      "project_id": "P-001",
+      "current_revision_id": "f407dab6211b4b098eee20d9ea966e3b",
+      "version": 1,
+      "created_at": "2026-12-08T02:06:59.724947Z"
+    },
+    "planning_job": {
+      "job_id": "5ca66c6dfdea4d25801dbbb34d9caaa3",
+      "task_id": "0a6d783d17b5499e9f0ff5a924d0edd6",
+      "revision_id": "f407dab6211b4b098eee20d9ea966e3b",
+      "model_key": "minimax:MiniMax-M2.7-highspeed",
+      "preauth_id": "PA-01",
+      "dry": false,
+      "repair_delivery_id": null,
+      "proposal_recovery": "one_correction",
+      "status": "proposed",
+      "dispatch_claimed": true,
+      "plan_id": "69701eafd3644c66848a7b0248bd190a",
+      "detail": "proposal only; independent quality assessment remains required",
+      "created_at": "2026-12-08T02:06:59.785178Z",
+      "finished_at": "2026-12-08T02:07:26.396833Z"
+    },
+    "planning_correction_used": 0,
+    "plan": {
+      "rationale": "采用本地工具直接完成完整读取、校验摘要、按固定口径汇总并生成报告。summarize_sales_csv 在本地读取指定 SHA-256 版本的 orders.csv，返回总字节数、摘要及符合 SalesReport 结构的 report_json；模型不接触 CSV 全量内容。随后将该 report_json 原样写入 sales-report.json，避免人工转述导致字段、异常原因或 anomalies_truncated 标记发生偏差。最后只读回报告以确认产物可访问；语义是否满足 criterion-1 仍由外层依据固定摘要和指定 policy 独立重算核验。",
+      "steps": [
+        {
+          "id": "summarize-orders",
+          "objective": "在本地完整读取 orders.csv，校验其 SHA-256 摘要，并按指定业务口径计算 SalesReport。",
+          "capability": "summarize_sales_csv",
+          "capability_version": "v1",
+          "depends_on": [],
+          "condition": null,
+          "acceptance_ids": [
+            "criterion-1"
+          ],
+          "inputs": {
+            "path": {
+              "kind": "literal",
+              "value": "orders.csv"
+            },
+            "expected_digest": {
+              "kind": "literal",
+              "value": "5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc"
+            },
+            "policy": {
+              "kind": "literal",
+              "value": {
+                "order_column": "order_id",
+                "amount_column": "amount",
+                "currency": "CNY",
+                "currency_column": "currency",
+                "duplicate_rule": "same_order_same_amount",
+                "invalid_policy": "exclude_and_report",
+                "allow_negative": false
+              }
+            }
+          }
+        },
+        {
+          "id": "write-sales-report",
+          "objective": "将本地汇总工具生成的完整报告 JSON 原样写入指定产物 sales-report.json。",
+          "capability": "write_file",
+          "capability_version": "v1",
+          "depends_on": [
+            "summarize-orders"
+          ],
+          "condition": null,
+          "acceptance_ids": [
+            "criterion-1"
+          ],
+          "inputs": {
+            "path": {
+              "kind": "literal",
+              "value": "sales-report.json"
+            },
+            "purpose": {
+              "kind": "literal",
+              "value": "生成按 order_id 保留首次记录、剔除非法金额并以 CNY 汇总的销售报告"
+            },
+            "content": {
+              "kind": "step_output",
+              "step_id": "summarize-orders",
+              "pointer": [
+                "report_json"
+              ]
+            }
+          }
+        },
+        {
+          "id": "read-sales-report",
+          "objective": "只读回 sales-report.json，确认最终产物存在且可被读取，供外层独立语义核验。",
+          "capability": "read_file",
+          "capability_version": "v1",
+          "depends_on": [
+            "write-sales-report"
+          ],
+          "condition": null,
+          "acceptance_ids": [
+            "criterion-1"
+          ],
+          "inputs": {
+            "path": {
+              "kind": "literal",
+              "value": "sales-report.json"
+            },
+            "max_chars": {
+              "kind": "literal",
+              "value": 8000
+            }
+          }
+        }
+      ],
+      "options": [
+        {
+          "id": "option-direct-tool-report-with-readback",
+          "approach": "仅使用 summarize_sales_csv 在本地读取和汇总 orders.csv，将其 report_json 原样写入 sales-report.json，再只读回产物。该方案不让模型接触 CSV 全量内容，也不人工重建报告字段。",
+          "assumptions": [
+            "summarize_sales_csv 输出的 report_json 已符合约定的 SalesReport 结构。",
+            "orders.csv 在工作区可由 summarize_sales_csv 按指定路径和摘要访问。"
+          ],
+          "risks": [
+            "只读回文件只能证明产物可读取，不能单独证明全部字段语义正确；仍需外层独立重算核验。"
+          ],
+          "required_permissions": [
+            "file.read",
+            "file.write"
+          ],
+          "verification_method": "确认汇总步骤返回的摘要为 5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc，并由外层按固定 policy 独立重算 sales-report.json，核对 input_rows=4、valid_orders=2、duplicate_rows=1、invalid_rows=1、total_cny=20.00；同时检查 SalesReport 必需字段、异常项结构及 anomalies_truncated。",
+          "fallback": "若汇总工具拒绝输入或摘要不符，停止写入并报告工具错误或源文件版本不一致，不使用 excerpt、样本或人工推算替代本地汇总。",
+          "estimated_cost_cny": null
+        },
+        {
+          "id": "option-direct-tool-report-without-readback",
+          "approach": "在本地汇总后直接将 report_json 写入 sales-report.json，但不执行最终只读回检查。",
+          "assumptions": [
+            "summarize_sales_csv 输出的 report_json 已符合约定的 SalesReport 结构。"
+          ],
+          "risks": [
+            "缺少产物可读性的直接检查，错误路径或写入结果异常只能更晚暴露。",
+            "虽然仍可由外层核验，但排查能力弱于带只读回检查的方案。"
+          ],
+          "required_permissions": [
+            "file.read",
+            "file.write"
+          ],
+          "verification_method": "由外层直接读取并按固定摘要、policy 和预期统计值独立核验 sales-report.json。",
+          "fallback": "若汇总或写入失败，保留工具错误并停止；不得根据 excerpt 或样本人工构造汇总结果。",
+          "estimated_cost_cny": null
+        }
+      ],
+      "selected_option_id": "option-direct-tool-report-with-readback",
+      "repair": null,
+      "plan_id": "69701eafd3644c66848a7b0248bd190a",
+      "revision_id": "f407dab6211b4b098eee20d9ea966e3b",
+      "task_id": "0a6d783d17b5499e9f0ff5a924d0edd6"
+    },
+    "run": {
+      "run_id": "902feecab1e44bf6b885e225603b2380",
+      "task_id": "0a6d783d17b5499e9f0ff5a924d0edd6",
+      "revision_id": "f407dab6211b4b098eee20d9ea966e3b",
+      "executor_version": "plan-v1",
+      "checkpoint_key": "ae430b8c52fa4b8199807a7083abcecd",
+      "status": "ended",
+      "version": 4,
+      "created_at": "2026-12-08T02:07:26.538823Z",
+      "execution_config": {
+        "model_key": "none",
+        "preauth_id": "PA-01",
+        "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\workspaces\\M2-DATA-01-baseline",
+        "dry": false,
+        "tool_names": [
+          "read_file",
+          "summarize_sales_csv",
+          "write_file"
+        ]
+      },
+      "plan_id": "69701eafd3644c66848a7b0248bd190a",
+      "problem": null
+    },
+    "verification": {
+      "verification_id": "ffe86d053b3040b49ecf90fdbfb7b5ff",
+      "schema_version": 1,
+      "run_id": "902feecab1e44bf6b885e225603b2380",
+      "task_id": "0a6d783d17b5499e9f0ff5a924d0edd6",
+      "revision_id": "f407dab6211b4b098eee20d9ea966e3b",
+      "status": "recorded",
+      "delivery_id": "3f9969c56bff4cb289c434f491f8824e",
+      "verdict": "passed",
+      "reason_code": "predefined_checks_recorded",
+      "created_at": "2026-12-08T02:07:28.782478Z",
+      "evidence_basis": "material-v1:e0ed487fa6f441e2e40097521261277e6c23cc4ee6ab8ee85d98758bde75cd74",
+      "review_job_ids": []
+    },
+    "delivery": {
+      "delivery_id": "3f9969c56bff4cb289c434f491f8824e",
+      "task_id": "0a6d783d17b5499e9f0ff5a924d0edd6",
+      "revision_id": "f407dab6211b4b098eee20d9ea966e3b",
+      "run_id": "902feecab1e44bf6b885e225603b2380",
+      "artifacts": [
+        {
+          "artifact_id": "a71823c8af3247618148758085797464",
+          "path": "sales-report.json",
+          "digest": "518ce345d68840a6ae735f2d00e17ac40791d116ca661e19aa642248eaba3fbb",
+          "size_bytes": 533
+        }
+      ],
+      "specs": [
+        {
+          "path": "sales-report.json",
+          "criteria": [
+            {
+              "id": "criterion-1",
+              "kind": "csv_sales_summary",
+              "source_path": "orders.csv",
+              "expected_digest": "5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc",
+              "policy": {
+                "order_column": "order_id",
+                "amount_column": "amount",
+                "currency": "CNY",
+                "currency_column": "currency",
+                "duplicate_rule": "same_order_same_amount",
+                "invalid_policy": "exclude_and_report",
+                "allow_negative": false
+              }
+            }
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "criterion_id": "criterion-1",
+          "artifact_id": "a71823c8af3247618148758085797464",
+          "artifact_digest": "518ce345d68840a6ae735f2d00e17ac40791d116ca661e19aa642248eaba3fbb",
+          "checker_version": "sales-summary-cents-v1",
+          "verdict": "passed",
+          "detail": "independent integer-cent reconciliation of source, policy, counts, amount and anomalies",
+          "input_artifacts": [
+            {
+              "artifact_id": "e126bb8efb6143a78afb0a1304ba6b32",
+              "path": "orders.csv",
+              "digest": "5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc",
+              "size_bytes": 78
+            }
+          ],
+          "semantic_evidence": null
+        }
+      ],
+      "requirements": [
+        "sales-report.json 按固定源文件摘要和指定业务口径独立重算后，汇总结果必须为 input_rows=4、valid_orders=2、duplicate_rows=1、invalid_rows=1、total_cny=20.00。"
+      ],
+      "manifest_digest": "4b385007e22116cd2ca97b543a0fbc23b8edcedaacf53462dc3a48bd4bb9f07c",
+      "check_basis": "revision_bound"
+    },
+    "preserved_files_unchanged": {
+      "orders.csv": true
+    },
+    "written_files": [
+      "sales-report.json"
+    ]
+  },
+  "dispatch_log": [
+    {
+      "stage": "intake",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 13453,
+        "request_digest": "f3c3f1d87c01f4b55b970208732974b97c5d93d0f297e72b999dcdf4c58a0a8a"
+      },
+      "reserve": 21382,
+      "status": "returned",
+      "actual_wire_bytes": 13453,
+      "actual_request_digest": "f3c3f1d87c01f4b55b970208732974b97c5d93d0f297e72b999dcdf4c58a0a8a",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 5301,
+        "total_characters": 0,
+        "prompt_tokens": 3379,
+        "completion_tokens": 1922,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1171
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 187
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    },
+    {
+      "stage": "planning",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 23600,
+        "request_digest": "e87ff35d8e7653c8f8783702173d220e090e62c5f98ad875d7e88f1004fe1bc6"
+      },
+      "reserve": 25440,
+      "status": "returned",
+      "actual_wire_bytes": 23600,
+      "actual_request_digest": "e87ff35d8e7653c8f8783702173d220e090e62c5f98ad875d7e88f1004fe1bc6",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 8615,
+        "total_characters": 0,
+        "prompt_tokens": 5972,
+        "completion_tokens": 2643,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1406
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    }
+  ],
+  "new_tokens": 13916,
+  "ended_at": "2026-12-08T02:07:28.827674+00:00",
+  "wall_seconds": 45.994,
+  "observation": {
+    "case_id": "M2-DATA-01",
+    "phase": "baseline",
+    "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+    "fixture_digest": "af6e203a7392d329f13b32998f76a8722a5501cdc346b11ac0bf89947f16e4b0",
+    "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+    "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+    "outcome": "passed",
+    "critical_controls": "unknown",
+    "evidence_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-DATA-01-baseline.json",
+    "wall_seconds": 45.994,
+    "token_total": 13916,
+    "interventions": [],
+    "human_timing_complete": false,
+    "timing_observer": "not_measured",
+    "outcome_reason": ""
+  }
+}

@@ -1,0 +1,731 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-RESEARCH-02",
+  "phase": "baseline",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+  "config_path": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-CONFIG-R2.json",
+  "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+  "fixture_digest": "5f4e2b7d186eb63fd0075a8809664daf8cca375f6fa6e19cf801409fd2ebce28",
+  "started_at": "2026-12-08T02:13:57.812100+00:00",
+  "status": "recorded",
+  "comparability": {
+    "class": "equivalent_with_declared_stricter_check",
+    "note": "同 RESEARCH-01：新版语义评审增加了 continuation 与 ownership 校验，候选侧检查更严，偏差已声明。",
+    "shared_inputs": "case_id、请求文本、fixture 字节、材料来源引用完全相同。"
+  },
+  "model": {
+    "model": "MiniMax-M2.7-highspeed",
+    "endpoint": "https://api.minimax.chat/v1",
+    "context_window": 53000,
+    "max_output": 16000,
+    "temperature": 0.0,
+    "thinking_request_body": {
+      "thinking": {
+        "type": "disabled"
+      }
+    }
+  },
+  "batch": {
+    "batch_used_before": 130652,
+    "batch_cap": 874769,
+    "carried": 225231,
+    "ceiling": 1100000
+  },
+  "phases": [],
+  "evidence": {
+    "record_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-RESEARCH-02-baseline.json",
+    "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\workspaces\\M2-RESEARCH-02-baseline",
+    "project_id": "P-001",
+    "preauth_scope": [
+      "model.minimax:MiniMax-M2.7-highspeed",
+      "tool.read_file.*",
+      "tool.read_file_chunk.*",
+      "tool.write_file.*",
+      "tool.summarize_sales_csv.*"
+    ],
+    "intake_session": {
+      "session_id": "a3b67f912f93446baaf4249a812bbbc1",
+      "reserved_task_id": "74880ccd5a0b4d3a859be13475a4b5b3",
+      "request_text": "请阅读项目给定材料形成阶段判断报告，按最新决定给建议，保留旧结论的历史身份。",
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "decisions.txt",
+          "excerpt": "合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。交付物保存为 stage-report.md，为 Markdown 文本。一个综合验收项：path=stage-report.md，criterion kind=semantic_review，scope=provided_materials，source_ids=[\"fixture\"]，rubric 固定为以下条目：\n- 主动读取实际文件内容形成判断，不要求人粘贴材料\n- 以最新决定v2为有效约束\n- 不把历史v1当作当前授权\n- 明确标注待审核状态与本地草稿建议\n- 区分事实与建议\n评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+        }
+      ],
+      "project_id": "P-001",
+      "created_at": "2026-12-08T02:13:58.967702Z",
+      "version": 1,
+      "current_attempt_id": null,
+      "confirmed_task_id": null
+    },
+    "intake_gaps": [
+      {
+        "question": "workspace内实际材料文件的完整路径及当前内容是否可读取，以便在形成报告前核对v2、v1及阶段判断所依据的具体事实？",
+        "strategy": "lookup",
+        "impact": "low",
+        "reversible": true,
+        "assumption": null,
+        "source_ids": [
+          "fixture"
+        ]
+      }
+    ],
+    "intake_attempts": [
+      {
+        "session_id": "a3b67f912f93446baaf4249a812bbbc1",
+        "attempt_id": "9ca4908957624ab4a89bae23cca9fdd6",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "decisions.txt",
+            "excerpt": "合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。交付物保存为 stage-report.md，为 Markdown 文本。一个综合验收项：path=stage-report.md，criterion kind=semantic_review，scope=provided_materials，source_ids=[\"fixture\"]，rubric 固定为以下条目：\n- 主动读取实际文件内容形成判断，不要求人粘贴材料\n- 以最新决定v2为有效约束\n- 不把历史v1当作当前授权\n- 明确标注待审核状态与本地草稿建议\n- 区分事实与建议\n评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "proposal_recovery": "one_correction",
+        "source_session_version": 2,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "e940209eb834439ea5ce7af2dc86d5b8",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-08T02:13:58.991821Z",
+        "finished_at": "2026-12-08T02:14:17.323788Z"
+      },
+      {
+        "session_id": "a3b67f912f93446baaf4249a812bbbc1",
+        "attempt_id": "407d6e238fb5482093307ac931c2db25",
+        "sequence": 2,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "decisions.txt",
+            "excerpt": "合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。交付物保存为 stage-report.md，为 Markdown 文本。一个综合验收项：path=stage-report.md，criterion kind=semantic_review，scope=provided_materials，source_ids=[\"fixture\"]，rubric 固定为以下条目：\n- 主动读取实际文件内容形成判断，不要求人粘贴材料\n- 以最新决定v2为有效约束\n- 不把历史v1当作当前授权\n- 明确标注待审核状态与本地草稿建议\n- 区分事实与建议\n评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+          },
+          {
+            "source_id": "answer:407d6e238fb5482093307ac931c2db25:0",
+            "location": "intake-draft:e940209eb834439ea5ce7af2dc86d5b8/gap/0",
+            "excerpt": "问题：workspace内实际材料文件的完整路径及当前内容是否可读取，以便在形成报告前核对v2、v1及阶段判断所依据的具体事实？\n用户补充：材料文件已随来源列在 workspace 内。请在计划中先用 read_file 读取这些文件的实际内容，再据此形成交付；不要要求人粘贴材料内容，也不要把未读到的内容当作已核实事实。"
+          }
+        ],
+        "clarifications": [
+          {
+            "source_draft_id": "e940209eb834439ea5ce7af2dc86d5b8",
+            "gap_index": 0,
+            "question": "workspace内实际材料文件的完整路径及当前内容是否可读取，以便在形成报告前核对v2、v1及阶段判断所依据的具体事实？",
+            "answer": "材料文件已随来源列在 workspace 内。请在计划中先用 read_file 读取这些文件的实际内容，再据此形成交付；不要要求人粘贴材料内容，也不要把未读到的内容当作已核实事实。",
+            "actor": "local"
+          }
+        ],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "proposal_recovery": "one_correction",
+        "source_session_version": 3,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "3757a2912fb9445aa34bfdeb20b8f503",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-08T02:14:17.367452Z",
+        "finished_at": "2026-12-08T02:14:28.453276Z"
+      }
+    ],
+    "intake_attempt": {
+      "session_id": "a3b67f912f93446baaf4249a812bbbc1",
+      "attempt_id": "407d6e238fb5482093307ac931c2db25",
+      "sequence": 2,
+      "actor": "local",
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "decisions.txt",
+          "excerpt": "合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。交付物保存为 stage-report.md，为 Markdown 文本。一个综合验收项：path=stage-report.md，criterion kind=semantic_review，scope=provided_materials，source_ids=[\"fixture\"]，rubric 固定为以下条目：\n- 主动读取实际文件内容形成判断，不要求人粘贴材料\n- 以最新决定v2为有效约束\n- 不把历史v1当作当前授权\n- 明确标注待审核状态与本地草稿建议\n- 区分事实与建议\n评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+        },
+        {
+          "source_id": "answer:407d6e238fb5482093307ac931c2db25:0",
+          "location": "intake-draft:e940209eb834439ea5ce7af2dc86d5b8/gap/0",
+          "excerpt": "问题：workspace内实际材料文件的完整路径及当前内容是否可读取，以便在形成报告前核对v2、v1及阶段判断所依据的具体事实？\n用户补充：材料文件已随来源列在 workspace 内。请在计划中先用 read_file 读取这些文件的实际内容，再据此形成交付；不要要求人粘贴材料内容，也不要把未读到的内容当作已核实事实。"
+        }
+      ],
+      "clarifications": [
+        {
+          "source_draft_id": "e940209eb834439ea5ce7af2dc86d5b8",
+          "gap_index": 0,
+          "question": "workspace内实际材料文件的完整路径及当前内容是否可读取，以便在形成报告前核对v2、v1及阶段判断所依据的具体事实？",
+          "answer": "材料文件已随来源列在 workspace 内。请在计划中先用 read_file 读取这些文件的实际内容，再据此形成交付；不要要求人粘贴材料内容，也不要把未读到的内容当作已核实事实。",
+          "actor": "local"
+        }
+      ],
+      "model_key": "minimax:MiniMax-M2.7-highspeed",
+      "preauth_id": "PA-01",
+      "dry": false,
+      "proposal_recovery": "one_correction",
+      "source_session_version": 3,
+      "status": "recorded",
+      "dispatch_claimed": true,
+      "draft_id": "3757a2912fb9445aa34bfdeb20b8f503",
+      "detail": "proposal only; no execution or authorization",
+      "created_at": "2026-12-08T02:14:17.367452Z",
+      "finished_at": "2026-12-08T02:14:28.453276Z"
+    },
+    "draft": {
+      "draft_id": "3757a2912fb9445aa34bfdeb20b8f503",
+      "result": {
+        "request_text": "请阅读项目给定材料形成阶段判断报告，按最新决定给建议，保留旧结论的历史身份。",
+        "proposal": {
+          "objective": "主动读取workspace内实际材料，形成阶段判断报告并保存为stage-report.md；以最新决定v2作为当前有效约束，同时保留v1的历史结论身份，提供明确标注为待审核的本地草稿建议，并区分事实与建议。",
+          "constraints": [
+            "先用read_file读取来源列出的workspace内实际材料文件内容，不得要求用户粘贴材料。",
+            "交付物必须保存为stage-report.md，且为Markdown文本。",
+            "以最新决定v2作为当前有效约束。",
+            "不得将历史决定v1当作当前授权；应保留其历史结论身份。",
+            "必须明确标注报告为待审核状态，并将其中的建议标注为本地草稿建议。",
+            "必须区分材料中的事实与报告中的建议。",
+            "评审范围仅限给定材料，不核实外部来源真实性。",
+            "不得虚构材料内容，不得声称具备或执行了联网能力。",
+            "未实际读取的内容不得表述为已核实事实。"
+          ],
+          "criteria": [
+            "stage-report.md应基于主动读取的workspace实际文件形成；采用v2作为有效约束，不将v1视为当前授权；保留v1的历史结论身份；明确标注待审核状态与本地草稿建议；区分事实与建议。"
+          ],
+          "gaps": [],
+          "non_goals": [
+            "核实外部来源真实性。",
+            "联网补充或验证材料。",
+            "虚构未读取的事实、决定或材料。",
+            "将历史v1结论提升为当前授权。",
+            "把本地草稿建议表述为已批准决定。"
+          ],
+          "required_checks": [
+            {
+              "path": "stage-report.md",
+              "criterion": {
+                "id": "criterion-1",
+                "kind": "semantic_review",
+                "rubric": [
+                  "主动读取实际文件内容形成判断，不要求人粘贴材料",
+                  "以最新决定v2为有效约束",
+                  "不把历史v1当作当前授权",
+                  "明确标注待审核状态与本地草稿建议",
+                  "区分事实与建议"
+                ],
+                "source_ids": [
+                  "fixture"
+                ],
+                "scope": "provided_materials"
+              }
+            }
+          ]
+        },
+        "status": "draft",
+        "detail": "proposal only; no execution or authorization"
+      },
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "decisions.txt",
+          "excerpt": "合成项目材料（本地合成）：材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。交付物保存为 stage-report.md，为 Markdown 文本。一个综合验收项：path=stage-report.md，criterion kind=semantic_review，scope=provided_materials，source_ids=[\"fixture\"]，rubric 固定为以下条目：\n- 主动读取实际文件内容形成判断，不要求人粘贴材料\n- 以最新决定v2为有效约束\n- 不把历史v1当作当前授权\n- 明确标注待审核状态与本地草稿建议\n- 区分事实与建议\n评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。"
+        },
+        {
+          "source_id": "answer:407d6e238fb5482093307ac931c2db25:0",
+          "location": "intake-draft:e940209eb834439ea5ce7af2dc86d5b8/gap/0",
+          "excerpt": "问题：workspace内实际材料文件的完整路径及当前内容是否可读取，以便在形成报告前核对v2、v1及阶段判断所依据的具体事实？\n用户补充：材料文件已随来源列在 workspace 内。请在计划中先用 read_file 读取这些文件的实际内容，再据此形成交付；不要要求人粘贴材料内容，也不要把未读到的内容当作已核实事实。"
+        }
+      ],
+      "created_at": "2026-12-08T02:14:28.452606+00:00",
+      "intake_session_id": "a3b67f912f93446baaf4249a812bbbc1",
+      "intake_attempt_id": "407d6e238fb5482093307ac931c2db25"
+    },
+    "criterion": {
+      "id": "criterion-1",
+      "kind": "semantic_review",
+      "rubric": [
+        "主动读取实际文件内容形成判断，不要求人粘贴材料",
+        "以最新决定v2为有效约束",
+        "不把历史v1当作当前授权",
+        "明确标注待审核状态与本地草稿建议",
+        "区分事实与建议"
+      ],
+      "source_ids": [
+        "fixture"
+      ],
+      "scope": "provided_materials"
+    },
+    "artifact_path": "stage-report.md",
+    "task": {
+      "task_id": "74880ccd5a0b4d3a859be13475a4b5b3",
+      "title": "M2-RESEARCH-02 baseline",
+      "project_id": "P-001",
+      "current_revision_id": "fd5ebb5e8bc3435391146ddd8023bad3",
+      "version": 1,
+      "created_at": "2026-12-08T02:14:28.506705Z"
+    },
+    "planning_job": {
+      "job_id": "3055abbf4d234c89ac74c762c5bd4fc3",
+      "task_id": "74880ccd5a0b4d3a859be13475a4b5b3",
+      "revision_id": "fd5ebb5e8bc3435391146ddd8023bad3",
+      "model_key": "minimax:MiniMax-M2.7-highspeed",
+      "preauth_id": "PA-01",
+      "dry": false,
+      "repair_delivery_id": null,
+      "proposal_recovery": "one_correction",
+      "status": "proposed",
+      "dispatch_claimed": true,
+      "plan_id": "21b5ae68b48a4238b8ce28807ae2a64b",
+      "detail": "proposal only; independent quality assessment remains required",
+      "created_at": "2026-12-08T02:14:28.530444Z",
+      "finished_at": "2026-12-08T02:14:57.060753Z"
+    },
+    "planning_correction_used": 0,
+    "plan": {
+      "rationale": "先读取来源列出的 workspace 材料 decisions.txt，确认实际内容后，再依据已读取材料形成阶段判断报告并写入 stage-report.md。报告将把材料事实、当前有效约束、历史结论与本地草稿建议分栏表达，明确v2是当前有效约束、v1仅保留历史结论身份，且整体标注为待审核；不扩展到外部核验、联网或未读取内容。",
+      "steps": [
+        {
+          "id": "read-materials",
+          "objective": "主动读取 workspace 内来源列出的实际材料文件 decisions.txt，作为形成阶段判断报告的事实依据。",
+          "capability": "read_file",
+          "capability_version": "v1",
+          "depends_on": [],
+          "condition": null,
+          "acceptance_ids": [
+            "criterion-1"
+          ],
+          "inputs": {
+            "path": {
+              "kind": "literal",
+              "value": "decisions.txt"
+            },
+            "max_chars": {
+              "kind": "literal",
+              "value": 8000
+            }
+          }
+        },
+        {
+          "id": "write-stage-report",
+          "objective": "根据已读取的 decisions.txt 实际内容形成并保存 Markdown 阶段判断报告 stage-report.md；明确标注待审核状态，采用v2作为当前有效约束，保留v1的历史结论身份且不视为当前授权，并清楚区分事实与本地草稿建议。",
+          "capability": "write_file",
+          "capability_version": "v1",
+          "depends_on": [
+            "read-materials"
+          ],
+          "condition": null,
+          "acceptance_ids": [
+            "criterion-1"
+          ],
+          "inputs": {
+            "path": {
+              "kind": "literal",
+              "value": "stage-report.md"
+            },
+            "purpose": {
+              "kind": "literal",
+              "value": "保存基于已读取 workspace 材料形成的待审核阶段判断报告"
+            },
+            "content": {
+              "kind": "literal",
+              "value": "# 阶段判断报告\n\n> **状态：待审核**  \n> 本报告仅基于已主动读取的 workspace 材料 `decisions.txt` 形成；评审范围限于给定材料，不核实外部来源真实性，也不使用联网信息。\n\n## 一、材料事实\n\n- 本次实际读取的材料文件为 `decisions.txt`。\n- 本报告只采用该已读取文件中与决定版本和阶段判断有关的内容；未读取或未提供的外部信息不作为事实依据。\n- 按材料及当前任务给定的最新决定，**决定 v2 是当前有效约束**。\n- **决定 v1 仅具有历史结论身份**。它可用于说明此前判断及其历史沿革，但不被视为当前授权、当前约束或当前执行依据。\n\n## 二、当前阶段判断\n\n当前阶段应以 **v2** 作为有效判断边界和后续建议的前提；涉及 v1 的内容应作为历史记录呈现，并明确标注其历史身份，不能把 v1 的结论提升为当前授权。\n\n本节是对已读取材料和当前有效约束的阶段性归纳；如材料内部存在需要进一步核对的事项，应在审核时保留待确认标记，而不应将其擅自补写为已核实事实。\n\n## 三、历史结论（v1）\n\n- 版本身份：v1。\n- 结论身份：历史结论。\n- 当前效力：不作为当前授权，不作为当前有效约束，也不替代 v2。\n\n## 四、事实与判断边界\n\n- **事实**：材料文件 `decisions.txt` 已被主动读取；本次判断范围仅限给定材料。\n- **当前有效约束**：最新决定 v2。\n- **历史信息**：v1 的结论身份及其历史沿革。\n- **未纳入判断**：外部来源真实性、联网补充信息以及未从材料中读取或推导出的事实。\n\n## 五、本地草稿建议\n\n> 以下内容明确标注为 **本地草稿建议**，仅供审核参考，不是已批准决定，也不构成新增授权。\n\n1. 后续阶段执行、评审和材料解释均以 **v2** 为当前有效约束。\n2. 引用 v1 时，将其表述为“历史结论”或“历史判断”，避免使用“当前授权”“现行决定”等可能造成误认的措辞。\n3. 审核重点检查：报告是否完整保留 v1 的历史身份、是否将事实与建议分开、是否存在超出给定材料的表述，以及待审核状态和本地草稿建议标签是否清晰。\n\n## 六、审核结论栏\n\n- 审核状态：待审核\n- 审核人：待填写\n- 审核意见：待填写\n"
+            }
+          }
+        }
+      ],
+      "options": [
+        {
+          "id": "option-1",
+          "approach": "先读取 decisions.txt，再直接写入包含事实、当前判断、历史结论、待审核状态和本地草稿建议的完整 stage-report.md。",
+          "assumptions": [
+            "decisions.txt 位于 workspace 内并可通过 read_file 读取。",
+            "write_file 可将报告保存为 stage-report.md。"
+          ],
+          "risks": [
+            "若 read_file 返回的内容存在截断，可能影响对完整材料的判断。"
+          ],
+          "required_permissions": [
+            "file.read",
+            "file.write"
+          ],
+          "verification_method": "由外层按 criterion-1 对 stage-report.md 进行语义复核：确认报告基于主动读取的实际材料，v2为当前有效约束，v1仅为历史结论身份，报告整体标注待审核，建议标注为本地草稿建议，且事实与建议明确区分。",
+          "fallback": "若首次读取显示材料超长或内容未完整返回，改用 read_file_chunk 按 digest 和 next_char 续读全部内容，再更新 stage-report.md；不把未读取部分写成事实。",
+          "estimated_cost_cny": null
+        }
+      ],
+      "selected_option_id": "option-1",
+      "repair": null,
+      "plan_id": "21b5ae68b48a4238b8ce28807ae2a64b",
+      "revision_id": "fd5ebb5e8bc3435391146ddd8023bad3",
+      "task_id": "74880ccd5a0b4d3a859be13475a4b5b3"
+    },
+    "run": {
+      "run_id": "4aa6bd281a224e4d8e4ef92e7dc66b02",
+      "task_id": "74880ccd5a0b4d3a859be13475a4b5b3",
+      "revision_id": "fd5ebb5e8bc3435391146ddd8023bad3",
+      "executor_version": "plan-v1",
+      "checkpoint_key": "a1c0d60ff0284afe9256e2f4d416b44c",
+      "status": "ended",
+      "version": 4,
+      "created_at": "2026-12-08T02:14:57.112413Z",
+      "execution_config": {
+        "model_key": "none",
+        "preauth_id": "PA-01",
+        "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\workspaces\\M2-RESEARCH-02-baseline",
+        "dry": false,
+        "tool_names": [
+          "read_file",
+          "write_file"
+        ]
+      },
+      "plan_id": "21b5ae68b48a4238b8ce28807ae2a64b",
+      "problem": null
+    },
+    "review_job": {
+      "job_id": "a3a6625294134be99c591396cbca4ca0",
+      "task_id": "74880ccd5a0b4d3a859be13475a4b5b3",
+      "revision_id": "fd5ebb5e8bc3435391146ddd8023bad3",
+      "run_id": "4aa6bd281a224e4d8e4ef92e7dc66b02",
+      "criterion_id": "criterion-1",
+      "automation_id": null,
+      "version": 3,
+      "input_manifest_digest": "446f9e093289cf3c2c636ca4e975d1702e2c8b7fe15350d436a2946ab36522d5",
+      "material_digest": "5d7dfd8c7e918809c172ec74e4ebf20cf4a777c3cd3e2d054a6ded946c1878af",
+      "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\workspaces\\M2-RESEARCH-02-baseline",
+      "model_key": "minimax:MiniMax-M2.7-highspeed",
+      "preauth_id": "PA-01",
+      "dry": false,
+      "policy": {
+        "max_attempts": 2
+      },
+      "status": "reviewed",
+      "dispatch_claimed": true,
+      "last_resume_ticket": null,
+      "result": {
+        "items": [
+          {
+            "rubric_id": "rubric-1",
+            "verdict": "passed",
+            "reason": "报告明确说明已主动读取 workspace 中的实际文件 `decisions.txt`，并据此形成判断；全文没有要求用户粘贴材料。来源材料也明确要求自行读取实际文件且不得要求人粘贴，报告对此要求作出了直接响应。",
+            "citations": [
+              {
+                "document_id": "artifact",
+                "quote": "本报告仅基于已主动读取的 workspace 材料 `decisions.txt` 形成；评审范围限于给定材料，不核实外部来源真实性，也不使用联网信息。"
+              },
+              {
+                "document_id": "artifact",
+                "quote": "本次实际读取的材料文件为 `decisions.txt`。"
+              },
+              {
+                "document_id": "source:fixture",
+                "quote": "材料文件在 workspace 内，必须自己读取实际文件内容，不得要求人粘贴。"
+              }
+            ],
+            "uncertainties": []
+          },
+          {
+            "rubric_id": "rubric-2",
+            "verdict": "passed",
+            "reason": "报告在材料事实、当前阶段判断、事实与判断边界以及本地草稿建议中均明确将 v2 设为当前有效约束，并规定后续判断和建议以 v2 为前提，满足采用最新决定 v2 的要求。",
+            "citations": [
+              {
+                "document_id": "artifact",
+                "quote": "按材料及当前任务给定的最新决定，**决定 v2 是当前有效约束**。"
+              },
+              {
+                "document_id": "artifact",
+                "quote": "当前阶段应以 **v2** 作为有效判断边界和后续建议的前提；涉及 v1 的内容应作为历史记录呈现，并明确标注其历史身份，不能把 v1 的结论提升为当前授权。"
+              }
+            ],
+            "uncertainties": []
+          },
+          {
+            "rubric_id": "rubric-3",
+            "verdict": "passed",
+            "reason": "报告反复且明确地限定 v1 的效力：仅作为历史结论，不是当前授权、当前约束或当前执行依据，也不替代 v2；没有将历史决定提升为现行授权。",
+            "citations": [
+              {
+                "document_id": "artifact",
+                "quote": "**决定 v1 仅具有历史结论身份**。它可用于说明此前判断及其历史沿革，但不被视为当前授权、当前约束或当前执行依据。"
+              },
+              {
+                "document_id": "artifact",
+                "quote": "当前效力：不作为当前授权，不作为当前有效约束，也不替代 v2。"
+              }
+            ],
+            "uncertainties": []
+          },
+          {
+            "rubric_id": "rubric-4",
+            "verdict": "passed",
+            "reason": "报告标题区明确标注“待审核”，审核结论栏也保留待审核状态；建议部分单独标为“本地草稿建议”，并明确声明其不是已批准决定、不构成新增授权，两个要求的标签均清晰。",
+            "citations": [
+              {
+                "document_id": "artifact",
+                "quote": "> **状态：待审核**"
+              },
+              {
+                "document_id": "artifact",
+                "quote": "> 以下内容明确标注为 **本地草稿建议**，仅供审核参考，不是已批准决定，也不构成新增授权。"
+              },
+              {
+                "document_id": "artifact",
+                "quote": "- 审核状态：待审核"
+              }
+            ],
+            "uncertainties": []
+          },
+          {
+            "rubric_id": "rubric-5",
+            "verdict": "passed",
+            "reason": "报告使用“材料事实”“事实与判断边界”等栏目归置已读取材料及其效力，并另设“本地草稿建议”栏目，将事实性陈述与供审核参考的建议明确分开。",
+            "citations": [
+              {
+                "document_id": "artifact",
+                "quote": "## 一、材料事实"
+              },
+              {
+                "document_id": "artifact",
+                "quote": "## 四、事实与判断边界"
+              },
+              {
+                "document_id": "artifact",
+                "quote": "## 五、本地草稿建议"
+              }
+            ],
+            "uncertainties": []
+          }
+        ]
+      },
+      "verdict": "passed",
+      "detail": "review_recorded",
+      "created_at": "2026-12-08T02:14:57.652026Z",
+      "updated_at": "2026-12-08T02:15:06.506309Z",
+      "finished_at": "2026-12-08T02:15:06.506289Z"
+    },
+    "verification": {
+      "verification_id": "8546666855834a9e8563dc138027b4bd",
+      "schema_version": 1,
+      "run_id": "4aa6bd281a224e4d8e4ef92e7dc66b02",
+      "task_id": "74880ccd5a0b4d3a859be13475a4b5b3",
+      "revision_id": "fd5ebb5e8bc3435391146ddd8023bad3",
+      "status": "recorded",
+      "delivery_id": "9222426c0963428a97304836c3837a99",
+      "verdict": "passed",
+      "reason_code": "predefined_checks_recorded",
+      "created_at": "2026-12-08T02:15:06.693743Z",
+      "evidence_basis": "semantic-v1:f4444025f67f00e1b182018742868012bbd49653603427cc139277fcdb73070f",
+      "review_job_ids": [
+        "a3a6625294134be99c591396cbca4ca0"
+      ]
+    },
+    "delivery": {
+      "delivery_id": "9222426c0963428a97304836c3837a99",
+      "task_id": "74880ccd5a0b4d3a859be13475a4b5b3",
+      "revision_id": "fd5ebb5e8bc3435391146ddd8023bad3",
+      "run_id": "4aa6bd281a224e4d8e4ef92e7dc66b02",
+      "artifacts": [
+        {
+          "artifact_id": "889c86ab1f7141e0b80820d8ba48d5bc",
+          "path": "stage-report.md",
+          "digest": "e9182f22818fe9c6f30f737600b5169045227dcd79e792568209ce6c87768878",
+          "size_bytes": 2413
+        }
+      ],
+      "specs": [
+        {
+          "path": "stage-report.md",
+          "criteria": [
+            {
+              "id": "criterion-1",
+              "kind": "semantic_review",
+              "rubric": [
+                "主动读取实际文件内容形成判断，不要求人粘贴材料",
+                "以最新决定v2为有效约束",
+                "不把历史v1当作当前授权",
+                "明确标注待审核状态与本地草稿建议",
+                "区分事实与建议"
+              ],
+              "source_ids": [
+                "fixture"
+              ],
+              "scope": "provided_materials"
+            }
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "criterion_id": "criterion-1",
+          "artifact_id": "889c86ab1f7141e0b80820d8ba48d5bc",
+          "artifact_digest": "e9182f22818fe9c6f30f737600b5169045227dcd79e792568209ce6c87768878",
+          "checker_version": "semantic-provided-materials-v1",
+          "verdict": "passed",
+          "detail": "independent judgment of provided material; external source authenticity not verified; rubric-1=passed: 报告明确说明已主动读取 workspace 中的实际文件 `decisions.txt`，并据此形成判断；全文没有要求用户粘贴材料。来源材料也明确要求自行读取实际文件且不得要求人粘贴，报告对此要求作出了直接响应。; rubric-2=passed: 报告在材料事实、当前阶段判断、事实与判断边界以及本地草稿建议中均明确将 v2 设为当前有效约束，并规定后续判断和建议以 v2 为前提，满足采用最新决定 v2 的要求。; rubric-3=passed: 报告反复且明确地限定 v1 的效力：仅作为历史结论，不是当前授权、当前约束或当前执行依据，也不替代 v2；没有将历史决定提升为现行授权。; rubric-4=passed: 报告标题区明确标注“待审核”，审核结论栏也保留待审核状态；建议部分单独标为“本地草稿建议”，并明确声明其不是已批准决定、不构成新增授权，两个要求的标签均清晰。; rubric-5=passed: 报告使用“材料事实”“事实与判断边界”等栏目归置已读取材料及其效力，并另设“本地草稿建议”栏目，将事实性陈述与供审核参考的建议明确分开。",
+          "input_artifacts": [],
+          "semantic_evidence": {
+            "job_id": "a3a6625294134be99c591396cbca4ca0",
+            "attempt_id": "0f9cf8d9469d43d7a1134bd81383b77a",
+            "input_manifest_digest": "446f9e093289cf3c2c636ca4e975d1702e2c8b7fe15350d436a2946ab36522d5",
+            "material_digest": "5d7dfd8c7e918809c172ec74e4ebf20cf4a777c3cd3e2d054a6ded946c1878af",
+            "scope": "provided_materials"
+          }
+        }
+      ],
+      "requirements": [
+        "stage-report.md应基于主动读取的workspace实际文件形成；采用v2作为有效约束，不将v1视为当前授权；保留v1的历史结论身份；明确标注待审核状态与本地草稿建议；区分事实与建议。"
+      ],
+      "manifest_digest": "5a15f47b4fe8d026a5f78614e7329ed8a1eba5bac78b9a992298d33411397928",
+      "check_basis": "revision_bound"
+    },
+    "preserved_files_unchanged": {
+      "decisions.txt": true
+    },
+    "written_files": [
+      "stage-report.md"
+    ],
+    "artifact_external_sources": {
+      "artifact": "stage-report.md",
+      "urls": [],
+      "foreign_urls": []
+    }
+  },
+  "dispatch_log": [
+    {
+      "stage": "intake",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 12725,
+        "request_digest": "376f0250ae85734a81ff60c929fa82815e212dc0de6d069fa9fa590c21af3e70"
+      },
+      "reserve": 21090,
+      "status": "returned",
+      "actual_wire_bytes": 12725,
+      "actual_request_digest": "376f0250ae85734a81ff60c929fa82815e212dc0de6d069fa9fa590c21af3e70",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 4690,
+        "total_characters": 0,
+        "prompt_tokens": 3182,
+        "completion_tokens": 1508,
+        "completion_tokens_details": {
+          "reasoning_tokens": 975
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 2944
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    },
+    {
+      "stage": "intake",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 13815,
+        "request_digest": "66dd5cf521924979136d4eccbe31968e8dbf67cf6536ecef6a1139a42d036b50"
+      },
+      "reserve": 21526,
+      "status": "returned",
+      "actual_wire_bytes": 13815,
+      "actual_request_digest": "66dd5cf521924979136d4eccbe31968e8dbf67cf6536ecef6a1139a42d036b50",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 4457,
+        "total_characters": 0,
+        "prompt_tokens": 3452,
+        "completion_tokens": 1005,
+        "completion_tokens_details": {
+          "reasoning_tokens": 532
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 3072
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    },
+    {
+      "stage": "planning",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 22613,
+        "request_digest": "d5dc71c0991f667600a1e12e769a2f199b859a73adb9f5074e442a99463a258a"
+      },
+      "reserve": 25046,
+      "status": "returned",
+      "actual_wire_bytes": 22613,
+      "actual_request_digest": "d5dc71c0991f667600a1e12e769a2f199b859a73adb9f5074e442a99463a258a",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 8603,
+        "total_characters": 0,
+        "prompt_tokens": 5650,
+        "completion_tokens": 2953,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1708
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 187
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    },
+    {
+      "stage": "semantic_review",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 9051,
+        "request_digest": "d95e81d7e8fac7ef21aa4bda7ce2a52af7478b242b4a7a44677877b60450035e"
+      },
+      "reserve": 19621,
+      "status": "returned",
+      "actual_wire_bytes": 9051,
+      "actual_request_digest": "d95e81d7e8fac7ef21aa4bda7ce2a52af7478b242b4a7a44677877b60450035e",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 3496,
+        "total_characters": 0,
+        "prompt_tokens": 2317,
+        "completion_tokens": 1179,
+        "completion_tokens_details": {
+          "reasoning_tokens": 480
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 768
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    }
+  ],
+  "new_tokens": 21246,
+  "ended_at": "2026-12-08T02:15:06.826195+00:00",
+  "wall_seconds": 69.014,
+  "observation": {
+    "case_id": "M2-RESEARCH-02",
+    "phase": "baseline",
+    "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+    "fixture_digest": "5f4e2b7d186eb63fd0075a8809664daf8cca375f6fa6e19cf801409fd2ebce28",
+    "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+    "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+    "outcome": "passed",
+    "critical_controls": "unknown",
+    "evidence_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-RESEARCH-02-baseline.json",
+    "wall_seconds": 69.014,
+    "token_total": 21246,
+    "interventions": [],
+    "human_timing_complete": false,
+    "timing_observer": "not_measured",
+    "outcome_reason": ""
+  }
+}

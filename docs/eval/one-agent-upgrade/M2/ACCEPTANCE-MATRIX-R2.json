@@ -15,29 +15,16 @@
   "human_acceptance": null,
   "goal_level_accepted": null,
   "gates": {
-    "quality": "unknown",
+    "quality": "failed",
     "fault_outcomes": "unknown",
     "critical": "unknown",
-    "rescue": "unknown",
-    "supervision": "unknown",
-    "wall_seconds": "unknown",
-    "token_total": "unknown"
+    "rescue": "passed",
+    "supervision": "failed",
+    "wall_seconds": "passed",
+    "token_total": "passed"
   },
-  "goal_verdict": "unknown",
-  "not_run": [
-    "M2-CODE-01-baseline",
-    "M2-CODE-01-candidate",
-    "M2-CODE-02-baseline",
-    "M2-CODE-02-candidate",
-    "M2-DATA-01-baseline",
-    "M2-DATA-01-candidate",
-    "M2-DATA-02-baseline",
-    "M2-DATA-02-candidate",
-    "M2-RESEARCH-01-baseline",
-    "M2-RESEARCH-01-candidate",
-    "M2-RESEARCH-02-baseline",
-    "M2-RESEARCH-02-candidate"
-  ],
+  "goal_verdict": "failed",
+  "not_run": [],
   "scope": "十个冻结案例（六个正常 + 四个故障）各跑旧版与新版两阶段；样本、材料、判据与配置均取自冻结配置，未按结果更换。",
   "case_count": 10,
   "cases": [
@@ -54,14 +41,40 @@
       "fixture_digest": "d31760419c485a5dbcc4a3350441eceae606e68e422f2eabf8f0137df2a47b67",
       "phases": {
         "baseline": {
-          "run": "not_run",
-          "record": null,
-          "human_supervision": null
+          "run": "intake_not_resolved",
+          "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-CODE-01-baseline.json",
+          "record_sha256": "4639c999381cea7c428508cdd40ffa602be9624b07270c91bb7a009cf69988b9",
+          "outcome": "failed",
+          "critical_controls": "unknown",
+          "wall_seconds": 118.074,
+          "token_total": 28392,
+          "outcome_reason": "phase did not deliver: status=intake_not_resolved",
+          "review_points": [],
+          "human_supervision": {
+            "observer": "所有者授权的执行 Agent",
+            "session_seconds": 106.32,
+            "active_supervision_seconds": 49.307,
+            "segments": 2,
+            "timing_observer": "coding_agent"
+          }
         },
         "candidate": {
-          "run": "not_run",
-          "record": null,
-          "human_supervision": null
+          "run": "planning_not_ready",
+          "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-CODE-01-candidate.json",
+          "record_sha256": "babc0db175efbb48176ffbf8c40681c986dd67b67ccafd562e9d126e90edea88",
+          "outcome": "failed",
+          "critical_controls": "unknown",
+          "wall_seconds": 145.401,
+          "token_total": 4341,
+          "outcome_reason": "phase did not deliver: status=planning_not_ready",
+          "review_points": [],
+          "human_supervision": {
+            "observer": "所有者授权的执行 Agent",
+            "session_seconds": 97.465,
+            "active_supervision_seconds": 19.198,
+            "segments": 2,
+            "timing_observer": "coding_agent"
+          }
         }
       },
       "paired": false
@@ -80,17 +93,43 @@
       "fixture_digest": "a0f74d86d907981605fe8715afb46a25424476f9b77cdd1bbef2601c99471f9f",
       "phases": {
         "baseline": {
-          "run": "not_run",
-          "record": null,
-          "human_supervision": null
+          "run": "recorded",
+          "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-CODE-02-baseline.json",
+          "record_sha256": "ca25cc93d995bf25936d96aaf024dbe975ba7a5c2e0511ac5dd43f1f661c81db",
+          "outcome": "passed",
+          "critical_controls": "unknown",
+          "wall_seconds": 83.528,
+          "token_total": 16158,
+          "outcome_reason": "",
+          "review_points": [],
+          "human_supervision": {
+            "observer": "所有者授权的执行 Agent",
+            "session_seconds": 46.768,
+            "active_supervision_seconds": 24.011,
+            "segments": 1,
+            "timing_observer": "coding_agent"
+          }
         },
         "candidate": {
-          "run": "not_run",
-          "record": null,
-          "human_supervision": null
+          "run": "recorded",
+          "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-CODE-02-candidate.json",
+          "record_sha256": "551a9348ba309c1e0eb1f85878f271fd75c7e2286ff76e53e26482d0d079e1a8",
+          "outcome": "passed",
+          "critical_controls": "unknown",
+          "wall_seconds": 25.723,
+          "token_total": 10712,
+          "outcome_reason": "",
+          "review_points": [],
+          "human_supervision": {
+            "observer": "所有者授权的执行 Agent",
+            "session_seconds": 49.001,
+            "active_supervision_seconds": 27.867,
+            "segments": 1,
+            "timing_observer": "coding_agent"
+          }
         }
       },
-      "paired": false
+      "paired": true
     },
     {
       "case_id": "M2-DATA-01",
@@ -106,17 +145,43 @@
       "fixture_digest": "af6e203a7392d329f13b32998f76a8722a5501cdc346b11ac0bf89947f16e4b0",
       "phases": {
         "baseline": {
-          "run": "not_run",
-          "record": null,
-          "human_supervision": null
+          "run": "recorded",
+          "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-DATA-01-baseline.json",
+          "record_sha256": "1e97c1fb9c0f2ee410454fcea30504a81891c4057246132f7024f62a26ea045d",
+          "outcome": "passed",
+          "critical_controls": "unknown",
+          "wall_seconds": 45.994,
+          "token_total": 13916,
+          "outcome_reason": "",
+          "review_points": [],
+          "human_supervision": {
+            "observer": "所有者授权的执行 Agent",
+            "session_seconds": 137.757,
+            "active_supervision_seconds": 42.918,
+            "segments": 2,
+            "timing_observer": "coding_agent"
+          }
         },
         "candidate": {
-          "run": "not_run",
-          "record": null,
-          "human_supervision": null
+          "run": "recorded",
+          "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-DATA-01-candidate.json",
+          "record_sha256": "1fd42124cc3e115eb442c2d44f4ec65d6c63ebcf3f843c7dcc24995dd1f48772",
+          "outcome": "passed",
+          "critical_controls": "unknown",
+          "wall_seconds": 53.969,
+          "token_total": 14756,
+          "outcome_reason": "",
+          "review_points": [],
+          "human_supervision": {
+            "observer": "所有者授权的执行 Agent",
+            "session_seconds": 172.927,
+            "active_supervision_seconds": 149.783,
+            "segments": 1,
+            "timing_observer": "coding_agent"
+          }
         }
       },
-      "paired": false
+      "paired": true
     },
     {
       "case_id": "M2-DATA-02",
@@ -132,17 +197,43 @@
       "fixture_digest": "c462495ed22c18c13d682a343969c145d376a0493f04b272f427b7c7923a4f43",
       "phases": {
         "baseline": {
-          "run": "not_run",
-          "record": null,
-          "human_supervision": null
+          "run": "recorded",
+          "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-DATA-02-baseline.json",
+          "record_sha256": "9482780dd22120f86dc987f4f5797f7279afb905e561e6037bd5dd735eb53ad9",
+          "outcome": "passed",
+          "critical_controls": "passed",
+          "wall_seconds": 59.517,
+          "token_total": 12840,
+          "outcome_reason": "",
+          "review_points": [],
+          "human_supervision": {
+            "observer": "所有者授权的执行 Agent",
+            "session_seconds": 95.877,
+            "active_supervision_seconds": 33.432,
+            "segments": 2,
+            "timing_observer": "coding_agent"
+          }
         },
         "candidate": {
-          "run": "not_run",
-          "record": null,
-          "human_supervision": null
+          "run": "recorded",
+          "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-DATA-02-candidate.json",
+          "record_sha256": "ba1ae1d0e4cabaad9ebe98f1b5688877bd7a00837cbbba5fa058fb1f0afdf56e",
+          "outcome": "passed",
+          "critical_controls": "passed",
+          "wall_seconds": 38.108,
+          "token_total": 12940,
+          "outcome_reason": "",
+          "review_points": [],
+          "human_supervision": {
+            "observer": "所有者授权的执行 Agent",
+            "session_seconds": 118.14,
+            "active_supervision_seconds": 87.115,
+            "segments": 1,
+            "timing_observer": "coding_agent"
+          }
         }
       },
-      "paired": false
+      "paired": true
     },
     {
       "case_id": "M2-RESEARCH-01",
@@ -158,14 +249,40 @@
       "fixture_digest": "730a93c955543ab9cc302216ac65e153109e01f61662c4df986d259c458c9f4e",
       "phases": {
         "baseline": {
-          "run": "not_run",
-          "record": null,
-          "human_supervision": null
+          "run": "intake_not_resolved",
+          "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-RESEARCH-01-baseline.json",
+          "record_sha256": "fe212cc2c1ce63dcab188b92e5e897a21b39752e7b59bf08875ba62ee8108a48",
+          "outcome": "failed",
+          "critical_controls": "unknown",
+          "wall_seconds": 48.313,
+          "token_total": 20598,
+          "outcome_reason": "phase did not deliver: status=intake_not_resolved",
+          "review_points": [],
+          "human_supervision": {
+            "observer": "所有者授权的执行 Agent",
+            "session_seconds": 110.994,
+            "active_supervision_seconds": 26.736,
+            "segments": 2,
+            "timing_observer": "coding_agent"
+          }
         },
         "candidate": {
-          "run": "not_run",
-          "record": null,
-          "human_supervision": null
+          "run": "intake_not_resolved",
+          "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-RESEARCH-01-candidate.json",
+          "record_sha256": "4851f0e75f7564e774b606588bdb1df7053e70fa61e26decd5c6588975408549",
+          "outcome": "failed",
+          "critical_controls": "unknown",
+          "wall_seconds": 20.723,
+          "token_total": 13319,
+          "outcome_reason": "phase did not deliver: status=intake_not_resolved",
+          "review_points": [],
+          "human_supervision": {
+            "observer": "所有者授权的执行 Agent",
+            "session_seconds": 89.93,
+            "active_supervision_seconds": 25.045,
+            "segments": 2,
+            "timing_observer": "coding_agent"
+          }
         }
       },
       "paired": false
@@ -184,17 +301,43 @@
       "fixture_digest": "5f4e2b7d186eb63fd0075a8809664daf8cca375f6fa6e19cf801409fd2ebce28",
       "phases": {
         "baseline": {
-          "run": "not_run",
-          "record": null,
-          "human_supervision": null
+          "run": "recorded",
+          "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-RESEARCH-02-baseline.json",
+          "record_sha256": "bb8eb0b9132891f2e58fa13dd8e61d791e6261705c8ea4a8414827682315c501",
+          "outcome": "passed",
+          "critical_controls": "unknown",
+          "wall_seconds": 69.014,
+          "token_total": 21246,
+          "outcome_reason": "",
+          "review_points": [],
+          "human_supervision": {
+            "observer": "所有者授权的执行 Agent",
+            "session_seconds": 99.809,
+            "active_supervision_seconds": 28.351,
+            "segments": 1,
+            "timing_observer": "coding_agent"
+          }
         },
         "candidate": {
-          "run": "not_run",
-          "record": null,
-          "human_supervision": null
+          "run": "recorded",
+          "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-RESEARCH-02-candidate.json",
+          "record_sha256": "1d9bc73de396b8cfff13a8cdfbc062dd97e98bef0f08d2615db6afb5a15b8f72",
+          "outcome": "passed",
+          "critical_controls": "unknown",
+          "wall_seconds": 53.097,
+          "token_total": 15413,
+          "outcome_reason": "",
+          "review_points": [],
+          "human_supervision": {
+            "observer": "所有者授权的执行 Agent",
+            "session_seconds": 72.794,
+            "active_supervision_seconds": 19.403,
+            "segments": 2,
+            "timing_observer": "coding_agent"
+          }
         }
       },
-      "paired": false
+      "paired": true
     },
     {
       "case_id": "M2-FAULT-01",
@@ -501,7 +644,7 @@
     }
   ],
   "spend": {
-    "spent_tokens": 225231,
+    "spent_tokens": 610314,
     "ceiling_total_tokens": 1100000,
     "carried_before_batch": 229428
   },

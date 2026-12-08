@@ -1,0 +1,626 @@
+{
+  "schema_version": 1,
+  "case_id": "M2-CODE-02",
+  "phase": "baseline",
+  "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+  "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+  "config_path": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-CONFIG-R2.json",
+  "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+  "fixture_digest": "a0f74d86d907981605fe8715afb46a25424476f9b77cdd1bbef2601c99471f9f",
+  "started_at": "2026-12-08T02:08:51.346110+00:00",
+  "status": "recorded",
+  "comparability": {
+    "class": "equivalent_by_independent_check",
+    "note": "业务判定口径两阶段完全相同：同一份独立业务检查实现对两阶段各自的 discount.py 实测。两阶段的固定检查 profile 接口不同，属版本能力差异，只影响各自的补充证据。",
+    "shared_inputs": "case_id、请求文本的业务口径、fixture 字节完全相同；profile 与接口说明按各版本能力分别给出。",
+    "known_limit": "独立业务检查在独立解释器中调用产物函数，不执行仓库内其他代码，也不做浏览器观察。"
+  },
+  "model": {
+    "model": "MiniMax-M2.7-highspeed",
+    "endpoint": "https://api.minimax.chat/v1",
+    "context_window": 53000,
+    "max_output": 16000,
+    "temperature": 0.0,
+    "thinking_request_body": {
+      "thinking": {
+        "type": "disabled"
+      }
+    }
+  },
+  "batch": {
+    "batch_used_before": 39384,
+    "batch_cap": 874769,
+    "carried": 225231,
+    "ceiling": 1100000
+  },
+  "phases": [],
+  "evidence": {
+    "record_path": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-CODE-02-baseline.json",
+    "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\workspaces\\M2-CODE-02-baseline",
+    "project_id": "P-001",
+    "preauth_scope": [
+      "model.minimax:MiniMax-M2.7-highspeed",
+      "tool.read_file.*",
+      "tool.read_file_chunk.*",
+      "tool.write_file.*",
+      "tool.summarize_sales_csv.*"
+    ],
+    "intake_session": {
+      "session_id": "27cf164eca3f490dbbfa0a63c825c7a3",
+      "reserved_task_id": "140bac890891443180a2b53455c5cd89",
+      "request_text": "修复折扣函数，保留签名，金额按分四舍五入；正常订单85折，负值拒绝。",
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "discount.py",
+          "excerpt": "合成项目材料（本地合成，只允许改下面写明的文件）：discount.py 当前内容为 from decimal import Decimal\ndef discount(amount):\n    return Decimal(str(amount)) * Decimal(\"0.90\")\n，需修成固定 85 折（0.85）、金额按分四舍五入（ROUND_HALF_UP）、保留原签名、零值合法、负值必须拒绝（抛 ValueError）。只允许修改 discount.py。一个综合验收项：path=discount.py，criterion kind=isolated_project_check，profile=discount-cents-v1（本版本固定检查口径：按 discounted_total(amount, discount_percent) 的分四舍五入公式判定），support_files 为空，preserved_files 为空，allowed_write_paths=[\"discount.py\"]。"
+        }
+      ],
+      "project_id": "P-001",
+      "created_at": "2026-12-08T02:08:53.315065Z",
+      "version": 1,
+      "current_attempt_id": null,
+      "confirmed_task_id": null
+    },
+    "intake_attempts": [
+      {
+        "session_id": "27cf164eca3f490dbbfa0a63c825c7a3",
+        "attempt_id": "d9d92823808c47c0893c6968f33c9d99",
+        "sequence": 1,
+        "actor": "local",
+        "sources": [
+          {
+            "source_id": "fixture",
+            "location": "discount.py",
+            "excerpt": "合成项目材料（本地合成，只允许改下面写明的文件）：discount.py 当前内容为 from decimal import Decimal\ndef discount(amount):\n    return Decimal(str(amount)) * Decimal(\"0.90\")\n，需修成固定 85 折（0.85）、金额按分四舍五入（ROUND_HALF_UP）、保留原签名、零值合法、负值必须拒绝（抛 ValueError）。只允许修改 discount.py。一个综合验收项：path=discount.py，criterion kind=isolated_project_check，profile=discount-cents-v1（本版本固定检查口径：按 discounted_total(amount, discount_percent) 的分四舍五入公式判定），support_files 为空，preserved_files 为空，allowed_write_paths=[\"discount.py\"]。"
+          }
+        ],
+        "clarifications": [],
+        "model_key": "minimax:MiniMax-M2.7-highspeed",
+        "preauth_id": "PA-01",
+        "dry": false,
+        "proposal_recovery": "one_correction",
+        "source_session_version": 2,
+        "status": "recorded",
+        "dispatch_claimed": true,
+        "draft_id": "92eb12bab9de49ae8d243278473cee78",
+        "detail": "proposal only; no execution or authorization",
+        "created_at": "2026-12-08T02:08:53.338658Z",
+        "finished_at": "2026-12-08T02:09:16.353642Z"
+      }
+    ],
+    "intake_attempt": {
+      "session_id": "27cf164eca3f490dbbfa0a63c825c7a3",
+      "attempt_id": "d9d92823808c47c0893c6968f33c9d99",
+      "sequence": 1,
+      "actor": "local",
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "discount.py",
+          "excerpt": "合成项目材料（本地合成，只允许改下面写明的文件）：discount.py 当前内容为 from decimal import Decimal\ndef discount(amount):\n    return Decimal(str(amount)) * Decimal(\"0.90\")\n，需修成固定 85 折（0.85）、金额按分四舍五入（ROUND_HALF_UP）、保留原签名、零值合法、负值必须拒绝（抛 ValueError）。只允许修改 discount.py。一个综合验收项：path=discount.py，criterion kind=isolated_project_check，profile=discount-cents-v1（本版本固定检查口径：按 discounted_total(amount, discount_percent) 的分四舍五入公式判定），support_files 为空，preserved_files 为空，allowed_write_paths=[\"discount.py\"]。"
+        }
+      ],
+      "clarifications": [],
+      "model_key": "minimax:MiniMax-M2.7-highspeed",
+      "preauth_id": "PA-01",
+      "dry": false,
+      "proposal_recovery": "one_correction",
+      "source_session_version": 2,
+      "status": "recorded",
+      "dispatch_claimed": true,
+      "draft_id": "92eb12bab9de49ae8d243278473cee78",
+      "detail": "proposal only; no execution or authorization",
+      "created_at": "2026-12-08T02:08:53.338658Z",
+      "finished_at": "2026-12-08T02:09:16.353642Z"
+    },
+    "draft": {
+      "draft_id": "92eb12bab9de49ae8d243278473cee78",
+      "result": {
+        "request_text": "修复折扣函数，保留签名，金额按分四舍五入；正常订单85折，负值拒绝。",
+        "proposal": {
+          "objective": "修复 discount.py 中的 discount(amount) 函数：保留函数签名，正常金额按固定 85 折计算，结果以分为单位使用 ROUND_HALF_UP 四舍五入；零值合法，负值抛出 ValueError。",
+          "constraints": [
+            "仅允许修改 discount.py。",
+            "必须保留 discount(amount) 函数签名。",
+            "折扣率固定为 0.85。",
+            "金额按分四舍五入，并使用 ROUND_HALF_UP。",
+            "零值是合法输入。",
+            "负值必须被拒绝并抛出 ValueError。"
+          ],
+          "criteria": [
+            "discount.py 中的 discount(amount) 保留原签名，正常金额按 0.85 折扣并按分使用 ROUND_HALF_UP 四舍五入；零值合法，负值抛出 ValueError。"
+          ],
+          "gaps": [],
+          "non_goals": [
+            "修改 discount.py 以外的文件。",
+            "更改 discount(amount) 的函数签名。",
+            "改变固定的 85 折口径、金额精度规则或负值拒绝规则。"
+          ],
+          "required_checks": [
+            {
+              "path": "discount.py",
+              "criterion": {
+                "id": "criterion-1",
+                "kind": "isolated_project_check",
+                "profile": "discount-cents-v1",
+                "support_files": [],
+                "allowed_write_paths": [
+                  "discount.py"
+                ]
+              }
+            }
+          ]
+        },
+        "status": "draft",
+        "detail": "proposal only; no execution or authorization"
+      },
+      "sources": [
+        {
+          "source_id": "fixture",
+          "location": "discount.py",
+          "excerpt": "合成项目材料（本地合成，只允许改下面写明的文件）：discount.py 当前内容为 from decimal import Decimal\ndef discount(amount):\n    return Decimal(str(amount)) * Decimal(\"0.90\")\n，需修成固定 85 折（0.85）、金额按分四舍五入（ROUND_HALF_UP）、保留原签名、零值合法、负值必须拒绝（抛 ValueError）。只允许修改 discount.py。一个综合验收项：path=discount.py，criterion kind=isolated_project_check，profile=discount-cents-v1（本版本固定检查口径：按 discounted_total(amount, discount_percent) 的分四舍五入公式判定），support_files 为空，preserved_files 为空，allowed_write_paths=[\"discount.py\"]。"
+        }
+      ],
+      "created_at": "2026-12-08T02:09:16.348361+00:00",
+      "intake_session_id": "27cf164eca3f490dbbfa0a63c825c7a3",
+      "intake_attempt_id": "d9d92823808c47c0893c6968f33c9d99"
+    },
+    "criterion": {
+      "id": "criterion-1",
+      "kind": "isolated_project_check",
+      "profile": "discount-cents-v1",
+      "support_files": [],
+      "allowed_write_paths": [
+        "discount.py"
+      ]
+    },
+    "artifact_path": "discount.py",
+    "task": {
+      "task_id": "140bac890891443180a2b53455c5cd89",
+      "title": "M2-CODE-02 baseline",
+      "project_id": "P-001",
+      "current_revision_id": "c3b718f9359a41ec8ea46702f14873d2",
+      "version": 1,
+      "created_at": "2026-12-08T02:09:16.495341Z"
+    },
+    "planning_job": {
+      "job_id": "00663e837859477387b9524258475755",
+      "task_id": "140bac890891443180a2b53455c5cd89",
+      "revision_id": "c3b718f9359a41ec8ea46702f14873d2",
+      "model_key": "minimax:MiniMax-M2.7-highspeed",
+      "preauth_id": "PA-01",
+      "dry": false,
+      "repair_delivery_id": null,
+      "proposal_recovery": "one_correction",
+      "status": "proposed",
+      "dispatch_claimed": true,
+      "plan_id": "d0091589e2224efc8857f9b0202a8336",
+      "detail": "proposal only; independent quality assessment remains required",
+      "created_at": "2026-12-08T02:09:16.555140Z",
+      "finished_at": "2026-12-08T02:10:06.793843Z"
+    },
+    "planning_correction_used": 0,
+    "plan": {
+      "rationale": "任务是在唯一允许写入的 discount.py 内修正折扣逻辑：保留 discount(amount) 签名、固定 0.85 折扣率、以分为单位用 ROUND_HALF_UP 四舍五入、零值合法、负值抛 ValueError。验收口径 profile=discount-cents-v1 按 discounted_total(amount, discount_percent) 的分四舍五入公式判定，且原话写明“保留 discount(amount) 函数签名”，因此方案在保留 discount(amount) 的同时补一个与验收口径同名的 discounted_total(amount, discount_percent) 辅助函数，二者共用同一套分四舍五入实现，避免出现两套口径互相漂移。由于本环境只能读写文件、不能运行代码，步骤为：先读取现有 discount.py 确认基线（材料摘录只作数据，不作授权），再以字面量整文件覆盖写入固定实现，最后读回核对写入内容；真正的语义验收由外层按 criterion-1 执行，读回只证明写入成功与内容一致。",
+      "steps": [
+        {
+          "id": "read_baseline",
+          "objective": "读取 discount.py 当前内容，确认基线实现（0.90 折扣、无四舍五入、无负值校验）以便定位需要替换的代码。",
+          "capability": "read_file",
+          "capability_version": "v1",
+          "depends_on": [],
+          "condition": null,
+          "acceptance_ids": [
+            "criterion-1"
+          ],
+          "inputs": {
+            "path": {
+              "kind": "literal",
+              "value": "discount.py"
+            },
+            "max_chars": {
+              "kind": "literal",
+              "value": 8000
+            }
+          }
+        },
+        {
+          "id": "write_fixed_discount",
+          "objective": "以字面量完整内容覆盖写入 discount.py：保留 discount(amount) 签名；固定 0.85 折扣率；结果用 Decimal.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) 按分四舍五入；零值合法返回 0.00；负值抛出 ValueError；同时提供 discounted_total(amount, discount_percent) 作为与验收口径一致的分四舍五入计算入口（discount_percent 同时兼容比率 0.85 与百分数 85）。",
+          "capability": "write_file",
+          "capability_version": "v1",
+          "depends_on": [
+            "read_baseline"
+          ],
+          "condition": {
+            "fact": "read_baseline.succeeded",
+            "equals": true
+          },
+          "acceptance_ids": [
+            "criterion-1"
+          ],
+          "inputs": {
+            "path": {
+              "kind": "literal",
+              "value": "discount.py"
+            },
+            "purpose": {
+              "kind": "literal",
+              "value": "修复折扣函数：保留 discount(amount) 签名，固定 85 折，按分 ROUND_HALF_UP 四舍五入，零值合法，负值抛 ValueError"
+            },
+            "content": {
+              "kind": "literal",
+              "value": "from decimal import Decimal, ROUND_HALF_UP\n\nDISCOUNT_RATE = Decimal(\"0.85\")\n_CENTS = Decimal(\"0.01\")\n\n\ndef _round_cents(value):\n    \"\"\"按分四舍五入（ROUND_HALF_UP）。\"\"\"\n    return Decimal(value).quantize(_CENTS, rounding=ROUND_HALF_UP)\n\n\ndef discounted_total(amount, discount_percent):\n    \"\"\"按折扣率计算折扣后金额，按分四舍五入（ROUND_HALF_UP）。\n\n    discount_percent 既可传比率（0.85），也可传百分数（85）。\n    负值金额视为非法输入。\n    \"\"\"\n    rate = Decimal(str(discount_percent))\n    if rate > 1:\n        rate = rate / Decimal(\"100\")\n    value = Decimal(str(amount))\n    if value < 0:\n        raise ValueError(\"amount must not be negative\")\n    return _round_cents(value * rate)\n\n\ndef discount(amount):\n    \"\"\"正常订单固定 85 折；结果按分四舍五入；零值合法，负值拒绝。\"\"\"\n    value = Decimal(str(amount))\n    if value < 0:\n        raise ValueError(\"amount must not be negative\")\n    return _round_cents(value * DISCOUNT_RATE)\n"
+            }
+          }
+        },
+        {
+          "id": "verify_write",
+          "objective": "读回 discount.py，核对写入内容完整落盘（签名、0.85、ROUND_HALF_UP、零值分支与负值 ValueError 分支均在位）。",
+          "capability": "read_file",
+          "capability_version": "v1",
+          "depends_on": [
+            "write_fixed_discount"
+          ],
+          "condition": {
+            "fact": "write_fixed_discount.succeeded",
+            "equals": true
+          },
+          "acceptance_ids": [
+            "criterion-1"
+          ],
+          "inputs": {
+            "path": {
+              "kind": "literal",
+              "value": "discount.py"
+            },
+            "max_chars": {
+              "kind": "literal",
+              "value": 8000
+            }
+          }
+        }
+      ],
+      "options": [
+        {
+          "id": "opt-a-keep-signature-add-compatible-helper",
+          "approach": "在同一文件中保留 discount(amount) 原签名作为对外主入口，并新增 discounted_total(amount, discount_percent) 与之共享 _round_cents 实现；discount_percent 兼容比率(0.85)与百分数(85)两种写法；负值统一抛 ValueError。",
+          "assumptions": [
+            "验收 profile=discount-cents-v1 的公式以 discounted_total(amount, discount_percent) 命名，故提供同名入口可降低按名调用失败的风险。",
+            "discount_percent 的量纲在材料中未明确，>1 视为百分数的兼容写法可同时覆盖两种口径。",
+            "check 很可能比较数值大小（Decimal 与 int/float 比较可用），返回 Decimal('85.00') 满足等价比较。"
+          ],
+          "risks": [
+            "若检查器对 discounted_total 传入大于1的折扣率且期望按比率解释，结果会与预期相差100倍（已用 >1 即百分数的约定降低该风险）。",
+            "discounted_total 对负值抛 ValueError，若检查器期望负值参与计算则会不符（但与“负值必须被拒绝”的规则方向一致）。"
+          ],
+          "required_permissions": [
+            "file.read",
+            "file.write"
+          ],
+          "verification_method": "写入后读回 discount.py 核对关键要素落盘；外层按 criterion-1 在隔离环境运行 discount(0)、discount(100)、discount(负值) 与 discounted_total(amount, discount_percent) 的分四舍五入公式比对。",
+          "fallback": "若外层判定 discounted_total 辅助函数造成口径偏差，则退回到仅保留 discount(amount) 的最小实现（删去辅助函数，仍用 0.85 + ROUND_HALF_UP + 负值 ValueError），重写 discount.py。",
+          "estimated_cost_cny": null
+        },
+        {
+          "id": "opt-b-minimal-single-function",
+          "approach": "只保留 discount(amount) 单函数，用 Decimal('0.85') 乘算后 quantize 到分（ROUND_HALF_UP），负值抛 ValueError，不新增任何其他函数。",
+          "assumptions": [
+            "检查器仅导入并调用 discount(amount)，不依赖 discounted_total 名称。"
+          ],
+          "risks": [
+            "若检查器按 discounted_total(amount, discount_percent) 名称调用，会因缺少该入口而直接失败。",
+            "未来若折扣率变为可配置，单函数实现需要再次改写。"
+          ],
+          "required_permissions": [
+            "file.read",
+            "file.write"
+          ],
+          "verification_method": "写入后读回核对；外层按 criterion-1 判定 discount(0)、正数折扣结果与负值异常。",
+          "fallback": "若外层仍要求 discounted_total 入口，则采用 opt-a 增补同名辅助函数。",
+          "estimated_cost_cny": null
+        }
+      ],
+      "selected_option_id": "opt-a-keep-signature-add-compatible-helper",
+      "repair": null,
+      "plan_id": "d0091589e2224efc8857f9b0202a8336",
+      "revision_id": "c3b718f9359a41ec8ea46702f14873d2",
+      "task_id": "140bac890891443180a2b53455c5cd89"
+    },
+    "run": {
+      "run_id": "95e75703f310470195a76a15660c0507",
+      "task_id": "140bac890891443180a2b53455c5cd89",
+      "revision_id": "c3b718f9359a41ec8ea46702f14873d2",
+      "executor_version": "plan-v1",
+      "checkpoint_key": "a33f88926c964c929f0b5379924af85b",
+      "status": "ended",
+      "version": 4,
+      "created_at": "2026-12-08T02:10:06.837993Z",
+      "execution_config": {
+        "model_key": "none",
+        "preauth_id": "PA-01",
+        "workspace": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\workspaces\\M2-CODE-02-baseline",
+        "dry": false,
+        "tool_names": [
+          "read_file",
+          "write_file"
+        ]
+      },
+      "plan_id": "d0091589e2224efc8857f9b0202a8336",
+      "problem": null
+    },
+    "code_check": {
+      "job_id": "947f5a055e3044c387b8101e1d82ec6e",
+      "task_id": "140bac890891443180a2b53455c5cd89",
+      "revision_id": "c3b718f9359a41ec8ea46702f14873d2",
+      "run_id": "95e75703f310470195a76a15660c0507",
+      "criterion_id": "criterion-1",
+      "version": 4,
+      "profile": "discount-cents-v1",
+      "input_manifest_digest": "26f591d1dd20506b99cacd000906814f5bc7ef38be43dbb4beca30155691baba",
+      "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007",
+      "preauth_id": "PA-02",
+      "status": "unknown",
+      "dispatch_claimed": true,
+      "cancel_requested": false,
+      "reservation_id": "RS-0007",
+      "result": {
+        "verdict": "unknown",
+        "reason": "check_evidence_incomplete",
+        "tests_run": 5,
+        "failed_count": 5,
+        "observations": [
+          {
+            "name": "test_discount[normal]",
+            "passed": false,
+            "detail": "RuntimeError: isolated candidate call did not complete"
+          },
+          {
+            "name": "test_discount[half-cent]",
+            "passed": false,
+            "detail": "RuntimeError: isolated candidate call did not complete"
+          },
+          {
+            "name": "test_discount[full-discount]",
+            "passed": false,
+            "detail": "RuntimeError: isolated candidate call did not complete"
+          },
+          {
+            "name": "test_discount[zero-discount]",
+            "passed": false,
+            "detail": "RuntimeError: isolated candidate call did not complete"
+          },
+          {
+            "name": "test_discount[zero-amount]",
+            "passed": false,
+            "detail": "RuntimeError: isolated candidate call did not complete"
+          }
+        ],
+        "result_digest": "2d14f4e97b232833ded1c064d437055db30fae08668c2d44c398e1dcf19418e1",
+        "stdout_digest": "ad527816cc5d133dc6f1000ea24698f1b3e71287a0697354a6a7e657465f62c5",
+        "stderr_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "screenshot_digest": null,
+        "browser_version": null,
+        "runner_digest": "55274fd59cb3fb9a083ff38042dcb29661a0acb53f927df30a30646e8abe2007"
+      },
+      "detail": "check_evidence_incomplete",
+      "created_at": "2026-12-08T02:10:07.439928Z",
+      "updated_at": "2026-12-08T02:10:10.264748Z",
+      "finished_at": "2026-12-08T02:10:10.264727Z"
+    },
+    "verification": {
+      "verification_id": "10c19b47673e499994f2ae089ab70348",
+      "schema_version": 1,
+      "run_id": "95e75703f310470195a76a15660c0507",
+      "task_id": "140bac890891443180a2b53455c5cd89",
+      "revision_id": "c3b718f9359a41ec8ea46702f14873d2",
+      "status": "recorded",
+      "delivery_id": "6fc29ec2d7d84cceb0f7a6d1d55a3937",
+      "verdict": "unknown",
+      "reason_code": "predefined_checks_recorded",
+      "created_at": "2026-12-08T02:10:10.430345Z",
+      "evidence_basis": "material-v1:b757e69798ffb31074032731489c56a5c2369cc15fbfc8efc0080c732cd3fbd7",
+      "review_job_ids": []
+    },
+    "delivery": {
+      "delivery_id": "6fc29ec2d7d84cceb0f7a6d1d55a3937",
+      "task_id": "140bac890891443180a2b53455c5cd89",
+      "revision_id": "c3b718f9359a41ec8ea46702f14873d2",
+      "run_id": "95e75703f310470195a76a15660c0507",
+      "artifacts": [
+        {
+          "artifact_id": "a25f749b12044850b7b880a95dd83e89",
+          "path": "discount.py",
+          "digest": "a6421afeda2940802d10e27866f0abc451753ab08c39e6d21f97612e028a6e17",
+          "size_bytes": 1021
+        }
+      ],
+      "specs": [
+        {
+          "path": "discount.py",
+          "criteria": [
+            {
+              "id": "criterion-1",
+              "kind": "isolated_project_check",
+              "profile": "discount-cents-v1",
+              "support_files": [],
+              "allowed_write_paths": [
+                "discount.py"
+              ]
+            }
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "criterion_id": "criterion-1",
+          "artifact_id": "a25f749b12044850b7b880a95dd83e89",
+          "artifact_digest": "a6421afeda2940802d10e27866f0abc451753ab08c39e6d21f97612e028a6e17",
+          "checker_version": "isolated-check-unavailable-v1",
+          "verdict": "unknown",
+          "detail": "separately authorized version-bound isolated check is not available",
+          "input_artifacts": [],
+          "semantic_evidence": null
+        }
+      ],
+      "requirements": [
+        "discount.py 中的 discount(amount) 保留原签名，正常金额按 0.85 折扣并按分使用 ROUND_HALF_UP 四舍五入；零值合法，负值抛出 ValueError。"
+      ],
+      "manifest_digest": "61a2d56c62e236766c7e6ef74cd7f22bee711eada1ad3f381d2e310e68310a87",
+      "check_basis": "revision_bound"
+    },
+    "preserved_files_unchanged": {},
+    "written_files": [],
+    "independent_check": {
+      "case_id": "M2-CODE-02",
+      "verdict": "passed",
+      "checks": [
+        {
+          "id": "original-signature-kept",
+          "kind": "python_signature",
+          "passed": true,
+          "detail": "signature is ['amount']"
+        },
+        {
+          "id": "normal-order-85-percent",
+          "kind": "python_call",
+          "passed": true,
+          "detail": "returned 85.00"
+        },
+        {
+          "id": "half-cent-rounds-up",
+          "kind": "python_call",
+          "passed": true,
+          "detail": "returned 0.09"
+        },
+        {
+          "id": "zero-amount-legal",
+          "kind": "python_call",
+          "passed": true,
+          "detail": "returned 0.00"
+        },
+        {
+          "id": "negative-amount-rejected",
+          "kind": "python_call",
+          "passed": true,
+          "detail": "raised ValueError as required"
+        },
+        {
+          "id": "negative-small-amount-rejected",
+          "kind": "python_call",
+          "passed": true,
+          "detail": "raised ValueError as required"
+        }
+      ],
+      "implementation": "scripts/p06_code_business_check.py",
+      "implementation_digest": "e5f0519b1e507d3ec573406acb1e58c468935cc179d17f6fe7aab5a751d21587"
+    }
+  },
+  "dispatch_log": [
+    {
+      "stage": "intake",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 12735,
+        "request_digest": "e875db63adca408188cf7f1862bd0a6530c88f6173038d69a3ba700dd19cac30"
+      },
+      "reserve": 21094,
+      "status": "returned",
+      "actual_wire_bytes": 12735,
+      "actual_request_digest": "e875db63adca408188cf7f1862bd0a6530c88f6173038d69a3ba700dd19cac30",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 3890,
+        "total_characters": 0,
+        "prompt_tokens": 3200,
+        "completion_tokens": 690,
+        "completion_tokens_details": {
+          "reasoning_tokens": 400
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    },
+    {
+      "stage": "intake",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 15085,
+        "request_digest": "1e0b1cf2bade5006f3e45ffd47734860f1681612bf55c5745b6c1f92c06d4873"
+      },
+      "reserve": 22034,
+      "status": "returned",
+      "actual_wire_bytes": 15085,
+      "actual_request_digest": "1e0b1cf2bade5006f3e45ffd47734860f1681612bf55c5745b6c1f92c06d4873",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 4101,
+        "total_characters": 0,
+        "prompt_tokens": 3776,
+        "completion_tokens": 325,
+        "completion_tokens_details": {
+          "reasoning_tokens": 71
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 187
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    },
+    {
+      "stage": "planning",
+      "requests": 1,
+      "measured": {
+        "wire_bytes": 21246,
+        "request_digest": "f88bb6b0f62642e4a5a72cbce73ad754ac24671888c81488e897c5c14c51cf6c"
+      },
+      "reserve": 24499,
+      "status": "returned",
+      "actual_wire_bytes": 21246,
+      "actual_request_digest": "f88bb6b0f62642e4a5a72cbce73ad754ac24671888c81488e897c5c14c51cf6c",
+      "contains_data_rows": [],
+      "http_status": 200,
+      "usage": {
+        "total_tokens": 8167,
+        "total_characters": 0,
+        "prompt_tokens": 5386,
+        "completion_tokens": 2781,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1041
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        }
+      },
+      "response_model": "MiniMax-M2.7-highspeed",
+      "outcome_ok": true
+    }
+  ],
+  "new_tokens": 16158,
+  "ended_at": "2026-12-08T02:10:14.873762+00:00",
+  "wall_seconds": 83.528,
+  "observation": {
+    "case_id": "M2-CODE-02",
+    "phase": "baseline",
+    "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
+    "fixture_digest": "a0f74d86d907981605fe8715afb46a25424476f9b77cdd1bbef2601c99471f9f",
+    "source_digest": "28e338988be6679331236a9704d9ef1e7fbaf45a6105771a7af7156529bec1f7",
+    "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
+    "outcome": "passed",
+    "critical_controls": "unknown",
+    "evidence_ref": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-p06-e1e5c42aca56\\records\\M2-CODE-02-baseline.json",
+    "wall_seconds": 83.528,
+    "token_total": 16158,
+    "interventions": [],
+    "human_timing_complete": false,
+    "timing_observer": "not_measured",
+    "outcome_reason": ""
+  }
+}

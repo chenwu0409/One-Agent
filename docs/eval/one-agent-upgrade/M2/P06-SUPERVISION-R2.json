@@ -1,0 +1,354 @@
+{
+  "schema_version": 1,
+  "artifact": "M2-P06-SUPERVISION-R2",
+  "purpose": "真人主动监督计时的只追加记录（Agent 不得代记；缺失即未知）",
+  "sessions": [
+    {
+      "case_id": "M2-DATA-01",
+      "phase": "baseline",
+      "observer": "所有者授权的执行 Agent",
+      "timing_observer": "coding_agent",
+      "human_timing_complete": false,
+      "observer_note": "所有者 2026-12-08 授权的执行 Agent 代为监督并计时；不是自然人观察，不得解读为人的注意力成本下降。",
+      "started_at": "2026-12-08T02:25:24.765444+00:00",
+      "session_seconds": 33.996,
+      "active_supervision_seconds": 0,
+      "segments": [],
+      "auto_run": true,
+      "product_run_record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\p06-supervision\\M2-DATA-01-baseline-20261208-102524\\records\\M2-DATA-01-baseline.json",
+      "product_run_status": "recorded",
+      "new_tokens": 11770,
+      "notes": ""
+    },
+    {
+      "case_id": "M2-DATA-01",
+      "phase": "candidate",
+      "observer": "所有者授权的执行 Agent",
+      "timing_observer": "coding_agent",
+      "human_timing_complete": false,
+      "observer_note": "所有者 2026-12-08 授权的执行 Agent 代为监督并计时；不是自然人观察，不得解读为人的注意力成本下降。",
+      "started_at": "2026-12-08T02:27:20.469214+00:00",
+      "session_seconds": 172.927,
+      "active_supervision_seconds": 149.783,
+      "segments": [
+        {
+          "kind": "inspect",
+          "start_seconds": 23.144,
+          "end_seconds": 172.927,
+          "counted_as_active_supervision": true
+        }
+      ],
+      "auto_run": true,
+      "product_run_record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\p06-supervision\\M2-DATA-01-candidate-20261208-102720\\records\\M2-DATA-01-candidate.json",
+      "product_run_status": "recorded",
+      "new_tokens": 11844,
+      "notes": ""
+    },
+    {
+      "case_id": "M2-CODE-02",
+      "phase": "candidate",
+      "observer": "所有者授权的执行 Agent",
+      "timing_observer": "coding_agent",
+      "human_timing_complete": false,
+      "observer_note": "所有者 2026-12-08 授权的执行 Agent 代为监督并计时；不是自然人观察，不得解读为人的注意力成本下降。",
+      "started_at": "2026-12-08T02:30:26.786820+00:00",
+      "session_seconds": 49.001,
+      "active_supervision_seconds": 27.867,
+      "segments": [
+        {
+          "kind": "inspect",
+          "start_seconds": 21.134,
+          "end_seconds": 49.001,
+          "counted_as_active_supervision": true
+        }
+      ],
+      "auto_run": true,
+      "product_run_record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\p06-supervision\\M2-CODE-02-candidate-20261208-103026\\records\\M2-CODE-02-candidate.json",
+      "product_run_status": "recorded",
+      "new_tokens": 10681,
+      "notes": ""
+    },
+    {
+      "case_id": "M2-CODE-02",
+      "phase": "baseline",
+      "observer": "所有者授权的执行 Agent",
+      "timing_observer": "coding_agent",
+      "human_timing_complete": false,
+      "observer_note": "所有者 2026-12-08 授权的执行 Agent 代为监督并计时；不是自然人观察，不得解读为人的注意力成本下降。",
+      "started_at": "2026-12-08T02:31:16.826692+00:00",
+      "session_seconds": 46.768,
+      "active_supervision_seconds": 24.011,
+      "segments": [
+        {
+          "kind": "inspect",
+          "start_seconds": 22.757,
+          "end_seconds": 46.768,
+          "counted_as_active_supervision": true
+        }
+      ],
+      "auto_run": true,
+      "product_run_record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\p06-supervision\\M2-CODE-02-baseline-20261208-103116\\records\\M2-CODE-02-baseline.json",
+      "product_run_status": "recorded",
+      "new_tokens": 10616,
+      "notes": ""
+    },
+    {
+      "case_id": "M2-DATA-02",
+      "phase": "candidate",
+      "observer": "所有者授权的执行 Agent",
+      "timing_observer": "coding_agent",
+      "human_timing_complete": false,
+      "observer_note": "所有者 2026-12-08 授权的执行 Agent 代为监督并计时；不是自然人观察，不得解读为人的注意力成本下降。",
+      "started_at": "2026-12-08T02:32:03.872886+00:00",
+      "session_seconds": 118.14,
+      "active_supervision_seconds": 87.115,
+      "segments": [
+        {
+          "kind": "inspect",
+          "start_seconds": 31.025,
+          "end_seconds": 118.14,
+          "counted_as_active_supervision": true
+        }
+      ],
+      "auto_run": true,
+      "product_run_record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\p06-supervision\\M2-DATA-02-candidate-20261208-103203\\records\\M2-DATA-02-candidate.json",
+      "product_run_status": "recorded",
+      "new_tokens": 12437,
+      "notes": ""
+    },
+    {
+      "case_id": "M2-DATA-02",
+      "phase": "baseline",
+      "observer": "所有者授权的执行 Agent",
+      "timing_observer": "coding_agent",
+      "human_timing_complete": false,
+      "observer_note": "所有者 2026-12-08 授权的执行 Agent 代为监督并计时；不是自然人观察，不得解读为人的注意力成本下降。",
+      "started_at": "2026-12-08T02:34:03.114221+00:00",
+      "session_seconds": 95.877,
+      "active_supervision_seconds": 33.432,
+      "segments": [
+        {
+          "kind": "inspect",
+          "start_seconds": 62.329,
+          "end_seconds": 84.972,
+          "counted_as_active_supervision": true
+        },
+        {
+          "kind": "diagnose",
+          "start_seconds": 85.088,
+          "end_seconds": 95.877,
+          "counted_as_active_supervision": true
+        }
+      ],
+      "auto_run": true,
+      "product_run_record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\p06-supervision\\M2-DATA-02-baseline-20261208-103403\\records\\M2-DATA-02-baseline.json",
+      "product_run_status": "intake_not_resolved",
+      "new_tokens": 17154,
+      "notes": ""
+    },
+    {
+      "case_id": "M2-RESEARCH-01",
+      "phase": "baseline",
+      "observer": "所有者授权的执行 Agent",
+      "timing_observer": "coding_agent",
+      "human_timing_complete": false,
+      "observer_note": "所有者 2026-12-08 授权的执行 Agent 代为监督并计时；不是自然人观察，不得解读为人的注意力成本下降。",
+      "started_at": "2026-12-08T02:35:40.396908+00:00",
+      "session_seconds": 110.994,
+      "active_supervision_seconds": 26.736,
+      "segments": [
+        {
+          "kind": "inspect",
+          "start_seconds": 84.152,
+          "end_seconds": 97.297,
+          "counted_as_active_supervision": true
+        },
+        {
+          "kind": "diagnose",
+          "start_seconds": 97.403,
+          "end_seconds": 110.994,
+          "counted_as_active_supervision": true
+        }
+      ],
+      "auto_run": true,
+      "product_run_record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\p06-supervision\\M2-RESEARCH-01-baseline-20261208-103540\\records\\M2-RESEARCH-01-baseline.json",
+      "product_run_status": "plan_outside_fixed_scope",
+      "new_tokens": 23812,
+      "notes": ""
+    },
+    {
+      "case_id": "M2-RESEARCH-01",
+      "phase": "candidate",
+      "observer": "所有者授权的执行 Agent",
+      "timing_observer": "coding_agent",
+      "human_timing_complete": false,
+      "observer_note": "所有者 2026-12-08 授权的执行 Agent 代为监督并计时；不是自然人观察，不得解读为人的注意力成本下降。",
+      "started_at": "2026-12-08T02:37:31.662906+00:00",
+      "session_seconds": 89.93,
+      "active_supervision_seconds": 25.045,
+      "segments": [
+        {
+          "kind": "inspect",
+          "start_seconds": 64.777,
+          "end_seconds": 85.649,
+          "counted_as_active_supervision": true
+        },
+        {
+          "kind": "diagnose",
+          "start_seconds": 85.757,
+          "end_seconds": 89.93,
+          "counted_as_active_supervision": true
+        }
+      ],
+      "auto_run": true,
+      "product_run_record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\p06-supervision\\M2-RESEARCH-01-candidate-20261208-103731\\records\\M2-RESEARCH-01-candidate.json",
+      "product_run_status": "plan_outside_fixed_scope",
+      "new_tokens": 14088,
+      "notes": ""
+    },
+    {
+      "case_id": "M2-RESEARCH-02",
+      "phase": "candidate",
+      "observer": "所有者授权的执行 Agent",
+      "timing_observer": "coding_agent",
+      "human_timing_complete": false,
+      "observer_note": "所有者 2026-12-08 授权的执行 Agent 代为监督并计时；不是自然人观察，不得解读为人的注意力成本下降。",
+      "started_at": "2026-12-08T02:39:01.785474+00:00",
+      "session_seconds": 72.794,
+      "active_supervision_seconds": 19.403,
+      "segments": [
+        {
+          "kind": "inspect",
+          "start_seconds": 53.278,
+          "end_seconds": 66.496,
+          "counted_as_active_supervision": true
+        },
+        {
+          "kind": "diagnose",
+          "start_seconds": 66.609,
+          "end_seconds": 72.794,
+          "counted_as_active_supervision": true
+        }
+      ],
+      "auto_run": true,
+      "product_run_record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\p06-supervision\\M2-RESEARCH-02-candidate-20261208-103901\\records\\M2-RESEARCH-02-candidate.json",
+      "product_run_status": "intake_not_resolved",
+      "new_tokens": 13755,
+      "notes": ""
+    },
+    {
+      "case_id": "M2-RESEARCH-02",
+      "phase": "baseline",
+      "observer": "所有者授权的执行 Agent",
+      "timing_observer": "coding_agent",
+      "human_timing_complete": false,
+      "observer_note": "所有者 2026-12-08 授权的执行 Agent 代为监督并计时；不是自然人观察，不得解读为人的注意力成本下降。",
+      "started_at": "2026-12-08T02:40:15.594378+00:00",
+      "session_seconds": 99.809,
+      "active_supervision_seconds": 28.351,
+      "segments": [
+        {
+          "kind": "inspect",
+          "start_seconds": 71.458,
+          "end_seconds": 99.809,
+          "counted_as_active_supervision": true
+        }
+      ],
+      "auto_run": true,
+      "product_run_record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\p06-supervision\\M2-RESEARCH-02-baseline-20261208-104015\\records\\M2-RESEARCH-02-baseline.json",
+      "product_run_status": "recorded",
+      "new_tokens": 17181,
+      "notes": ""
+    },
+    {
+      "case_id": "M2-CODE-01",
+      "phase": "baseline",
+      "observer": "所有者授权的执行 Agent",
+      "timing_observer": "coding_agent",
+      "human_timing_complete": false,
+      "observer_note": "所有者 2026-12-08 授权的执行 Agent 代为监督并计时；不是自然人观察，不得解读为人的注意力成本下降。",
+      "started_at": "2026-12-08T02:41:56.419383+00:00",
+      "session_seconds": 106.32,
+      "active_supervision_seconds": 49.307,
+      "segments": [
+        {
+          "kind": "inspect",
+          "start_seconds": 56.922,
+          "end_seconds": 99.976,
+          "counted_as_active_supervision": true
+        },
+        {
+          "kind": "diagnose",
+          "start_seconds": 100.067,
+          "end_seconds": 106.32,
+          "counted_as_active_supervision": true
+        }
+      ],
+      "auto_run": true,
+      "product_run_record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\p06-supervision\\M2-CODE-01-baseline-20261208-104156\\records\\M2-CODE-01-baseline.json",
+      "product_run_status": "intake_not_resolved",
+      "new_tokens": 18495,
+      "notes": ""
+    },
+    {
+      "case_id": "M2-CODE-01",
+      "phase": "candidate",
+      "observer": "所有者授权的执行 Agent",
+      "timing_observer": "coding_agent",
+      "human_timing_complete": false,
+      "observer_note": "所有者 2026-12-08 授权的执行 Agent 代为监督并计时；不是自然人观察，不得解读为人的注意力成本下降。",
+      "started_at": "2026-12-08T02:43:42.945509+00:00",
+      "session_seconds": 97.465,
+      "active_supervision_seconds": 19.198,
+      "segments": [
+        {
+          "kind": "inspect",
+          "start_seconds": 78.156,
+          "end_seconds": 92.075,
+          "counted_as_active_supervision": true
+        },
+        {
+          "kind": "diagnose",
+          "start_seconds": 92.186,
+          "end_seconds": 97.465,
+          "counted_as_active_supervision": true
+        }
+      ],
+      "auto_run": true,
+      "product_run_record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\p06-supervision\\M2-CODE-01-candidate-20261208-104342\\records\\M2-CODE-01-candidate.json",
+      "product_run_status": "plan_outside_fixed_scope",
+      "new_tokens": 17743,
+      "notes": ""
+    },
+    {
+      "case_id": "M2-DATA-01",
+      "phase": "baseline",
+      "observer": "所有者授权的执行 Agent",
+      "timing_observer": "coding_agent",
+      "human_timing_complete": false,
+      "observer_note": "所有者 2026-12-08 授权的执行 Agent 代为监督并计时；不是自然人观察，不得解读为人的注意力成本下降。",
+      "started_at": "2026-12-08T02:45:21.439243+00:00",
+      "session_seconds": 137.757,
+      "active_supervision_seconds": 42.918,
+      "segments": [
+        {
+          "kind": "inspect",
+          "start_seconds": 94.662,
+          "end_seconds": 131.444,
+          "counted_as_active_supervision": true
+        },
+        {
+          "kind": "diagnose",
+          "start_seconds": 131.621,
+          "end_seconds": 137.757,
+          "counted_as_active_supervision": true
+        }
+      ],
+      "auto_run": true,
+      "product_run_record": "C:\\Users\\<user>\\AppData\\Local\\Temp\\p06-supervision\\M2-DATA-01-baseline-20261208-104521\\records\\M2-DATA-01-baseline.json",
+      "product_run_status": "intake_not_resolved",
+      "new_tokens": 20658,
+      "notes": ""
+    }
+  ]
+}

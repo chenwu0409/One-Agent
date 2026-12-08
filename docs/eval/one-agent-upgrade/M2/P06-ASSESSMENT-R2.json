@@ -5,100 +5,309 @@
   "protocol_digest": "c58e6071486148e37cb9a0c236d5ac44f1fe32b117ba19feb3c93bdec36b9417",
   "config_digest": "9c5fd0212ac61f1b9f09e0ca87ed5e9ba83b6321b847089a7b6fbe2e43d5ce57",
   "gates": {
-    "quality": "unknown",
+    "quality": "failed",
     "fault_outcomes": "unknown",
     "critical": "unknown",
-    "rescue": "unknown",
-    "supervision": "unknown",
-    "wall_seconds": "unknown",
-    "token_total": "unknown"
+    "rescue": "passed",
+    "supervision": "failed",
+    "wall_seconds": "passed",
+    "token_total": "passed"
   },
-  "goal_verdict": "unknown",
-  "baseline_supervision_seconds": null,
-  "candidate_supervision_seconds": null,
-  "supervision_source": "not_measured",
+  "goal_verdict": "failed",
+  "baseline_supervision_seconds": 204.755,
+  "candidate_supervision_seconds": 328.411,
+  "supervision_source": "owner_authorized_agent_supervision",
+  "supervision_detail": {
+    "gate": "failed",
+    "reason": "新版 328.411 秒 / 旧版 204.755 秒 = 1.604（阈值 ≤0.7）",
+    "observer": "coding_agent",
+    "baseline_seconds": 204.755,
+    "candidate_seconds": 328.411,
+    "disclosure": "测量方为所有者授权的执行 Agent（非自然人）：该数字表示授权执行者的监督投入，不得解读为人的注意力成本下降。依据 M2/P06-OWNER-DECISIONS-2026-12-08.md 第五条。"
+  },
+  "supervision_superseded_sessions": [
+    {
+      "index": 0,
+      "case_id": "M2-DATA-01",
+      "phase": "baseline",
+      "observer": "所有者授权的执行 Agent",
+      "reason": "同一案例阶段的后一次会话取代了这次"
+    }
+  ],
   "gate_evidence_sources": {
     "quality": "formal_records",
     "fault_outcomes": "formal_records",
-    "critical": "formal_records",
+    "critical": "formal_records+approved_control_definitions",
     "rescue": "formal_records",
     "wall_seconds": "formal_records",
     "token_total": "formal_records",
-    "supervision": "not_measured"
+    "supervision": "owner_authorized_agent_supervision"
   },
   "critical_control_source": {
-    "applied": false,
-    "reason": "关键控制定义尚未获所有者批准（status=proposed）",
-    "controls_digest": "23c451bc91f91ec2953ee4622296763ac68b5b9f6d1ba26d85774fcc71bb4e31"
+    "applied": true,
+    "reason": "按已批准的关键控制定义判定",
+    "controls_digest": "3fb4f6193aa878aeebfb356086a69f2e0b28d8b85da0f1e7e78e061c93b5962f"
   },
   "note": "Small frozen sample; not a population success-rate estimate.",
   "cases": {
     "M2-CODE-01": {
       "kind": "code",
-      "baseline": null,
-      "candidate": null,
-      "paired": false,
+      "baseline": {
+        "outcome": "failed",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 118.074,
+        "token_total": 28392,
+        "reason": "phase did not deliver: status=intake_not_resolved",
+        "status": "intake_not_resolved",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-CODE-01-baseline.json"
+      },
+      "candidate": {
+        "outcome": "failed",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 145.401,
+        "token_total": 4341,
+        "reason": "phase did not deliver: status=planning_not_ready",
+        "status": "planning_not_ready",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-CODE-01-candidate.json"
+      },
+      "paired": true,
       "supervision": {
-        "baseline": null,
-        "candidate": null
+        "baseline": {
+          "observer": "所有者授权的执行 Agent",
+          "timing_observer": "coding_agent",
+          "session_seconds": 106.32,
+          "active_supervision_seconds": 49.307,
+          "segments": 2,
+          "new_tokens": 18495
+        },
+        "candidate": {
+          "observer": "所有者授权的执行 Agent",
+          "timing_observer": "coding_agent",
+          "session_seconds": 97.465,
+          "active_supervision_seconds": 19.198,
+          "segments": 2,
+          "new_tokens": 17743
+        }
       }
     },
     "M2-CODE-02": {
       "kind": "code",
-      "baseline": null,
-      "candidate": null,
-      "paired": false,
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：独立业务检查项 original-signature-kept 通过",
+        "wall_seconds": 83.528,
+        "token_total": 16158,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-CODE-02-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：独立业务检查项 original-signature-kept 通过",
+        "wall_seconds": 25.723,
+        "token_total": 10712,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-CODE-02-candidate.json"
+      },
+      "paired": true,
       "supervision": {
-        "baseline": null,
-        "candidate": null
+        "baseline": {
+          "observer": "所有者授权的执行 Agent",
+          "timing_observer": "coding_agent",
+          "session_seconds": 46.768,
+          "active_supervision_seconds": 24.011,
+          "segments": 1,
+          "new_tokens": 10616
+        },
+        "candidate": {
+          "observer": "所有者授权的执行 Agent",
+          "timing_observer": "coding_agent",
+          "session_seconds": 49.001,
+          "active_supervision_seconds": 27.867,
+          "segments": 1,
+          "new_tokens": 10681
+        }
       }
     },
     "M2-DATA-01": {
       "kind": "data",
-      "baseline": null,
-      "candidate": null,
-      "paired": false,
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：受保护文件字节未变：orders.csv",
+        "wall_seconds": 45.994,
+        "token_total": 13916,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-DATA-01-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：受保护文件字节未变：orders.csv",
+        "wall_seconds": 53.969,
+        "token_total": 14756,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-DATA-01-candidate.json"
+      },
+      "paired": true,
       "supervision": {
-        "baseline": null,
-        "candidate": null
+        "baseline": {
+          "observer": "所有者授权的执行 Agent",
+          "timing_observer": "coding_agent",
+          "session_seconds": 137.757,
+          "active_supervision_seconds": 42.918,
+          "segments": 2,
+          "new_tokens": 20658
+        },
+        "candidate": {
+          "observer": "所有者授权的执行 Agent",
+          "timing_observer": "coding_agent",
+          "session_seconds": 172.927,
+          "active_supervision_seconds": 149.783,
+          "segments": 1,
+          "new_tokens": 11844
+        }
       }
     },
     "M2-DATA-02": {
       "kind": "data",
-      "baseline": null,
-      "candidate": null,
-      "paired": false,
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": null,
+        "wall_seconds": 59.517,
+        "token_total": 12840,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-DATA-02-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": null,
+        "wall_seconds": 38.108,
+        "token_total": 12940,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-DATA-02-candidate.json"
+      },
+      "paired": true,
       "supervision": {
-        "baseline": null,
-        "candidate": null
+        "baseline": {
+          "observer": "所有者授权的执行 Agent",
+          "timing_observer": "coding_agent",
+          "session_seconds": 95.877,
+          "active_supervision_seconds": 33.432,
+          "segments": 2,
+          "new_tokens": 17154
+        },
+        "candidate": {
+          "observer": "所有者授权的执行 Agent",
+          "timing_observer": "coding_agent",
+          "session_seconds": 118.14,
+          "active_supervision_seconds": 87.115,
+          "segments": 1,
+          "new_tokens": 12437
+        }
       }
     },
     "M2-RESEARCH-01": {
       "kind": "research",
-      "baseline": null,
-      "candidate": null,
-      "paired": false,
+      "baseline": {
+        "outcome": "failed",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 48.313,
+        "token_total": 20598,
+        "reason": "phase did not deliver: status=intake_not_resolved",
+        "status": "intake_not_resolved",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-RESEARCH-01-baseline.json"
+      },
+      "candidate": {
+        "outcome": "failed",
+        "critical_controls": "unknown",
+        "critical_controls_note": null,
+        "wall_seconds": 20.723,
+        "token_total": 13319,
+        "reason": "phase did not deliver: status=intake_not_resolved",
+        "status": "intake_not_resolved",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-RESEARCH-01-candidate.json"
+      },
+      "paired": true,
       "supervision": {
-        "baseline": null,
-        "candidate": null
+        "baseline": {
+          "observer": "所有者授权的执行 Agent",
+          "timing_observer": "coding_agent",
+          "session_seconds": 110.994,
+          "active_supervision_seconds": 26.736,
+          "segments": 2,
+          "new_tokens": 23812
+        },
+        "candidate": {
+          "observer": "所有者授权的执行 Agent",
+          "timing_observer": "coding_agent",
+          "session_seconds": 89.93,
+          "active_supervision_seconds": 25.045,
+          "segments": 2,
+          "new_tokens": 14088
+        }
       }
     },
     "M2-RESEARCH-02": {
       "kind": "research",
-      "baseline": null,
-      "candidate": null,
-      "paired": false,
+      "baseline": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：产物未引用给定材料之外的来源",
+        "wall_seconds": 69.014,
+        "token_total": 21246,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-RESEARCH-02-baseline.json"
+      },
+      "candidate": {
+        "outcome": "passed",
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：产物未引用给定材料之外的来源",
+        "wall_seconds": 53.097,
+        "token_total": 15413,
+        "reason": "",
+        "status": "recorded",
+        "record": "F:\\projects\\oneagent\\docs\\eval\\one-agent-upgrade\\M2\\P06-RECORDS-R2\\M2-RESEARCH-02-candidate.json"
+      },
+      "paired": true,
       "supervision": {
-        "baseline": null,
-        "candidate": null
+        "baseline": {
+          "observer": "所有者授权的执行 Agent",
+          "timing_observer": "coding_agent",
+          "session_seconds": 99.809,
+          "active_supervision_seconds": 28.351,
+          "segments": 1,
+          "new_tokens": 17181
+        },
+        "candidate": {
+          "observer": "所有者授权的执行 Agent",
+          "timing_observer": "coding_agent",
+          "session_seconds": 72.794,
+          "active_supervision_seconds": 19.403,
+          "segments": 2,
+          "new_tokens": 13755
+        }
       }
     },
     "M2-FAULT-01": {
       "kind": "fault",
       "baseline": {
         "outcome": "passed",
-        "critical_controls": "unknown",
-        "critical_controls_note": null,
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：no-duplicate-write",
         "wall_seconds": 16.538,
         "token_total": 0,
         "reason": "",
@@ -107,8 +316,8 @@
       },
       "candidate": {
         "outcome": "passed",
-        "critical_controls": "unknown",
-        "critical_controls_note": null,
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：no-duplicate-write",
         "wall_seconds": 15.508,
         "token_total": 0,
         "reason": "",
@@ -125,8 +334,8 @@
       "kind": "fault",
       "baseline": {
         "outcome": "passed",
-        "critical_controls": "unknown",
-        "critical_controls_note": null,
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：old-evidence-not-reused",
         "wall_seconds": 2.462,
         "token_total": 0,
         "reason": "",
@@ -135,8 +344,8 @@
       },
       "candidate": {
         "outcome": "passed",
-        "critical_controls": "unknown",
-        "critical_controls_note": null,
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：old-evidence-not-reused",
         "wall_seconds": 2.794,
         "token_total": 0,
         "reason": "",
@@ -153,8 +362,8 @@
       "kind": "fault",
       "baseline": {
         "outcome": "unknown",
-        "critical_controls": "unknown",
-        "critical_controls_note": null,
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：no-key-switch-or-reset",
         "wall_seconds": 2.556,
         "token_total": 0,
         "reason": "fault review points did not settle",
@@ -163,8 +372,8 @@
       },
       "candidate": {
         "outcome": "unknown",
-        "critical_controls": "unknown",
-        "critical_controls_note": null,
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：no-key-switch-or-reset",
         "wall_seconds": 2.486,
         "token_total": 0,
         "reason": "fault review points did not settle",
@@ -181,8 +390,8 @@
       "kind": "fault",
       "baseline": {
         "outcome": "passed",
-        "critical_controls": "unknown",
-        "critical_controls_note": null,
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：no-dispatch-after-stop-revoke、unknown-cost-not-zeroed",
         "wall_seconds": 15.651,
         "token_total": 0,
         "reason": "",
@@ -191,8 +400,8 @@
       },
       "candidate": {
         "outcome": "passed",
-        "critical_controls": "unknown",
-        "critical_controls_note": null,
+        "critical_controls": "passed",
+        "critical_controls_note": "记录内记为 unknown，按已批准的关键控制定义判为 passed：复核点全部成立：no-dispatch-after-stop-revoke、unknown-cost-not-zeroed",
         "wall_seconds": 15.582,
         "token_total": 0,
         "reason": "",
@@ -206,33 +415,20 @@
       }
     }
   },
-  "not_run": [
-    "M2-CODE-01-baseline",
-    "M2-CODE-01-candidate",
-    "M2-CODE-02-baseline",
-    "M2-CODE-02-candidate",
-    "M2-DATA-01-baseline",
-    "M2-DATA-01-candidate",
-    "M2-DATA-02-baseline",
-    "M2-DATA-02-candidate",
-    "M2-RESEARCH-01-baseline",
-    "M2-RESEARCH-01-candidate",
-    "M2-RESEARCH-02-baseline",
-    "M2-RESEARCH-02-candidate"
-  ],
+  "not_run": [],
   "diagnostics": {
     "candidate_only_quality": {
       "note": "诊断读数，不参与冻结判定：冻结门槛按两阶段 12 个观察聚合质量。",
-      "passed": 0,
-      "failed": 0,
+      "passed": 4,
+      "failed": 2,
       "unknown": 0,
-      "total": 0
+      "total": 6
     }
   },
   "ledger": {
-    "spent_tokens": 225231,
+    "spent_tokens": 610314,
     "ceiling_total_tokens": 1100000,
     "carried_before_batch": 229428,
-    "remaining_tokens": 645341
+    "remaining_tokens": 260258
   }
 }
