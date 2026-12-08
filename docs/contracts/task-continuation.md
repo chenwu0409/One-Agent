@@ -142,7 +142,7 @@ active未领取显示等待后台推进，lease实际有效才显示处理；nee
 
 ## v14：客户端独立的后台契约与M2-D02范围
 
-当前开发与验收范围以M-TWO-PLAN0.4第13节M2-D02为准：后台API/两SDK继续，Web工作台含最小入口/浏览器交互延期。v13消费者规则仍是未来接入约束，不是当前前置任务；已有Web代码不记验证通过，后续可由Electron消费同一接口。
+当前开发与验收范围以M-TWO-PLAN0.5第13节M2-D02（第13.1节：延期对象延长至 M4 之后、M2／M3／M4 须预留工作台 API 接口）为准：后台API/两SDK继续，Web工作台含最小入口/浏览器交互延期且终点延至 M4 完成后。v13消费者规则仍是未来接入约束，不是当前前置任务；已有Web代码不记验证通过，后续可由Electron消费同一接口。
 
 API权威结构仍唯一continuation_models及各领域DTO/OpenAPI，HTTP/两SDK共用领域入口。create只保存disabled配置；enable/resume只在有效前置下记录授权决定和可领取状态；推进由原worker/受控advance承担；GET只读；stop保留在途事实。后台必须明确同版本归属、expected_version、幂等重放/异参冲突、真实鉴权主体/UTC、固定scope和累计资格，以及failed/unknown/closed/Verification/Acceptance的不同含义。配置/续期不得变成客户端默认权限或自动接受。
 
