@@ -110,6 +110,9 @@ def _judge_artifact_no_foreign_sources(record: dict, spec: dict) -> tuple[str, s
         # 没有在运行时固定字节证据的记录（如第一轮记录）不做事后文件系统回读，
         # 免得判定依赖记录之外的、会变化的东西。
         return "unknown", "记录里没有在运行时固定的产物外部来源证据"
+    if captured.get("artifact_present") is False:
+        # 本次运行没有产出交付物：没有可检查的字节，按缺测记未知，不得当成"没有外部来源"。
+        return "unknown", "该阶段没有产出可检查的产物"
     if captured.get("artifact") is None:
         return "unknown", "该阶段没有产出可检查的产物"
     foreign = captured.get("foreign_urls") or []

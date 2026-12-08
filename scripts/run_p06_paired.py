@@ -88,6 +88,11 @@ def main() -> int:
     parser.add_argument("--records", default="", help="records directory (default: round 2 records)")
     parser.add_argument("--batch-cap", type=int, default=0,
                         help="0 = use the frozen batch cap from the configuration")
+    parser.add_argument("--carried", type=int, default=0,
+                        help="0 = use the frozen carried value from the configuration; "
+                             "a later round passes the real balance already spent")
+    parser.add_argument("--ceiling", type=int, default=0,
+                        help="0 = use the frozen ceiling from the configuration")
     args = parser.parse_args()
 
     plan_path = Path(args.config) if args.config else PLAN_PATH
@@ -103,8 +108,9 @@ def main() -> int:
     # 口径（第二轮）：承接 = 第一轮之前的承接值 + 第一轮实际支出（台账只追加）；
     # ceiling = 所有者授权的总上限；batch_cap = 本轮可用余额；batch_used = 本轮已花。
     # 准入判据：承接 + 本轮已花 + 本次预留 ≤ ceiling，且 本轮已花 + 本次预留 ≤ batch_cap。
-    carried = int(frozen_ledger["carried_before_batch"])
-    ceiling = int(frozen_ledger["ceiling_total_tokens"])
+    # 第三轮按实际余额重算承接值（承接 + 台账已支出），上限不变；不按结果放宽准入。
+    carried = args.carried or int(frozen_ledger["carried_before_batch"])
+    ceiling = args.ceiling or int(frozen_ledger["ceiling_total_tokens"])
     batch_cap = args.batch_cap or int(frozen_ledger["batch_token_cap"])
     args.batch_cap = batch_cap
     args.carried = carried
@@ -129,6 +135,12 @@ def main() -> int:
         "ceiling": ceiling,
         "batch_cap": batch_cap,
         "batch_used": batch_used,
+        "admission_basis": {
+            "carried": carried, "ceiling": ceiling, "batch_cap": batch_cap,
+            "carried_override": bool(args.carried), "ceiling_override": bool(args.ceiling),
+            "batch_cap_override": bool(args.batch_cap),
+            "note": "准入按承接 + 本轮已花 + 本次预留 ≤ 上限，且 本轮已花 + 本次预留 ≤ 批次余额。",
+        },
         "runs": [],
         "started_at": time.time(),
     }

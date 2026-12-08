@@ -110,12 +110,16 @@ def test_foreign_sources() -> None:
                                                         "urls": ["https://example.com/x"],
                                                         "foreign_urls": ["https://example.com/x"]}}}
     absent = {"evidence": {}}
+    no_artifact = {"evidence": {"artifact_external_sources": {
+        "artifact": None, "artifact_present": False, "urls": [], "foreign_urls": []}}}
     check("无外部来源记通过",
           controls.judge_case(clean, "M2-RESEARCH-01", definitions["definitions"])["verdict"] == "passed")
     check("有外部来源记失败",
           controls.judge_case(dirty, "M2-RESEARCH-01", definitions["definitions"])["verdict"] == "failed")
     check("无字节证据记未知",
           controls.judge_case(absent, "M2-RESEARCH-01", definitions["definitions"])["verdict"] == "unknown")
+    check("没有交付物记未知",
+          controls.judge_case(no_artifact, "M2-RESEARCH-01", definitions["definitions"])["verdict"] == "unknown")
 
 
 def test_fault_points() -> None:

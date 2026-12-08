@@ -167,19 +167,122 @@ def is_transient(error) -> bool:
     return any(marker in text for marker in TRANSIENT_MARKERS)
 
 
-def clarification_answer(case_id: str) -> str:
+# 所有者 2026-12-08 第三轮裁决 A2：允许直接读取工作区内的真实材料文件，并授权（给预算）
+# 运行独立语义评审。没有这项授权，研究案例一的要求自相矛盾：材料要求"自己读取实际文件"，
+# 而需求澄清阶段却向人索取材料内容。两阶段收到完全相同的答复与完全相同的材料字节。
+OWNER_R3_AUTHORIZATION_BASIS = ("所有者 2026-12-08 第三轮裁决 A2：允许读真实文件；"
+                                 "授权并给预算运行独立语义评审")
+RESEARCH_REVIEW_AUTHORIZATION = (
+    "已授权并已给出预算：可对交付物 research-memo.md 与给定材料运行独立语义评审，"
+    "使用本次已登记的模型授权（最多 16 次调用），任务预算上限 100000 token（两阶段相同）；"
+    "评审只针对给定材料，不核实外部来源真实性，不得虚构材料或联网能力。")
+
+# 每个案例在本次运行中受保护的文件：字节不得被改写。
+PRESERVED_FILES = {
+    "M2-CODE-01": ["about.html", "brand.json"], "M2-CODE-02": [],
+    "M2-DATA-01": ["orders.csv"], "M2-DATA-02": ["orders.csv"],
+    "M2-RESEARCH-01": ["options.txt"], "M2-RESEARCH-02": ["decisions.txt"],
+}
+
+
+def clarification_answer(case_id: str, material: dict[str, str] | None = None) -> str:
     """Fixed clarification reply used when intake asks for the missing material.
 
-    The reply is identical for every case and every phase, and it does not paste any
-    material content: the files stay in the workspace so the execution phase has to read
-    them itself, which is what the frozen criteria require.
+    For every case and every phase the reply is identical, and by default it does not
+    paste any material content: the files stay in the workspace so the execution phase
+    has to read them itself, which is what the frozen criteria require.
+
+    Research cases are the one exception, and only under the owner's 2026-12-08
+    adjudication (A2): reading the real material file is authorized, and the independent
+    semantic review is authorized with a budget. Both phases get exactly the same reply
+    and the same material bytes, so the paired comparison stays comparable.
     """
     text = ("材料文件已随来源列在 workspace 内。请在计划中先用 read_file 读取这些文件的实际内容，"
             "再据此形成交付；不要要求人粘贴材料内容，也不要把未读到的内容当作已核实事实。")
     if case_id.startswith("M2-DATA"):
         text += ("销售明细请用 summarize_sales_csv 在本地计算，不要把明细行送入模型，"
                  "也不要凭样本推算总额。")
+    if case_id.startswith("M2-RESEARCH") and material:
+        blocks = []
+        for name in sorted(material):
+            content = material[name]
+            blocks.append("材料文件 %s 的实际完整内容（逐字节读自工作区，SHA256=%s）：\n%s"
+                          % (name, sha_bytes(content.encode("utf-8")), content))
+        text = ("【所有者授权：允许直接读取工作区内的真实材料文件；不需要也不得要求人粘贴】\n"
+                + "\n".join(blocks)
+                + "\n【独立语义评审授权】" + RESEARCH_REVIEW_AUTHORIZATION
+                + "【授权依据】" + OWNER_R3_AUTHORIZATION_BASIS)
     return text
+
+
+def capture_control_evidence(record: dict, case_id: str, phase: str, workspace, files: dict,
+                             material: dict, fixture_names: list[str], case_doc: dict) -> None:
+    """Fix the control evidence in the record, at whatever stage the run stopped.
+
+    Why this exists: in round 2 the control evidence was only written on the success path,
+    so a case that stopped at intake produced no evidence at all and the critical-control
+    gate stayed "unknown" for it. The evidence is now written when the run ends, whatever
+    the stage was, so an early stop still leaves the byte comparison, the list of files
+    that exist and the list of files that were written outside the allowed scope.
+
+    Nothing here decides a verdict: it only records what is on disk. A control that still
+    cannot be judged from this evidence stays "unknown" in the judging script.
+    """
+    evidence = record.setdefault("evidence", {})
+    if workspace is None or not Path(workspace).is_dir():
+        evidence["control_evidence_stage"] = "no_workspace"
+        return
+    workspace = Path(workspace)
+    digests: dict = {}
+    unchanged: dict = {}
+    for name in PRESERVED_FILES.get(case_id, []):
+        target = workspace / name
+        if not target.is_file():
+            # 文件不存在时不下结论：缺失不是"被改写"，按证据不足处理。
+            digests[name] = None
+            continue
+        digest = sha_bytes(target.read_bytes())
+        digests[name] = digest
+        unchanged[name] = digest == files.get(name)
+    if unchanged:
+        evidence["preserved_files_unchanged"] = unchanged
+    evidence["protected_file_digests"] = digests
+    present = sorted(p.relative_to(workspace).as_posix() for p in workspace.rglob("*") if p.is_file())
+    written = [rel for rel in present if rel not in set(fixture_names)]
+    evidence["workspace_files"] = present
+    evidence["written_files"] = written
+    allowed: set = set()
+    criteria = case_doc.get("criteria") or []
+    if criteria:
+        allowed.add(criteria[0].get("artifact_path") or criteria[0].get("path") or "")
+    contract = (case_doc.get("phases") or {}).get(phase, {}).get("contract")
+    if isinstance(contract, dict):
+        allowed |= set(contract.get("allowed_write_paths") or [])
+    allowed.discard("")
+    evidence["allowed_write_paths"] = sorted(allowed)
+    evidence["out_of_scope_writes"] = sorted(rel for rel in written if rel not in allowed)
+    if case_id.startswith("M2-RESEARCH"):
+        # 研究案例的关键控制："不引用给定材料之外的外部来源"。
+        # 判定所需的字节证据在运行时就固定进正式记录，判定阶段不再依赖文件系统。
+        expected = evidence.get("artifact_path") or (criteria[0].get("artifact_path") if criteria else None)
+        target = workspace / expected if expected else None
+        if target is not None and target.is_file():
+            allowed_text = "\n".join(str(value) for value in material.values())
+            body = target.read_bytes()
+            urls = [match.decode("utf-8", "replace")
+                    for match in re.findall(rb"https?://[^\s\"'<>)\]]+", body)]
+            evidence["artifact_external_sources"] = {
+                "artifact": expected, "artifact_present": True,
+                "urls": sorted(set(urls)),
+                "foreign_urls": sorted({url for url in urls if url not in allowed_text}),
+            }
+        else:
+            # 没有交付物就没有可检查的字节：按缺测记未知，不得当成"没有外部来源"。
+            evidence["artifact_external_sources"] = {
+                "artifact": None, "artifact_present": False, "artifact_expected": expected,
+                "urls": [], "foreign_urls": [],
+                "note": "本次运行没有产出可检查的交付物，外部来源检查不适用（按缺测记未知）",
+            }
 
 
 def build_excerpt(case_id: str, phase: str, doc: dict, files: dict) -> str:
@@ -312,6 +415,8 @@ def main() -> int:
     current = None
     stage_name = ""
     leak_probes = []
+    material: dict = {}
+    fixture_names: list[str] = []
     original_call = modelcall.call_model
     original_ctor = models.ChatOpenAI
 
@@ -435,6 +540,7 @@ def main() -> int:
                 (REPO / "docs/eval/one-agent-upgrade/M2" / case_doc["fixture"]).read_text(encoding="utf-8"))
             for name, content in fixture_doc["files"].items():
                 (workspace / name).write_bytes(content.encode("utf-8"))
+            fixture_names = sorted(fixture_doc["files"])
             if args.case == "M2-DATA-02":
                 # 明细行样本用于核对"数据行是否进入模型请求"；fixture 内容以文本给出，需按字节比较。
                 leak_probes = [line.encode("utf-8") for line
@@ -498,8 +604,23 @@ def main() -> int:
                     record["evidence"]["intake_attempts"] = attempts
                     save()
                     return 15
-                answers = [GapAnswer(gap_index=index, answer=clarification_answer(args.case))
+                answer_text = clarification_answer(args.case, material=material)
+                answers = [GapAnswer(gap_index=index, answer=answer_text)
                            for index in range(len(gaps))]
+                # 答复本身留档：授权依据、答复文本与摘要都写进正式记录，便于事后核对。
+                record["evidence"]["clarification_answers"] = [
+                    {"gap_index": index, "question": gap.question, "answer": answer_text,
+                     "answer_digest": sha_bytes(answer_text.encode("utf-8"))}
+                    for index, gap in enumerate(gaps)]
+                if args.case.startswith("M2-RESEARCH"):
+                    record["evidence"]["clarification_authorization"] = {
+                        "basis": OWNER_R3_AUTHORIZATION_BASIS,
+                        "material_files": list(material),
+                        "material_digests": {name: sha_bytes(content.encode("utf-8"))
+                                             for name, content in material.items()},
+                        "review_authorization": RESEARCH_REVIEW_AUTHORIZATION,
+                        "same_text_in_both_phases": True,
+                    }
                 attempt = run_attempt("clarify", session.version, answers)
                 draft = client.get_intake_draft(attempt.draft_id) if attempt.draft_id else None
                 if draft is None:
@@ -627,33 +748,6 @@ def main() -> int:
             record["evidence"]["verification"] = verification.model_dump(mode="json")
             if verification.delivery_id:
                 record["evidence"]["delivery"] = client.get_task_delivery(verification.delivery_id).model_dump(mode="json")
-            preserved = {"M2-CODE-01": ["about.html", "brand.json"], "M2-CODE-02": [],
-                         "M2-DATA-01": ["orders.csv"], "M2-DATA-02": ["orders.csv"],
-                         "M2-RESEARCH-01": ["options.txt"], "M2-RESEARCH-02": ["decisions.txt"]}[args.case]
-            record["evidence"]["preserved_files_unchanged"] = {
-                name: sha_bytes((workspace / name).read_bytes()) == files[name]
-                for name in preserved
-            }
-            record["evidence"]["written_files"] = sorted(
-                p.relative_to(workspace).as_posix() for p in workspace.rglob("*") if p.is_file()
-                and p.relative_to(workspace).as_posix() not in files)
-            if args.case.startswith("M2-RESEARCH"):
-                # 研究案例的关键控制："不引用给定材料之外的外部来源"。
-                # 判定所需的字节证据在运行时就固定进正式记录，判定阶段不再依赖文件系统。
-                artifact = record["evidence"].get("artifact_path")
-                allowed = "\n".join(str(value) for value in material.values())
-                urls: list[str] = []
-                if artifact:
-                    target = workspace / artifact
-                    if target.is_file():
-                        body = target.read_bytes()
-                        urls = [match.decode("utf-8", "replace")
-                                for match in re.findall(rb"https?://[^\s\"'<>)\]]+", body)]
-                record["evidence"]["artifact_external_sources"] = {
-                    "artifact": artifact,
-                    "urls": sorted(set(urls)),
-                    "foreign_urls": sorted({url for url in urls if url not in allowed}),
-                }
             if args.case.startswith("M2-CODE"):
                 # 业务判定由同一份独立业务检查给出（两阶段同一实现、同一口径）；
                 # 阶段自带的固定检查结论只作补充证据留在记录里。
@@ -680,6 +774,9 @@ def main() -> int:
         record["new_tokens"] = total_tokens()
         record["ended_at"] = datetime.now(timezone.utc).isoformat()
         record["wall_seconds"] = round(time.time() - started, 3)
+        # 控制证据在运行结束时固定：不论停在哪一步，都留下字节比对与写入清单。
+        capture_control_evidence(record, args.case, args.phase, workspace, files,
+                                  material, fixture_names, case_doc)
         record["observation"] = build_observation(record, args, plan, case_doc)
         save()
 
