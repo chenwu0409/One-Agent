@@ -212,7 +212,7 @@ M3 的非代码准备：`M3/M3-PLAN.md`、`M3/M3-EVAL-PROTOCOL-DRAFT.md`、`M3/O
 
 ## 2026-12-08 第二轮正式运行完成、七项门槛判定与 M2 收尾材料
 
-现行依据 DEV-ROOT1.22／EXEC-ORDER1.3／M-TWO-PLAN0.4（1.22 属并行的客户群 Bot 候选方案登记，不涉及本轮 M2 内容），契约 m2-effects v1 不变。
+现行依据见 DEVELOPMENT.md 第 2.1 节清单（EXEC-ORDER1.3／M-TWO-PLAN0.4；DEV-ROOT 的后续提升属并行的客户群 Bot 候选方案登记，不涉及本轮 M2 内容），契约 m2-effects v1 不变。
 
 | 项目 | 实测事实 |
 |---|---|
