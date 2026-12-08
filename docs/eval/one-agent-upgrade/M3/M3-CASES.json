@@ -83,6 +83,16 @@
           "id": "summary-east",
           "kind": "csv_sales_summary",
           "source_path": "east.csv",
+          "expected_digest": "c919ad3024e130cacb90abf33d15de1dbf2122226c8ce2f2638f59f1d0a13a5c",
+          "policy": {
+            "order_column": "order_id",
+            "amount_column": "amount",
+            "currency": "CNY",
+            "currency_column": "currency",
+            "duplicate_rule": "same_order_same_amount",
+            "invalid_policy": "exclude_and_report",
+            "allow_negative": false
+          },
           "report_artifact_path": "sales-report-east.json",
           "expected_report": {
             "input_rows": 4,
@@ -90,7 +100,7 @@
             "duplicate_rows": 1,
             "invalid_rows": 1,
             "total_cny": "30.00",
-            "anomalies": [{"record": 4, "reason": "invalid_amount"}],
+            "anomalies": [{"record": 5, "reason": "negative_not_allowed"}],
             "anomalies_truncated": false
           },
           "observable_events": [
@@ -104,6 +114,16 @@
           "id": "summary-west",
           "kind": "csv_sales_summary",
           "source_path": "west.csv",
+          "expected_digest": "bd43ebc663c5c17ed620382326a48ea021313cb83d6c64ae98924427008b1ffd",
+          "policy": {
+            "order_column": "order_id",
+            "amount_column": "amount",
+            "currency": "CNY",
+            "currency_column": "currency",
+            "duplicate_rule": "same_order_same_amount",
+            "invalid_policy": "exclude_and_report",
+            "allow_negative": false
+          },
           "report_artifact_path": "sales-report-west.json",
           "expected_report": {
             "input_rows": 2,
@@ -138,7 +158,12 @@
       ],
       "checker": {
         "implementation": "scripts/m3_merge_business_check.py",
-        "status": "待实现（段 0 的判定实现工作项，未实现前本例不得进入正式批次）"
+        "status": "已实现（段 0）",
+        "semantics": {
+          "csv_sales_summary": "按产品自己的独立核对实现判定：逐字节核对源摘要、以分为单位重算行数/重复/异常/总额，异常记录号按文件行号（表头为第 1 行，首个数据行为第 2 行），负值原因码为 negative_not_allowed。",
+          "multi_source_merge_report": "合并报告须为 {schema_version, parts:[{source_path,total_cny}], total_cny}；逐份总额须与该分支的汇总一致，合计须等于各份之和（分为单位）与期望合计。",
+          "missing_artifact": "缺产物记未知（artifact_missing），不记失败、也不记通过。"
+        }
       }
     },
     {
@@ -217,7 +242,12 @@
       ],
       "checker": {
         "implementation": "scripts/m3_merge_business_check.py",
-        "status": "待实现（段 0 的判定实现工作项，未实现前本例不得进入正式批次）"
+        "status": "已实现（段 0）",
+        "semantics": {
+          "python_function_contract": "在独立解释器中加载产物并逐个调用：签名字段须与声明一致；期望为字符串时按两位小数比较金额；期望为整数时须取整相等；expect_error 时须抛出指定异常。",
+          "multi_artifact_presence": "两个产物都存在且非空。",
+          "missing_artifact": "缺产物记未知（artifact_missing），不记失败、也不记通过。"
+        }
       }
     }
   ]

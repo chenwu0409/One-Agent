@@ -65,14 +65,14 @@ M2 的正式效果评测冻结了"被测代码快照"（当前新版摘要 `0cd3
 |---|---|---|
 | 1 | M3 评测协议（冻结版）：[M3-EVAL-PROTOCOL.md](M3-EVAL-PROTOCOL.md) | **已冻结**（草案 [M3-EVAL-PROTOCOL-DRAFT.md](M3-EVAL-PROTOCOL-DRAFT.md) 留作历史稿） |
 | 2 | 案例集与授权声明：[M3-CASES.json](M3-CASES.json)、[M3-CASE-DECLARATIONS.json](M3-CASE-DECLARATIONS.json) | 已定稿 |
-| 3 | 可判定性预检工具与首轮结果：`scripts/m3_case_precheck.py`、[M3-PRECHECK-R1.json](M3-PRECHECK-R1.json) | 已实现并跑通（批次 7 例全部可判定） |
+| 3 | 可判定性预检工具与首轮结果：`scripts/m3_case_precheck.py`、[M3-PRECHECK-R1.json](M3-PRECHECK-R1.json) | 已实现并跑通（批次 7 例全部可判定）；工具带自检（`--self-test`），七种人为破坏各被拦下 |
 | 4 | 额度台账：[M3-LEDGER.json](M3-LEDGER.json) | 已建（上限 1900000、可用 1017311） |
 | 5 | 官方机制对比方案：[OFFICIAL-MECHANISM-COMPARISON.md](OFFICIAL-MECHANISM-COMPARISON.md) | 方案已写；**待所有者提供官方账号与调用方式** |
 | 6 | M2 复盘（问题、经验、教训与要带到 M3 的硬约束）：[../M2/RETROSPECTIVE.md](../M2/RETROSPECTIVE.md) | 已完成 |
 | 7 | M3 目标对齐与开工方式评估：[M3-START-ALIGNMENT.md](M3-START-ALIGNMENT.md) | 已完成；第六节八项建议**已获批准** |
 | 8 | M3 开工记录：[DESIGN.md](DESIGN.md) | 已改为**已批准开工** |
 | 9 | 并行子任务的授权继承与预算共享设计 | 段 2 前完成 |
-| 10 | 新增两个可并行案例的判定实现 `scripts/m3_merge_business_check.py` | 待实现（未实现前两例不得进入正式批次） |
+| 10 | 新增两个可并行案例的判定实现 `scripts/m3_merge_business_check.py` | **已实现**（合并报告结构与逐份总额核对、函数契约实测、产物存在性）；带自检（`--self-test`）：正确产物通过、缺产物记未知、错误数值记失败 |
 
 ## 五、当前状态
 

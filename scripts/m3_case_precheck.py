@@ -172,7 +172,11 @@ def check_authorisation_chain(case: dict) -> list[dict]:
     needs_review = any((item.get("kind") == "semantic_review")
                        for item in (case.get("criteria") or []))
     review = auth.get("independent_review") or {}
-    if not review.get("authorized"):
+    if "authorized" not in review:
+        # 纯机器判定的案例可以说"不做独立评审"，但必须显式声明，不能留空让人猜。
+        findings.append(finding(BLOCKING, "review_authorization_not_declared",
+                                "没有显式声明独立语义评审是否获授权"))
+    elif not review.get("authorized"):
         if needs_review:
             findings.append(finding(BLOCKING, "review_not_authorized",
                                     "案例含语义评审判据，但没有声明独立语义评审的授权"))
@@ -280,6 +284,90 @@ def read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+def self_test() -> int:
+    """Exercise the checker on hand-built cases; no model, no budget.
+
+    A tool that only says "ok" on good input proves nothing. These cases each break one
+    thing, and the tool must catch every one of them.
+    """
+    import tempfile
+
+    failures: list[str] = []
+    base = {
+        "case_id": "SELF-01",
+        "kind": "data",
+        "request": "自检用案例",
+        "expected": ["产出存在"],
+        "materials": {"files": {"orders.csv": "order_id,amount,currency\nA1,1.00,CNY\n"}},
+        "material_digests": {"orders.csv": sha_bytes(b"order_id,amount,currency\nA1,1.00,CNY\n")},
+        "criteria": [{"id": "c1", "kind": "csv_sales_summary",
+                      "observable_events": ["产物存在"]}],
+        "authorization": {
+            "material_provider": "自检", "readable_in_execution": ["orders.csv"],
+            "independent_review": {"authorized": True, "scope": "机器判定",
+                                   "max_calls": 1, "token_budget": 0},
+            "same_answer_both_phases": True,
+        },
+    }
+
+    def variant(auth_changes: dict | None = None, **changes) -> dict:
+        case = json.loads(json.dumps(base))
+        for key, value in changes.items():
+            if value is None:
+                case.pop(key, None)
+            else:
+                case[key] = value
+        if auth_changes is not None:
+            for key, value in auth_changes.items():
+                if value is None:
+                    case["authorization"].pop(key, None)
+                else:
+                    case["authorization"][key] = value
+        return case
+
+    cases = {
+        "SELF-OK": variant(),
+        "SELF-MATERIAL": variant(material_digests={"orders.csv": "0" * 64}),
+        "SELF-NO-AUTH": variant(authorization=None),
+        "SELF-NO-REVIEW-DECLARED": variant(
+            auth_changes={"independent_review": {"authorized": False, "scope": "机器判定"}}),
+        "SELF-NO-REVIEW-DECLARATION": variant(
+            auth_changes={"independent_review": {"scope": "机器判定"}}),
+        "SELF-NO-EVENT": variant(criteria=[{"id": "c1", "kind": "csv_sales_summary"}]),
+        "SELF-NO-EXPECTED": variant(expected=None),
+        "SELF-PHASE": variant(auth_changes={"same_answer_both_phases": None}),
+    }
+    expected_blocks = {
+        "SELF-OK": set(),
+        "SELF-MATERIAL": {"material_changed"},
+        "SELF-NO-AUTH": {"authorization_missing"},
+        "SELF-NO-REVIEW-DECLARED": set(),
+        "SELF-NO-REVIEW-DECLARATION": {"review_authorization_not_declared"},
+        "SELF-NO-EVENT": {"no_observable_anchor"},
+        "SELF-NO-EXPECTED": {"expected_missing"},
+        "SELF-PHASE": {"phase_consistency_missing"},
+    }
+
+    with tempfile.TemporaryDirectory() as raw:
+        root = Path(raw)
+        for case_id, case in cases.items():
+            outcome = evaluate_case(case, root)
+            codes = {item["code"] for item in outcome["findings"]
+                     if item["level"] == BLOCKING}
+            wanted = expected_blocks[case_id]
+            if wanted and not (wanted & codes):
+                failures.append(f"{case_id}: 期望拦下 {sorted(wanted)}，实际 {sorted(codes)}")
+            if not wanted and outcome["verdict"] != "pass":
+                failures.append(f"{case_id}: 期望通过，实际 {outcome['verdict']}")
+            if not wanted and codes:
+                failures.append(f"{case_id}: 期望无阻断项，实际 {sorted(codes)}")
+
+    for item in failures:
+        print("FAIL:", item)
+    print(f"自检完成：{'通过' if not failures else str(len(failures)) + ' 项不符'}")
+    return 1 if failures else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="预检评测案例的可判定性（只读，不消耗额度）")
     parser.add_argument("--cases", default="docs/eval/one-agent-upgrade/M3/M3-CASES.json")
@@ -289,7 +377,11 @@ def main() -> int:
                         default="docs/eval/one-agent-upgrade/M2/P06-CONFIG-R2.json")
     parser.add_argument("--materials-root", default="docs/eval/one-agent-upgrade/M2")
     parser.add_argument("--out", default="")
+    parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
+
+    if args.self_test:
+        return self_test()
 
     task_set = read_json(Path(args.cases))
     declarations = read_json(Path(args.declarations))

@@ -1,7 +1,7 @@
 {
   "artifact": "M3-CASE-PRECHECK",
   "purpose": "正式批次前的案例可判定性预检：材料字节、判据可判定性、授权链、可观察锚点",
-  "case_set_digest": "dfb6a56bf95ecabee31ee1483dc5da4ad33856735f366a2a8b61309efcbec2d7",
+  "case_set_digest": "cc2997bcdabbc172d2c54b4680bc5d24265b1b8f26a05bfcf541a8184c6fe9a9",
   "declarations_digest": "0dbe77fdf09fbe50dc5575377857ff36518bf3b62ff802fe108a9423f5d51eff",
   "total": 8,
   "batch_total": 7,
