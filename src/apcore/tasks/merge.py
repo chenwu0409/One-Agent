@@ -62,6 +62,14 @@ class MergeConflictUnresolved(ValueError):
         self.conflicts = tuple(conflicts)
 
 
+class MergeOutputUnreadable(ValueError):
+    """被合并的分支结果不是这条规则读得懂的东西。
+
+    这不是"结果待对账"，而是"合并对象选错了"：规则读不了被合并步骤的产出，
+    再对账也读不出来。运行期必须给它自己的原因码，不能笼统说待对账。
+    """
+
+
 #: 一条规则的结果：合并文档 + 被规则解决掉的冲突。
 MergeResult = tuple[dict[str, Any], tuple[str, ...]]
 
@@ -69,14 +77,14 @@ MergeResult = tuple[dict[str, Any], tuple[str, ...]]
 def _sales_report(part: Any) -> SalesReport:
     """把一个分支结果读成销售汇总；读不出来就是读不出来，不当空处理。"""
     if not isinstance(part, dict):
-        raise ValueError("合并分支结果不是结构化文档")
+        raise MergeOutputUnreadable("合并分支结果不是结构化文档")
     raw = part.get("report_json")
     if not isinstance(raw, str):
-        raise ValueError("合并分支结果缺少销售汇总内容")
+        raise MergeOutputUnreadable("合并分支结果缺少销售汇总内容")
     try:
         return SalesReport.model_validate(json.loads(raw))
     except (ValueError, TypeError) as exc:
-        raise ValueError("合并分支结果不是可解析的销售汇总") from exc
+        raise MergeOutputUnreadable("合并分支结果不是可解析的销售汇总") from exc
 
 
 def _money(total: Decimal) -> str:
@@ -146,6 +154,60 @@ MERGE_RULES: dict[str, Callable[[dict[str, Any]], MergeResult]] = {
 def merge_rules() -> tuple[str, ...]:
     """已登记的规则名（产品自己知道有哪些，不问模型）。"""
     return tuple(sorted(MERGE_RULES))
+
+
+#: "任何能力产出都能读"的记号。规则读得懂什么，写在这里。
+ANY_CAPABILITY = "*"
+
+#: 每条规则读得懂哪种产出：规则名 → 能读的能力 id。
+#:
+#: 这是"规则 × 被合并步骤产出形状"的唯一事实源：计划准入（规则读得懂这个步骤
+#: 的产出吗）、运行期（读不出来要给专门原因）、规划提示（每条规则能读什么）
+#: 三处说法都从这里取，不另抄一份名单。
+#:
+#: `require_identical_parts` 比的是"各分支给的是不是同一份"，任何产出都能比；
+#: `sales_summary_total` 要读销售汇总里的金额与来源，因此只读销售汇总步骤的产出
+#: （写文件只回一句"已写入…"的写入回执读不出金额）。
+MERGE_RULE_READS: dict[str, tuple[str, ...]] = {
+    "require_identical_parts": (ANY_CAPABILITY,),
+    "sales_summary_total": ("summarize_sales_csv",),
+}
+
+#: 每条规则需要哪种产出（给人看的说法，用于诊断与规划提示）。
+MERGE_RULE_EXPECTS: dict[str, str] = {
+    "require_identical_parts": "各分支给出同一份结果（任何分支产出都行）",
+    "sales_summary_total": "销售汇总结果（summarize_sales_csv 产出的 report_json）",
+}
+
+
+def merge_rule_reads(rule: str, capability: str) -> bool:
+    """这条规则读不读得懂这个能力产出的东西。"""
+    reads = MERGE_RULE_READS.get(str(rule or "").strip())
+    if reads is None:
+        return False
+    return ANY_CAPABILITY in reads or str(capability or "") in reads
+
+
+def merge_rule_expectation(rule: str) -> str:
+    """这条规则需要哪种产出（一句人话）。"""
+    return MERGE_RULE_EXPECTS.get(str(rule or "").strip(), "已登记规则能读的产出")
+
+
+def merge_rule_read_error(rule: str, parts: tuple[tuple[str, str], ...]) -> str:
+    """规则读不了被合并步骤的产出时说清楚是哪几步、缺什么。
+
+    ``parts`` 是 ``(步骤id, 能力id)`` 序列：一次把所有读不了的分支都点出来，
+    不要让人修一遍再撞下一个。
+    """
+    named = "、".join(f"{part_id}（{capability}）" for part_id, capability in parts)
+    return (f"合并规则 {rule} 读不了这些步骤的产出：{named}；"
+            f"这条规则需要：{merge_rule_expectation(rule)}")
+
+
+def merge_rule_reading_text() -> str:
+    """每条已登记规则能读哪种产出（规划提示与诊断共用同一份说法）。"""
+    lines = [f"{name}→{merge_rule_expectation(name)}" for name in merge_rules()]
+    return "；".join(lines)
 
 
 def apply_merge(rule: str, parts: dict[str, Any]) -> MergeResult:

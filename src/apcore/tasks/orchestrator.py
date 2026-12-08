@@ -256,13 +256,18 @@ class _Execution:
         """A conflict the merge rule cannot settle is a decision, not a mystery.
 
         The reason is read from the receipt the product itself wrote: a failed
-        merge records ``MergeConflictUnresolved`` there. Without that, the run
-        would only say "reconciliation required" and the human would not know
-        a business conflict is what stopped it.
+        merge records ``MergeConflictUnresolved`` there. A merge whose rule
+        cannot read the branch results records ``MergeOutputUnreadable`` — that
+        one is not a reconciliation either, because the merge objects were
+        wrong: no amount of checking makes a "file written" receipt readable
+        as a sales summary.
         """
         receipt = _receipt_payload(self.store, action) or {}
-        if receipt.get("error_type") == "MergeConflictUnresolved":
+        error_type = receipt.get("error_type")
+        if error_type == "MergeConflictUnresolved":
             return "merge_conflict_unresolved"
+        if error_type == "MergeOutputUnreadable":
+            return "merge_output_unreadable"
         return "action_reconciliation_required"
 
     def _merge_parts(self, step) -> dict:

@@ -40,16 +40,22 @@ PLANNING_FORMAT_RULES = (
 
 
 def planning_format_rules() -> str:
-    """The format rules plus the currently registered merge rule names.
+    """The format rules plus the registered merge rules and what each can read.
 
     The rule names come from the product's own registry, so the planner is
-    never asked to invent a name the product has never registered.
+    never asked to invent a name the product has never registered. The second
+    list says what kind of branch result each rule can read — a rule that
+    only understands sales summaries cannot merge two "file written" receipts,
+    and the model cannot know that unless the product says so.
     """
-    from .merge import merge_rules
+    from .merge import merge_rule_reading_text, merge_rules
 
     names = "、".join(merge_rules())
     return (PLANNING_FORMAT_RULES
-            + f"已登记的合并规则名（rule 只能从这些里面选）：{names}。")
+            + f"已登记的合并规则名（rule 只能从这些里面选）：{names}。"
+            + f"每条规则能读的分支结果：{merge_rule_reading_text()}。"
+            + "只合并该规则读得懂的步骤产出（销售汇总规则要合并销售汇总步骤的结果，"
+            + "不能合并写文件步骤的写入回执）。")
 
 
 class ModelBindingError(ValueError):

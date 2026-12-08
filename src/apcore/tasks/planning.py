@@ -349,6 +349,7 @@ MERGE_DECLARATION_MESSAGES = {
     "merge_parts_same_branch": "merge parts must come from different branches",
     "merge_rule_not_literal": "merge rule must be a literal",
     "unknown_merge_rule": "unknown merge rule",
+    "merge_part_output_unreadable": "merge rule cannot read the output of a merged step",
 }
 
 
@@ -365,44 +366,55 @@ def _dependency_ancestors(step: StepSpec, steps: dict[str, StepSpec]) -> set[str
 
 
 def merge_declaration_problem(step: StepSpec, steps: dict[str, StepSpec],
-                              ancestors: set[str]) -> str | None:
+                              ancestors: set[str]) -> tuple[str, tuple[str, ...]] | None:
     """The problem code for one step's merge declaration, or None when it is fine.
 
     A merge must be a real merge: the product's merge capability, at least two
     parts, parts that already succeeded (dependency ancestors), and parts coming
     from different branches — otherwise "a merge happened" would be self-declared.
+
+    It must also be a merge the chosen rule can actually read: a rule that only
+    understands sales summaries cannot merge two "file written" receipts. The
+    rule and the branch step's capability are matched against one registry
+    (``tasks/merge.py``), so admission and the runtime share one source.
+
+    Returns ``(code, parts)``; the parts name the offending merged steps.
     """
     if not step.merges:
         return None
-    from .merge import MERGE_CAPABILITY, merge_rules
+    from .merge import MERGE_CAPABILITY, merge_rule_reads, merge_rules
 
     if step.capability != MERGE_CAPABILITY:
-        return "merge_capability"
+        return ("merge_capability", ())
     if len(step.merges) < 2:
-        return "merge_parts_too_few"
+        return ("merge_parts_too_few", ())
     for part in step.merges:
         if part not in steps:
-            return "unknown_merge_part"
+            return ("unknown_merge_part", (part,))
         if part not in ancestors:
-            return "merge_part_not_ancestor"
+            return ("merge_part_not_ancestor", (part,))
     if len({steps[part].branch for part in step.merges}) < 2:
-        return "merge_parts_same_branch"
+        return ("merge_parts_same_branch", ())
     rule = step.inputs.get("rule")
     if not isinstance(rule, LiteralInput) or not isinstance(rule.value, str):
-        return "merge_rule_not_literal"
+        return ("merge_rule_not_literal", ())
     if rule.value not in merge_rules():
-        return "unknown_merge_rule"
+        return ("unknown_merge_rule", ())
+    unreadable = tuple(part for part in step.merges
+                       if not merge_rule_reads(rule.value, steps[part].capability))
+    if unreadable:
+        return ("merge_part_output_unreadable", unreadable)
     return None
 
 
-def merge_declaration_problems(proposal: "PlanProposal") -> tuple[tuple[int, str], ...]:
-    """Locate every step whose merge declaration is invalid: (step index, code)."""
+def merge_declaration_problems(proposal: "PlanProposal") -> tuple[tuple[int, str, tuple[str, ...]], ...]:
+    """Locate every step whose merge declaration is invalid: (step index, code, parts)."""
     steps = {step.id: step for step in proposal.steps}
-    problems: list[tuple[int, str]] = []
+    problems: list[tuple[int, str, tuple[str, ...]]] = []
     for index, step in enumerate(proposal.steps):
         problem = merge_declaration_problem(step, steps, _dependency_ancestors(step, steps))
         if problem is not None:
-            problems.append((index, problem))
+            problems.append((index, problem[0], problem[1]))
     return tuple(problems)
 
 
@@ -410,8 +422,16 @@ def _check_merge_declaration(step: StepSpec, steps: dict[str, StepSpec],
                              ancestors: set[str]) -> None:
     """Reject a merge declaration that is not a real merge."""
     problem = merge_declaration_problem(step, steps, ancestors)
-    if problem is not None:
-        raise ValueError(MERGE_DECLARATION_MESSAGES[problem])
+    if problem is None:
+        return
+    code, parts = problem
+    if code == "merge_part_output_unreadable":
+        from .merge import merge_rule_read_error
+
+        rule = step.inputs["rule"].value
+        raise ValueError(merge_rule_read_error(
+            rule, tuple((part, steps[part].capability) for part in parts)))
+    raise ValueError(MERGE_DECLARATION_MESSAGES[code])
 
 
 def resolve_inputs(step: StepSpec, outputs: Mapping[str, JsonValue],

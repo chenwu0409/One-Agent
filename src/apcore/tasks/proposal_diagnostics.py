@@ -136,13 +136,18 @@ def planning_diagnostic(raw,code,registry):
     # are checked here too, so the feedback names the offending step and field
     # instead of only saying "the plan is invalid".
     issues=[]
-    for index,problem in merge_declaration_problems(proposal):
+    for index,problem,parts in merge_declaration_problems(proposal):
         if problem=="unknown_merge_rule":
             issues.append(ProposalIssue(code="invalid_choice",
                 location=("steps",index,"literal_inputs","rule")))
         elif problem=="merge_rule_not_literal":
             issues.append(ProposalIssue(code="type_mismatch",
                 location=("steps",index,"literal_inputs","rule")))
+        elif problem=="merge_part_output_unreadable" and parts:
+            # Name every merged step the rule cannot read, not just "the plan".
+            for part in parts:
+                issues.append(ProposalIssue(code="constraint",
+                    location=("steps",index,"merges",part)))
         else:
             issues.append(ProposalIssue(code="constraint",
                 location=("steps",index,"merges")))

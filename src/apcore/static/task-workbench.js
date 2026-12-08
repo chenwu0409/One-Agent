@@ -189,6 +189,8 @@ const TaskWorkbench = (() => {
           const reasons = { authorization_required:'本步需要有效授权。', receipt_changed:'执行回执已变化，需要核对。',
             artifact_changed:'文件已变化，旧步骤结果不能直接复用。', receipt_unavailable:'执行回执不可用，需要核对。',
             reservation_reconciliation_required:'动作额度记录需要对账。', action_reconciliation_required:'动作结果尚未确定，需要先对账。',
+            merge_conflict_unresolved:'合并的分支结果互相冲突，这条规则决定不了，需要人定。',
+            merge_output_unreadable:'这条合并规则读不了被合并的分支结果，需要换规则或改合并对象。',
             condition_or_dependency_unresolved:'前置步骤或条件尚未满足。', requirements_uncovered:'已执行步骤尚未覆盖全部要求。',
             response_truncated:'本次模型响应触及输出上限，尚未形成完整结果。',
             step_execution_error:'本步执行遇到问题，需要核对。' };

@@ -486,3 +486,125 @@ def test_an_unknown_merge_rule_is_reported_against_the_step_that_wrote_it():
     assert diagnostic.code == "invalid planning proposal"
     issues = {(issue.code, issue.location) for issue in diagnostic.issues}
     assert ("invalid_choice", ("steps", 2, "literal_inputs", "rule")) in issues
+
+
+# -------------------------------------------- 规则读不懂被合并的产出（段 3 修复）
+
+
+def _write_then_merge_plan(*, rule):
+    """两条分支写文件，再用一条规则把它们合并起来（规则由参数决定）。"""
+    steps = [StepSpec(id=step_id, objective=f"写 {step_id}", capability="write_file",
+                      branch=step_id, acceptance_ids=("criterion-1",),
+                      inputs={"path": LiteralInput(value=f"{step_id}.txt"),
+                              "content": LiteralInput(value="内容")})
+             for step_id in ("east", "west")]
+    steps.append(merge_step("merge", parts=("east", "west"), rule=rule,
+                             path="merged.json", depends_on=("east", "west")))
+    return steps
+
+
+def test_a_rule_that_cannot_read_the_parts_is_refused_at_admission(tmp_path, monkeypatch):
+    """规则读不懂被合并的产出：计划准入就该拒，并说清是哪一步、缺什么。
+
+    销售汇总规则只读得懂销售汇总步骤的结果；写文件步骤的产出是"已写入…"的
+    回执，读不出金额。这种合并必须在动手之前被挡住，而不是跑到一半才失败。
+    """
+    monkeypatch.setenv("AP_HOME", str(tmp_path / "home"))
+    store = TaskStore()
+    task = store.create_task("并行交付", RevisionSpec(request_text="并行处理并合并",
+                                                      objective="并行交付", criteria=("交付",)))
+    steps = _write_then_merge_plan(rule="sales_summary_total")
+    with pytest.raises(ValueError) as error:
+        store.create_plan(task.task_id, task.current_revision_id,
+                          PlanProposal(rationale="读不懂的合并", steps=tuple(steps)),
+                          default_registry().keys())
+    message = str(error.value)
+    assert "sales_summary_total" in message
+    assert "east" in message and "west" in message
+    assert "summarize_sales_csv" in message
+
+
+def test_a_rule_that_reads_anything_may_merge_those_parts(tmp_path, monkeypatch):
+    """同一个合并形状，换成"比各分支给的是不是同一份"的规则就该放行。
+
+    拦截不能变成一刀切：规则读得懂的产出组合必须照旧能合并。
+    """
+    monkeypatch.setenv("AP_HOME", str(tmp_path / "home"))
+    store = TaskStore()
+    task = store.create_task("并行交付", RevisionSpec(request_text="并行处理并合并",
+                                                      objective="并行交付", criteria=("交付",)))
+    steps = _write_then_merge_plan(rule="require_identical_parts")
+    plan = store.create_plan(task.task_id, task.current_revision_id,
+                             PlanProposal(rationale="比一致的合并", steps=tuple(steps)),
+                             default_registry().keys())
+    assert plan.plan_id
+
+
+def test_the_diagnostic_names_the_merged_step_the_rule_cannot_read():
+    """规则读不懂的合并，诊断要指到具体被合并的那一步。"""
+    from apcore.tasks.proposal_diagnostics import planning_diagnostic
+
+    raw = json.dumps({"rationale": "并行合并", "steps": [
+        {"id": "east", "objective": "写东", "capability": "write_file", "capability_version": "v1",
+         "acceptance_ids": ["criterion-1"], "branch": "east",
+         "literal_inputs": {"path": "east.txt", "content": "东"}, "output_inputs": {}},
+        {"id": "west", "objective": "写西", "capability": "write_file", "capability_version": "v1",
+         "acceptance_ids": ["criterion-1"], "branch": "west",
+         "literal_inputs": {"path": "west.txt", "content": "西"}, "output_inputs": {}},
+        {"id": "merge", "objective": "合并", "capability": "merge_branch_outputs",
+         "capability_version": "v1", "acceptance_ids": ["criterion-1"], "branch": "",
+         "depends_on": ["east", "west"], "merges": ["east", "west"],
+         "literal_inputs": {"path": "merged.json", "rule": "sales_summary_total"},
+          "output_inputs": {}}]})
+    diagnostic = planning_diagnostic(raw, "invalid planning proposal", default_registry())
+    issues = {(issue.code, issue.location) for issue in diagnostic.issues}
+    assert ("constraint", ("steps", 2, "merges", "east")) in issues
+
+
+def test_an_unreadable_merge_output_has_its_own_reason(tmp_path, monkeypatch):
+    """运行期规则读不出分支结果：给专门原因，不笼统说"待对账"。
+
+    这是准入之后的第二道防线：形状是准入时看不出来的（例如能力后来换了产出），
+    这时也要说清楚是"合并规则读不了分支结果"。
+    """
+    from apcore.tasks import merge as merge_module
+
+    store, _, run, workspace = _sales_merge_plan(tmp_path, monkeypatch)
+
+    def unreadable(rule, parts):
+        raise merge_module.MergeOutputUnreadable("合并分支结果缺少销售汇总内容")
+
+    monkeypatch.setattr(merge_module, "apply_merge", unreadable)
+    approval = grant("tool.summarize_sales_csv.*", "tool.merge_branch_outputs.*")
+    with pytest.raises(ExecutionBlocked):
+        execute_plan(store, run.run_id, owner="worker", lease_seconds=60,
+                     workspace=workspace, preauth_id=approval.id)
+    assert not (workspace / "merged-sales-report.json").exists()
+    current = store.get_run(run.run_id)
+    assert current.problem.code == "merge_output_unreadable"
+    assert current.problem.code != "action_reconciliation_required"
+
+
+def test_each_merge_rule_says_what_it_can_read():
+    """每条规则能读哪种产出：写在一处，准入、运行期与提示共用同一份。"""
+    from apcore.tasks.merge import (MERGE_RULE_READS, merge_rule_expectation,
+                                    merge_rule_reads, merge_rules)
+
+    assert merge_rule_reads("sales_summary_total", "summarize_sales_csv")
+    assert not merge_rule_reads("sales_summary_total", "write_file")
+    assert merge_rule_reads("require_identical_parts", "write_file")
+    for name in merge_rules():
+        assert name in MERGE_RULE_READS
+        assert merge_rule_expectation(name)
+
+
+def test_the_planner_is_told_what_each_merge_rule_can_read():
+    """提示里要写清每条规则能读哪种产出，否则模型还是会合并写文件的回执。"""
+    from apcore.tasks.merge import merge_rule_expectation, merge_rules
+    from apcore.tasks.planner import planning_format_rules
+
+    text = planning_format_rules()
+    for name in merge_rules():
+        assert name in text
+        assert merge_rule_expectation(name) in text
+    assert "summarize_sales_csv" in text
