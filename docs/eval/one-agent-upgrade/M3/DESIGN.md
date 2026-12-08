@@ -95,3 +95,110 @@ G → S → W → I/M 对应关系：
 
 - 本轮改动只在 `docs/eval/one-agent-upgrade/`（M2 复盘、M3 对齐与开工记录、协议草案更新、STATUS 同步），
   未改 `src/`、`tests/`、`scripts/`，未消耗真实模型额度，未推送。
+
+---
+
+# 段 1 开工记录：能力目录与选择理由（2026-12-08）
+
+**状态：开工许可已具备（EXEC-ORDER 1.6 的段 0→1→2→3 顺序，段 0 已交付并提交）。**
+本记录按 [顶层规约](../../../../DEVELOPMENT.md) 第 3 节填写，是段 1 改产品代码的依据。
+
+```text
+清单修订及源文件 ID／修订／相关章节（含未提交文档差异）：
+  DEV-ROOT 1.35；EXEC-ORDER 1.6；TARGET-MAP 1.1（里程碑第 4 节、目标效果判据第 5 节）；
+  ACCEPTANCE 1.1；CONTRACT-RULES 1.1；DOMAIN-TERMS 1.1；IM-BOT-PLAN 0.7（第 13.12 节工作台接口预留检查项）；
+  M5-A-DESIGN 0.4（第 4 节能力目录扩充、第 4.3 节与 M3 的边界）；
+  M3/M3-EVAL-PROTOCOL.md（冻结版，本段不改）、M3/M3-RECORD-FORMAT.md、M3/M3-PLAN.md、
+  docs/contracts/capabilities.md（能力注册 v1）。
+  开工时工作区干净：HEAD 7807138（段 0 交付提交），无未提交差异。
+
+现行执行顺序 ID／修订、选中B编号、对应原案例、当前阻断证据、未选择后续增强的依据：
+  EXEC-ORDER 1.6。M1 已闭环；M2 工程闭环达成、目标级效果未达成（故障门槛按所有者裁决保持未知并披露）。
+  选中段 1（能力目录与选择理由）。对应原案例：M2 的五例可判定案例（M2-CODE-02、M2-DATA-01/02、
+  M2-RESEARCH-01/02）与新增两例（M3-PARA-01/02），七例可判定性已过预检（M3-PRECHECK-R1.json）。
+  当前阻断证据：无。段 1 只改产品代码，不消耗额度、不调用真实模型。
+  未选择后续增强的依据：段 2（并行调度、结果合并、父子授权与预算继承、取消传播）依赖段 1 的目录与
+  选择记录先成形；段 3（官方普通 Agent 对照）需要所有者提供可调用方式与账号，在此之前该对照记未知。
+
+实际代码基线（HEAD、已有差异、当前包）：
+  HEAD 7807138；工作区无未提交差异；当前包 M3 段 1。
+  落点预期（读代码后确认）：
+    src/apcore/capabilities.py（目录结构、可用性查询、选择记录形状的唯一来源）、
+    src/apcore/tasks/capability_selection.py（本段新增：选择理由的评估与导出）、
+    src/apcore/tasks/planning.py（步骤的选择说明字段）、
+    src/apcore/tasks/planner.py（把可用性喂给模型、把选择理由变成计划的一部分）、
+    src/apcore/tasks/store.py（计划落库时固定选择记录）、
+    src/apcore/tasks/orchestrator.py（运行前的可用性复核与停下要人决定）、
+    src/apcore/eval/collaboration_effects.py 与 control_capture.py（判定层与产品记录对齐）。
+
+用户授权范围／本次可执行动作：
+  所有者 2026-12-08 批准：M3 开工、工作段顺序段 0→1→2→3、额度上限约 190 万、重复次数先 N=1、
+  官方对照待账号且 Deep Agents 先不纳入、人工负担口径收紧、复用与新增案例范围。
+  本次可执行动作＝段 1 的产品代码改动、契约与文档登记、自动化测试。
+  不含：真实模型调用、额度消耗、部署、推送（仓库无远程地址）、外部真实写入。
+
+G → S → W → I/M 对应关系：
+  G03（能力组织与选择）→ S04 → W04 → I05（能力注册与目录）；协作与并行部分对应 G06、W06，本段只做能力侧。
+  目标效果判据：O03（能力选择记录、实际调用、合并产物、简单方案对照）；本段交付 O03 的"能力选择记录"与
+  "实际可用性"，合并产物留段 2。
+
+用户行为如何变化（一条正常例＋一条失败例）：
+  正常例：同一件活交给系统，它只在"此刻真能用"的能力里挑，并写清为什么挑它、放弃了哪些、万一不成退到哪；
+  用户看到的是"选得明白、也退得回去"，而不是一段无法复核的过程描述。
+  失败例：挑中的能力此刻不可用（策略禁用、外部依赖没就位、目录里根本没有），
+  系统在动手之前就识别出来并停下、把已发生的事说清楚、把人需要决定的事摆出来，
+  而不是硬凑一个别的能力跑完再报一个"成功"。
+
+实体、字段、接口契约位置及状态不变量：
+  新增实体：能力可用性（capability/version/status/reason，status 取 available／unavailable／not_observed）、
+  选择记录（能力名、版本、可用性检查结果、被拒能力与原因、退路、是否真的用了退路）。
+  契约位置：docs/contracts/capabilities.md（能力注册 v1 的修订）。
+  不变量：可用性"没观察到"与"检查失败"必须分得开；客户端不得自称可用性（可用性只由产品自己判）；
+  缺测不写 0；选择记录与计划里的步骤一一对应，读者可按记录复算。
+
+代码位置、调用方、消费者、存储及迁移影响：
+  目录与可用性：src/apcore/capabilities.py；调用方：GET /v3/capabilities（src/apcore/api.py:351 →
+  task_service.list_capabilities → default_registry().views()）、SDK（sdk/client.py:379、:1267）、
+  规划载荷（tasks/planner.py 的 _planning_payload）、运行前复核（tasks/orchestrator.py）。
+  选择记录：tasks/capability_selection.py 产出，tasks/store.py 随计划落库，M3 记录由它导出。
+  迁移影响：新增字段，无破坏性迁移；旧计划与旧记录缺该字段时按"未观察到"处理，不补零。
+
+适用 R / AC / O，必须读取的实际对象及预期：
+  AC-E01（交付诚实且可重现）、AC-T01（澄清与自主查证分级）、AC-L02（计划依赖与条件决定实际执行）、
+  AC-D05/V01（核验与产物版本）；O03 为主判据，O01/O02/O06/O08 承接；DEV-03/04/06/07/09/10。
+  必须读取并已在开工前读完的实际对象：
+    config/sandbox.yaml（工具口径的唯一事实源：allow／approve／deny 与 grant 字段）、
+    src/apcore/sandbox.py（classify 的三层作用域与"禁止是粘的"规则）、
+    src/apcore/scenario.py（场景口径：deny_tools／allow_tools）、
+    src/apcore/grants.py（授权传递：write／delegate）、
+    src/apcore/tasks/planning.py（StepSpec／validate_plan 的既有准入）、
+    src/apcore/tasks/planner.py（_planning_model_schema 的能力分支与 _planning_payload）、
+    src/apcore/tasks/orchestrator.py（_context 的复校与 continue_plan 的执行顺序）、
+    src/apcore/eval/collaboration_effects.py（冻结的能力选择门槛）、
+    src/apcore/eval/control_capture.py（记录形状与控制证据固定）、
+    M3/M3-EVAL-PROTOCOL.md 第 5 节门槛表（能力选择：选择记录可复算、拒绝有原因、存在可用的退路）。
+  预期：目录能回答"此刻哪些能力真能用"；模型只在可用能力里挑并说明理由；不可用能力在动手前被识别；
+  停下时给出退路与需要人决定的具体事项。
+
+不在本包内的内容、未确定项及处理方式：
+  不在：企业能力扩充与 MCP 入册桥（M5 阶段 A，按 §4.3 排在 M3 之后，以本段目录形态为准）、
+  并行调度与结果合并（段 2）、官方普通 Agent 对照（段 3）、Web 工作台界面（M4 之后）、
+  真实模型调用与额度消耗、部署与推送。
+  未确定：官方普通 Agent 的账号与调用方式（需所有者提供；在此之前该对照记未知，段 3 顺延，不阻塞段 1、2）。
+  已知取舍：自动退路（改用另一个能力接着跑）本段不做——当前目录里没有"输入输出可互换"的能力对，
+  硬换会改变步骤产出语义；本段的做法是"识别→停下→把退路与需要人决定的事写清楚"，
+  自动退路留到段 2 与能力扩充之后，届时以同一份选择记录为依据。
+```
+
+## 段 1 的现状证据（读代码得出，作为改动前的基线）
+
+| 现状 | 出处 | 段 1 的处理 |
+|---|---|---|
+| 目录只有 4 个 tool 能力（read_file／write_file／read_file_chunk／summarize_sales_csv），没有可用性字段 | `src/apcore/capabilities.py` | 目录加可用性（available／unavailable／not_observed）与理由 |
+| 目录接口只给 schema，不给"此刻能不能用" | `src/apcore/api.py:351`、`tasks/service.py:256` | `GET /v3/capabilities` 一并给出可用性与理由 |
+| 能力清单整份喂给模型，模型自己挑，无可用性信息 | `tasks/planner.py` 的 `_planning_payload`、`_planning_model_schema` | 载荷带上可用性；分支只给可用与未确认的能力 |
+| 计划步骤只有"用哪个能力"，没有"为什么" | `tasks/planning.py` 的 `StepSpec` | 步骤加选择说明（选择理由、被拒能力与原因、退路） |
+| 子 Agent 角色是静态表，模型点名、无匹配也无退路 | `src/apcore/subagents/roles.py` | 本段只做目录与选择记录；角色匹配留段 2 |
+| 判定层已有选择记录形状，但只有手写数据在喂门槛 | `src/apcore/eval/collaboration_effects.py` | 形状提到产品层唯一来源，运行时能产出同一份记录 |
+| 冻结门槛要求"选择记录可复算、拒绝有原因、存在可用的退路" | M3-EVAL-PROTOCOL.md 第 5 节 | 产品层产出的记录按同一形状喂门槛，缺测记未知 |
+| 工具口径的唯一事实源是配置文件，不是代码 | `config/sandbox.yaml`、`src/apcore/sandbox.py` | 可用性判定复用沙箱口径，不另立一套规则 |

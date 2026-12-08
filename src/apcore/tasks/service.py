@@ -13,6 +13,7 @@ from .models import Revision, Task, Run, TaskPage, RunPage
 from .store import Conflict, IncompatibleSchema, NotFound, TaskStore
 from ..verification import delivery as deliveries
 from ..capabilities import CapabilityView, default_registry
+from .capability_selection import CapabilitySelectionError, evaluate_selection
 from .planning import ValidatedPlan
 from .api_models import ResumeRunRequest
 from .models import RecoveryTicket, RunProblem, RunStatus, StepAttempt
@@ -259,9 +260,17 @@ def list_capabilities(identity: Identity) -> tuple[CapabilityView, ...]:
 
 
 def create_plan(task_id: str, request: CreatePlanRequest, identity: Identity) -> ValidatedPlan:
+    registry = default_registry()
+    # The client's own availability claims are ignored; the product checks itself.
+    proposal = request.proposal.model_copy(update={"capability_selection": ()})
     with _store(identity, contract.SCOPE_RUN) as store:
-        return store.create_plan(task_id, request.expected_revision_id, request.proposal,
-            default_registry().keys(), client_request_id=request.client_request_id)
+        try:
+            selection = evaluate_selection(registry, proposal)
+        except CapabilitySelectionError as exc:
+            raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+        return store.create_plan(task_id, request.expected_revision_id, proposal,
+            registry.keys(), capability_selection=selection,
+            client_request_id=request.client_request_id)
 
 
 def get_plan(plan_id: str, identity: Identity) -> ValidatedPlan:

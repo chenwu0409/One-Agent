@@ -134,8 +134,10 @@ def test_old_plan_request_key_survives_optional_schema_fields(tmp_path):
     plan = store.create_plan(task.task_id, task.current_revision_id, proposal, {"reader@v1"}, client_request_id="old")
     legacy = proposal.model_dump(mode="json", exclude={"options", "selected_option_id", "repair"})
     assert "repair" not in legacy  # Historical schema predates this optional field.
+    legacy.pop("capability_selection", None)  # Product-filled; never part of the caller's intent.
     for item in legacy["steps"]:
         item.pop("inputs")
+        item.pop("selection", None)  # Historical schema predates the selection reason.
     with store._connection(write=True) as conn:
         conn.execute("UPDATE requests SET request_json=? WHERE operation=? AND request_key=?",
                      (json.dumps([task.current_revision_id, legacy], sort_keys=True), "create_plan:"+task.task_id, "old"))

@@ -25,6 +25,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 sys.stdout.reconfigure(encoding="utf-8")
 
+from apcore.capabilities import CapabilityChoice  # noqa: E402
 from apcore.eval import control_capture  # noqa: E402
 from apcore.eval.collaboration_effects import RunRecord  # noqa: E402
 
@@ -52,7 +53,8 @@ def record_from_run(path: Path) -> RunRecord:
         outcome=doc["outcome"],
         metrics=doc.get("metrics", {}),
         human_burden=doc["human_burden"],
-        capability_selection=tuple(doc.get("capability_selection", ())),
+        capability_selection=tuple(CapabilityChoice.model_validate(item)
+                                   for item in doc.get("capability_selection", ())),
         artifacts=tuple(doc.get("artifacts", ())),
     )
     inputs = control_capture.ControlInputs(

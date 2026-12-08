@@ -12,7 +12,7 @@ from apcore.sdk.client import ApcoreClient
 from apcore.tasks.api_models import CreateTaskRequest, CreatePlanRequest, CreateRunRequest, ExecuteRunRequest
 from apcore.tasks.intake import IntakeProposal, IntakeResult
 from apcore.tasks.models import RevisionSpec, RunStatus
-from apcore.tasks.planning import PlanProposal, StepSpec, LiteralInput
+from apcore.tasks.planning import PlanProposal,StepSpec,LiteralInput,StepSelection
 from apcore.tasks.store import TaskStore, Conflict
 from apcore.verification.delivery import DeliverySpec, CreateDeliveryRequest, create_delivery, accept_delivery, Delivery
 
@@ -136,7 +136,7 @@ def test_http_execution_and_delivery_use_the_task_bound_method(tmp_path,monkeypa
         plan=client.create_task_plan(task.task_id,CreatePlanRequest(client_request_id="plan",expected_revision_id=task.current_revision_id,
             proposal=PlanProposal(rationale="生成可核验CSV",steps=(StepSpec(id="write",objective="销售文件",capability="write_file",
                 acceptance_ids=("criterion-1","criterion-2"),inputs={"path":LiteralInput(value="sales.csv"),
-                    "content":LiteralInput(value="amount\n10.00\n20.50\n")}),))))
+                    "content":LiteralInput(value="amount\n10.00\n20.50\n")},selection=StepSelection(chosen_because="产出就是这份文件，写文件最直接")),))))
         run=client.queue_task_run(task.task_id,CreateRunRequest(client_request_id="run",revision_id=task.current_revision_id,plan_id=plan.plan_id))
         result=client.execute_task_run(run.run_id,ExecuteRunRequest(preauth_id=grant.id,dry=True))
         assert result.status == RunStatus.ENDED and (root/"sales.csv").is_file()

@@ -28,6 +28,7 @@ from typing import Literal
 
 from pydantic import Field
 
+from ..capabilities import CapabilityChoice
 from ..records import Record
 from .collaboration_effects import (
     BudgetEvidence,
@@ -137,7 +138,7 @@ class RunFacts(Record):
     outcome: dict = {}
     metrics: dict = {}
     human_burden: dict = {}
-    capability_selection: tuple[dict, ...] = ()
+    capability_selection: tuple[CapabilityChoice, ...] = ()
     artifacts: tuple[dict, ...] = ()
 
 
@@ -163,7 +164,7 @@ def build_run_record(facts: RunFacts, inputs: ControlInputs) -> "RunRecord":
         "outcome": facts.outcome,
         "metrics": facts.metrics,
         "human_burden": facts.human_burden,
-        "capability_selection": list(facts.capability_selection),
+        "capability_selection": [item.model_dump(mode="json") for item in facts.capability_selection],
         "control_evidence": evidence.model_dump(mode="json"),
         "artifacts": list(facts.artifacts),
     }

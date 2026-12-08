@@ -44,7 +44,7 @@ def setup(tmp_path,monkeypatch):
     request=CreateContinuationRequest(client_request_id="delegate",expected_revision_id=task.current_revision_id,policy=policy)
     proposal={"rationale":"Write actual content, then independently check", "options":[{"id":"simple","approach":"Use authorized file tool","verification_method":"Read actual file with original check","fallback":"Stop and report missing proof"}],"selected_option_id":"simple", "steps":[{"id":"write","objective":"Write report",
         "capability":"write_file","acceptance_ids":["criterion-1"],"inputs":{"path":{"kind":"literal","value":"report.txt"},
-        "content":{"kind":"literal","value":"verified-content"}}}]}
+        "content":{"kind":"literal","value":"verified-content"}},"selection":{"chosen_because":"这一步要产出的东西正好是这个能力能直接给出的"}}]}
     model=ScriptedChatModel(script=[AIMessage(content=json.dumps(proposal),response_metadata={"apcore_offline":True})])
     monkeypatch.setattr("apcore.models.build_chat_model",lambda key:model)
     return TaskStore(),local,task,request,grant,root,model,proposal

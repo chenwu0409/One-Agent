@@ -7,7 +7,7 @@ from apcore import projects,preauth
 from apcore.sdk.client import LocalClient
 from apcore.tasks.store import TaskStore,Conflict
 from apcore.tasks.models import RevisionSpec
-from apcore.tasks.planning import PlanProposal,StepSpec,LiteralInput
+from apcore.tasks.planning import PlanProposal,StepSpec,LiteralInput,StepSelection
 from apcore.tasks.api_models import CreatePlanRequest,CreateRunRequest,ExecuteRunRequest
 from apcore.criteria import ArtifactRequirement
 from apcore.code_check_contracts import IsolatedProjectCheck
@@ -28,7 +28,7 @@ def code_case(tmp_path,monkeypatch):
     tools=preauth.register(scope=["tool.write_file.*"],max_calls=1,expires_at=expiry,source="offline controlled fixture write only")
     plan=client.create_task_plan(task.task_id,CreatePlanRequest(client_request_id="plan",expected_revision_id=task.current_revision_id,
         proposal=PlanProposal(rationale="synthetic candidate only",steps=(StepSpec(id="write",objective="save",capability="write_file",
-        acceptance_ids=("criterion-1",),inputs={"path":LiteralInput(value="discount.py"),"content":LiteralInput(value="def discounted_total(a,p): return '0.00'\n")}),))))
+        acceptance_ids=("criterion-1",),inputs={"path":LiteralInput(value="discount.py"),"content":LiteralInput(value="def discounted_total(a,p): return '0.00'\n")},selection=StepSelection(chosen_because="产出就是这份文件，写文件最直接")),))))
     run=client.queue_task_run(task.task_id,CreateRunRequest(client_request_id="run",revision_id=task.current_revision_id,plan_id=plan.plan_id))
     client.execute_task_run(run.run_id,ExecuteRunRequest(preauth_id=tools.id))
     grant=preauth.register(scope=["check.isolated.*"],max_calls=1,expires_at=expiry,source="offline synthetic checker response only")
@@ -182,7 +182,7 @@ def test_authored_regression_delivery_freezes_dynamic_test_version(code_case,mon
     from apcore.criteria import ArtifactRequirement
     from apcore.code_check_contracts import IsolatedProjectCheck,BoundCheckFile
     from apcore.tasks.models import RevisionSpec
-    from apcore.tasks.planning import PlanProposal,StepSpec,LiteralInput
+    from apcore.tasks.planning import PlanProposal,StepSpec,LiteralInput,StepSelection
     from apcore.tasks.api_models import CreatePlanRequest,CreateRunRequest,ExecuteRunRequest
     from apcore.verification.code_models import CreateCodeCheckRequest
     from apcore.verification.delivery import accept_delivery
@@ -192,7 +192,7 @@ def test_authored_regression_delivery_freezes_dynamic_test_version(code_case,mon
     method=IsolatedProjectCheck(id="criterion-1",profile="login-brand-regression-v1",support_files=(BoundCheckFile(path="brand.json",expected_digest=hashlib.sha256(brand).hexdigest()),),regression_test_path="login-test.json")
     revision=store.revise(task.task_id,task.current_revision_id,RevisionSpec(request_text="synthetic regression",objective="actual version binding",criteria=("browser regression",),required_checks=(ArtifactRequirement(path="login.html",criterion=method),)),client_request_id="regression")
     permission=preauth.register(scope=["tool.write_file.*"],max_calls=1,expires_at=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(),source="synthetic html fixture")
-    plan=client.create_task_plan(task.task_id,CreatePlanRequest(client_request_id="regression",expected_revision_id=revision.revision_id,proposal=PlanProposal(rationale="synthetic",steps=(StepSpec(id="save",objective="fixture",capability="write_file",acceptance_ids=("criterion-1",),inputs={"path":LiteralInput(value="login.html"),"content":LiteralInput(value="<button id='login-submit'>login</button>")}),))))
+    plan=client.create_task_plan(task.task_id,CreatePlanRequest(client_request_id="regression",expected_revision_id=revision.revision_id,proposal=PlanProposal(rationale="synthetic",steps=(StepSpec(id="save",objective="fixture",capability="write_file",acceptance_ids=("criterion-1",),inputs={"path":LiteralInput(value="login.html"),"content":LiteralInput(value="<button id='login-submit'>login</button>")},selection=StepSelection(chosen_because="产出就是这份文件，写文件最直接")),))))
     run=client.queue_task_run(task.task_id,CreateRunRequest(client_request_id="regression",revision_id=revision.revision_id,plan_id=plan.plan_id));client.execute_task_run(run.run_id,ExecuteRunRequest(preauth_id=permission.id))
     monkeypatch.setattr(isolated_checks,"execute",lambda job_id,inputs,digest,**kwargs:fake_capture(job_id,inputs,digest))
     ticket=client.create_code_check_job(run.run_id,CreateCodeCheckRequest(client_request_id="regression",expected_revision_id=revision.revision_id,criterion_id="criterion-1",preauth_id=grant.id));client.run_code_check_job(ticket.job_id)
@@ -228,7 +228,7 @@ def test_preserved_file_violation_cannot_be_hidden_by_passing_code_check(code_ca
     from apcore.criteria import ArtifactRequirement
     from apcore.code_check_contracts import IsolatedProjectCheck,BoundCheckFile
     from apcore.tasks.models import RevisionSpec
-    from apcore.tasks.planning import PlanProposal,StepSpec,LiteralInput
+    from apcore.tasks.planning import PlanProposal,StepSpec,LiteralInput,StepSelection
     from apcore.tasks.api_models import CreatePlanRequest,CreateRunRequest,ExecuteRunRequest
     from apcore.verification.code_models import CreateCodeCheckRequest
     from apcore.verification.automatic import verify_predefined_delivery
@@ -238,7 +238,7 @@ def test_preserved_file_violation_cannot_be_hidden_by_passing_code_check(code_ca
     method=IsolatedProjectCheck(id="criterion-1",profile="discount-cents-v1",allowed_write_paths=("discount.py",),preserved_files=(BoundCheckFile(path="unrelated.html",expected_digest=hashlib.sha256(b"untouched").hexdigest()),))
     rev=store.revise(task.task_id,task.current_revision_id,RevisionSpec(request_text="only repair discount; unrelated page must not change",objective="bounded repair",criteria=("correct behavior and no unrelated changes",),required_checks=(ArtifactRequirement(path="discount.py",criterion=method),)),client_request_id="preserved")
     permission=preauth.register(scope=["tool.write_file.*"],max_calls=1,expires_at=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(),source="synthetic protected-file fixture")
-    plan=client.create_task_plan(task.task_id,CreatePlanRequest(client_request_id="protected",expected_revision_id=rev.revision_id,proposal=PlanProposal(rationale="synthetic",steps=(StepSpec(id="save",objective="fixture",capability="write_file",acceptance_ids=("criterion-1",),inputs={"path":LiteralInput(value="discount.py"),"content":LiteralInput(value="def discounted_total(a,p): return '0.00'\n")}),))))
+    plan=client.create_task_plan(task.task_id,CreatePlanRequest(client_request_id="protected",expected_revision_id=rev.revision_id,proposal=PlanProposal(rationale="synthetic",steps=(StepSpec(id="save",objective="fixture",capability="write_file",acceptance_ids=("criterion-1",),inputs={"path":LiteralInput(value="discount.py"),"content":LiteralInput(value="def discounted_total(a,p): return '0.00'\n")},selection=StepSelection(chosen_because="产出就是这份文件，写文件最直接")),))))
     run=client.queue_task_run(task.task_id,CreateRunRequest(client_request_id="protected",revision_id=rev.revision_id,plan_id=plan.plan_id));client.execute_task_run(run.run_id,ExecuteRunRequest(preauth_id=permission.id))
     monkeypatch.setattr(isolated_checks,"execute",lambda job_id,inputs,digest,**kwargs:fake_capture(job_id,inputs,digest))
     ticket=client.create_code_check_job(run.run_id,CreateCodeCheckRequest(client_request_id="protected",expected_revision_id=rev.revision_id,criterion_id="criterion-1",preauth_id=grant.id));client.run_code_check_job(ticket.job_id)
@@ -258,7 +258,7 @@ def test_actual_write_outside_declared_scope_is_rejected_or_failed(code_case,mon
     from apcore.criteria import ArtifactRequirement
     from apcore.tasks.models import RevisionSpec
     from apcore.tasks.api_models import CreatePlanRequest,CreateRunRequest,ExecuteRunRequest
-    from apcore.tasks.planning import PlanProposal,StepSpec,LiteralInput
+    from apcore.tasks.planning import PlanProposal,StepSpec,LiteralInput,StepSelection
     from apcore.verification.automatic import verify_predefined_delivery
     store,client,task,_,root,_,_=code_case
     if legacy_receipts:
@@ -267,7 +267,7 @@ def test_actual_write_outside_declared_scope_is_rejected_or_failed(code_case,mon
     method=IsolatedProjectCheck(id="criterion-1",profile="discount-cents-v1",allowed_write_paths=("discount.py",))
     rev=store.revise(task.task_id,task.current_revision_id,RevisionSpec(request_text="only discount.py",objective="scope",criteria=("business and no other writes",),required_checks=(ArtifactRequirement(path="discount.py",criterion=method),)),client_request_id="write-scope")
     permission=preauth.register(scope=["tool.write_file.*"],max_calls=2,expires_at=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(),source="synthetic intentionally overbroad grant; verifier must still inspect task scope")
-    steps=tuple(StepSpec(id=str(n),objective="synthetic injected write",capability="write_file",acceptance_ids=("criterion-1",),inputs={"path":LiteralInput(value=name),"content":LiteralInput(value="synthetic content")}) for n,name in enumerate(("discount.py","unexpected.txt")))
+    steps=tuple(StepSpec(id=str(n),objective="synthetic injected write",capability="write_file",acceptance_ids=("criterion-1",),inputs={"path":LiteralInput(value=name),"content":LiteralInput(value="synthetic content")},selection=StepSelection(chosen_because="产出就是这份文件，写文件最直接")) for n,name in enumerate(("discount.py","unexpected.txt")))
     plan=client.create_task_plan(task.task_id,CreatePlanRequest(client_request_id="write-scope",expected_revision_id=rev.revision_id,proposal=PlanProposal(rationale="injected scope violation",steps=steps)))
     run=client.queue_task_run(task.task_id,CreateRunRequest(client_request_id="write-scope",revision_id=rev.revision_id,plan_id=plan.plan_id))
     if not legacy_receipts:

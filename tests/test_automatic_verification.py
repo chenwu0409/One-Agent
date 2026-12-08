@@ -15,7 +15,7 @@ from apcore.criteria import ArtifactRequirement, CsvRows, CsvSum, IndependentRev
 from apcore.sdk.client import ApcoreClient, LocalClient
 from apcore.tasks.api_models import CreateTaskRequest, CreatePlanRequest, CreateRunRequest, ExecuteRunRequest, SuperviseRunRequest
 from apcore.tasks.models import ExecutionConfig, RevisionSpec, RunStatus
-from apcore.tasks.planning import LiteralInput, PlanProposal, StepSpec
+from apcore.tasks.planning import LiteralInput,PlanProposal,StepSpec,StepSelection
 from apcore.tasks.store import Conflict, NotFound, TaskStore
 from apcore.tasks.supervision import latest_observation, supervise_once
 from apcore.tasks.worker import run_supervision_cycle
@@ -46,7 +46,7 @@ def factory(tmp_path, monkeypatch):
         plan = client.create_task_plan(task.task_id, CreatePlanRequest(client_request_id="plan", expected_revision_id=task.current_revision_id,
             proposal=PlanProposal(rationale="实际文件后独立核验", steps=(StepSpec(id="write", objective="写CSV", capability="write_file",
                 acceptance_ids=tuple("criterion-"+str(n+1) for n in range(len(criteria))),
-                inputs={"path":LiteralInput(value="sales.csv"), "content":LiteralInput(value=content)}),))))
+                inputs={"path":LiteralInput(value="sales.csv"), "content":LiteralInput(value=content)},selection=StepSelection(chosen_because="产出就是这份文件，写文件最直接")),))))
         run = client.queue_task_run(task.task_id, CreateRunRequest(client_request_id="run", revision_id=task.current_revision_id, plan_id=plan.plan_id))
         store = TaskStore()
         store.configure_run(run.run_id, ExecutionConfig(model_key="none", preauth_id=grant.id,

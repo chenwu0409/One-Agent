@@ -179,7 +179,7 @@ def test_public_plan_execution_keeps_plan_binding_and_real_project_output(tmp_pa
     from datetime import datetime, timedelta, timezone
     from apcore import projects, preauth
     from apcore.tasks.api_models import CreatePlanRequest, CreateRunRequest, ExecuteRunRequest
-    from apcore.tasks.planning import LiteralInput, PlanProposal, StepSpec
+    from apcore.tasks.planning import LiteralInput, PlanProposal, StepSelection, StepSpec
     from apcore.tenancy import tenant_scope
     root = tmp_path / "project"
     root.mkdir()
@@ -193,7 +193,8 @@ def test_public_plan_execution_keeps_plan_binding_and_real_project_output(tmp_pa
         plan = remote.create_task_plan(task.task_id, CreatePlanRequest(client_request_id="p",
             expected_revision_id=task.current_revision_id, proposal=PlanProposal(rationale="直接写入", steps=(
                 StepSpec(id="write", objective="写报告", capability="write_file", acceptance_ids=("criterion-1",),
-                         inputs={"path":LiteralInput(value="report.txt"), "content":LiteralInput(value="交付")}),))))
+                         inputs={"path":LiteralInput(value="report.txt"), "content":LiteralInput(value="交付")},
+                         selection=StepSelection(chosen_because="产出就是这份报告，写文件是最直接的一步")),))))
         run = remote.queue_task_run(task.task_id, CreateRunRequest(client_request_id="r",
             revision_id=task.current_revision_id, plan_id=plan.plan_id))
         assert run.executor_version == "plan-v1" and run.plan_id == plan.plan_id
@@ -221,7 +222,8 @@ def test_plan_api_uses_registered_capability_versions():
         assert {item["id"] for item in capabilities} == {"read_file", "write_file", "read_file_chunk", "summarize_sales_csv"}
         body = {"client_request_id":"plan-one", "expected_revision_id":task.current_revision_id,
             "proposal":{"rationale":"读取已有材料", "steps":[{"id":"read", "objective":"读材料",
-                "capability":"read_file", "acceptance_ids":["criterion-1"]}]}}
+                "capability":"read_file", "acceptance_ids":["criterion-1"],
+                "selection":{"chosen_because":"材料就是一份文件，读文件最直接"}}]}}
         path = f"/v3/tasks/{task.task_id}/plans"
         response = http.post(path, json=body)
         assert response.status_code == 201, response.text

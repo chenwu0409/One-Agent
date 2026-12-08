@@ -12,7 +12,7 @@ from apcore.sdk.client import ApcoreClient, LocalClient
 from apcore.service import ServiceError
 from apcore.tasks.api_models import CreateTaskRequest, CreatePlanRequest, CreateRunRequest, ExecuteRunRequest, ResumeRunRequest
 from apcore.tasks.models import RevisionSpec, RunStatus
-from apcore.tasks.planning import LiteralInput, PlanProposal, StepSpec
+from apcore.tasks.planning import LiteralInput,PlanProposal,StepSpec,StepSelection
 from apcore.tasks.store import Conflict, TaskStore
 from apcore.tenancy import tenant_scope
 
@@ -31,9 +31,9 @@ def setup(tmp_path, monkeypatch):
     plan = client.create_task_plan(task.task_id, CreatePlanRequest(client_request_id="plan", expected_revision_id=task.current_revision_id,
         proposal=PlanProposal(rationale="文件串行路径", steps=(
             StepSpec(id="write", objective="写报告", capability="write_file", acceptance_ids=("criterion-1",),
-                inputs={"path":LiteralInput(value="report.txt"), "content":LiteralInput(value="实际内容")}),
+                inputs={"path":LiteralInput(value="report.txt"), "content":LiteralInput(value="实际内容")},selection=StepSelection(chosen_because="产出就是这份文件，写文件最直接")),
             StepSpec(id="read", objective="读取", capability="read_file", depends_on=("write",), acceptance_ids=("criterion-1",),
-                inputs={"path":LiteralInput(value="report.txt")}),))))
+                inputs={"path":LiteralInput(value="report.txt")},selection=StepSelection(chosen_because="材料是一份文件，读文件最直接")),))))
     run = client.queue_task_run(task.task_id, CreateRunRequest(client_request_id="run", revision_id=task.current_revision_id, plan_id=plan.plan_id))
     return client, task, run, root
 

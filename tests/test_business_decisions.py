@@ -7,7 +7,7 @@ from apcore import projects
 from apcore.sdk.client import LocalClient
 from apcore.tasks.api_models import CreateTaskRequest,CreatePlanRequest,CreateRunRequest,ExecuteRunRequest,SuperviseRunRequest,ResumeRunRequest
 from apcore.tasks.models import RevisionSpec,RunStatus
-from apcore.tasks.planning import StepSpec,LiteralInput,StepOutputInput,PlanProposal
+from apcore.tasks.planning import StepSpec,LiteralInput,StepOutputInput,PlanProposal,StepSelection
 from apcore.tasks.store import TaskStore
 from apcore.tasks.service import ServiceError
 from test_sales_csv import POLICY,approve
@@ -23,9 +23,9 @@ def setup_ambiguity(tmp_path,monkeypatch,*,duplicate=False):
     task=client.create_task(CreateTaskRequest(client_request_id="task",title="sales",project_id=project.id,
         spec=RevisionSpec(request_text="汇总销售额。",objective="summary",criteria=("correct scope and amount",))))
     steps=(StepSpec(id="compute",objective="compute only with valid scope",capability="summarize_sales_csv",acceptance_ids=("criterion-1",),
-        inputs={k:LiteralInput(value=v) for k,v in {"path":"sales.csv","expected_digest":hashlib.sha256(raw).hexdigest(),"policy":policy}.items()}),
+        inputs={k:LiteralInput(value=v) for k,v in {"path":"sales.csv","expected_digest":hashlib.sha256(raw).hexdigest(),"policy":policy}.items()},selection=StepSelection(chosen_because="汇总口径由程序算，专用工具最稳")),
         StepSpec(id="save",objective="save only if summary exists",capability="write_file",depends_on=("compute",),acceptance_ids=("criterion-1",),
-        inputs={"path":LiteralInput(value="report.json"),"content":StepOutputInput(step_id="compute",pointer=("report_json",))}))
+        inputs={"path":LiteralInput(value="report.json"),"content":StepOutputInput(step_id="compute",pointer=("report_json",))},selection=StepSelection(chosen_because="产出就是这份文件，写文件最直接")))
     plan=client.create_task_plan(task.task_id,CreatePlanRequest(client_request_id="plan",expected_revision_id=task.current_revision_id,
         proposal=PlanProposal(rationale="explicit fixture; not model understanding",steps=steps)))
     run=client.queue_task_run(task.task_id,CreateRunRequest(client_request_id="run",revision_id=task.current_revision_id,plan_id=plan.plan_id))
@@ -103,9 +103,9 @@ def test_real_owner_revision_can_finish_without_rewriting_original_refusal(tmp_p
         criteria=("CNY source reconciles",),required_checks=(ArtifactRequirement(path="report.json",
         criterion=CsvSalesSummary(id="criterion-1",source_path="cny-only.csv",expected_digest=digest,policy=POLICY)),))))
     compute=StepSpec(id="compute",objective="explicit revised scope",capability="summarize_sales_csv",acceptance_ids=("criterion-1",),
-        inputs={k:LiteralInput(value=v) for k,v in {"path":"cny-only.csv","expected_digest":digest,"policy":POLICY}.items()})
+        inputs={k:LiteralInput(value=v) for k,v in {"path":"cny-only.csv","expected_digest":digest,"policy":POLICY}.items()},selection=StepSelection(chosen_because="汇总口径由程序算，专用工具最稳"))
     save=StepSpec(id="save",objective="save result",capability="write_file",depends_on=("compute",),acceptance_ids=("criterion-1",),
-        inputs={"path":LiteralInput(value="report.json"),"content":StepOutputInput(step_id="compute",pointer=("report_json",))})
+        inputs={"path":LiteralInput(value="report.json"),"content":StepOutputInput(step_id="compute",pointer=("report_json",))},selection=StepSelection(chosen_because="产出就是这份文件，写文件最直接"))
     plan=client.create_task_plan(task.task_id,CreatePlanRequest(client_request_id="revised-plan",expected_revision_id=revision.revision_id,
         proposal=PlanProposal(rationale="actual explicit fixture owner answer; no guessed rate",steps=(compute,save))))
     new=client.queue_task_run(task.task_id,CreateRunRequest(client_request_id="revised-run",revision_id=revision.revision_id,plan_id=plan.plan_id))

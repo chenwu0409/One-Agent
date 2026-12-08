@@ -150,7 +150,7 @@ def test_public_plan_consumes_typed_range_offsets_digest_and_text_before_origina
     from apcore import projects
     from apcore.sdk.client import LocalClient
     from apcore.tasks.api_models import CreateTaskRequest,CreatePlanRequest,CreateRunRequest,ExecuteRunRequest
-    from apcore.tasks.planning import PlanProposal,StepSpec,LiteralInput,StepOutputInput
+    from apcore.tasks.planning import PlanProposal,StepSpec,LiteralInput,StepOutputInput,StepSelection
     from apcore.criteria import ArtifactRequirement,TextContains
     from apcore.verification.automatic import verify_predefined_delivery
     root,_=document
@@ -163,13 +163,13 @@ def test_public_plan_consumes_typed_range_offsets_digest_and_text_before_origina
     plan=client.create_task_plan(task.task_id,CreatePlanRequest(client_request_id="plan",expected_revision_id=task.current_revision_id,
         proposal=PlanProposal(rationale="bounded versioned ranges",steps=(
             StepSpec(id="head",objective="read first",capability="read_file_chunk",acceptance_ids=("criterion-1",),
-                inputs={"path":LiteralInput(value="notes.txt"),"max_chars":LiteralInput(value=8000)}),
+                inputs={"path":LiteralInput(value="notes.txt"),"max_chars":LiteralInput(value=8000)},selection=StepSelection(chosen_because="只需要材料的一段，分片读取最省")),
             StepSpec(id="middle",objective="read middle",capability="read_file_chunk",depends_on=("head",),acceptance_ids=("criterion-1",),
                 inputs={"path":LiteralInput(value="notes.txt"),"max_chars":LiteralInput(value=8000),
                     "start_char":StepOutputInput(step_id="head",pointer=("next_char",)),
-                    "expected_digest":StepOutputInput(step_id="head",pointer=("digest",))}),
+                    "expected_digest":StepOutputInput(step_id="head",pointer=("digest",))},selection=StepSelection(chosen_because="只需要材料的一段，分片读取最省")),
             StepSpec(id="extract",objective="preserve original text",capability="write_file",depends_on=("middle",),acceptance_ids=("criterion-1",),
-                inputs={"path":LiteralInput(value="extracted.txt"),"content":StepOutputInput(step_id="middle",pointer=("content",))}),))))
+                inputs={"path":LiteralInput(value="extracted.txt"),"content":StepOutputInput(step_id="middle",pointer=("content",))},selection=StepSelection(chosen_because="产出就是这份文件，写文件最直接")),))))
     run=client.queue_task_run(task.task_id,CreateRunRequest(client_request_id="run",revision_id=task.current_revision_id,plan_id=plan.plan_id))
     auth=approval("tool.read_file_chunk.*","tool.write_file.*")
     assert client.execute_task_run(run.run_id,ExecuteRunRequest(preauth_id=auth.id)).status==RunStatus.ENDED

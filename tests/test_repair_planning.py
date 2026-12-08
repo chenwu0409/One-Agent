@@ -12,7 +12,7 @@ from apcore.capabilities import default_registry
 from apcore.fake import ScriptedChatModel
 from apcore.tasks.api_models import CreatePlanningJobRequest, CreateRunRequest, ExecuteRunRequest
 from apcore.tasks.models import RevisionSpec
-from apcore.tasks.planning import LiteralInput, PlanProposal, RepairBasis, SolutionOption, StepSpec
+from apcore.tasks.planning import LiteralInput, PlanProposal, RepairBasis, SolutionOption, StepSelection, StepSpec
 from apcore.tasks.planning_jobs import create_job, run_job, get_job
 from apcore.tasks.repair_evidence import load_repair_evidence
 from apcore.tasks.store import Conflict, TaskStore
@@ -30,7 +30,8 @@ def repaired_plan(delivery, *, content="amount\n10.00\n20.50\n"):
             failed_criterion_ids=tuple(check.criterion_id for check in delivery.checks if check.verdict == "failed"),
             cause_hypothesis="第二行金额可能错误，尚须对照来源", strategy_change="修正第二行而非放宽总额预期"),
         steps=(StepSpec(id="fix", objective="修正CSV", capability="write_file", acceptance_ids=("criterion-1", "criterion-2"),
-            inputs={"path":LiteralInput(value="sales.csv"), "content":LiteralInput(value=content)}),))
+            inputs={"path":LiteralInput(value="sales.csv"), "content":LiteralInput(value=content)},
+            selection=StepSelection(chosen_because="修复就是改写这份产出文件，写文件最直接")),))
 
 
 def failed_case(factory):
@@ -198,6 +199,7 @@ def test_repair_generation_contract_matches_current_evidence(factory, kind):
     store, _, task, _, _, _, _, delivery, _ = failed_case(factory)
     evidence = load_repair_evidence(store, task.task_id, task.current_revision_id, delivery.delivery_id)
     raw = repaired_plan(delivery).model_dump(mode="json")
+    raw.pop("capability_selection", None)  # The model schema forbids it; the product fills it.
     step = raw["steps"][0]
     step["literal_inputs"] = {key: value["value"] for key, value in step.pop("inputs").items()}
     step["output_inputs"] = {}

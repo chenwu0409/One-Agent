@@ -110,16 +110,16 @@ def setup_sdk(root,raw):
     from apcore import projects
     from apcore.sdk.client import LocalClient
     from apcore.tasks.api_models import CreateTaskRequest,CreatePlanRequest,CreateRunRequest
-    from apcore.tasks.planning import LiteralInput,StepOutputInput,StepSpec,PlanProposal
+    from apcore.tasks.planning import LiteralInput,StepOutputInput,StepSpec,PlanProposal,StepSelection
     path=root/"sales.csv";path.write_bytes(raw)
     project=projects.create_project(name="sales fixture",root=str(root))
     client=LocalClient();task=client.create_task(CreateTaskRequest(client_request_id="task",title="sales",
         project_id=project.id,spec=RevisionSpec(request_text="按订单去重，汇总人民币销售额并列异常。",objective="report",
         criteria=("source reconciles with report",),required_checks=(ArtifactRequirement(path="report.json",criterion=criterion(path)),))))
     steps=(StepSpec(id="compute",objective="programmatic summary",capability="summarize_sales_csv",acceptance_ids=("criterion-1",),
-        inputs={key:LiteralInput(value=value) for key,value in request(path).items()}),
+        inputs={key:LiteralInput(value=value) for key,value in request(path).items()},selection=StepSelection(chosen_because="汇总口径由程序算，专用工具最稳")),
         StepSpec(id="write",objective="save computed report",capability="write_file",depends_on=("compute",),acceptance_ids=("criterion-1",),
-        inputs={"path":LiteralInput(value="report.json"),"content":StepOutputInput(step_id="compute",pointer=("report_json",))}))
+        inputs={"path":LiteralInput(value="report.json"),"content":StepOutputInput(step_id="compute",pointer=("report_json",))},selection=StepSelection(chosen_because="产出就是这份文件，写文件最直接")))
     plan=client.create_task_plan(task.task_id,CreatePlanRequest(client_request_id="plan",expected_revision_id=task.current_revision_id,
         proposal=PlanProposal(rationale="fixed fixture policy; not model understanding",steps=steps)))
     run=client.queue_task_run(task.task_id,CreateRunRequest(client_request_id="run",revision_id=task.current_revision_id,plan_id=plan.plan_id))

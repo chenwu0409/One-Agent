@@ -93,9 +93,14 @@ def _plan_request_proposal(proposal):
         data.pop("options", None)
     if proposal.selected_option_id is None:
         data.pop("selected_option_id", None)
+    # The selection records are the product's own; they never belong to the
+    # caller's intent and never take part in the idempotency fingerprint.
+    data.pop("capability_selection", None)
     for step in data.get("steps", []):
         if not step.get("inputs"):
             step.pop("inputs", None)
+        if not step.get("selection"):
+            step.pop("selection", None)
     return data
 
 
@@ -103,6 +108,9 @@ def _plan_proposal_fields(plan):
     data = plan.model_dump(mode="json")
     for name in ("plan_id", "revision_id", "task_id"):
         data.pop(name, None)
+    # The selection records are filled by the product at admission time, so the
+    # caller's fingerprint does not carry them; they are compared on the plan.
+    data.pop("capability_selection", None)
     return data
 
 
@@ -142,7 +150,8 @@ def _committed_plan_evidence(store, conn, job):
         raise Conflict("committed planning evidence is not a canonical planning proposal")
     if plan.task_id != job.task_id or plan.revision_id != revision_id:
         raise Conflict("committed planning evidence does not belong to the job")
-    if _json_identity(_plan_proposal_fields(plan)) != _json_identity(proposal.model_dump(mode="json")):
+    if _json_identity(_plan_proposal_fields(plan)) != _json_identity(
+            proposal.model_dump(mode="json", exclude={"capability_selection"})):
         raise Conflict("committed planning evidence does not match the committed plan")
     stored = conn.execute("SELECT task_id,revision_id,data FROM plans WHERE plan_id=?", (plan.plan_id,)).fetchone()
     if stored is None:
@@ -305,7 +314,7 @@ def _finish_in_transaction(store, conn, job_id, result):
 def _offline_model(store, job):
     from langchain_core.messages import AIMessage
     from ..fake import ScriptedChatModel
-    from .planning import LiteralInput, PlanProposal, SolutionOption, StepSpec
+    from .planning import LiteralInput, PlanProposal, SolutionOption, StepSelection, StepSpec
     revision = store.get_revision(job.revision_id)
     proposal = PlanProposal(rationale="离线演练：生成占位报告，测试规划与执行入口，不证明原任务达成。",
         options=(SolutionOption(id="offline", approach="演练用本地文件工具", risks=("占位内容不等于业务交付",),
@@ -313,7 +322,8 @@ def _offline_model(store, job):
         selected_option_id="offline", steps=(StepSpec(id="demo-report", objective="写出演练占位报告",
             capability="write_file", acceptance_ids=tuple(f"criterion-{i}" for i in range(1, len(revision.criteria)+1)),
             inputs={"path":LiteralInput(value="one-agent-dry-plan-" + job.job_id + ".txt"),
-                    "content":LiteralInput(value="离线演练占位报告；不证明业务任务完成。\n原目标："+revision.objective)}),))
+                    "content":LiteralInput(value="离线演练占位报告；不证明业务任务完成。\n原目标："+revision.objective)},
+            selection=StepSelection(chosen_because="演练只需占位内容，写文件最直接")),))
     return ScriptedChatModel(script=[AIMessage(content=proposal.model_dump_json())])
 
 

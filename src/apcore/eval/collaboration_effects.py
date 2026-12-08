@@ -23,6 +23,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from ..capabilities import CapabilityChoice, RejectedCapability
 from ..records import Record
 
 Verdict = Literal["passed", "failed", "unknown"]
@@ -98,23 +99,6 @@ class HumanBurden(Record):
     measured_by: Literal["authorized_agent", "human"]
     both_sides_delivered: bool = Field(strict=True)
     note: str = ""
-
-
-class RejectedCapability(Record):
-    capability: str = Field(min_length=1)
-    reason: str = Field(min_length=1)
-
-
-class CapabilityChoice(Record):
-    """One capability decision, with the reason a reader can recompute."""
-
-    capability: str = Field(min_length=1)
-    version: str = ""
-    availability_check: Literal["passed", "failed"]
-    chosen_because: str = ""
-    rejected: tuple[RejectedCapability, ...] = ()
-    fallback: str = ""
-    fallback_used: bool = Field(default=False, strict=True)
 
 
 class BudgetEvidence(Record):
@@ -494,6 +478,11 @@ def gate_capability_selection(cases: dict[str, list[RunRecord]], contrast: str) 
                 unknown.append({"case_id": case_id, "item": "能力选择记录缺失"})
                 continue
             for choice in row.capability_selection:
+                if choice.availability_check == "not_observed":
+                    # “没看到”不是“不可用”：这一份证据计为未知，不计失败。
+                    unknown.append({"case_id": case_id,
+                                    "item": f"能力 {choice.capability} 的可用性未确认"})
+                    continue
                 if not choice.chosen_because:
                     findings.append({"case_id": case_id,
                                      "item": f"能力 {choice.capability} 没有选择理由"})

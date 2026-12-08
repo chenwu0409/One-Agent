@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from pydantic import Field, JsonValue, field_validator, model_validator
 
+from ..capabilities import CapabilityChoice, RejectedCapability
 from .models import Record, Revision
 
 if TYPE_CHECKING:
@@ -114,6 +115,18 @@ class Condition(Record):
         return self
 
 
+class StepSelection(Record):
+    """The planner's own account of this choice: why this capability, what it gave up.
+
+    The availability outcome is **not** part of this record: it is checked by the
+    product, not claimed by the model.
+    """
+
+    chosen_because: str = Field(min_length=1)
+    rejected: tuple[RejectedCapability, ...] = ()
+    fallback: str = ""
+
+
 class StepSpec(Record):
     id: str = Field(min_length=1)
     objective: str = Field(min_length=1)
@@ -123,6 +136,7 @@ class StepSpec(Record):
     condition: Condition | None = None
     acceptance_ids: tuple[str, ...] = Field(min_length=1)
     inputs: dict[str, InputBinding] = Field(default_factory=dict)
+    selection: StepSelection | None = None
 
 
 def normalize_condition_facts(steps: list) -> list:
@@ -220,6 +234,9 @@ class PlanProposal(Record):
     options: tuple[SolutionOption, ...] = ()
     selected_option_id: str | None = None
     repair: RepairBasis | None = None
+    # Filled by the product (never by the model or the client): what each step chose,
+    # what was checked about it, what was given up and where the retreat path leads.
+    capability_selection: tuple[CapabilityChoice, ...] = ()
 
     @model_validator(mode="after")
     def valid_selection(self):
@@ -243,8 +260,34 @@ class Readiness(Record):
     skipped: tuple[str, ...]
 
 
+def _check_capability_selection(proposal: PlanProposal,
+                                selection: tuple[CapabilityChoice, ...]) -> None:
+    """Every step must carry a selection record a reader can recompute.
+
+    A record that claims a failed availability check without a retreat path is
+    refused: stopping without saying where to go next is not a decision.
+    """
+    if not selection:
+        return
+    if len(selection) != len(proposal.steps):
+        raise ValueError("capability selection must cover every step")
+    # Two steps may pick the same capability; each record serves one step.
+    unmatched = list(selection)
+    for step in proposal.steps:
+        match = next((item for item in unmatched
+                      if item.capability == step.capability and item.version == step.capability_version), None)
+        if match is None:
+            raise ValueError("capability selection must cover every step")
+        unmatched.remove(match)
+        if not match.chosen_because.strip():
+            raise ValueError("capability selection needs a reason")
+        if match.availability_check == "failed" and not match.fallback.strip():
+            raise ValueError("unavailable capability needs a fallback")
+
+
 def validate_plan(proposal: PlanProposal, revision: Revision,
-                  available_capabilities: set[str]) -> ValidatedPlan:
+                  available_capabilities: set[str], *,
+                  capability_selection: tuple[CapabilityChoice, ...] = ()) -> ValidatedPlan:
     steps = {step.id: step for step in proposal.steps}
     if len(steps) != len(proposal.steps):
         raise ValueError("duplicate step identity")
@@ -257,6 +300,7 @@ def validate_plan(proposal: PlanProposal, revision: Revision,
             raise ValueError("unavailable capability")
         if any(dependency not in steps for dependency in step.depends_on):
             raise ValueError("unknown step dependency")
+    _check_capability_selection(proposal, capability_selection)
     completed: set[str] = set()
     pending = set(steps)
     while pending:
@@ -279,7 +323,8 @@ def validate_plan(proposal: PlanProposal, revision: Revision,
         if step.condition and step.condition.fact.endswith((".output", ".succeeded")):
             if step.condition.fact.rsplit(".", 1)[0] not in ancestors:
                 raise ValueError("condition fact must reference a dependency ancestor")
-    return ValidatedPlan(**proposal.model_dump(), plan_id=uuid4().hex, revision_id=revision.revision_id, task_id=revision.task_id)
+    return ValidatedPlan(**{**proposal.model_dump(), "capability_selection": capability_selection},
+                           plan_id=uuid4().hex, revision_id=revision.revision_id, task_id=revision.task_id)
 
 
 def resolve_inputs(step: StepSpec, outputs: Mapping[str, JsonValue],

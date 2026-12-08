@@ -49,7 +49,7 @@ M2 的两个"未知"不是模型能力问题，是记录与采集的缺口：控
     "note": "测量方为授权执行 Agent，非自然人；任一侧未交付时该样本不参与比较"
   },
   "capability_selection": [
-    {"capability": "...", "version": "...", "availability_check": "passed|failed",
+    {"capability": "...", "version": "...", "availability_check": "passed|failed|not_observed",
      "chosen_because": "...", "rejected": [{"capability": "...", "reason": "..."}],
      "fallback": "...", "fallback_used": false}
   ],
@@ -71,6 +71,9 @@ M2 的两个"未知"不是模型能力问题，是记录与采集的缺口：控
    （本轮为 `authorized_agent`），不得写成自然人。
 5. `human_burden.both_sides_delivered` 为 `false` 时，该样本**不参与**人工负担比较。
 6. 记录只追加：既有记录不被覆盖，同一 `run_id` 不重写。
+7. `availability_check` 有三个取值：`passed`（可用性已确认可用）、`failed`（已确认不可用）、
+   `not_observed`（没观察到或没查完）。**`not_observed` 不等于 `failed`**：
+   判定层把 `not_observed` 记为未知，不记失败；`failed` 必须同时给出退路 `fallback`。
 
 ## 三、控制证据：在运行结束时统一固定
 

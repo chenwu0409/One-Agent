@@ -11,6 +11,7 @@ from ..capabilities import default_registry
 from ..execution.models import AuthorizedModel
 from ..memory.assemble import estimate_messages
 from ..settings import get_settings
+from .capability_selection import CapabilitySelectionError, evaluate_selection
 from .models import Record
 from .planning import (PlanProposal, StepOutputInput, ValidatedPlan, normalize_condition_facts,
                        resolve_condition_target, validate_executable_inputs)
@@ -43,6 +44,12 @@ class PlanningResult(Record):
     detail: str
 
 
+def _availability_text(state) -> str:
+    """One line a reader (and the model) can act on."""
+    label = {"available": "可用", "unavailable": "不可用", "not_observed": "可用性未确认"}[state.status]
+    return f"{label}：{state.reason}"
+
+
 def _planning_model_schema(registry, revision=None, evidence=None):
     """Project model values and output references from canonical input bindings."""
     schema = PlanProposal.model_json_schema()
@@ -54,15 +61,42 @@ def _planning_model_schema(registry, revision=None, evidence=None):
     del schema["$defs"]["LiteralInput"]
     reference = {"$ref": "#/$defs/StepOutputInput"}
     step["properties"].update({"literal_inputs": {"type": "object", "description": '工具参数直接值，例如 {"path":"report.txt","content":"完整内容"}；不放LiteralInput包装，不与output_inputs重复同名参数'}, "output_inputs": {"type": "object", "description": '仅依赖输出引用，例如 {"content":{"kind":"step_output","step_id":"read","pointer":[]}}；字面路径放literal_inputs，空映射用JSON空对象'}})
+    # The selection record: why this capability, what was given up, where to retreat.
+    # Availability is checked by the product, so it is not part of what the model writes.
+    step["properties"]["selection"] = {
+        "type": "object",
+        "description": "选择说明：为什么选这个能力、放弃了哪些、万一不成退到哪",
+        "properties": {
+            "chosen_because": {"type": "string", "minLength": 1,
+                "description": "为什么选这个能力（要能被复核，不要复述任务本身）"},
+            "rejected": {"type": "array", "description": "考虑过但放弃的能力与原因",
+                "items": {"type": "object", "properties": {
+                    "capability": {"type": "string", "minLength": 1},
+                    "reason": {"type": "string", "minLength": 1}},
+                    "required": ["capability", "reason"], "additionalProperties": False}},
+            "fallback": {"type": "string",
+                "description": "退路：这个能力用不成时改走哪条路（另一个能力 id@version，或交人决定）"}},
+        "required": ["chosen_because"], "additionalProperties": False}
+    schema["$defs"].pop("StepSelection", None)
+    schema["$defs"].pop("RejectedCapability", None)
+    # The selection records are filled by the product; a model must not write them.
+    schema["properties"].pop("capability_selection", None)
+    schema["$defs"].pop("CapabilityChoice", None)
     branches = []
+    availability = registry.availability_map() if hasattr(registry, "availability_map") else {}
     for identity in sorted(registry.keys()):
         name, version = identity.rsplit("@", 1)
+        state = availability.get(identity)
+        if state is not None and state.status == "unavailable":
+            continue  # A capability that cannot be used now is not offered as a choice.
         fields = registry.get(name, version).input_model.model_fields
         branch = {"properties": {
             "capability": {"const": name}, "capability_version": {"const": version},
             "literal_inputs": {"type": "object", "properties": {field: value for field in fields}, "additionalProperties": False},
             "output_inputs": {"type": "object", "properties": {field: reference for field in fields}, "additionalProperties": False}},
-            "required": ["capability", "capability_version", "literal_inputs", "output_inputs"]}
+            "required": ["capability", "capability_version", "literal_inputs", "output_inputs", "selection"]}
+        if state is not None:
+            branch["description"] = f"{identity}（{_availability_text(state)}）"
         conditions = []
         for field, definition in fields.items():
             has_literal = {"properties": {"literal_inputs": {"required": [field]}}}
@@ -101,6 +135,9 @@ def _planning_model_schema(registry, revision=None, evidence=None):
 
 def _plan_from_model(raw):
     data = json.loads(raw)
+    if isinstance(data, dict):
+        # The selection records are the product's own; a model must not write them.
+        data.pop("capability_selection", None)
     if isinstance(data, dict) and isinstance(data.get("steps"), list):
         normalize_condition_facts(data["steps"])
         for step in data["steps"]:
@@ -176,6 +213,9 @@ def propose_plan(store: TaskStore, task_id: str, expected_revision_id: str, *, m
     current_revision()
     revision = store.get_revision(expected_revision_id)
     registry = default_registry()
+    # Nothing usable right now: stop before spending a model call, and say so.
+    if not _usable_capabilities(registry):
+        return PlanningResult(status="unknown", plan=None, detail="no_available_capability")
     evidence = None
     if repair_delivery_id is not None:
         from .repair_evidence import load_repair_evidence
@@ -189,6 +229,12 @@ def propose_plan(store: TaskStore, task_id: str, expected_revision_id: str, *, m
     return _admit_planning_response(store, task_id, expected_revision_id, outcome.message.content,
         registry=registry, evidence=evidence, current_revision=current_revision,
         client_request_id=client_request_id, planning_job_id=planning_job_id)
+
+
+def _usable_capabilities(registry) -> tuple[str, ...]:
+    """The capabilities that can be used right now (availability confirmed)."""
+    return tuple(sorted(identity for identity, state in registry.availability_map().items()
+                        if state.status == "available"))
 
 
 def _admit_planning_response(store: TaskStore, task_id: str, expected_revision_id: str, raw: str, *,
@@ -213,6 +259,7 @@ def _admit_planning_response(store: TaskStore, task_id: str, expected_revision_i
         if not proposal.options:
             raise ValueError("model must state at least one option and its selection")
         validate_executable_inputs(proposal, registry)
+        selection = evaluate_selection(registry, proposal)
         if evidence is not None:
             from .repair_evidence import validate_repair_proposal
             validate_repair_proposal(proposal, evidence)
@@ -222,9 +269,12 @@ def _admit_planning_response(store: TaskStore, task_id: str, expected_revision_i
         validate_proposal(store,planning_job_id,proposal)
         current_revision()
         plan = store.create_plan(task_id, expected_revision_id, proposal, registry.keys(),
+            capability_selection=selection,
             client_request_id=client_request_id, planning_job_id=planning_job_id, planning_observation=planning_observation)
     except Conflict:
         raise
+    except CapabilitySelectionError:
+        return PlanningResult(status="unknown", plan=None, detail=CapabilitySelectionError.code)
     except (ValueError, TypeError):
         return PlanningResult(status="unknown", plan=None, detail="invalid planning proposal")
     return PlanningResult(status="proposed", plan=plan, detail="proposal only; independent quality assessment remains required")

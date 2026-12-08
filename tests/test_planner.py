@@ -20,7 +20,7 @@ def proposal():
     return dict(rationale="已提供内容，无需多Agent", options=options(), selected_option_id="simple", steps=[
         dict(id="write", objective="创建报告", capability="write_file", acceptance_ids=["criterion-1"],
              inputs={"path": {"kind":"literal", "value":"report.txt"},
-                     "content": {"kind":"literal", "value":"报告内容"}})])
+                     "content": {"kind":"literal", "value":"报告内容"}}, selection={"chosen_because":"这一步要产出的东西正好是这个能力能直接给出的"})])
 
 
 def run(tmp_path, monkeypatch, raw, *, authorize=True):

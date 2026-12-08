@@ -10,6 +10,7 @@ from uuid import uuid4
 from typing import TYPE_CHECKING, Callable
 
 if TYPE_CHECKING:
+    from ..capabilities import CapabilityChoice
     from .intake import IntakeResult, SourceRef, StoredDraft
     from .planning import PlanProposal, ValidatedPlan
 
@@ -263,7 +264,8 @@ class TaskStore:
 
     def create_plan(self, task_id: str, expected_revision_id: str, proposal: "PlanProposal",
                     available_capabilities: set[str], *, client_request_id: str | None = None,
-                    planning_job_id: str | None = None, planning_observation: bool = False) -> "ValidatedPlan":
+                    planning_job_id: str | None = None, planning_observation: bool = False,
+                    capability_selection: tuple["CapabilityChoice", ...] = ()) -> "ValidatedPlan":
         from .planning import PlanProposal, ValidatedPlan, validate_plan
         proposal = PlanProposal.model_validate(proposal)
         operation = "create_plan:" + task_id
@@ -275,9 +277,14 @@ class TaskStore:
             request_proposal.pop("options")
         if proposal.selected_option_id is None:
             request_proposal.pop("selected_option_id")
+        # The selection records are the product's own; they never belong to the
+        # caller's intent and never take part in the idempotency key.
+        request_proposal.pop("capability_selection", None)
         for step in request_proposal["steps"]:
             if not step["inputs"]:
                 step.pop("inputs")
+            if not step.get("selection"):
+                step.pop("selection", None)
         payload = json.dumps([expected_revision_id, request_proposal], sort_keys=True)
         with self._connection() as conn:
             previous = self._replay(conn, operation, client_request_id, payload, ValidatedPlan)
@@ -306,7 +313,8 @@ class TaskStore:
             if task.current_revision_id != expected_revision_id:
                 raise Conflict("plan requirements changed")
             revision = self._get(conn, expected_revision_id, Revision)
-            plan = validate_plan(proposal, revision, available_capabilities)
+            plan = validate_plan(proposal, revision, available_capabilities,
+                                 capability_selection=capability_selection)
             conn.execute("INSERT INTO plans VALUES (?,?,?,?)", (plan.plan_id, task_id, plan.revision_id, plan.model_dump_json()))
             conn.execute("INSERT INTO events(task_id,object_id,kind,created_at) VALUES (?,?,?,?)",
                          (task_id, plan.plan_id, "plan.created", datetime.now(timezone.utc).isoformat()))

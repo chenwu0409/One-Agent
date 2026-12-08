@@ -8,6 +8,7 @@ from pydantic import BaseModel, TypeAdapter
 from .. import preauth
 from ..capabilities import default_registry
 from ..decision_contracts import BusinessDecision
+from . import capability_selection
 from ..execution.tools import ExecutionBlocked, execute_action, authorization_scope
 from ..runtime_ctx import execution_workspace
 from ..settings import get_settings
@@ -38,7 +39,8 @@ def _context(store, run_id):
         raise Conflict("run plan binding is invalid")
     registry = default_registry()
     validate_plan(PlanProposal.model_validate(plan.model_dump(exclude={"plan_id", "task_id", "revision_id"})),
-                  revision, registry.keys())
+                  revision, registry.keys(),
+                  capability_selection=plan.capability_selection)
     validate_executable_inputs(plan, registry)
     return run, plan, revision, registry
 
@@ -137,6 +139,11 @@ def continue_plan(store: TaskStore, lease: RunLease, *, lease_seconds: float, pr
                     except ValueError as exc:
                         raise PlanBlocked("step_inputs_invalid") from exc
                     capability = registry.get(step.capability, step.capability_version)
+                    # A capability that cannot be used right now is caught before the
+                    # step runs: the run stops and waits for a human decision.
+                    availability = capability_selection.check(registry, step.capability, step.capability_version)
+                    if availability.status == "unavailable":
+                        raise PlanBlocked("capability_unavailable")
                     operation = "plan:" + plan.plan_id + ":" + step.id
                     action = existing.get(operation)
                     reused = action is not None and action.state == "succeeded"
@@ -188,7 +195,7 @@ def continue_plan(store: TaskStore, lease: RunLease, *, lease_seconds: float, pr
                 pass  # Stopped/expired/reassigned workers cannot overwrite current progress.
         if store.get_run(run.run_id).status == RunStatus.RUNNING:
             decision=getattr(exc,"business_decision",None)
-            status = RunStatus.WAITING_DECISION if code in {"authorization_required","write_version_changed"} or decision is not None else RunStatus.RECOVERING
+            status = RunStatus.WAITING_DECISION if code in {"authorization_required","write_version_changed","capability_unavailable"} or decision is not None else RunStatus.RECOVERING
             try:
                 store.block_run(lease, status, RunProblem(code=code, step_id=step_id,business_decision=decision,
                     decision_action_id=getattr(exc,"decision_action_id",None)))

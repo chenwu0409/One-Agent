@@ -35,7 +35,7 @@ def proposal():
     return json.dumps({"rationale":"本地文件方案", "options":[{"id":"simple", "approach":"直接文件工具",
         "verification_method":"独立读取实际文件", "fallback":"报告阻塞"}], "selected_option_id":"simple",
         "steps":[{"id":"write", "objective":"写报告", "capability":"write_file", "acceptance_ids":["criterion-1"],
-            "inputs":{"path":{"kind":"literal", "value":"report.txt"}, "content":{"kind":"literal", "value":"报告"}}}]})
+            "inputs":{"path":{"kind":"literal", "value":"report.txt"}, "content":{"kind":"literal", "value":"报告"}},"selection":{"chosen_because":"这一步要产出的东西正好是这个能力能直接给出的"}}]})
 
 
 def test_http_job_replay_never_calls_planner_twice_and_sdk_can_execute_plan(setup, tmp_path):
@@ -407,7 +407,7 @@ def test_reconciliation_does_not_equate_json_boolean_and_integer(setup,monkeypat
     payload=json.loads(proposal())
     # 条件事实必须是依赖祖先的精确键，写入步骤因此依赖一个读取步骤。
     payload["steps"].insert(0,{"id":"read","objective":"读源文件","capability":"read_file",
-        "acceptance_ids":["criterion-1"],"inputs":{"path":{"kind":"literal","value":"source.txt"}}})
+        "acceptance_ids":["criterion-1"],"inputs":{"path":{"kind":"literal","value":"source.txt"}},"selection":{"chosen_because":"先读来源文件再写报告"}})
     payload["steps"][1]["depends_on"]=["read"]
     payload["steps"][1]["condition"]={"fact":"read.succeeded","equals":True}
     monkeypatch.setattr(sys.modules[__name__],"proposal",lambda:json.dumps(payload))

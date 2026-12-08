@@ -44,16 +44,16 @@ def test_public_intake_plan_execute_verify_accept_and_restart(tmp_path, monkeypa
         method=CsvSalesSummary(id="criterion-1",source_path="sales.csv",expected_digest=digest,policy=policy)
         path="report.json"
         steps=[{"id":"compute","objective":"程序计算","capability":"summarize_sales_csv","acceptance_ids":["criterion-1"],
-            "inputs":{k:{"kind":"literal","value":v} for k,v in {"path":"sales.csv","expected_digest":digest,"policy":policy}.items()}},
+            "inputs":{k:{"kind":"literal","value":v} for k,v in {"path":"sales.csv","expected_digest":digest,"policy":policy}.items()},"selection":{"chosen_because":"这一步要产出的东西正好是这个能力能直接给出的"}},
             {"id":"save","objective":"保存真实计算","capability":"write_file","depends_on":["compute"],"acceptance_ids":["criterion-1"],
-            "inputs":{"path":{"kind":"literal","value":path},"content":{"kind":"step_output","step_id":"compute","pointer":["report_json"]}}}]
+            "inputs":{"path":{"kind":"literal","value":path},"content":{"kind":"step_output","step_id":"compute","pointer":["report_json"]}},"selection":{"chosen_because":"这一步要产出的东西正好是这个能力能直接给出的"}}]
     else:
         request="依据附带材料总结项目进度，区分事实与建议。"
         source=SourceRef(source_id="progress",location="progress.txt",excerpt=facts)
         method=SemanticReview(id="criterion-1",rubric=("阶段状态符合来源，事实和建议明确区分",),source_ids=("progress",))
         path="report.txt"
         steps=[{"id":"save","objective":"保存候选报告","capability":"write_file","acceptance_ids":["criterion-1"],
-            "inputs":{"path":{"kind":"literal","value":path},"content":{"kind":"literal","value":report}}}]
+            "inputs":{"path":{"kind":"literal","value":path},"content":{"kind":"literal","value":report}},"selection":{"chosen_because":"这一步要产出的东西正好是这个能力能直接给出的"}}]
     proposal=IntakeProposal(objective=request,constraints=("只使用提供资料",),criteria=("报告符合来源与明确业务口径",),gaps=(),
         required_checks=(ArtifactRequirement(path=path,criterion=method),))
     plan={"rationale":"simple registered native capabilities", "options":[{"id":"native","approach":"原生有界工具",
