@@ -10,13 +10,18 @@ HTTP 线程收到「停」，图却跑在后台线程里。两边只能靠一个
 
 信号按 run_id 记（不按租户）：后台图线程拿不到 HTTP 线程的租户上下文，
 按租户记会取到错的那一份。租户隔离由服务层保证——只有属于你的 run 才停得动。
+
+子作用域（M3 段 2 的并行分支）：父运行停下来时，子作用域必须一起停。
+所以信号可以**向下传播**：把子作用域挂在父运行下，叫停父运行时把挂在下面的
+子作用域一并置上信号；子作用域自己不产生对外状态，只跟着父运行走。
 """
 from __future__ import annotations
 
 import threading
 
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()
 _EVENTS: dict[str, threading.Event] = {}
+_CHILDREN: dict[str, set[str]] = {}
 
 
 def event(run_id: str) -> threading.Event:
@@ -31,10 +36,16 @@ def event(run_id: str) -> threading.Event:
 
 
 def request_stop(run_id: str) -> bool:
-    """叫停。返回 True 表示这次是第一次置上信号（重复点不报错）。"""
+    """叫停。返回 True 表示这次是第一次置上信号（重复点不报错）。
+
+    挂在下面的子作用域一并置上信号：父停则子停（取消要向下传播）。
+    """
     ev = event(run_id)
-    already = ev.is_set()
-    ev.set()
+    with _LOCK:
+        already = ev.is_set()
+        ev.set()
+        for child in _descendants(run_id):
+            event(child).set()
     return not already
 
 
@@ -46,3 +57,38 @@ def stop_requested(run_id: str) -> bool:
 def clear_stop(run_id: str) -> None:
     """清掉停止信号（新一轮开始时清，免得上一轮的叫停卡住下一轮）。"""
     event(run_id).clear()
+    with _LOCK:
+        for child in _descendants(run_id):
+            event(child).clear()
+
+
+def link_child(parent_id: str, child_id: str) -> None:
+    """把子作用域挂在父运行下：父运行被叫停时，子作用域一起停。"""
+    parent = str(parent_id)
+    child = str(child_id)
+    if not parent or not child or parent == child:
+        return
+    with _LOCK:
+        _CHILDREN.setdefault(parent, set()).add(child)
+
+
+def children_of(parent_id: str) -> tuple[str, ...]:
+    """父运行下面挂着哪些子作用域（按登记顺序）。"""
+    with _LOCK:
+        return tuple(sorted(_CHILDREN.get(str(parent_id), set())))
+
+
+def _descendants(parent_id: str) -> tuple[str, ...]:
+    """父运行下面的所有子作用域（含孙作用域）。"""
+    seen: list[str] = []
+    queue = [str(parent_id)]
+    visited = {str(parent_id)}
+    while queue:
+        current = queue.pop(0)
+        for child in sorted(_CHILDREN.get(current, set())):
+            if child in visited:
+                continue
+            visited.add(child)
+            seen.append(child)
+            queue.append(child)
+    return tuple(seen)

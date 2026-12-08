@@ -137,6 +137,24 @@ class StepSpec(Record):
     acceptance_ids: tuple[str, ...] = Field(min_length=1)
     inputs: dict[str, InputBinding] = Field(default_factory=dict)
     selection: StepSelection | None = None
+    # 并行分支：同一分支内的步骤按计划顺序串行，不同分支可以并发。
+    branch: str = Field(default="", max_length=64)
+    # 合并步骤要合并哪几份分支结果（必须是依赖祖先，且来自不同分支）。
+    merges: tuple[str, ...] = ()
+
+    @field_validator("branch")
+    @classmethod
+    def clean_branch(cls, value):
+        return str(value or "").strip()
+
+    @field_validator("merges")
+    @classmethod
+    def distinct_parts(cls, value):
+        if len(set(value)) != len(value):
+            raise ValueError("merge parts must be distinct")
+        if any(not item.strip() for item in value):
+            raise ValueError("merge part must not be blank")
+        return value
 
 
 def normalize_condition_facts(steps: list) -> list:
@@ -323,8 +341,37 @@ def validate_plan(proposal: PlanProposal, revision: Revision,
         if step.condition and step.condition.fact.endswith((".output", ".succeeded")):
             if step.condition.fact.rsplit(".", 1)[0] not in ancestors:
                 raise ValueError("condition fact must reference a dependency ancestor")
+        _check_merge_declaration(step, steps, ancestors)
     return ValidatedPlan(**{**proposal.model_dump(), "capability_selection": capability_selection},
                            plan_id=uuid4().hex, revision_id=revision.revision_id, task_id=revision.task_id)
+
+
+def _check_merge_declaration(step: StepSpec, steps: dict[str, StepSpec],
+                             ancestors: set[str]) -> None:
+    """A merge must be a real merge: the product's merge capability, at least two
+    parts, parts that already succeeded (dependency ancestors), and parts coming
+    from different branches — otherwise "a merge happened" would be self-declared.
+    """
+    if not step.merges:
+        return
+    from .merge import MERGE_CAPABILITY, merge_rules
+
+    if step.capability != MERGE_CAPABILITY:
+        raise ValueError("merge step must use the merge capability")
+    if len(step.merges) < 2:
+        raise ValueError("a merge needs at least two parts")
+    for part in step.merges:
+        if part not in steps:
+            raise ValueError("unknown merge part")
+        if part not in ancestors:
+            raise ValueError("merge part must be a dependency ancestor")
+    if len({steps[part].branch for part in step.merges}) < 2:
+        raise ValueError("merge parts must come from different branches")
+    rule = step.inputs.get("rule")
+    if not isinstance(rule, LiteralInput) or not isinstance(rule.value, str):
+        raise ValueError("merge rule must be a literal")
+    if rule.value not in merge_rules():
+        raise ValueError("unknown merge rule")
 
 
 def resolve_inputs(step: StepSpec, outputs: Mapping[str, JsonValue],

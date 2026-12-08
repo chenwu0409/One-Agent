@@ -1,11 +1,12 @@
-"""Serial execution and safe continuation from durable tool receipts."""
+"""Plan execution: lanes run in parallel, merges follow the product's own rules."""
 import hashlib
 import json
+import threading
 from pathlib import Path
 
 from pydantic import BaseModel, TypeAdapter
 
-from .. import preauth
+from .. import cancel, preauth
 from ..capabilities import default_registry
 from ..decision_contracts import BusinessDecision
 from . import capability_selection
@@ -14,6 +15,7 @@ from ..runtime_ctx import execution_workspace
 from ..settings import get_settings
 from ..verification.artifacts import ArtifactSnapshot, capture
 from .models import ExecutionConfig, Run, RunLease, RunProblem, RunStatus
+from .parallel import branch_scope, inherit_scope, link_scope, plan_lanes, run_lanes, ResourceLocks
 from .planning import ready_steps, resolve_inputs, validate_plan, validate_executable_inputs, PlanProposal
 from .progress import begin_step, finish_step
 from .store import Conflict, TaskStore
@@ -25,6 +27,25 @@ class PlanBlocked(ExecutionBlocked):
         self.decision_action_id=decision_action_id
         self.code = code
         super().__init__(code)
+
+
+class StepFailure(Exception):
+    """One step failed: the code, the step, and the original error."""
+
+    def __init__(self, code: str, step_id: str, cause: BaseException):
+        super().__init__(code)
+        self.code = code
+        self.step_id = step_id
+        self.cause = cause
+
+
+def _failure_code(exc: BaseException) -> str:
+    """The reason a step could not finish, in the product's own words."""
+    if isinstance(exc, preauth.PreAuthError):
+        return "authorization_required"
+    if isinstance(exc, ExecutionBlocked):
+        return str(getattr(exc, "code", "step_execution_error"))
+    return "step_execution_error"
 
 
 def _context(store, run_id):
@@ -73,6 +94,29 @@ def _receipt(store, action, *, allow_decision=False):
     return result
 
 
+def _receipt_payload(store, action):
+    """Read the receipt as it was written, without demanding a successful output.
+
+    A failed action's receipt carries the failure's own name (not an output);
+    that name is the only place the product's own reason for the failure is
+    recorded, so it has to be readable.
+    """
+    expected = (store.path.parent / "receipts").resolve() / (action.action_id + ".json")
+    if not action.receipt_ref or Path(action.receipt_ref).resolve() != expected or not action.receipt_digest:
+        return None
+    try:
+        raw = expected.read_bytes()
+    except OSError:
+        return None
+    if hashlib.sha256(raw).hexdigest() != action.receipt_digest:
+        return None
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
 def _verify_reusable(store, actions, workspace):
     """Verify all old effects before any new dispatch, including overwritten files."""
     reservations = {str(r.get("id")): r for grant in preauth.list_preauths(include_revoked=True)
@@ -102,102 +146,219 @@ def _verify_reusable(store, actions, workspace):
             raise PlanBlocked("artifact_changed")
 
 
+class _Execution:
+    """The state of one running plan: what is done, what each step produced."""
+
+    def __init__(self, store: TaskStore, lease: RunLease, run: Run, plan, revision, registry,
+                 workspace: Path, preauth_id: str, existing: dict):
+        self.store = store
+        self.lease = lease
+        self.run = run
+        self.plan = plan
+        self.revision = revision
+        self.registry = registry
+        self.workspace = workspace
+        self.preauth_id = preauth_id
+        self.existing = existing
+        self.statuses: dict[str, str] = {}
+        self.outputs: dict = {}
+        self.facts: dict = {}
+        self.actions: dict[str, tuple[str, bool]] = {}
+        self.locks = ResourceLocks()
+
+    # -- one step ---------------------------------------------------------
+
+    def execute_step(self, step_id: str) -> None:
+        """Run one step to the end. A failure is reported, not swallowed."""
+        step = next(item for item in self.plan.steps if item.id == step_id)
+        branch = step.branch
+        scope = branch_scope(self.run.run_id, branch)
+        with execution_workspace(str(self.workspace)):
+            if branch:
+                # A branch is a child scope: it inherits the parent's
+                # authorization, workspace and budget, and it stops when the
+                # parent stops.
+                inherit_scope(self.run.run_id, scope, budget_task_id=self.run.task_id)
+                link_scope(self.run.run_id, scope)
+                self._guard_branch(scope)
+            attempt = begin_step(self.store, self.lease, step_id)
+            try:
+                output = self._run_step(step, scope)
+            except BaseException as exc:
+                code = _failure_code(exc)
+                try:
+                    finish_step(self.store, self.lease, attempt.attempt_id, "blocked", reason_code=code)
+                except Conflict:
+                    pass  # Stopped/expired/reassigned workers cannot overwrite current progress.
+                raise StepFailure(code, step_id, exc) from exc
+            finish_step(self.store, self.lease, attempt.attempt_id, "succeeded",
+                        action_id=self.actions[step_id][0], reused=self.actions[step_id][1])
+            self.statuses[step_id] = "succeeded"
+            self.outputs[step_id] = output
+            self.facts[step_id + ".succeeded"] = True
+            self.facts[step_id + ".output"] = output
+
+    def _guard_branch(self, scope: str) -> None:
+        """A branch does not start work the parent is no longer allowed to do."""
+        if cancel.stop_requested(self.run.run_id) or cancel.stop_requested(scope):
+            raise PlanBlocked("stop_requested")
+        grant = preauth.get(self.preauth_id)
+        if grant is None or not grant.active:
+            raise PlanBlocked("authorization_required")
+
+    def _run_step(self, step, scope: str):
+        capability = self.registry.get(step.capability, step.capability_version)
+        args = resolve_inputs(step, self.outputs, self.registry)
+        # A capability that cannot be used right now is caught before the
+        # step runs: the run stops and waits for a human decision.
+        availability = capability_selection.check(self.registry, step.capability, step.capability_version)
+        if availability.status == "unavailable":
+            raise PlanBlocked("capability_unavailable")
+        if step.merges:
+            args["parts"] = self._merge_parts(step)
+        operation = "plan:" + self.plan.plan_id + ":" + step.id
+        action = self.existing.get(operation)
+        reused = action is not None and action.state == "succeeded"
+        if reused:
+            digest = hashlib.sha256(json.dumps(args, sort_keys=True, ensure_ascii=False,
+                separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+            if action.args_digest != digest:
+                raise PlanBlocked("step_inputs_changed")
+        if not reused:
+            resource = self._resource(capability, args)
+            with self.locks.hold(resource):
+                action = execute_action(self.store, self.lease, operation, capability.id, args,
+                    tools={capability.id: capability.tool}, preauth_id=self.preauth_id,
+                    observe_files=lambda: [capture(self.workspace, args["path"]).model_dump(mode="json")])
+        if action.state=="failed" and capability.id=="summarize_sales_csv":
+            refusal=_receipt(self.store,action,allow_decision=True)
+            if "business_decision" in refusal:
+                decision=BusinessDecision.model_validate(refusal["business_decision"])
+                if decision.digest!=args.get("expected_digest"):
+                    raise PlanBlocked("action_reconciliation_required")
+                raise PlanBlocked(decision.code,business_decision=decision,decision_action_id=action.action_id)
+        if action.state != "succeeded":
+            raise PlanBlocked(self._failed_action_code(action))
+        receipt = _receipt(self.store, action)
+        output = TypeAdapter(capability.output_type).validate_python(receipt["output"])
+        if isinstance(output,BaseModel):
+            output = output.model_dump(mode="json")
+        self.actions[step.id] = (action.action_id, reused)
+        if step.merges:
+            self._record_merge(step, args, output)
+        return output
+
+    def _failed_action_code(self, action) -> str:
+        """A conflict the merge rule cannot settle is a decision, not a mystery.
+
+        The reason is read from the receipt the product itself wrote: a failed
+        merge records ``MergeConflictUnresolved`` there. Without that, the run
+        would only say "reconciliation required" and the human would not know
+        a business conflict is what stopped it.
+        """
+        receipt = _receipt_payload(self.store, action) or {}
+        if receipt.get("error_type") == "MergeConflictUnresolved":
+            return "merge_conflict_unresolved"
+        return "action_reconciliation_required"
+
+    def _merge_parts(self, step) -> dict:
+        """The parts are the branch results the product itself produced."""
+        parts = {}
+        for part in step.merges:
+            if part not in self.outputs:
+                raise PlanBlocked("merge_part_unavailable")
+            parts[part] = self.outputs[part]
+        return parts
+
+    def _record_merge(self, step, args, output) -> None:
+        """Keep the merge evidence: how many parts, which conflicts, which rule."""
+        from .merge import MergeEvidence
+
+        conflicts = output.get("conflicts") if isinstance(output, dict) else ()
+        evidence = MergeEvidence(parts=len(step.merges), conflicts=tuple(conflicts or ()),
+                                 conflict_rule_applied=str(args.get("rule") or "") or None)
+        self.store.record_merge_evidence(self.run.run_id, step.id, evidence)
+
+    @staticmethod
+    def _resource(capability, args) -> str:
+        """The shared resource a step touches: a local write to a named path."""
+        if capability.side_effect == "local_write" and isinstance(args.get("path"), str):
+            return args["path"]
+        return ""
+
+    def _action_id(self, step_id: str) -> str | None:
+        entry = self.actions.get(step_id)
+        return entry[0] if entry else None
+
+    def _reused(self, step_id: str) -> bool:
+        entry = self.actions.get(step_id)
+        return bool(entry and entry[1])
+
+
 def continue_plan(store: TaskStore, lease: RunLease, *, lease_seconds: float, preauth_id: str) -> Run:
     run, plan, revision, registry = _context(store, lease.run_id)
     if run.execution_config is None:
         raise Conflict("run execution configuration is missing")
     workspace = Path(run.execution_config.workspace)
-    statuses, outputs, facts = {}, {}, {}
-    step_id, attempt = None, None
     try:
         old_actions = store.run_actions(run.run_id)
         if old_actions:
             _verify_reusable(store, old_actions, workspace)
         existing = {action.operation_key: action for action in old_actions}
+        execution = _Execution(store, lease, run, plan, revision, registry, workspace, preauth_id, existing)
+        stop = threading.Event()
         with execution_workspace(workspace):
-            while len(statuses) < len(plan.steps):
+            while len(execution.statuses) < len(plan.steps):
                 store.heartbeat(lease, lease_seconds)
-                readiness = ready_steps(plan, statuses, facts)
+                readiness = ready_steps(plan, execution.statuses, execution.facts)
                 for identity in readiness.skipped:
                     skipped = begin_step(store, lease, identity)
                     step = next(s for s in plan.steps if s.id == identity)
-                    reason = "dependency_skipped" if any(statuses.get(d) == "skipped" for d in step.depends_on) else "condition_false"
+                    reason = "dependency_skipped" if any(execution.statuses.get(d) == "skipped" for d in step.depends_on) else "condition_false"
                     finish_step(store, lease, skipped.attempt_id, "skipped", reason_code=reason)
-                    statuses[identity] = "skipped"
+                    execution.statuses[identity] = "skipped"
                 if not readiness.ready:
-                    if len(statuses) == len(plan.steps):
+                    if len(execution.statuses) == len(plan.steps):
                         break
                     if readiness.skipped:
                         continue
                     raise PlanBlocked("condition_or_dependency_unresolved")
-                for step_id in readiness.ready:
-                    step = next(s for s in plan.steps if s.id == step_id)
-                    store.heartbeat(lease, lease_seconds)
-                    attempt = begin_step(store, lease, step_id)
-                    try:
-                        args = resolve_inputs(step, outputs, registry)
-                    except ValueError as exc:
-                        raise PlanBlocked("step_inputs_invalid") from exc
-                    capability = registry.get(step.capability, step.capability_version)
-                    # A capability that cannot be used right now is caught before the
-                    # step runs: the run stops and waits for a human decision.
-                    availability = capability_selection.check(registry, step.capability, step.capability_version)
-                    if availability.status == "unavailable":
-                        raise PlanBlocked("capability_unavailable")
-                    operation = "plan:" + plan.plan_id + ":" + step.id
-                    action = existing.get(operation)
-                    reused = action is not None and action.state == "succeeded"
-                    if reused:
-                        digest = hashlib.sha256(json.dumps(args, sort_keys=True, ensure_ascii=False,
-                            separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
-                        if action.args_digest != digest:
-                            raise PlanBlocked("step_inputs_changed")
-                    if not reused:
-                        action = execute_action(store, lease, operation, capability.id, args,
-                            tools={capability.id: capability.tool}, preauth_id=preauth_id,
-                            observe_files=lambda: [capture(workspace, args["path"]).model_dump(mode="json")])
-                    if action.state=="failed" and capability.id=="summarize_sales_csv":
-                        refusal=_receipt(store,action,allow_decision=True)
-                        if "business_decision" in refusal:
-                            decision=BusinessDecision.model_validate(refusal["business_decision"])
-                            if decision.digest!=args.get("expected_digest"):
-                                raise PlanBlocked("action_reconciliation_required")
-                            raise PlanBlocked(decision.code,business_decision=decision,decision_action_id=action.action_id)
-                    if action.state != "succeeded":
-                        raise PlanBlocked("action_reconciliation_required")
-                    receipt = _receipt(store, action)
-                    output = TypeAdapter(capability.output_type).validate_python(receipt["output"])
-                    if isinstance(output,BaseModel):
-                        output = output.model_dump(mode="json")
-                    finish_step(store, lease, attempt.attempt_id, "succeeded", action_id=action.action_id, reused=reused)
-                    attempt = None
-                    outputs[step_id] = output
-                    statuses[step_id] = "succeeded"
-                    facts[step_id + ".succeeded"] = True
-                    facts[step_id + ".output"] = output
-            covered = {criterion for step in plan.steps if statuses.get(step.id) == "succeeded"
+                # Steps of the same branch stay in one lane (serial inside the
+                # lane); different lanes run at the same time.
+                ready = set(readiness.ready)
+                lanes = plan_lanes([s for s in plan.steps if s.id in ready])
+                run_lanes(lanes, execution.execute_step, stop=stop)
+            covered = {criterion for step in plan.steps if execution.statuses.get(step.id) == "succeeded"
                        for criterion in step.acceptance_ids}
             required = {f"criterion-{n}" for n in range(1, len(revision.criteria) + 1)}
             if covered != required:
                 raise PlanBlocked("requirements_uncovered")
             return store.finish_run(lease, RunStatus.ENDED)
-    except Exception as exc:
-        code = "authorization_required" if isinstance(exc, preauth.PreAuthError) else (
-            getattr(exc, "code", "step_execution_error") if isinstance(exc, ExecutionBlocked) else "step_execution_error")
+    except StepFailure as failure:
+        code = failure.code
+        step_id = failure.step_id
         if code == "authorization_required" and step_id is not None:
             if any(a.operation_key == "plan:" + plan.plan_id + ":" + step_id and a.state != "intent"
                    for a in store.run_actions(run.run_id)):
                 code = "reservation_reconciliation_required"
-        if attempt is not None:
-            try:
-                finish_step(store, lease, attempt.attempt_id, "blocked", reason_code=code)
-            except Conflict:
-                pass  # Stopped/expired/reassigned workers cannot overwrite current progress.
         if store.get_run(run.run_id).status == RunStatus.RUNNING:
-            decision=getattr(exc,"business_decision",None)
-            status = RunStatus.WAITING_DECISION if code in {"authorization_required","write_version_changed","capability_unavailable"} or decision is not None else RunStatus.RECOVERING
+            decision=getattr(failure.cause,"business_decision",None)
+            status = RunStatus.WAITING_DECISION if code in {"authorization_required","write_version_changed","capability_unavailable","merge_conflict_unresolved"} or decision is not None else RunStatus.RECOVERING
             try:
                 store.block_run(lease, status, RunProblem(code=code, step_id=step_id,business_decision=decision,
+                    decision_action_id=getattr(failure.cause,"decision_action_id",None)))
+            except Conflict:
+                pass
+        if isinstance(failure.cause, preauth.PreAuthError):
+            raise PlanBlocked(code) from failure.cause
+        raise failure.cause
+    except Exception as exc:
+        code = _failure_code(exc)
+        if store.get_run(run.run_id).status == RunStatus.RUNNING:
+            decision=getattr(exc,"business_decision",None)
+            status = RunStatus.WAITING_DECISION if code in {"authorization_required","write_version_changed","capability_unavailable","merge_conflict_unresolved"} or decision is not None else RunStatus.RECOVERING
+            try:
+                store.block_run(lease, status, RunProblem(code=code, business_decision=decision,
                     decision_action_id=getattr(exc,"decision_action_id",None)))
             except Conflict:
                 pass

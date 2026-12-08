@@ -9,13 +9,33 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from .. import budget, cancel, modelcall, preauth
 from ..execution.models import AuthorizedModel
 from ..memory.assemble import estimate_messages
-from ..models import build_chat_model, get_spec, structured_model
+from .. import models as model_registry
 from ..settings import get_settings, limits
 from ..tasks.models import Run, RunStatus, Task
 from ..tasks.store import Conflict, TaskStore
 from .semantic_input import load_review_input
 from .semantic_models import (CreateReviewJobRequest, ResumeReviewRequest, ReviewAttempt,
     ReviewInput, ReviewJob, ReviewPolicy, ReviewProposal, ReviewResumeTicket, ReviewTicket, validate_review)
+
+
+def build_chat_model(key: str):
+    """Resolve the model builder when the review runs, not when this module loads.
+
+    This module is imported lazily. Binding the builder at import time would
+    freeze whatever model registry state happened to exist at that moment, so a
+    later registry change (a model removed, a stub installed) would be ignored.
+    """
+    return model_registry.build_chat_model(key)
+
+
+def get_spec(key: str):
+    """Resolve the model spec when it is needed, not when this module loads."""
+    return model_registry.get_spec(key)
+
+
+def structured_model(key: str, model: Any):
+    """Resolve the structured-output binder when it is needed."""
+    return model_registry.structured_model(key, model)
 
 
 def _context(store):

@@ -202,3 +202,131 @@ G → S → W → I/M 对应关系：
 | 判定层已有选择记录形状，但只有手写数据在喂门槛 | `src/apcore/eval/collaboration_effects.py` | 形状提到产品层唯一来源，运行时能产出同一份记录 |
 | 冻结门槛要求"选择记录可复算、拒绝有原因、存在可用的退路" | M3-EVAL-PROTOCOL.md 第 5 节 | 产品层产出的记录按同一形状喂门槛，缺测记未知 |
 | 工具口径的唯一事实源是配置文件，不是代码 | `config/sandbox.yaml`、`src/apcore/sandbox.py` | 可用性判定复用沙箱口径，不另立一套规则 |
+
+
+---
+
+# 段 2 开工记录：并行调度、结果合并与控制面一致（2026-12-08）
+
+**状态：开工许可已具备（EXEC-ORDER 1.6 的段 0→1→2→3 顺序，段 0 与段 1 已交付并提交）。**
+本记录按 [顶层规约](../../../../DEVELOPMENT.md) 第 3 节填写，是段 2 改产品代码的依据。
+
+```text
+清单修订及源文件 ID／修订／相关章节（含未提交文档差异）：
+  DEV-ROOT 1.36；EXEC-ORDER 1.6；TARGET-MAP 1.1（里程碑第 4 节、目标效果判据第 5 节）；
+  ACCEPTANCE 1.1；CONTRACT-RULES 1.1；DOMAIN-TERMS 1.1；IM-BOT-PLAN 0.7（第 13.12 节工作台接口预留检查项）；
+  M5-A-DESIGN 0.2（第 4.3 节与 M3 的边界：企业能力扩充与 MCP 入册桥排在 M3 之后）；
+  M3/M3-EVAL-PROTOCOL.md（冻结版，本段不改）、M3/M3-RECORD-FORMAT.md（并行三项必测面）、M3/M3-PLAN.md、
+  M3/M3-CASES.json（M3-PARA-01/02 的材料与口径）、scripts/m3_merge_business_check.py（冻结判定口径）、
+  docs/contracts/capabilities.md（能力注册 v1）、docs/contracts/planning.md（规划与编排契约）。
+  开工时工作区只有段 2 自身的改动（无他人未提交差异）；HEAD 为段 1 交付提交 c1a56a2。
+
+现行执行顺序 ID／修订、选中B编号、对应原案例、当前阻断证据、未选择后续增强的依据：
+  EXEC-ORDER 1.6。M1 已闭环；M2 工程闭环达成、目标级效果未达成（故障门槛按所有者裁决保持未知并披露）。
+  选中段 2（并行调度、结果合并、父子授权与预算继承、取消传播、共享资源隔离）。
+  对应原案例：M2 的五例可判定案例与新增两例（M3-PARA-01/02）；M3-PARA-01 的 east/west 材料、
+  policy 与 expected_merged 已在 M3-CASES.json 里写死，本段只让产品能真正合出这份产物。
+  当前阻断证据：无。段 2 只改产品代码与契约文档，不调用真实模型、不消耗额度、不做外部真实写入。
+  未选择后续增强的依据：段 3（官方普通 Agent 对照）需要所有者提供可调用方式与账号，
+  在此之前该对照记未知，段 2 不因此停。
+
+实际代码基线（HEAD、已有差异、当前包）：
+  HEAD c1a56a2（段 1 交付提交）；当前包 M3 段 2。
+  落点预期（读代码后确认）：
+    src/apcore/tasks/parallel.py（本段新增：车道分组、子作用域继承、共享资源锁、并发执行）、
+    src/apcore/tasks/merge.py（本段新增：合并规则唯一事实源、合并证据形状、合并能力工具）、
+    src/apcore/tasks/orchestrator.py（按车道派发、分支守卫、合并证据落库、失败原因落地）、
+    src/apcore/tasks/planning.py（步骤的分支与合并声明、计划准入的五条硬约束）、
+    src/apcore/tasks/planner.py（模型侧 schema 带 branch、隐藏产品注入字段、格式规则第 5 条）、
+    src/apcore/tasks/store.py（合并证据落库与读取）、
+    src/apcore/capabilities.py（登记合并能力）、
+    src/apcore/cancel.py（子作用域取消传播）、
+    src/apcore/eval/collaboration_effects.py（合并证据形状改为 import 产品层）。
+
+用户授权范围／本次可执行动作：
+  所有者 2026-12-08 批准：M3 开工、工作段顺序段 0→1→2→3、额度上限约 190 万、重复次数先 N=1、
+  官方对照待账号且 Deep Agents 先不纳入、人工负担口径收紧、复用与新增案例范围。
+  本次可执行动作＝段 2 的产品代码改动、契约与文档登记、自动化测试。
+  不含：真实模型调用、额度消耗、部署、推送（仓库无远程地址）、外部真实写入、
+  企业能力扩充与 MCP 入册桥（M5 阶段 A，排在 M3 之后）、Web 工作台界面（M4 之后）。
+
+G → S → W → I/M 对应关系：
+  G03（能力组织与选择）→ S04 → W04 → I05：合并是产品能力，不是模型自由发挥的动作。
+  G06（自主执行与验证）→ S06 → W06 → I05：并行车道、结果合并、控制面在并行下一致。
+  目标效果判据：O03 的"合并产物"与"简单方案对照"由本段提供可运行的能力；
+  "协作收益可证"要等正式批次按冻结协议对照，本段只交付机制与证据，不宣称收益。
+
+用户行为如何变化（一条正常例＋一条失败例）：
+  正常例：同一件活里有两件互不相关的事，系统同时处理，处理完按一条事先登记的规则合成一份交付，
+  用户看到的是"更快拿到一份完整交付"，并且知道合了几份、发现了什么冲突、按哪条规则合的。
+  失败例：两条分支给出的结果对不上（同一来源两份金额不同，或两份内容不一致），
+  系统不许悄悄挑一份当答案：合并停下、运行转"等待人决定"、把冲突是什么说清楚，
+  等人决定，而不是跑完再报一个"成功"。
+  第二条失败例：人撤销了这次批准，或父运行被叫停，分支在动手之前就停，不留下已经动手的动作。
+
+实体、字段、接口契约位置及状态不变量：
+  新增实体：车道（分支名 + 该车道上的步骤）、子作用域（run:<run_id>:branch:<branch>）、
+  合并证据（合了几份、什么冲突、按哪条规则）、合并能力 merge_branch_outputs@v1。
+  新增字段：StepSpec.branch、StepSpec.merges；合并步骤的 parts 由产品注入。
+  契约位置：docs/contracts/parallel-execution.md（并行分支与合并契约 v1）、
+  docs/contracts/planning.md（v12 分支与合并声明）、docs/contracts/task-store.md（合并证据落库）。
+  不变量：分支是车道不是任务（不另立任务账）；授权继承的是父的值不是副本（撤销立即生效）；
+  预算记父任务账；取消显式向下传播；合并规则只有已登记的，冲突要么被规则解决并留痕要么停下；
+  记录只追加；验收看磁盘上的实际文件，不看合并步骤自己怎么说。
+
+代码位置、调用方、消费者、存储及迁移影响：
+  tasks/parallel.py：编排器（tasks/orchestrator.py 的 continue_plan）按车道派发；
+  tasks/merge.py：合并能力工具与规则；tasks/planning.py：计划准入校验；
+  tasks/planner.py：模型侧视图；tasks/store.py：records 表（种类 RunMerge）；
+  src/apcore/capabilities.py：能力目录登记合并能力，GET /v3/capabilities 一并可见。
+  存储与迁移：无破坏性迁移，不新增表（复用既有 records 表），旧计划缺 branch/merges 按缺省空值处理，
+  不回填、不改写既有记录。
+
+适用 R / AC / O，必须读取的实际对象及预期：
+  AC-E01（交付诚实且可重现）、AC-T01（澄清与自主查证分级）、AC-L02（计划依赖与条件决定实际执行）、
+  AC-D05/V01（核验与产物版本）；O03 为主判据，O01/O02/O06/O08 承接；DEV-03/04/06/07/09/10。
+  必须读取并已在开工前读完的实际对象：
+    src/apcore/tasks/orchestrator.py（原有串行执行顺序与失败分类）、
+    src/apcore/tasks/planning.py（StepSpec／validate_plan／ready_steps／resolve_inputs 的既有准入）、
+    src/apcore/tasks/planner.py（模型侧 schema 的派生方式与 product_injected 隐藏字段的做法）、
+    src/apcore/tasks/store.py（records 表与只追加写法）、
+    src/apcore/capabilities.py 与 src/apcore/sandbox.py（能力登记与可用性口径）、
+    src/apcore/cancel.py（既有停止口径：只挡后续、不追回在途效果）、
+    src/apcore/preauth.py（授权登记、撤销与作用域匹配）、
+    src/apcore/runtime_ctx.py（作用域登记：授权、场景、工作目录、预算归属；execution_workspace 线程不继承）、
+    src/apcore/budget.py（任务级预算与预留结算）、
+    src/apcore/execution/tools.py（真实调用通道：授权、预留、回执、产物登记、observe_files）、
+    src/apcore/verification/artifacts.py（实际文件摘要的抓取方式）、
+    src/apcore/eval/collaboration_effects.py（冻结的合并门槛与记录形状）、
+    scripts/m3_merge_business_check.py（冻结的合并判定口径）、
+    M3/M3-EVAL-PROTOCOL.md 第 5 节门槛表与 M3/M3-RECORD-FORMAT.md 的并行三项必测面。
+  预期：互不依赖的分支同时跑；同分支仍按序；合并产物落在磁盘上且符合冻结判定口径；
+  合了几份与冲突与规则都留下可核对的证据；授权撤销与父运行停止在动手之前拦住分支；
+  两条分支写同一个文件时一个写完另一个再写。
+
+不在本包内的内容、未确定项及处理方式：
+  不在：企业能力扩充与 MCP 入册桥（M5 阶段 A，排在 M3 之后）、官方普通 Agent 对照（段 3）、
+  Web 工作台界面（M4 之后）、真实模型调用与额度消耗、部署与推送、混币种（暂缓）。
+  未确定：官方普通 Agent 的账号与调用方式（需所有者提供；在此之前该对照记未知，
+  段 3 顺延，不阻塞段 2）。
+  已知取舍：
+    ① 分支是计划级车道，不另立任务账——与既有委派线（子 Agent 线程）不重叠，
+       避免同一件活出现两套并行口径；
+    ② 合并规则只有已登记的两条，不做通用表达式引擎——没有规则能解决的冲突一律停下要人决定，
+       规则可扩展留给段 3 之后的业务场景；
+    ③ 共享资源锁只覆盖本地写的路径参数，跨进程共享资源（如数据库行、远端对象）本段不覆盖；
+    ④ 未改 config/sandbox.yaml：未登记的工具默认按最严口径（approve，与 write_file 同待遇），
+       本段不新增放行面。
+```
+
+## 段 2 的现状证据（读代码得出，作为改动前的基线）
+
+| 现状 | 出处 | 段 2 的处理 |
+|---|---|---|
+| 计划步骤没有分支概念，运行按就绪顺序逐个串行 | `src/apcore/tasks/orchestrator.py` 的 `continue_plan` | 步骤加 `branch`，编排器按车道并发 |
+| 没有"合并"这个动作，合结果只能靠模型自己写文件 | `src/apcore/tools.py` 只有 read/write 系列 | 合并做成产品能力 `merge_branch_outputs@v1`，规则登记在一处 |
+| 授权只在父运行一处登记，子作用域没有位置 | `src/apcore/runtime_ctx.py`、`src/apcore/preauth.py` | 子作用域继承父的授权/场景/工作目录/预算归属；动手前复核 |
+| 停止信号只挡父运行的后续步骤，子作用域看不见 | `src/apcore/cancel.py` | 子作用域显式挂在父运行的停止信号下 |
+| 两条写同一路径的动作没有互相等待 | 无共享资源锁 | 按写入路径加锁，一个写完另一个再写 |
+| 合并门槛的判定形状只在评测层手写 | `src/apcore/eval/collaboration_effects.py` | 形状提到产品层唯一来源，评测层 import |
+| 冻结的合并判定口径已存在（产物形状与逐份总额） | `scripts/m3_merge_business_check.py` | 合并产物按同一形状产出，测试直接跑冻结脚本判定 |

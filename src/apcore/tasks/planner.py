@@ -31,6 +31,10 @@ PLANNING_FORMAT_RULES = (
     "3) literal_inputs 填工具参数直接值，output_inputs 只放依赖输出引用，同一个参数只能出现在其中一个映射，"
     "不要输出 inputs，也不要手写 literal 包装。"
     "4) 保持简短：rationale 和每个 objective 一两句话，方案描述不超过三句，不复述材料原文。"
+    "5) 需要并行时给步骤写 branch：同一 branch 的步骤按顺序做，不同 branch 可以同时做；"
+    "不需要并行就不写 branch。合并时写一个 merge_branch_outputs 步骤，"
+    "merges 列出被合并的分支步骤 id（至少两个、来自不同 branch、都是它的依赖祖先），"
+    "rule 写已登记的规则名，path 写合并产物的路径；被合并的内容由系统取，不由你写。"
 )
 
 
@@ -61,6 +65,13 @@ def _planning_model_schema(registry, revision=None, evidence=None):
     del schema["$defs"]["LiteralInput"]
     reference = {"$ref": "#/$defs/StepOutputInput"}
     step["properties"].update({"literal_inputs": {"type": "object", "description": '工具参数直接值，例如 {"path":"report.txt","content":"完整内容"}；不放LiteralInput包装，不与output_inputs重复同名参数'}, "output_inputs": {"type": "object", "description": '仅依赖输出引用，例如 {"content":{"kind":"step_output","step_id":"read","pointer":[]}}；字面路径放literal_inputs，空映射用JSON空对象'}})
+    # Parallel branches and merges: the planner says which steps may run at the
+    # same time and which ones are merged; the product runs and merges them.
+    step["properties"]["branch"] = {"type": "string", "maxLength": 64,
+        "description": "并行分支标识：同一 branch 的步骤按顺序执行，不同 branch 可同时执行；不需要并行就不写"}
+    step["properties"]["merges"] = {"type": "array", "maxItems": 16,
+        "items": {"type": "string", "minLength": 1},
+        "description": "被合并的分支步骤 id：至少两个、来自不同 branch、且是本步骤的依赖祖先；只合并步骤填"}
     # The selection record: why this capability, what was given up, where to retreat.
     # Availability is checked by the product, so it is not part of what the model writes.
     step["properties"]["selection"] = {
@@ -89,7 +100,9 @@ def _planning_model_schema(registry, revision=None, evidence=None):
         state = availability.get(identity)
         if state is not None and state.status == "unavailable":
             continue  # A capability that cannot be used now is not offered as a choice.
-        fields = registry.get(name, version).input_model.model_fields
+        fields = {name: field for name, field in registry.get(name, version).input_model.model_fields.items()
+                  if not (isinstance(field.json_schema_extra, dict)
+                          and field.json_schema_extra.get("product_injected"))}
         branch = {"properties": {
             "capability": {"const": name}, "capability_version": {"const": version},
             "literal_inputs": {"type": "object", "properties": {field: value for field in fields}, "additionalProperties": False},

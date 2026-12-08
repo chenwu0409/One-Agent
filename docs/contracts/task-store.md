@@ -19,3 +19,5 @@ Run：run_id区别于task/thread；revision_id固定；executor_version必填；
 持久化可重新打开读取；snapshot(destination)使用SQLite backup生成一致的独立副本，目标已存在拒绝。该接口供备份集成，尚不承诺多库同一时点一致性。v1没有破坏性迁移；未知高版本拒绝打开，不降级覆盖。
 
 验证：并发修订仅一个成功、旧运行历史归属保留、非法状态与过期版本拒绝、独立数据库隔离、事务事件计数、重开及快照恢复。此包不证明公共恢复入口或真实任务效果已完成。
+
+合并证据（v2 增量，2026-12-08，M3 段 2）：新增 record_merge_evidence(run_id, merge_id, evidence) 与 merge_evidence(run_id)。证据落 records 表，种类 RunMerge，标识 `{run_id}:{merge_id}`，写入用 INSERT OR IGNORE —— 只追加不覆盖，记录只追加的口径不变；读取按标识排序返回该运行的合并证据。证据形状（合了几份、发现什么冲突、按哪条规则合的）在产品层 `tasks/merge.py` 定义，评测层 import 同一份，不出现两套"合并证据"。运行库版本不变（复用既有 records 表），无破坏性迁移，旧记录不受影响。

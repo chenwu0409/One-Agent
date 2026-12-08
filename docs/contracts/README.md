@@ -31,6 +31,7 @@
 | 持久步骤与恢复v4 | [尝试、回执和接续](recovery.md) | progress.py、claim_recovery（含已配置queued补权）、continue_plan | 恢复API/SDK、test_recovery、I06/UI-QA | G04/G08、W08/W10 |
 | 任务变更影响v1（实施中） | [影响/在途/后台查询](change-impact.md)；tasks/change_impact唯一类型 | revise原子记录及新版本门禁/API/两SDK | M2-P04本批待验证，不等于成果复用通过 | G01/G02/G04/G05/G08、W02/W03/W07/W08/W10/W13 |
 | 规划与串行编排v11 | [计划、输入与方案](planning.md)；tasks/planning.py、planner.py | 计划/修复依据持久化；orchestrator.execute_plan；plan-v1 Run绑定 | API/SDK；test_planning、test_planner、test_repair_planning、test_orchestrator、test_task_api | G02/G03/G04、W03/W06/W10 |
+| 并行分支与合并v1 | [车道/子作用域/合并规则与证据](parallel-execution.md)；tasks/parallel.py、tasks/merge.py | 分支车道并发、授权与预算同账、取消下传、共享资源按路径加锁、合并能力与证据落库 | tests/test_parallel_execution；M3段2记录 | G03/G06、W06 |
 | 工具执行v4 | [授权预算与回执](tool-execution.md) | execution/tools.py；tasks/worker.py单动作适配 | tests/test_tool_execution.py、test_worker_delivery_path.py | G04/G05/G06、W05/W07/W08 |
 | Delivery v3 | [交付及人的接受](delivery.md)；verification/delivery.py类型 | verification/delivery.py | tests/test_delivery.py、test_worker_delivery_path.py、test_verification_requirements | G06/G08、W09/W13 |
 | Run控制v2 | [租约与运行接口](run-control.md)；tasks/models.RunLease | tasks/store.py；tasks/service.py；api.py | 两种SDK；tests/test_run_leases.py、test_task_api.py | G04/G05/G08、W07/W08 |

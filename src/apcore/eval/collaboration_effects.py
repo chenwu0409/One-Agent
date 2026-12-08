@@ -25,6 +25,9 @@ from pydantic import Field, model_validator
 
 from ..capabilities import CapabilityChoice, RejectedCapability
 from ..records import Record
+# The merge evidence shape is the product's own: the parallel merge writes it,
+# this layer only reads it. One shape, two readers.
+from ..tasks.merge import MergeEvidence
 
 Verdict = Literal["passed", "failed", "unknown"]
 Contrast = Literal["A", "B", "C"]
@@ -112,12 +115,6 @@ class CancelEvidence(Record):
     propagated: bool | None = Field(default=None, strict=True)
     children_stopped_within_seconds: float | None = Field(default=None, ge=0,
                                                           allow_inf_nan=False, strict=True)
-
-
-class MergeEvidence(Record):
-    parts: int = Field(ge=0, strict=True)
-    conflicts: tuple[str, ...] = ()
-    conflict_rule_applied: str | None = None
 
 
 class FileState(Record):

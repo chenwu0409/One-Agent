@@ -24,7 +24,7 @@ from apcore.tasks.planner import _planning_model_schema
 from apcore.tasks.planning import LiteralInput, PlanProposal, StepSelection, StepSpec
 from apcore.tasks.store import TaskStore
 
-ALL = ("read_file", "write_file", "read_file_chunk", "summarize_sales_csv")
+ALL = ("read_file", "write_file", "read_file_chunk", "summarize_sales_csv", "merge_branch_outputs")
 
 
 def probe_result(status, reason):

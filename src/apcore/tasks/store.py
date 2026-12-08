@@ -617,6 +617,28 @@ class TaskStore:
         rows = conn.execute("SELECT data FROM actions WHERE task_id=? ORDER BY rowid", (run.task_id,)).fetchall()
         return tuple(action for row in rows if (action := Action.model_validate_json(row[0])).run_id == run.run_id)
 
+    def record_merge_evidence(self, run_id: str, merge_id: str, evidence) -> None:
+        """Keep what one merge did: parts, conflicts, and the rule that applied.
+
+        Append-only: the first successful merge of a step keeps its evidence.
+        """
+        from .merge import MERGE_EVIDENCE_KIND, MergeEvidence
+
+        payload = evidence if isinstance(evidence, MergeEvidence) else MergeEvidence.model_validate(evidence)
+        with self._connection(write=True) as conn:
+            run = self._get(conn, run_id, Run)
+            conn.execute("INSERT OR IGNORE INTO records(id,kind,task_id,data) VALUES (?,?,?,?)",
+                         (f"{run_id}:{merge_id}", MERGE_EVIDENCE_KIND, run.task_id, payload.model_dump_json()))
+
+    def merge_evidence(self, run_id: str) -> tuple[dict, ...]:
+        """The merge evidence of one run, in the order the merges happened."""
+        from .merge import MERGE_EVIDENCE_KIND
+
+        with self._connection() as conn:
+            rows = conn.execute("SELECT data FROM records WHERE kind=? AND id LIKE ? ORDER BY id",
+                                (MERGE_EVIDENCE_KIND, f"{run_id}:%")).fetchall()
+        return tuple(json.loads(row[0]) for row in rows)
+
     def block_run(self, lease: RunLease, status: RunStatus, problem: RunProblem) -> Run:
         if status not in (RunStatus.RECOVERING, RunStatus.WAITING_DECISION):
             raise ValueError("explicit waiting or recovery status required")

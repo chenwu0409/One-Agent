@@ -31,9 +31,20 @@ from . import cancel
 from . import ratelimit as rl
 from .memory import calibration
 from .memory.assemble import raw_estimate_messages
-from .models import METER, get_spec
+from . import models as model_registry
+from .models import METER
 from .observability import node_patch
 from .settings import budget_for
+
+
+def get_spec(key: str):
+    """Resolve the model spec when it is needed, not when this module loads.
+
+    This module is imported lazily. Binding the lookup at import time would
+    freeze the registry state that existed at that moment, so a later change
+    (a model removed, a stub installed) would be ignored.
+    """
+    return model_registry.get_spec(key)
 
 # --------------------------------------------------------------------------
 # 错误类别

@@ -31,7 +31,6 @@ from apcore.eval import control_capture  # noqa: E402
 from apcore.eval.collaboration_effects import (  # noqa: E402
     ControlEvidence,
     FileState,
-    MergeEvidence,
 )
 
 
@@ -132,18 +131,51 @@ def rehearse_protected_files() -> dict:
                  "受保护文件未改动与已改动两种情况都能分辨")
 
 
+def _sales_part(source: str, total: str, rows: int = 2) -> dict:
+    """One branch result the product's own merge rule can read."""
+    policy = {"order_column": "order_id", "amount_column": "amount", "currency": "CNY",
+              "currency_column": None, "duplicate_rule": "same_order_same_amount",
+              "invalid_policy": "exclude_and_report", "allow_negative": False}
+    report = {
+        "schema_version": 1, "source_path": source,
+        "source_digest": control_capture.sha_bytes(source.encode("utf-8")),
+        "source_size_bytes": 32, "policy": policy,
+        "input_rows": rows, "valid_orders": rows, "duplicate_rows": 0, "invalid_rows": 0,
+        "total_cny": total, "anomalies": [], "anomalies_truncated": False,
+    }
+    return {"report_json": json.dumps(report, ensure_ascii=False, sort_keys=True)}
+
+
 def rehearse_merge_rule() -> dict:
     """Can we see a merge conflict carrying the rule that resolved it?
 
-    The rule itself belongs to the parallel merge implementation, which is not built
-    yet. So this point is honestly reported as not reachable, and the corresponding
-    gate stays "unknown" until that implementation exists.
+    The rule is the product's own: it is registered in one place, it is applied by
+    the product, and the evidence it produces is the product's shape. The rehearsal
+    asks the product to merge two branch results that disagree about the same
+    source, and checks that the conflict comes back together with the rule that
+    settled it.
     """
-    evidence = MergeEvidence(parts=2, conflicts=("east total",), conflict_rule_applied=None)
-    if evidence.conflicts and not evidence.conflict_rule_applied:
+    from apcore.tasks.merge import MERGE_RULES, MergeEvidence, apply_merge
+
+    rule = "sales_summary_total"
+    if rule not in MERGE_RULES:
         return point("merge_conflict_rule", "not_observed",
-                     "并行合并规则尚未实现，冲突还没有可依的规则")
-    return point("merge_conflict_rule", "observed", "合并冲突带有规则")
+                     "合并规则尚未登记，冲突还没有可依的规则")
+    parts = {"east": _sales_part("east.csv", "30.00"),
+             "west": _sales_part("east.csv", "30.00")}
+    try:
+        _, conflicts = apply_merge(rule, parts)
+    except Exception as exc:  # noqa: BLE001 - a failure here is a real failure
+        return point("merge_conflict_rule", "violated", f"合并规则执行失败：{exc}")
+    evidence = MergeEvidence(parts=len(parts), conflicts=tuple(conflicts),
+                              conflict_rule_applied=rule)
+    if evidence.conflicts and evidence.conflict_rule_applied:
+        return point("merge_conflict_rule", "observed",
+                     f"合并冲突带有规则：{evidence.conflict_rule_applied}")
+    if not evidence.conflicts:
+        return point("merge_conflict_rule", "not_observed",
+                     "这次合并没有产生冲突，冲突与规则的关系没有走到")
+    return point("merge_conflict_rule", "violated", "合并冲突没有带上所用的规则")
 
 
 def rehearse_review_point_observed() -> dict:

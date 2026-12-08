@@ -60,3 +60,13 @@ validate_plan对可识别output/succeeded事实核对其源是传递依赖祖先
 依赖仍AND：只有所有前置succeeded才派发；任一前置skipped使本步骤skipped，Run中保存dependency_skipped，不调用工具；失败/运行/未知前置仍blocked。一轮仅发生skip时继续计算至不动点，不能提前报unresolved，也不能放行依赖未满足步骤。显式条件false仍condition_false。所有判据仍须成功步骤覆盖，否则requirements_uncovered；skip不等于业务验证。原Action/授权/停止/预算/新版本门禁及独立Delivery均不变。
 
 兼容边界：旧祖先条件与无条件计划不变；此前可保存的非法可识别条件（无祖先）现在创建/执行复核时拒绝，不静默重写历史Plan，不重派旧Run。指针为空的旧JSON/幂等摘要不变。API/两SDK自动消费唯一Plan类型，无额外写接口。实际验证tests/test_plan_conditions.py及test_planning/test_orchestrator/test_recovery/test_planner/test_task_api。对应G02/G04/G05/G06/G08、W03/W06/W08/W09/W13、AC-L02/V02/R01/E01。
+
+## v12：分支与合并声明
+
+StepSpec新增branch（缺省空串，最长64字符）与merges（缺省空元组）。branch标明这个步骤属于哪条车道，merges只在该步骤声明合并时非空；部分步骤id必须互不重复、不留空。两者与既有depends_on/condition并存：分支不改变依赖语义，同分支内仍按计划顺序串行。
+
+模型侧私有schema同步带branch字段，并隐藏parts（由产品注入，模型写不了）。合并步骤必须用merge_branch_outputs能力、至少两份、部分必须是本步骤的依赖祖先、部分必须来自不同分支、rule必须是已登记规则名；任一条不满足即validate_plan拒绝（ValueError，公共创建422），不静默改写计划。合并的运行时语义见[并行分支与合并](parallel-execution.md)。
+
+旧计划不含这两个字段，缺省为空串与空元组，行为与原来一致，不迁移、不回填。
+
+

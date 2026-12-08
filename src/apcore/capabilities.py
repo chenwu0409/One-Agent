@@ -192,4 +192,14 @@ def default_registry() -> CapabilityRegistry:
         description=summarize_sales_csv.description,required_permissions=("file.read",),side_effect="none",
         input_model=SummarizeSalesCsvRequest,output_type=SalesSummaryOutput,tool=summarize_sales_csv,
         availability_probe=_policy_probe("summarize_sales_csv")))
+    # The merge capability: parallel branches are combined here, under a rule the
+    # product implements. It is part of the parallel mechanism (M3 段 2), not an
+    # enterprise capability: the rule set lives in ``apcore.tasks.merge``.
+    from .tasks.merge import (MERGE_CAPABILITY, MergeBranchOutputsOutput,
+                              MergeBranchOutputsRequest, merge_branch_outputs)
+    registry.register(RegisteredCapability(id=MERGE_CAPABILITY,version="v1",kind="tool",
+        description=merge_branch_outputs.description,required_permissions=("file.write",),
+        side_effect="local_write",input_model=MergeBranchOutputsRequest,
+        output_type=MergeBranchOutputsOutput,tool=merge_branch_outputs,
+        availability_probe=_policy_probe(MERGE_CAPABILITY)))
     return registry

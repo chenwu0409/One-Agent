@@ -219,7 +219,7 @@ def test_plan_api_uses_registered_capability_versions():
     with TestClient(app) as http:
         task = LocalClient().create_task(request())
         capabilities = http.get("/v3/capabilities").json()
-        assert {item["id"] for item in capabilities} == {"read_file", "write_file", "read_file_chunk", "summarize_sales_csv"}
+        assert {item["id"] for item in capabilities} == {"read_file", "write_file", "read_file_chunk", "summarize_sales_csv", "merge_branch_outputs"}
         body = {"client_request_id":"plan-one", "expected_revision_id":task.current_revision_id,
             "proposal":{"rationale":"读取已有材料", "steps":[{"id":"read", "objective":"读材料",
                 "capability":"read_file", "acceptance_ids":["criterion-1"],
