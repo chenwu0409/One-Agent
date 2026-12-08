@@ -448,3 +448,41 @@ def test_a_merge_that_is_not_a_real_merge_is_refused(tmp_path, monkeypatch, capa
                           PlanProposal(rationale="不合法的合并", steps=tuple(steps)),
                           default_registry().keys())
     assert reason in str(error.value)
+
+
+def test_the_planner_is_told_which_merge_rules_exist():
+    """规划模型必须能看见已登记的规则名，否则它只能凭空发明一个。"""
+    from apcore.tasks.merge import merge_rules
+    from apcore.tasks.planner import _planning_model_schema, planning_format_rules
+
+    schema = _planning_model_schema(default_registry())
+    branches = schema["$defs"]["StepSpec"]["allOf"][0]["oneOf"]
+    merge_branch = next(branch for branch in branches
+                        if branch["properties"]["capability"]["const"] == "merge_branch_outputs")
+    advertised = merge_branch["properties"]["literal_inputs"]["properties"]["rule"]["enum"]
+    assert sorted(advertised) == sorted(merge_rules())
+    # 提示里也要写清同一份名单，别让两处说法各自演变。
+    for name in merge_rules():
+        assert name in planning_format_rules()
+
+
+def test_an_unknown_merge_rule_is_reported_against_the_step_that_wrote_it():
+    """非法规则名要指出是哪一步、哪个字段，不能只说"计划不合法"。"""
+    from apcore.tasks.proposal_diagnostics import planning_diagnostic
+
+    raw = json.dumps({"rationale": "并行合并", "steps": [
+        {"id": "east", "objective": "写东", "capability": "write_file", "capability_version": "v1",
+         "acceptance_ids": ["criterion-1"], "branch": "east",
+         "literal_inputs": {"path": "east.txt", "content": "东"}, "output_inputs": {}},
+        {"id": "west", "objective": "写西", "capability": "write_file", "capability_version": "v1",
+         "acceptance_ids": ["criterion-1"], "branch": "west",
+         "literal_inputs": {"path": "west.txt", "content": "西"}, "output_inputs": {}},
+        {"id": "merge", "objective": "合并", "capability": "merge_branch_outputs",
+         "capability_version": "v1", "acceptance_ids": ["criterion-1"], "branch": "",
+         "depends_on": ["east", "west"], "merges": ["east", "west"],
+         "literal_inputs": {"path": "merged.json", "rule": "sales-report-merge-v1"},
+         "output_inputs": {}}]})
+    diagnostic = planning_diagnostic(raw, "invalid planning proposal", default_registry())
+    assert diagnostic.code == "invalid planning proposal"
+    issues = {(issue.code, issue.location) for issue in diagnostic.issues}
+    assert ("invalid_choice", ("steps", 2, "literal_inputs", "rule")) in issues

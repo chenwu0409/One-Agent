@@ -328,13 +328,7 @@ def validate_plan(proposal: PlanProposal, revision: Revision,
         completed.update(ready)
         pending.difference_update(ready)
     for step in proposal.steps:
-        ancestors = set(step.depends_on)
-        pending_ancestors = list(ancestors)
-        while pending_ancestors:
-            for parent in steps[pending_ancestors.pop()].depends_on:
-                if parent not in ancestors:
-                    ancestors.add(parent)
-                    pending_ancestors.append(parent)
+        ancestors = _dependency_ancestors(step, steps)
         if any(isinstance(binding, StepOutputInput) and binding.step_id not in ancestors
                for binding in step.inputs.values()):
             raise ValueError("output input must reference a dependency ancestor")
@@ -346,32 +340,78 @@ def validate_plan(proposal: PlanProposal, revision: Revision,
                            plan_id=uuid4().hex, revision_id=revision.revision_id, task_id=revision.task_id)
 
 
-def _check_merge_declaration(step: StepSpec, steps: dict[str, StepSpec],
-                             ancestors: set[str]) -> None:
-    """A merge must be a real merge: the product's merge capability, at least two
+#: 每条合并声明硬约束的拒绝原因。准入与诊断共用这一处说法。
+MERGE_DECLARATION_MESSAGES = {
+    "merge_capability": "merge step must use the merge capability",
+    "merge_parts_too_few": "a merge needs at least two parts",
+    "unknown_merge_part": "unknown merge part",
+    "merge_part_not_ancestor": "merge part must be a dependency ancestor",
+    "merge_parts_same_branch": "merge parts must come from different branches",
+    "merge_rule_not_literal": "merge rule must be a literal",
+    "unknown_merge_rule": "unknown merge rule",
+}
+
+
+def _dependency_ancestors(step: StepSpec, steps: dict[str, StepSpec]) -> set[str]:
+    """Every step this one transitively depends on."""
+    ancestors = set(step.depends_on)
+    pending_ancestors = list(ancestors)
+    while pending_ancestors:
+        for parent in steps[pending_ancestors.pop()].depends_on:
+            if parent not in ancestors:
+                ancestors.add(parent)
+                pending_ancestors.append(parent)
+    return ancestors
+
+
+def merge_declaration_problem(step: StepSpec, steps: dict[str, StepSpec],
+                              ancestors: set[str]) -> str | None:
+    """The problem code for one step's merge declaration, or None when it is fine.
+
+    A merge must be a real merge: the product's merge capability, at least two
     parts, parts that already succeeded (dependency ancestors), and parts coming
     from different branches — otherwise "a merge happened" would be self-declared.
     """
     if not step.merges:
-        return
+        return None
     from .merge import MERGE_CAPABILITY, merge_rules
 
     if step.capability != MERGE_CAPABILITY:
-        raise ValueError("merge step must use the merge capability")
+        return "merge_capability"
     if len(step.merges) < 2:
-        raise ValueError("a merge needs at least two parts")
+        return "merge_parts_too_few"
     for part in step.merges:
         if part not in steps:
-            raise ValueError("unknown merge part")
+            return "unknown_merge_part"
         if part not in ancestors:
-            raise ValueError("merge part must be a dependency ancestor")
+            return "merge_part_not_ancestor"
     if len({steps[part].branch for part in step.merges}) < 2:
-        raise ValueError("merge parts must come from different branches")
+        return "merge_parts_same_branch"
     rule = step.inputs.get("rule")
     if not isinstance(rule, LiteralInput) or not isinstance(rule.value, str):
-        raise ValueError("merge rule must be a literal")
+        return "merge_rule_not_literal"
     if rule.value not in merge_rules():
-        raise ValueError("unknown merge rule")
+        return "unknown_merge_rule"
+    return None
+
+
+def merge_declaration_problems(proposal: "PlanProposal") -> tuple[tuple[int, str], ...]:
+    """Locate every step whose merge declaration is invalid: (step index, code)."""
+    steps = {step.id: step for step in proposal.steps}
+    problems: list[tuple[int, str]] = []
+    for index, step in enumerate(proposal.steps):
+        problem = merge_declaration_problem(step, steps, _dependency_ancestors(step, steps))
+        if problem is not None:
+            problems.append((index, problem))
+    return tuple(problems)
+
+
+def _check_merge_declaration(step: StepSpec, steps: dict[str, StepSpec],
+                             ancestors: set[str]) -> None:
+    """Reject a merge declaration that is not a real merge."""
+    problem = merge_declaration_problem(step, steps, ancestors)
+    if problem is not None:
+        raise ValueError(MERGE_DECLARATION_MESSAGES[problem])
 
 
 def resolve_inputs(step: StepSpec, outputs: Mapping[str, JsonValue],

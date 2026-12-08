@@ -161,12 +161,25 @@ class MergeBranchOutputsRequest(Record):
 
     ``parts`` 由产品注入（合并的是哪些分支的实际输出），模型写不了，
     也不该写——它只能声明规则与落盘路径。
+
+    ``rule`` 的 JSON Schema 里列出**已登记**的规则名（唯一事实源是
+    ``MERGE_RULES``），这样规划模型在写计划时就能看到真实可选值，
+    不必凭空发明一条规则名。运行时的准入口径不变：Schema 只做广告，
+    真有未登记的规则名仍旧在计划准入与执行时拒绝。
     """
 
     path: str = Field(min_length=1)
     rule: str = Field(min_length=1)
     parts: dict[str, Any] = Field(default_factory=dict,
                                    json_schema_extra={"product_injected": True})
+
+    @classmethod
+    def __get_pydantic_json_schema__(cls, core_schema, handler):
+        schema = handler(core_schema)
+        rule = schema.get("properties", {}).get("rule")
+        if isinstance(rule, dict):
+            rule["enum"] = list(merge_rules())
+        return schema
 
 
 class MergeBranchOutputsOutput(Record):

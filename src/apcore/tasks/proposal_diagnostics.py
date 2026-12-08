@@ -76,7 +76,7 @@ def intake_diagnostic(raw,code):
 
 def planning_diagnostic(raw,code,registry):
     from .planner import ModelBindingError,_plan_from_model,_planning_model_schema
-    from .planning import PlanProposal,StepOutputInput
+    from .planning import PlanProposal,StepOutputInput,merge_declaration_problems
     schemas=[PlanProposal.model_json_schema(),_planning_model_schema(registry)]
     for identity in registry.keys():
         name,version=identity.rsplit("@",1)
@@ -101,7 +101,7 @@ def planning_diagnostic(raw,code,registry):
                 if tail and tail[0] in tags:
                     return (*path[:4],*tail[1:])
         return path
-    try:_plan_from_model(raw)
+    try:proposal=_plan_from_model(raw)
     except ModelBindingError:
         issues=[]
         for index,step in enumerate(steps):
@@ -132,5 +132,21 @@ def planning_diagnostic(raw,code,registry):
                             lambda p:("steps",index,"output_inputs",name,*p)))
         return _diagnostic(code,_errors(error,fields,locate))
     except (ValueError,TypeError):return _diagnostic(code,[ProposalIssue(code="constraint")])
+    # The plan parsed; the rejection is a domain/graph one. Merge declarations
+    # are checked here too, so the feedback names the offending step and field
+    # instead of only saying "the plan is invalid".
+    issues=[]
+    for index,problem in merge_declaration_problems(proposal):
+        if problem=="unknown_merge_rule":
+            issues.append(ProposalIssue(code="invalid_choice",
+                location=("steps",index,"literal_inputs","rule")))
+        elif problem=="merge_rule_not_literal":
+            issues.append(ProposalIssue(code="type_mismatch",
+                location=("steps",index,"literal_inputs","rule")))
+        else:
+            issues.append(ProposalIssue(code="constraint",
+                location=("steps",index,"merges")))
+        if len(issues)>=8:break
+    if issues:return _diagnostic(code,issues)
     # Domain/graph/repair rejection without a structured field error stays coarse.
     return _diagnostic(code,[ProposalIssue(code="invalid_plan")])

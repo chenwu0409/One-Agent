@@ -1,12 +1,14 @@
-# 并行分支与合并契约 v1.1
+# 并行分支与合并契约 v1.2
 
 G03/G06→S03/S06→W06→I05（为协作收益可证与控制面一致提供接缝）。产品层实现分三块：
 车道与子作用域（`tasks/parallel.py`）、合并规则与证据（`tasks/merge.py`）、
 计划里的分支与合并声明（`tasks/planning.py`、`tasks/planner.py`）。
 运行时（`tasks/orchestrator.py`）按车道派发，证据落 `tasks/store.py`。
 
-v1.1 新增第八节「强制串行对照」：`ExecuteRunRequest.execution_mode` 提供 `serial`，
-用**同一份计划**强制串行执行，作为协作收益的内部对照。v1.0 为段 2 交付版。
+v1.2 第三节补记：已登记规则名进入规划器可见的输入 Schema 与提示，
+不合法合并声明的诊断细到步骤与字段。v1.1 新增第八节「强制串行对照」：
+`ExecuteRunRequest.execution_mode` 提供 `serial`，用**同一份计划**强制串行执行，
+作为协作收益的内部对照。v1.0 为段 2 交付版。
 
 ## 一、分支是车道，不是任务
 
@@ -52,7 +54,11 @@ v1.1 新增第八节「强制串行对照」：`ExecuteRunRequest.execution_mode
 4. 每一份来自**不同分支**（同分支的两份不算"并行合起来"）；
 5. `rule` 必须是已登记规则名（不许临时发明一条规则）。
 
-已登记规则两条：
+这五条的拒绝理由只有一处实现（`tasks/planning.py` 的 `MERGE_DECLARATION_MESSAGES`），
+准入与诊断共用；诊断会指出第几步的哪个字段不合法（规则名错在
+`steps[i].literal_inputs.rule`），不只给一句"计划不合法"。
+
+已登记规则两条（唯一事实源是 `tasks/merge.py` 的 `MERGE_RULES`，下表只是它的说明）：
 
 | 规则 | 做什么 | 冲突怎么处理 |
 |---|---|---|

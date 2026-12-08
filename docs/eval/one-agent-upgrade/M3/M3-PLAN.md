@@ -90,6 +90,7 @@ M2 的正式效果评测冻结了"被测代码快照"（当前新版摘要 `0cd3
 | 25 | 段 3 开工记录与对照口径登记 | **已完成**（[DESIGN.md](DESIGN.md) 第七节；[官方机制对比方案](OFFICIAL-MECHANISM-COMPARISON.md) 修订 1.1 第六节；台账补 C 侧归属与估算） |
 | 26 | C 侧可复现调用路径（隔离配置、钉模型、同材料同判据、留 token 与耗时、产物按实际文件核对） | **待做**（调用路径已实测打通，脚本化与七例跑批待做） |
 | 26.1 | 内部对照 B 的产品接缝：`ExecuteRunRequest.execution_mode="serial"`（**同一份计划**强制串行） | **已实现**（`api_models`／`service`／`orchestrator`／`parallel.run_lanes(serial=)`；新增 3 项回归，`tests/test_parallel_execution.py` 19 项通过；见 [并行契约](../../../contracts/parallel-execution.md) 第七节与 [DESIGN.md](DESIGN.md) 段 3 产品接缝更正） |
+| 26.2 | 段 3 开跑前修复的产品缺陷：规划器看得见已登记的合并规则（规则名进入能力 Schema 与提示；输入 Schema 不再降级；诊断细到步骤与字段） | **已实现**（`tasks/merge.py`／`tasks/planner.py`／`tasks/planning.py`／`tasks/proposal_diagnostics.py`；新增 2 项回归，`tests/test_parallel_execution.py` 21 项通过，全量 1814 项通过；见 [规划契约](../../../contracts/planning.md) v13、[并行契约](../../../contracts/parallel-execution.md) v1.2 与 [DESIGN.md](DESIGN.md) 末节） |
 | 27 | MAEF release 公开命令在本机的真实调用记录（成功与失败都留档、含错误原文、发行包文件未改动的对照） | **待做**（查询入口已存在：`scripts/probe_maef_release.py`；本机 release 在 `Documents/Codex/oneagent-maef-release-hc8uydbm`） |
 | 28 | 三方对比结果表与一页结论（迁移／保留／证据不足，并写明证据缺口与 6.3 的口径差异） | **待做**（依赖第 26、27 项与 A/B 两侧的正式批次记录） |
 
@@ -123,7 +124,13 @@ M2 的正式效果评测冻结了"被测代码快照"（当前新版摘要 `0cd3
   与冻结协议的"同一目的地"存在口径差异，必须在每条记录与最终材料中披露，不得隐去。
 - 内部对照 B 的产品接缝已落地：`execution_mode="serial"` 用**同一份计划**强制串行，
   满足冻结协议"强制串行必须是同一份计划的一个真实可切分支"这一条。
-  它是段 3 唯一的产品代码改动（其余为评测侧），更正与边界见 [DESIGN.md](DESIGN.md) 末节。
+  它是段 3 的第一处产品代码改动（其余为评测侧），更正与边界见 [DESIGN.md](DESIGN.md) 末节。
+- 段 3 开跑前另修好一处产品缺陷：**规划器原本拿不到已登记的合并规则名**，
+  模型只能凭空发明一个，计划必然在准入处被拒而诊断又指不到具体步骤与字段。
+  现在规则名进入规划器可见的输入 Schema 与提示（唯一事实源仍是 `MERGE_RULES`，
+  `enum` 只是广告、不改运行时校验口径），诊断细到第几步的哪个字段。
+  **判据、材料、冻结协议与案例集一律未动**；见 [DESIGN.md](DESIGN.md) 末节与
+  [规划契约](../../../contracts/planning.md) v13。
 - 前置已全部满足：段 0–2 已交付并提交，官方对照的账号与调用方式已由所有者提供。
 - 现状索引：M2 见 [../M2/M2-ACCEPTANCE.md](../M2/M2-ACCEPTANCE.md)；
   M2 教训见 [../M2/RETROSPECTIVE.md](../M2/RETROSPECTIVE.md)；
