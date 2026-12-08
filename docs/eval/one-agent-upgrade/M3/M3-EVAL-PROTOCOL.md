@@ -97,6 +97,22 @@
    不得当成"没有外部来源"。
 5. 并行分支的越界写入、父任务预算超限、取消是否传播到子任务，都要有独立证据。
 
+### 7.1 判定层与记录格式的落点（段 0 已实现）
+
+| 东西 | 落点 |
+|---|---|
+| 记录形状与控制证据字段 | 产品层强类型契约 `src/apcore/eval/collaboration_effects.py` 的 `RunRecord` 及其子契约；不合形状的记录直接被拒 |
+| 阈值与门槛判定 | 同上模块（`gate_benefit`、`gate_cost`、`gate_official`、`gate_consistency`、`gate_control_recovery`、`gate_capability_selection`） |
+| 按对比对象聚合、多读数并列、缺测记未知 | 同上模块的 `assess()` |
+| 记录文件读写与产物落盘 | 驱动脚本 `scripts/m3_assess.py`（只搬文件，不重算阈值） |
+| 控制证据在运行结束时固定、越界写入与预算取消事实的采集 | 产品层 `src/apcore/eval/control_capture.py`；采集器 `scripts/m3_collect.py` |
+| 复核点可达性演练 | `scripts/m3_control_rehearsal.py`，结果见 [M3-CONTROL-REHEARSAL-R1.json](M3-CONTROL-REHEARSAL-R1.json) |
+| 记录形状与控制证据规则说明 | [M3-RECORD-FORMAT.md](M3-RECORD-FORMAT.md) |
+
+冻结协议里的四个阈值（20%、1.2 倍、1.5 倍、0.7 倍）是唯一来源；判定层里的常量是它的镜像，
+驱动脚本每次运行都会把协议文本里的阈值与判定层常量对照，对不上直接失败，不静默漂移。
+回归测试见 `tests/test_collaboration_effects.py`。
+
 ## 八、M2 故障案例的处理
 
 M2 故障门槛保持未知并披露，**本轮不单独补跑**（所有者裁决）。恢复与取消传播作为 M3 的必测面，
