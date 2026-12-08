@@ -20,7 +20,7 @@
 
 | 项目 | 结果 |
 |---|---|
-| 全仓 pytest | 1742 项全部通过，0 失败、0 跳过，761.27 秒，退出码 0（详见 `M2/RESULTS.md` 同日记录） |
+| 全仓 pytest | 1742 项全部通过，0 失败、0 跳过，700.29 秒，退出码 0（详见 `M2/RESULTS.md` 同日记录） |
 | 文档登记校验 | PASS（`scripts/check_development_docs.py`） |
 | 文档与效果契约测试 | 20 项通过（`tests/test_development_docs.py`、`tests/test_delegation_effects.py`） |
 | 关键控制判定自测 | 21 项通过（`scripts/p06_control_selftest.py`） |

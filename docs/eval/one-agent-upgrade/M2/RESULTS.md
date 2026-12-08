@@ -216,7 +216,7 @@ M3 的非代码准备：`M3/M3-PLAN.md`、`M3/M3-EVAL-PROTOCOL-DRAFT.md`、`M3/O
 
 | 项目 | 实测事实 |
 |---|---|
-| 全仓回归 | 1742 项全部通过，0 失败、0 跳过，761.27 秒，退出码 0 |
+| 全仓回归 | 1742 项全部通过，0 失败、0 跳过，700.29 秒，退出码 0 |
 | 文档登记校验 | PASS（`scripts/check_development_docs.py`） |
 | 文档与效果契约测试 | 20 项通过（`tests/test_development_docs.py`、`tests/test_delegation_effects.py`） |
 | 关键控制判定自测 | 21 项通过（`scripts/p06_control_selftest.py`） |
