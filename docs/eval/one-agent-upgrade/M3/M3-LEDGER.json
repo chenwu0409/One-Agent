@@ -24,7 +24,24 @@
     "estimated_total": 686000,
     "reserve": 331311,
     "estimate_basis": "M2 第二轮 12 次正式运行 184631 token（均值约 15400/次）、第三轮 2 次 42947（均值约 21500/次）；M2 第二轮 12 次监督会话 200234 token（均值约 16700/次）。",
-    "contingency": "若预算允许，第二轮重复（N=2）只对关键案例补做，不整体翻倍。"
+    "contingency": "若预算允许，第二轮重复（N=2）只对关键案例补做，不整体翻倍。",
+    "official_contrast_estimate_tokens": 210000,
+    "official_contrast_estimate_note": "21 次正式运行原本已含 C 侧 7 次；原估算按 M2 两次均值（约 15400/次）推算。OpenCode 每次自带系统提示与工具轮次（实测最小任务单步输入即约 9000 token），故 C 侧按 7 次 × 约 30000 估 210000。总估算相应由 686000 调整为 896000，仍在可用 1017311 之内；实际花费一律以 entries 逐条累加为准，估算只用于事前核对。",
+    "estimated_total_adjusted": 896000,
+    "available_headroom_after_estimate": 121311
   },
-  "entries": []
+  "entries": [],
+  "official_contrast": {
+    "object": "OpenCode",
+    "kind": "official_open_source_general_agent",
+    "version_observed": "2.3.0",
+    "call_path": "opencode run --format json --standalone --auto --archived --model <provider/model>",
+    "model_archive": "MiniMax-M2.7",
+    "account": "Token Plan GO",
+    "account_env": "MINIMAX_API_KEY_GO",
+    "quota_attribution": "C 侧的消耗记入本台账，与 A/B 侧同表计量，受 1900000 上限与同一准入判据约束。",
+    "isolation": "独立配置目录（XDG_CONFIG_HOME），只保留模型凭据，不加载本项目的 AGENTS.md、插件与技能；凭据不落盘。",
+    "account_difference_note": "A/B 侧走 Token Plan START（api.minimax.chat），C 侧走 Token Plan GO（编码套餐通道）：两侧不是同一账号、不是同一计费入口，与冻结协议的『同一目的地』存在口径差异，必须在每条记录与最终材料中披露，不得隐去。费用按同一张价目表折算。",
+    "owner_decision": "所有者 2026-12-08 裁决：C 侧保持 GO 套餐，C 侧消耗记入 M3 评测台账并受 190 万上限统一约束。"
+  }
 }
