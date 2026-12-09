@@ -310,3 +310,118 @@ G → S → W → I/M 对应关系：
 - **没有做发布与撤回的对外入口**：这两件事在段 2 与段 3，段 1 只把
   "发布与撤回都要人批准"写成不可绕过的校验。
 - **没有做界面**：工作台本体按 EXEC-ORDER 1.4 仍解禁至 M4 之后。
+
+## 八、段 2 开工记录（2026-12-09：验证与发布）
+
+**状态：段 2 已开工并交付**（M4-T06 `propose`／`evaluate`／`publish`：
+新任务验证通过才发布）。段 2 改产品代码并新增独立判据检查实现，
+但**不开跑任何真实模型调用、不消耗额度、不部署、不推送**，
+也不改动段 0 冻结的案例集、判据与阈值。
+
+```text
+清单修订及源文件 ID／修订／相关章节（含未提交文档差异）：
+  DEV-ROOT 1.51（拟升 1.52）；EXEC-ORDER 1.13（拟升 1.14）；TARGET-MAP 1.1
+  （里程碑第 4 节 M4、目标效果判据第 5 节 O07）；IMPLEMENTATION 0.3（I10 能力成长包）；
+  M-TWO-PLAN 0.5；DOMAIN-TERMS 1.1；CONTRACT-RULES 1.1；ACCEPTANCE 1.1（AC-K01）；
+  TECH-CONSTRAINTS 1.2；M4-EVAL-PROTOCOL 0.4（冻结版）；M4-RESEARCH 0.1。
+  开工时工作区干净，基线 HEAD＝da93940（段 1 交付），无未提交的产品代码改动。
+
+现行执行顺序 ID／修订、选中B编号、对应原案例、当前阻断证据、未选择后续增强的依据：
+  EXEC-ORDER 1.13。段 1 已交付，正式批次的开跑门槛已由所有者裁决解除；
+  段 2 解决"一条经验凭什么能用"，是段 3（撤回）与段 4（能力目录）的前置。
+  阻断证据：无。段 2 不依赖额度。
+  未选择后续增强的依据：撤回入口（M4-T07）、能力目录接入（M4-T08）、
+  收益读数（M4-T09）、工作台读取接口（M4-T10）按工作段顺序推进，不插中间。
+
+实际代码基线（HEAD、已有差异、当前包）：
+  HEAD＝da93940，工作区干净。段 2 新增 src/apcore/knowledge/registry.py、
+  scripts/m4_knowledge_check.py、tests/test_knowledge_registry.py、
+  tests/test_m4_knowledge_check.py；改 src/apcore/knowledge/store.py
+  （补 plan_transition／append_in／list_all）、src/apcore/knowledge/__init__.py、
+  docs/contracts/knowledge.md（v1 → v2）、docs/contracts/README.md。
+  未改 src/apcore/tasks/、src/apcore/memory/、src/apcore/verification/、
+  src/apcore/eval/ 与段 0 冻结的任何文件。
+
+用户授权范围／本次可执行动作：
+  所有者 2026-12-09 已批准 M4 开工并裁决额度与批准口径；段 2 的工作段顺序
+  在 EXEC-ORDER 1.13 内属已批准范围。本段允许的动作：写知识层的验证与发布实现、
+  补回归测试、写独立判据检查实现与契约同步登记。
+  本段禁止的动作：开跑真实模型调用、消耗额度、部署、推送、
+  改动段 0 冻结的案例集／判据／阈值、改动 M2／M3 的既有结论与记录。
+
+G → S → W → I/M 对应关系：
+  G07（经验变成可靠能力）→ S09（上下文与知识）、S02（任务事实账本）、
+  S04（能力注册，接缝留给段 4）→ W12（知识与能力成长）→ M4／I10。
+  本段直接支撑 M4-T06，并为 AC-K01 与 O07 提供可核对的验证读数与发布记录形态。
+
+用户行为如何变化（一条正常例＋一条失败例）：
+  正常例：一条经验先在一个**新任务**上被验证（读数由产品从那次运行的终态产物算出），
+  通过后由人批准发布；发布记录里能读到"在哪次验证上通过、被否定过几次、谁批的、凭什么"。
+  失败例：缺人批准留档、缺通过的新任务验证、或候选还没到"已评估"，
+  发布一律被拒（`PublicationRefused`）；发布事务中途失败时，候选不会变成"已发布"，
+  不留半截状态。
+
+实体、字段、接口契约位置及状态不变量：
+  契约：docs/contracts/knowledge.md（v2，含验证与发布语义一节）；
+  验证与发布的唯一实现：src/apcore/knowledge/registry.py
+  （KnowledgeRegistry.propose／evaluate／publish、Validation、Publication）；
+  只追加账本与同事务追加：src/apcore/knowledge/store.py
+  （plan_transition 只算不写、append_in 在调用方事务里追加、list_all／list_in_scope）；
+  验证读数的事实来源：src/apcore/verification/delivery.py 的交付检查结果
+  与 src/apcore/tasks/models.py 的 RunStatus.ENDED。
+  不变量：验证必须在新任务上（且不复用候选来源运行）；读数只由产品从终态产物算出，
+  调用方不能声明通过；缺测记 unknown；验证未通过时候选留在"已提出"且该次尝试留档；
+  发布要人批准留档；发布事件与候选的"已发布"记录同事务落库；发布记录无任何权限字段；
+  验证读数与发布事件只追加。
+
+代码位置、调用方、消费者、存储及迁移影响：
+  新增 src/apcore/knowledge/registry.py、scripts/m4_knowledge_check.py、
+  tests/test_knowledge_registry.py、tests/test_m4_knowledge_check.py；
+  改 src/apcore/knowledge/store.py、src/apcore/knowledge/__init__.py、
+  docs/contracts/knowledge.md、docs/contracts/README.md。
+  调用方：段 3 的撤回入口（M4-T07）、段 4 的能力目录（M4-T08）；
+  消费者：scripts/m4_knowledge_check.py（独立判据检查）、M4-T09 的评测读数。
+  存储与迁移：落任务库既有 records 表，新增两个 kind
+  （KnowledgeValidation／KnowledgePublication），**不改既有表结构、不迁移既有数据**。
+
+适用 R / AC / O，必须读取的实际对象及预期：
+  R06（不信任执行者自报）、R09；AC-K01；O07。
+  实际读取对象：候选记录与其状态历史、验证读数、发布事件、交付检查结果、
+  计划里的能力选择记录（本次任务实际选中了哪条经验）。
+  预期：每个读数要么有值、要么显式为"未知"；缺测不写 0、不写"通过"；
+  判据检查实现只读产品记录与产物，不采信模型自述。
+
+不在本包内的内容、未确定项及处理方式：
+  不在段 2 内：撤回入口与撤回后立即生效的读数语义（段 3）、
+  已发布经验进入能力目录（段 4）、复用收益读数与验收材料（段 4／M4-T09）、
+  工作台读取接口（段 5）。
+  未确定项与处理方式：
+  ①验证读数是否要独立于"交付检查"另设判据集——本段沿用既有交付检查结果作为事实来源
+    （唯一可重算的终态产物），不为 M4 另造一套检查机制；
+  ②发布记录的行主键——本段用 `<候选号>:p0001`（单候选只发一次），
+    若段 4 需要一经验多版本发布，届时按版本号扩展，属可改口径；
+  ③判据检查实现读取"本次任务选中了哪条经验"的具体载体——
+    本段从任务计划里的能力选择记录读（由产品填写，不是模型填写）；
+    段 4 把已发布经验登记进能力目录后，这条读数就有了正式来源。
+```
+
+### 段 2 交付了什么
+
+| 交付物 | 位置 | 说明 |
+|---|---|---|
+| 契约（v2） | [docs/contracts/knowledge.md](../../../../docs/contracts/knowledge.md) | 在 v1 之上补"验证语义""发布语义"两节：验证须在新任务、读数只由产品从终态产物算出、缺测记未知、发布要人批准、发布事件与候选记录同事务、发布记录无权限字段 |
+| 验证与发布实现 | `src/apcore/knowledge/registry.py` | `propose`／`evaluate`／`publish` 的唯一实现；`Validation`／`Publication` 两个只追加记录形状 |
+| 同事务落库与读取 | `src/apcore/knowledge/store.py` | 补 `plan_transition`（只算不写）、`append_in`（在调用方事务里追加）、`list_all` |
+| 独立判据检查实现 | `scripts/m4_knowledge_check.py` | 按判据类型分派（候选形状／采用情况／产物事实／历史引用／反例可追溯／发布证据）；读产品记录与产物，缺测记未知；带 `--self-test` |
+| 回归测试 | `tests/test_knowledge_registry.py`（21 项）、`tests/test_m4_knowledge_check.py`（21 项） | 验证必须新任务、不得复用来源运行、缺测=未知、调用方不能声明通过、发布四道门、同事务不留半截状态、发布记录无权限字段、只追加；判据实现不采信自述、缺测记未知、事实核对回到冻结材料 |
+
+### 段 2 没有做什么（边界）
+
+- **没有开跑任何真实模型调用，没有消耗额度**；台账 `entries` 仍为空。
+- **没有改动段 0 冻结的东西**：案例集的材料字节与判据、协议阈值与样本量、
+  独立判定层一概未动。
+- **没有做撤回入口**：撤回要人批准、经批准后仍即时生效，这是段 3 的事；
+  段 2 只把"进入已撤回必须带人批准留档"写成不可绕过的校验。
+- **没有做能力目录接入**：已发布经验进入能力目录是段 4；
+  段 2 的发布记录不带任何权限字段，也不产出可改变授权策略的东西。
+- **没有做界面**：工作台本体按 EXEC-ORDER 1.4 仍解禁至 M4 之后。

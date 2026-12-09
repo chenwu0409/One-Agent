@@ -45,6 +45,6 @@
 | M2效果测量v1 | [冻结样本/真人监督/配对比较](m2-effects.md)；eval/delegation_effects唯一类型 | 纯评估函数，不派发模型或修改产品状态 | M2协议及tests/test_delegation_effects；实际目标尚未评测 | G01/G02/G04/G05/G06/G08、W00/W14 |
 | I00 文档一致性检查 | [I00 DESIGN](../eval/one-agent-upgrade/I00/DESIGN.md) 的 check(root) 输入输出及错误语义 | scripts/check_development_docs.py | 开发者／pytest；tests/test_development_docs.py | G08、W00 |
 | I00 目标评测协议 v1 | [I00 DESIGN](../eval/one-agent-upgrade/I00/DESIGN.md)；[cases.json](../eval/one-agent-upgrade/I00/cases.json) | 原12项冻结协议；M1另有5个实际控制适配器，其余7项未执行 | [M1报告契约](m1-readiness.md)；控制结果不等于目标验收 | G01–G08、W14 |
-| 知识与经验候选v1 | [四要素/状态流转/只追加/来源/隔离](knowledge.md)；knowledge/candidates唯一形状、knowledge/sources来源接入、knowledge/store只追加账本 | src/apcore/knowledge/（M4段1）；落任务库records表新增kind，不改既有表结构 | tests/test_knowledge_candidates；验证与发布入口属M4段2、撤回入口属段3 | G07/G09、W12 |
+| 知识与经验候选v2 | [四要素/状态流转/只追加/来源/隔离/验证/发布](knowledge.md)；knowledge/candidates唯一形状、knowledge/sources来源接入、knowledge/store只追加账本、knowledge/registry验证与发布 | src/apcore/knowledge/（M4段1–2）；落任务库records表新增kind（KnowledgeCandidate/KnowledgeValidation/KnowledgePublication），不改既有表结构 | tests/test_knowledge_candidates、tests/test_knowledge_registry；撤回入口属M4段3 | G07/G09、W12 |
 
 Task/TaskRevision/Run 等在 I01 建立具体实体卡及类型定义后登记，不用本索引将设计标为现实。现有公共 HTTP 模型入口为 src/apcore/contract.py，与未来 v3 模型分开审查兼容。
