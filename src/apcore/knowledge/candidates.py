@@ -127,9 +127,19 @@ def scope_matches(candidate_scope: str, requested_scope: str) -> bool:
 
     范围是点分路径（``project.alpha.report``）：请求更窄时，范围更宽的候选仍然适用；
     范围互不为前缀时不适用——范围外不得采用。
+
+    一条经验可以适用于**多个**范围，用 ``+`` 分隔（``project-a+project-c`` 表示
+    项目 A 与项目 C 的对账复核任务都适用）。任一分段覆盖请求范围即适用；
+    逐段判断，规则与单范围一致。
     """
     if not candidate_scope or not requested_scope:
         return False
-    if candidate_scope == requested_scope:
-        return True
-    return requested_scope.startswith(candidate_scope + ".")
+    for part in candidate_scope.split("+"):
+        part = part.strip()
+        if not part:
+            continue
+        if part == requested_scope:
+            return True
+        if requested_scope.startswith(part + "."):
+            return True
+    return False

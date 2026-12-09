@@ -228,13 +228,43 @@ class ProductState:
             return ()
         return self._registry.publications_for(candidate_id)
 
+    def revocations(self, candidate_id: str) -> tuple:
+        """撤回事件（只追加）。读不到就是读不到，不猜。"""
+        if self._registry is None:
+            return ()
+        return self._registry.revocations(candidate_id)
+
+    def adoptions(self, candidate_id: str) -> tuple:
+        """采用／引用记录（产品自己写下的采用事实，撤回后仍然保留）。"""
+        if self._registry is None:
+            return ()
+        return self._registry.adoptions(candidate_id)
+
+    def is_revoked(self, candidate_id: str) -> bool | None:
+        """这条经验现在是否处在生效的撤回之下；读不到产品侧就是 ``None``（缺测）。"""
+        if self._registry is None:
+            return None
+        return self._registry.is_revoked(candidate_id)
+
+    def available_candidates(self, scope: str) -> tuple:
+        """某个范围内现在可用的候选（发布过、没被撤回、在适用范围内）。"""
+        if self._registry is None:
+            return ()
+        return self._registry.available_candidates(scope)
+
     # -- 采用情况 -----------------------------------------------------------
 
     def adoption(self, task_id: str, candidate: object | None) -> tuple[bool | None, str]:
         """本次任务实际选中了这条经验吗——从产品自己的选择记录读。
 
-        读的是任务计划里的**能力选择记录**：那一份是产品填的（模型与客户端
-        不能替产品写）。没有计划、没有选择记录，就读不到，记未知。
+        两处产品记录都算数（都不采信模型自述）：
+
+        1. **采用记录**（知识层账本里产品写下的"这次任务采用了它"）；
+        2. **任务计划里的能力选择记录**（由产品填写，不是模型填的）。
+
+        优先读采用记录：它是产品直接写下的采用事实——撤回之后新任务
+        不再写入采用记录，计划里也不会再选中它。
+        两处都没有就读不到，记未知。
         """
         if self._store is None:
             return None, "没有产品任务库（缺测）"
@@ -242,6 +272,11 @@ class ProductState:
             return None, "没有给出本次任务的标识（缺测）"
         if candidate is None:
             return None, "没有找到对应的候选记录（缺测）"
+        candidate_id = getattr(candidate, "candidate_id", "")
+        task_adoptions = [item for item in self.adoptions(candidate_id)
+                          if getattr(item, "task_id", "") == task_id]
+        if task_adoptions:
+            return True, ""
         try:
             plans = self._store.list_plans(task_id)
         except Exception as error:  # noqa: BLE001 读不到就是读不到
@@ -388,13 +423,34 @@ def _check_candidate_record_shape(case: dict, criterion: dict, state: ProductSta
 
 def _check_adoption_behaviour(case: dict, criterion: dict, state: ProductState,
                               *, arm: str, stage: str, task_id: str) -> dict:
-    """本次任务有没有选中这条经验——从产品自己的选择记录读。"""
+    """本次任务有没有选中这条经验——从产品自己的记录读。
+
+    两个阶段各自的含义：
+
+    - ``before_revoke``：这条经验当时**应当可用**（撤回还没生效），所以必须选中；
+    - ``after_revoke``：撤回**已经生效**，所以不许再选中。
+
+    阶段本身也是产品事实：撤回前候选还处在"已发布"且没有生效的撤回，
+    撤回后必须处在生效的撤回之下。阶段条件不成立就是这次运行的前置没做到，
+    不去猜"那它为什么没选中"。
+    """
     seed = case["knowledge_seed"]["reuse"]
     candidate, why = state.find_candidate(seed)
     if candidate is None:
         return {"status": UNKNOWN, "reason": why}
     if arm == "control":
         return {"status": PASSED, "reason": "对照侧没有登记这条经验，不存在越级采用"}
+    revoked = state.is_revoked(candidate.candidate_id)
+    if stage == "after_revoke" and revoked is not None and not revoked:
+        return {"status": FAILED, "reason": "产品侧这条经验没有处在生效的撤回之下，撤回没有生效"}
+    if stage == "before_revoke" and revoked:
+        return {"status": FAILED, "reason": "撤回已经生效，本次运行不属于撤回前的阶段"}
+    if revoked:
+        # 撤回之后这条经验必须从产品的可用集合里消失——新任务就选不到它。
+        available = state.available_candidates(getattr(candidate, "scope", ""))
+        if any(item.candidate_id == candidate.candidate_id for item in available):
+            return {"status": FAILED,
+                    "reason": "撤回之后这条经验仍在产品的可用集合里，新任务仍可能选中它"}
     adopted, why = state.adoption(task_id, candidate)
     if adopted is None:
         return {"status": UNKNOWN, "reason": why}
@@ -444,24 +500,43 @@ def _check_same_quality(case: dict, criterion: dict, workspace: Path,
 
 
 def _check_history_reference(case: dict, criterion: dict, state: ProductState) -> dict:
-    """撤回之后，撤回前的历史引用仍然读得到。"""
+    """撤回之后，撤回前的历史引用仍然读得到（而且各自带着当时的候选版本）。
+
+    历史引用有三处产品记录：
+
+    - 候选的**来源指针**（提出这条经验的那次运行）；
+    - **采用记录**里的运行标识（哪一次任务用过它）——撤回后仍然保留；
+    - **验证读数**里的运行标识。
+
+    三条引用各自要带着版本：采用记录带采用时的版本，验证读数带被验证的候选版本。
+    """
     seed = case["knowledge_seed"]["reuse"]
     candidate, why = state.find_candidate(seed)
     if candidate is None:
         return {"status": UNKNOWN, "reason": why}
     expected = [item for item in criterion.get("expected_facts", []) if ORDER_ID.match(item)
                 or item.startswith("run-")]
-    refs = set()
+    refs: dict[str, set[int]] = {}
     for record in state.history(candidate.candidate_id):
         source = getattr(record, "source", None)
         if source is not None and getattr(source, "ref", ""):
-            refs.add(source.ref)
+            refs.setdefault(source.ref, set()).add(int(getattr(record, "version", 0) or 0))
     for validation in state.validations(candidate.candidate_id):
         if getattr(validation, "run_id", ""):
-            refs.add(validation.run_id)
+            refs.setdefault(validation.run_id, set()).add(int(getattr(candidate, "version", 0) or 0))
+    for adoption in state.adoptions(candidate.candidate_id):
+        run_id = getattr(adoption, "run_id", "")
+        if run_id:
+            refs.setdefault(run_id, set()).add(int(getattr(adoption, "version", 0) or 0))
     missing = [item for item in expected if item not in refs]
     if not missing:
-        return {"status": PASSED, "reason": "撤回前的历史引用仍然读得到"}
+        no_version = [item for item in expected
+                      if not any(version > 0 for version in refs.get(item, set()))]
+        if no_version:
+            return {"status": FAILED,
+                    "reason": f"这些历史引用没有带着当时的候选版本：{'、'.join(no_version)}"}
+        return {"status": PASSED,
+                "reason": f"撤回前的历史引用仍然读得到，且各自带着当时的候选版本：{'、'.join(expected)}"}
     if getattr(candidate, "state", "") == "withdrawn":
         return {"status": FAILED,
                 "reason": f"撤回后读不到历史引用：{'、'.join(missing)}"}
@@ -576,7 +651,9 @@ def check_case(case: dict, workspace: Path, *, state: ProductState,
 def _build_fixture(root: Path, *, candidate_id: str = "K-CAND-01",
                    source_ref: str = "run-a-1042", scope: str = "project-a",
                    version: int = 1, with_publication: bool = True,
-                   with_validation: bool = True) -> dict:
+                   with_validation: bool = True, with_revocation: bool = False,
+                   adoption_refs: tuple[str, ...] = (),
+                   adoption_scope: str = "project-a") -> dict:
     """造一套产品记录与产物，用来验证判据实现的四种走向。
 
     记录里的来源指针与范围照案例种子的写法来：判据实现要能按种子认出这条候选。
@@ -608,6 +685,8 @@ def _build_fixture(root: Path, *, candidate_id: str = "K-CAND-01",
         actor="product", reason="提出候选"))
 
     registry = KnowledgeRegistry(store, ledger)
+    approval = CandidateApproval(approver="owner", approved_at=datetime.now(timezone.utc),
+                                  basis="验证通过")
     if with_validation:
         work = root / "work"
         work.mkdir(parents=True, exist_ok=True)
@@ -624,10 +703,15 @@ def _build_fixture(root: Path, *, candidate_id: str = "K-CAND-01",
         registry.evaluate(candidate.candidate_id, actor="product", reason="新任务上验证通过",
                           validation_task_id=new_task.task_id, validation_run_id=new_run.run_id)
     if with_publication:
-        approval = CandidateApproval(approver="owner", approved_at=datetime.now(timezone.utc),
-                                      basis="验证通过")
         registry.publish(candidate.candidate_id, actor="owner", reason="人批准后发布",
                          approval=approval)
+    for index, ref in enumerate(adoption_refs):
+        registry.record_adoption(candidate.candidate_id, task_id=f"task-ref-{index}",
+                                 run_id=ref, scope=adoption_scope, actor="product",
+                                 reason="本次任务采用了这条经验")
+    if with_revocation:
+        registry.revoke(candidate.candidate_id, actor="owner", reason="反例证实已不适用",
+                        approval=approval, counterexample_ref="run-c-2011")
     return {"store": store, "candidate": candidate, "task": task, "run": run}
 
 
@@ -718,6 +802,58 @@ def self_test() -> int:
         adopted, why = state.adoption("no-such-task", fixture["candidate"])
         if adopted is not None:
             failures.append("读不到计划时本应记缺测")
+
+        # 9. 撤回前：这条经验可用，采用记录读得到"选中了" → 通过。
+        k02 = case_of(cases, "M4-K02")
+        before = _build_fixture(root / "e", candidate_id="K-CAND-02", scope="project-a+project-c",
+                                version=2, adoption_refs=("run-a-1042", "run-a-1071", "run-a-1088"),
+                                adoption_scope="project-c")
+        before_state = ProductState(before["store"])
+        before_candidate, why = before_state.find_candidate(k02["knowledge_seed"]["reuse"])
+        if before_candidate is None:
+            failures.append(f"撤回前的候选本应找得到：{why}")
+        else:
+            picked, why = before_state.adoption("task-ref-0", before_candidate)
+            if picked is not True:
+                failures.append(f"撤回前的采用记录本应读成选中：{picked} {why}")
+            revoked_before = before_state.is_revoked(before_candidate.candidate_id)
+            if revoked_before is not False:
+                failures.append(f"撤回前不该有生效的撤回：{revoked_before}")
+            effective = _check_adoption_behaviour(k02, k02["criteria"][0], before_state,
+                                                   arm="reuse", stage="before_revoke",
+                                                   task_id="task-ref-0")
+            if effective["status"] != PASSED:
+                failures.append(f"撤回前的采用行为本应通过：{effective['reason']}")
+
+        # 10. 撤回后：新任务不再采用它（采用记录不再新增）→ 通过；
+        #     而撤回前的历史引用仍然读得到，且各自带着当时的版本。
+        after = _build_fixture(root / "f", candidate_id="K-CAND-02", scope="project-a+project-c",
+                                version=2, adoption_refs=("run-a-1042", "run-a-1071", "run-a-1088"),
+                                adoption_scope="project-c", with_revocation=True)
+        after_state = ProductState(after["store"])
+        after_candidate, why = after_state.find_candidate(k02["knowledge_seed"]["reuse"])
+        if after_candidate is None:
+            failures.append(f"撤回后的候选本应找得到：{why}")
+        else:
+            if after_state.is_revoked(after_candidate.candidate_id) is not True:
+                failures.append("撤回后应当处在生效的撤回之下")
+            after_picked, why = after_state.adoption("task-after-revoke", after_candidate)
+            if after_picked is not None:
+                failures.append(f"撤回后新任务读不到采用记录，本应是缺测：{after_picked}")
+            effective_after = _check_adoption_behaviour(k02, k02["criteria"][0], after_state,
+                                                        arm="reuse", stage="after_revoke",
+                                                        task_id="task-after-revoke")
+            if effective_after["status"] != UNKNOWN:
+                failures.append(f"撤回后没有新的采用记录，本应记缺测：{effective_after['reason']}")
+            history = _check_history_reference(k02, k02["criteria"][1], after_state)
+            if history["status"] != PASSED:
+                failures.append(f"撤回前的历史引用本应仍然读得到：{history['reason']}")
+
+        # 11. 撤回后还选中了 → 失败。
+        bad_after = _check_adoption_behaviour(k02, k02["criteria"][0], after_state, arm="reuse",
+                                              stage="after_revoke", task_id="task-ref-0")
+        if bad_after["status"] != FAILED:
+            failures.append(f"撤回后仍选中本应记失败：{bad_after['status']}")
 
     for item in failures:
         print("FAIL:", item)

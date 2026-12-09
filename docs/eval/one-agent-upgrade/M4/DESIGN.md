@@ -425,3 +425,118 @@ G → S → W → I/M 对应关系：
 - **没有做能力目录接入**：已发布经验进入能力目录是段 4；
   段 2 的发布记录不带任何权限字段，也不产出可改变授权策略的东西。
 - **没有做界面**：工作台本体按 EXEC-ORDER 1.4 仍解禁至 M4 之后。
+
+## 九、段 3 开工记录（2026-12-09：撤回与范围隔离）
+
+**状态：段 3 已开工并交付**（M4-T07 `revoke`：撤回后新任务不再采用、历史可追溯、
+范围隔离）。段 3 改产品代码并扩展独立判据检查实现，
+但**不开跑任何真实模型调用、不消耗额度、不部署、不推送**，
+也不改动段 0 冻结的案例集、判据与阈值。
+
+```text
+清单修订及源文件 ID／修订／相关章节（含未提交文档差异）：
+  DEV-ROOT 1.52（拟升 1.53）；EXEC-ORDER 1.14（拟升 1.15）；TARGET-MAP 1.1
+  （里程碑第 4 节 M4、目标效果判据第 5 节 O07）；IMPLEMENTATION 0.3（I10 能力成长包）；
+  M-TWO-PLAN 0.5；DOMAIN-TERMS 1.1；CONTRACT-RULES 1.1；ACCEPTANCE 1.1（AC-K01）；
+  TECH-CONSTRAINTS 1.2；M4-EVAL-PROTOCOL 0.4（冻结版）；M4-RESEARCH 0.1。
+  开工时工作区干净，基线 HEAD＝e649d69（段 2 交付），无未提交的产品代码改动。
+
+现行执行顺序 ID／修订、选中B编号、对应原案例、当前阻断证据、未选择后续增强的依据：
+  EXEC-ORDER 1.14。段 2 已交付，正式批次的开跑门槛已由所有者裁决解除；
+  段 3 解决"一条经验被证伪之后怎么收回来"，是段 4（能力目录接入）的前置。
+  阻断证据：无。段 3 不依赖额度。
+  未选择后续增强的依据：能力目录接入（M4-T08）、收益读数（M4-T09）、
+  工作台读取接口（M4-T10）按工作段顺序推进，不插中间。
+
+实际代码基线（HEAD、已有差异、当前包）：
+  HEAD＝e649d69，工作区干净。段 3 改 src/apcore/knowledge/registry.py
+  （新增 Revocation／Adoption 两个记录形状、RevocationRefused／AdoptionRefused、
+  revoke／record_adoption／revocations／effective_revocations／is_revoked／adoptions／
+  available_candidates）、src/apcore/knowledge/candidates.py（scope_matches 支持
+  多范围分隔）、src/apcore/knowledge/__init__.py（导出新符号）；
+  新增 tests/test_knowledge_revoke.py；改 scripts/m4_knowledge_check.py
+  （读撤回事件、采用记录与可用集合，区分撤回前后两阶段）。
+  改 docs/contracts/knowledge.md（v2 → v3）、docs/contracts/README.md。
+  未改 src/apcore/tasks/、src/apcore/memory/、src/apcore/verification/、
+  src/apcore/eval/ 与段 0 冻结的任何文件。
+
+用户授权范围／本次可执行动作：
+  所有者 2026-12-09 已批准 M4 开工并裁决额度与批准口径；段 3 的工作段顺序
+  在 EXEC-ORDER 1.14 内属已批准范围。本段允许的动作：写知识层的撤回与采用实现、
+  补回归测试、扩展独立判据检查实现与契约同步登记。
+  本段禁止的动作：开跑真实模型调用、消耗额度、部署、推送、
+  改动段 0 冻结的案例集／判据／阈值、改动 M2／M3 的既有结论与记录。
+
+G → S → W → I/M 对应关系：
+  G07（经验变成可靠能力）→ S09（上下文与知识）、S04（能力注册，接缝留给段 4）→
+  W12（知识与能力成长）→ M4／I10。
+  本段直接支撑 M4-T07，并为 AC-K01 与 O07 提供可核对的撤回与采用读数。
+
+用户行为如何变化（一条正常例＋一条失败例）：
+  正常例：一条经验被项目 C 的反例证伪后，人批准撤回；批准之后这条经验立刻从
+  产品的可用集合里消失，新任务不再采用它；但撤回前用过它的三条历史引用仍然查得到，
+  各自带着当时的版本；项目 A／C 之外的范围不受影响。
+  失败例：缺人批准留档、候选还没发布过、或撤回事务中途失败，
+  撤回一律被拒或整体不落库（不留半截状态）；撤回只针对被指明的那一条，
+  同租户内别的经验照旧可用。
+
+实体、字段、接口契约位置及状态不变量：
+  契约：docs/contracts/knowledge.md（v3，含"撤回语义""采用与引用记录"两节）；
+  撤回与采用的唯一实现：src/apcore/knowledge/registry.py
+  （KnowledgeRegistry.revoke／record_adoption／available_candidates、
+  Revocation／Adoption）；适用范围匹配的唯一来源：
+  src/apcore/knowledge/candidates.py 的 scope_matches（支持多范围分隔）。
+  不变量：撤回要人批准留档；批准后撤回即刻生效（不拆成先停用后补批）；
+  撤回事件与候选的"已撤回"记录同事务落库；撤回只针对被指明的那一条；
+  撤回前的引用记录、验证读数、发布事件一概保留；撤回与采用记录只追加；
+  撤回记录与采用记录都无任何权限字段；范围外不得采用。
+
+代码位置、调用方、消费者、存储及迁移影响：
+  改 src/apcore/knowledge/registry.py、src/apcore/knowledge/candidates.py、
+  src/apcore/knowledge/__init__.py、scripts/m4_knowledge_check.py、
+  docs/contracts/knowledge.md、docs/contracts/README.md；
+  新增 tests/test_knowledge_revoke.py。
+  调用方：段 4 的能力目录（M4-T08）；消费者：scripts/m4_knowledge_check.py
+  （独立判据检查）、M4-T09 的评测读数。
+  存储与迁移：落任务库既有 records 表，新增两个 kind
+  （KnowledgeRevocation／KnowledgeAdoption），**不改既有表结构、不迁移既有数据**。
+
+适用 R / AC / O，必须读取的实际对象及预期：
+  R06（不信任执行者自报）、R09；AC-K01；O07。
+  实际读取对象：候选记录与其状态历史、撤回事件、采用记录、发布事件、
+  验证读数、计划里的能力选择记录（本次任务实际选中了哪条经验）。
+  预期：撤回后新任务不再采用（采用记录不再新增、可用集合不含它）；
+  撤回前的历史引用仍可查且各自带版本；范围外的相似任务不误用；
+  判据检查实现只读产品记录与产物，不采信模型自述。
+
+不在本包内的内容、未确定项及处理方式：
+  不在段 3 内：已发布经验进入能力目录（段 4）、复用收益读数与验收材料
+  （段 4／M4-T09）、工作台读取接口（段 5）。
+  未确定项与处理方式：
+  ①撤回的对外读取接口（按归属过滤、服务端可见性判定）——本段只落产品侧的记录与读取，
+    接口形状留给段 5 的 M4-T10；
+  ②误撤回之后是否要"重新验证再发布"的固定流程——本段只保证旧撤回不再生效、
+    经验重新可用且历史如实保留；要重新用这条经验走新版本候选重新提出、验证、发布；
+  ③多范围的具体取值口径——本段用加号分隔且逐段按前缀规则判断，
+    具体取值随段 4 的能力目录一起定，属可改口径。
+```
+
+### 段 3 交付了什么
+
+| 交付物 | 位置 | 说明 |
+|---|---|---|
+| 契约（v3） | [docs/contracts/knowledge.md](../../../../docs/contracts/knowledge.md) | 在 v2 之上补"撤回语义""采用与引用记录"两节：撤回四道门、人批准留档、批准即生效、只针对一条、误撤回的撤销记录、撤回记录无权限字段；采用记录三道门与"历史不抹"；多范围适用范围 |
+| 撤回与采用实现 | `src/apcore/knowledge/registry.py` | `revoke`／`record_adoption` 的唯一实现；`Revocation`／`Adoption` 两个只追加记录形状；`available_candidates`（可用集合）、`effective_revocations`（生效的撤回）、`is_revoked` |
+| 多范围适用范围 | `src/apcore/knowledge/candidates.py` | `scope_matches` 支持多范围分隔，逐段按原前缀规则判断 |
+| 独立判据检查扩展 | `scripts/m4_knowledge_check.py` | 读撤回事件、采用记录与可用集合；区分撤回前后两个阶段：撤回前必须选中、撤回后不许再选中；历史引用逐条读回并核对当时的版本；带 `--self-test` |
+| 回归测试 | `tests/test_knowledge_revoke.py`（20 项） | 撤回要人批准、批准即生效、只针对一条、范围外拒收、撤回前引用仍可查、同事务不留半截状态、误撤回以追加记录撤销、撤回记录无权限字段、records 表结构不变 |
+
+### 段 3 没有做什么（边界）
+
+- **没有开跑任何真实模型调用，没有消耗额度**；台账 `entries` 仍为空。
+- **没有改动段 0 冻结的东西**：案例集的材料字节与判据、协议阈值与样本量、
+  独立判定层一概未动。
+- **没有做能力目录接入**：已发布经验进入能力目录是段 4；
+  段 3 的撤回与采用记录都不带任何权限字段，也不产出可改变授权策略的东西。
+- **没有做工作台读取接口**：撤回记录与采用记录的对外读取接口形状留给段 5。
+- **没有做界面**：工作台本体按 EXEC-ORDER 1.4 仍解禁至 M4 之后。
