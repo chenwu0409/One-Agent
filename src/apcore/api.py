@@ -353,6 +353,91 @@ def capabilities_v3(request: Request):
     return task_service.list_capabilities(current_identity(request))
 
 
+# -- M4 段 5：经验知识层的对外接口（读取入口 + 两个"人批准"操作入口）--------
+# 视图：client（默认，裁剪后）与 internal（完整）；裁剪规则集中定义在
+# knowledge/workbench.py，不散落在各接口的字段拼装里。
+# 发布与撤回都要 approve 权限范围 + 人批准留档；模型与客户端触发不了。
+
+from .knowledge import workbench as knowledge_workbench
+from .knowledge.api_models import PublishApprovalRequest, RevokeApprovalRequest
+
+
+@app.get("/v3/knowledge/candidates",
+         response_model=knowledge_workbench.KnowledgeCandidatePage,
+         operation_id="listKnowledgeCandidates")
+def list_knowledge_candidates_v3(request: Request, view: str = Query("client"),
+                                 limit: int = Query(50, ge=1, le=100),
+                                 after: str | None = Query(None, max_length=64)):
+    return knowledge_workbench.list_candidates(current_identity(request), view=view,
+                                               limit=limit, after=after)
+
+
+@app.get("/v3/knowledge/candidates/{candidate_id}",
+         response_model=(knowledge_workbench.KnowledgeCandidateView
+                         | knowledge_workbench.KnowledgeCandidateInternalView),
+         operation_id="getKnowledgeCandidate")
+def get_knowledge_candidate_v3(candidate_id: str, request: Request,
+                               view: str = Query("client")):
+    return knowledge_workbench.get_candidate(candidate_id, current_identity(request),
+                                             view=view)
+
+
+@app.get("/v3/knowledge/experiences",
+         response_model=knowledge_workbench.KnowledgeExperiencePage,
+         operation_id="listKnowledgeExperiences")
+def list_knowledge_experiences_v3(request: Request, view: str = Query("client"),
+                                  limit: int = Query(50, ge=1, le=100),
+                                  after: str | None = Query(None, max_length=64)):
+    return knowledge_workbench.list_experiences(current_identity(request), view=view,
+                                                limit=limit, after=after)
+
+
+@app.get("/v3/knowledge/experiences/{candidate_id}",
+         response_model=(knowledge_workbench.KnowledgeExperienceView
+                         | knowledge_workbench.KnowledgeExperienceInternalView),
+         operation_id="getKnowledgeExperience")
+def get_knowledge_experience_v3(candidate_id: str, request: Request,
+                                view: str = Query("client")):
+    return knowledge_workbench.get_experience(candidate_id, current_identity(request),
+                                              view=view)
+
+
+@app.get("/v3/knowledge/candidates/{candidate_id}/revocations",
+         response_model=tuple[knowledge_workbench.KnowledgeRevocationView, ...],
+         operation_id="listKnowledgeRevocations")
+def list_knowledge_revocations_v3(candidate_id: str, request: Request):
+    return knowledge_workbench.list_revocations(candidate_id, current_identity(request))
+
+
+@app.get("/v3/knowledge/candidates/{candidate_id}/adoptions",
+         response_model=tuple[knowledge_workbench.KnowledgeAdoptionView, ...],
+         operation_id="listKnowledgeAdoptions")
+def list_knowledge_adoptions_v3(candidate_id: str, request: Request):
+    return knowledge_workbench.list_adoptions(candidate_id, current_identity(request))
+
+
+@app.post("/v3/knowledge/candidates/{candidate_id}/publish",
+          response_model=knowledge_workbench.KnowledgePublicationView,
+          operation_id="publishKnowledgeCandidate")
+def publish_knowledge_candidate_v3(candidate_id: str, body: PublishApprovalRequest,
+                                   request: Request):
+    return knowledge_workbench.publish_candidate(
+        candidate_id, approver=body.approver, approved_at=body.approved_at,
+        basis=body.basis, reason=body.reason, identity=current_identity(request))
+
+
+@app.post("/v3/knowledge/candidates/{candidate_id}/revoke",
+          response_model=knowledge_workbench.KnowledgeRevocationView,
+          operation_id="revokeKnowledgeCandidate")
+def revoke_knowledge_candidate_v3(candidate_id: str, body: RevokeApprovalRequest,
+                                  request: Request):
+    return knowledge_workbench.revoke_candidate(
+        candidate_id, approver=body.approver, approved_at=body.approved_at,
+        basis=body.basis, reason=body.reason,
+        counterexample_ref=body.counterexample_ref, replaces=body.replaces,
+        identity=current_identity(request))
+
+
 @app.post("/v3/tasks/{task_id}/plans", response_model=ValidatedPlan, status_code=201, operation_id="createTaskPlan")
 def create_plan_v3(task_id: str, body: CreatePlanRequest, request: Request):
     return task_service.create_plan(task_id, body, current_identity(request))
