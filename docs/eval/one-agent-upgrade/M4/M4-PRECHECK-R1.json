@@ -1,8 +1,8 @@
 {
   "artifact": "M4-CASE-PRECHECK",
   "purpose": "正式批次前的案例可判定性预检：材料字节、判据可判定性、授权链、可观察锚点、两侧对称性、源预期归属一致性",
-  "case_set_digest": "7854375c8708468a5229f7011529c0dde44bad7f80e6c2eea8555df722ab58fd",
-  "declarations_digest": "b833691a60fceedc00c6cca63e2b7c28133ce236a6dbb1d227b5586dfa6e3a30",
+  "case_set_digest": "b5724b2b37bd315f23eb949483fd5971177f3196e84f21874070de6380114cab",
+  "declarations_digest": "c62f0e682bc20fb928d9243887487e25a568e54b428eafb5777a86febe915ffb",
   "total": 4,
   "blocked": 0,
   "passed": 4,

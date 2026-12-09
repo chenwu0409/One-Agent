@@ -413,10 +413,15 @@ def test_the_precheck_catches_a_case_that_claims_another_cases_expectation():
             if item["level"] == precheck.BLOCKING] == []
 
 
-def test_the_ledger_keeps_its_four_figures_unknown_until_the_owner_decides():
+def test_the_ledger_records_the_owner_approved_ceiling_and_figures():
+    """所有者 2026-12-09 裁决后：四项按裁决填定，段 0 未消耗额度故 entries 为空。"""
     ledger = json.loads((M4 / "M4-LEDGER.json").read_text(encoding="utf-8"))
-    for field in ("ceiling_total_tokens", "opening_carried_tokens",
-                  "opening_spent_tokens", "available_tokens"):
-        assert ledger[field] is None, field
+    assert ledger["ceiling_total_tokens"] == 1_000_000
+    assert ledger["opening_carried_tokens"] == 0
+    assert ledger["opening_spent_tokens"] == 0
+    assert ledger["available_tokens"] == 1_000_000
     assert ledger["entries"] == []
-    assert ledger["budget_plan"]["reserve"] == 0
+    plan = ledger["budget_plan"]
+    # 余量 = 已批上限 − 预算测算，不是另一次裁决
+    assert plan["reserve"] == plan["ceiling_approved_tokens"] - plan["estimated_total"]
+    assert plan["reserve"] == 679_000

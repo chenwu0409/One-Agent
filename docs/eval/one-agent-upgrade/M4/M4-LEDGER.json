@@ -1,21 +1,21 @@
 {
   "schema_version": 1,
   "artifact": "M4-SPEND-LEDGER",
-  "purpose": "M4 评测的真实花费只追加台账（append-only）。总量一律以逐条累加为准，记录文件不覆盖。本文件与 M4-EVAL-PROTOCOL.md 同属候选冻结稿：四项总量在获批前保持 null。",
+  "purpose": "M4 评测的真实花费只追加台账（append-only）。总量一律以逐条累加为准，记录文件不覆盖。本文件与 M4-EVAL-PROTOCOL.md 同属冻结版：四项总量已按所有者 2026-12-09 的裁决填定（上限 1,000,000／承接 0／已支 0／可用 1,000,000）。",
   "frozen_at": "2026-12-09",
-  "owner_decision_basis": "所有者 2026-12-09 批准 M4 开工（段 0 不消耗额度）。M4 的额度口径需要单独裁决：M3 台账已超支 970,356 token，M4 需要独立的上限，不沿用 M3 的余额。",
-  "ceiling_total_tokens": null,
-  "opening_carried_tokens": null,
-  "opening_spent_tokens": null,
-  "available_tokens": null,
-  "pending_note": "四项总量在上限获批前一律记 null，并注明“待所有者裁决”。**不得**用 0 冒充已知值：M3 的超支不是 M4 的承接额，M4 的额度口径尚未定。",
-  "ceiling_note": "待所有者裁决：M4 的额度上限。",
-  "opening_carried_note": "待所有者裁决：M4 是否承接任何既有额度。",
-  "opening_spent_note": "待所有者裁决：M4 开工前的已支基线。",
-  "available_note": "待所有者裁决：可用额度（= 上限 − 承接 − 已支，口径随上限一并定）。",
+  "owner_decision_basis": "所有者 2026-12-09 批准 M4 开工（段 0 不消耗额度），并于同日裁决：**M4 单独分配 1,000,000 token 上限**（不沿用 M3 的余额——M3 台账已超支 970,356 token），**发布与撤回都要人批准**（后者是因为“正在使用的经验被无端撤回会有问题”）。",
+  "ceiling_total_tokens": 1000000,
+  "opening_carried_tokens": 0,
+  "opening_spent_tokens": 0,
+  "available_tokens": 1000000,
+  "pending_note": "四项总量已由所有者 2026-12-09 裁决填定：上限 1,000,000 token、承接 0（单独分配，不承接 M3 的超支）、开工前已支 0、可用 1,000,000。**M3 的 970,356 token 超支不计入 M4**，两本台账各自独立。",
+  "ceiling_note": "所有者裁决：M4 单独分配上限 1,000,000 token。",
+  "opening_carried_note": "所有者裁决：单独分配，承接 0 token（不承接 M3 的超支余额）。",
+  "opening_spent_note": "开工前已支 0 token：段 0 不消耗额度，M4 台账从零起算。",
+  "available_note": "可用 1,000,000 token（= 上限 1,000,000 − 承接 0 − 已支 0）。",
   "aggregation_note": "entries 只追加，不改写既有条目；总量以 entries 的 tokens 逐条累加为准。记录路径使用不可变序号，不用会被覆盖的同名文件。",
   "budget_plan": {
-    "note": "以下为按 M4 评测协议候选口径的预算测算，供所有者裁决上限时参考；它只是事前估算，实际花费一律以 entries 逐条累加为准。",
+    "note": "预算测算（事前估算），实际花费一律以 entries 逐条累加为准。上限已由所有者裁定为 1,000,000 token，测算值 321,000 token 与上限之间的差额为可支配余量。",
     "case_count": 4,
     "contrast_objects": 2,
     "stages": 2,
@@ -25,19 +25,20 @@
     "estimated_formal_tokens": 154000,
     "estimated_supervision_tokens": 167000,
     "estimated_total": 321000,
-    "reserve": 0,
+    "reserve": 679000,
     "estimate_basis": "M2 第二轮 12 次正式运行 184631 token（均值约 15400/次）、M2 第二轮 12 次监督会话 200234 token（均值约 16700/次）；M4 的正式运行与监督会话量级与之相当。",
     "independent_review_estimate_tokens": 0,
     "independent_review_estimate_note": "本轮四例的独立判定全部为机器判定（token_budget 0），不额外消耗模型额度；判据检查器一律 PYTHONDONTWRITEBYTECODE=1，不在被测工作区留痕迹。",
     "contingency": "若额度允许，只对关键案例（M4-K02 撤回、M4-K04 复用收益）补 N=2，不整体翻倍；补跑按实际条数逐条追加台账。",
-    "note_on_reserve": "reserve 记 0：上限尚未获批，此处不填任何余量数字，避免看起来像已定的额度。上限获批时由所有者同时定下余量。"
+    "note_on_reserve": "余量 679,000 token（= 已批上限 1,000,000 − 预算测算 321,000）：用于补 N=2、缺陷重跑与登记余量。本项是按已批上限与测算之差算出的**可支配额度**，不是另一次裁决；口径随测算变化而变化。",
+    "ceiling_approved_tokens": 1000000
   },
   "entries": [],
   "entries_note": "段 0 不消耗额度，故本表为空。正式批次的每一次真实模型调用逐条追加，包括监督会话与缺陷运行（缺陷运行记 0 token 但留档，不覆盖既有条目）。",
   "pending_questions_for_owner": [
-    "M4 的额度上限是多少 token。",
-    "M4 是否承接任何既有额度，还是从零起算。",
-    "M4 评测阈值是否照协议候选稿执行（墙钟或人工负担下降 ≥ 20%，复用侧花费 ≤ 对照侧的 1.2 倍）。",
-    "发布经验是否要人批准（建议发布要人批准、撤回不要；该裁决影响段 2，不影响段 0）。"
-  ]
+    "发布与撤回都要人批准：M4 的评测里，发布与撤回必须由人（所有者或其指定的人）在人批准入口执行并留档（批准人、批准时间、依据），授权执行 Agent 不得自行批准——这一条已落到 M4-EVAL-PROTOCOL 与 M4-TASK-CARDS（发布卡与撤回卡）。",
+    "M4 评测阈值照协议候选稿执行（复用收益下降 ≥ 20%、复用侧花费 ≤ 对照侧 1.2 倍）——所有者对“阈值与额度”一项的答复只改动了额度数字，阈值按协议候选值执行，如与本意不符请纠正。"
+  ],
+  "revision": "0.2",
+  "revision_note": "0.2（2026-12-09，所有者裁决后）：四项总量按裁决填定（上限 1,000,000／承接 0／已支 0／可用 1,000,000），余量按已批上限与测算之差记 679,000；待决问题改为“发布与撤回都要人批准”的落地要求与阈值口径确认。0.1 为段 0 交付的候选版（四项为 null、注明待裁决）。"
 }
