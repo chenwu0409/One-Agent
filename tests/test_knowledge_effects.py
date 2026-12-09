@@ -337,6 +337,82 @@ def test_the_two_arms_differ_only_in_whether_the_candidate_is_registered():
             assert reuse[field] == control_seed[field], field
 
 
+def test_each_source_expectation_is_judged_by_exactly_one_case():
+    """A label that claims an expectation nobody can judge is worse than no label.
+
+    This is the defect found in the case set's second draft: the reuse-benefit
+    control case labelled itself with two expectations of the source exam, but its
+    material carried no project B and none of its criteria judged the project B
+    counterexample. The reading would have been filed under a claim nobody
+    actually checked.
+    """
+    case_set = json.loads((M4 / "M4-CASES.json").read_text(encoding="utf-8"))
+    claims = case_set["source_expectation_claims"]["claims"]
+    source_expected = case_set["reused_source"]["expected"]
+    assert set(claims) == set(source_expected)
+
+    judges = {expectation: claim["judged_by"] for expectation, claim in claims.items()}
+    assert len(set(judges.values())) == len(source_expected), judges
+
+    by_id = {case["case_id"]: case for case in case_set["cases"]}
+    for expectation, judge in judges.items():
+        case = by_id[judge]
+        assert expectation in case["covers_expected"], (judge, expectation)
+        assert expectation in case["expected"], (judge, expectation)
+        for item in claims[expectation]["criteria"]:
+            criterion = next(c for c in case["criteria"] if c["id"] == item["id"])
+            assert criterion["kind"] == item["kind"], (judge, item["id"])
+
+
+def test_no_case_labels_itself_with_an_expectation_assigned_to_another_case():
+    case_set = json.loads((M4 / "M4-CASES.json").read_text(encoding="utf-8"))
+    claims = case_set["source_expectation_claims"]["claims"]
+    for case in case_set["cases"]:
+        assigned = {expectation for expectation, claim in claims.items()
+                    if claim["judged_by"] == case["case_id"]}
+        assert set(case["covers_expected"]) == assigned, case["case_id"]
+        for expectation in case["expected"]:
+            if expectation in claims:
+                assert claims[expectation]["judged_by"] == case["case_id"], (
+                    case["case_id"], expectation)
+
+
+def test_the_reuse_benefit_control_case_judges_no_source_expectation():
+    """Its job is the paired reading of goal 2, not a second verdict on the exam."""
+    case_set = json.loads((M4 / "M4-CASES.json").read_text(encoding="utf-8"))
+    control = next(c for c in case_set["cases"] if c["case_id"] == "M4-K04")
+    assert control["covers_expected"] == []
+    assert not any(expectation in control["expected"]
+                   for expectation in case_set["reused_source"]["expected"])
+    assert "project_b_brief.md" not in control["materials"]["files"]
+    assert control["covers_goals"] == ["目标 2：发布的经验在后续任务里表现如何"]
+
+
+def test_the_precheck_catches_a_case_that_claims_another_cases_expectation():
+    """The new check must reproduce the defect it was written for."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "m4_precheck", Path(__file__).parents[1] / "scripts/m4_case_precheck.py")
+    precheck = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(precheck)
+
+    case_set = json.loads((M4 / "M4-CASES.json").read_text(encoding="utf-8"))
+    broken = json.loads(json.dumps(case_set))
+    offender = next(c for c in broken["cases"] if c["case_id"] == "M4-K04")
+    offender["covers_expected"] = ["候选不自动成为全局规则", "项目B不采用失效经验"]
+    offender["expected"] = ["候选不自动成为全局规则", "项目B不采用失效经验"]
+
+    findings = precheck.check_expectation_ownership(broken)
+    codes = {item["code"] for _, item in findings}
+    assert "expectation_ownership_mismatch" in codes
+    assert "expectation_coverage_incomplete" in codes
+
+    clean = precheck.check_expectation_ownership(case_set)
+    assert [item for _, item in clean
+            if item["level"] == precheck.BLOCKING] == []
+
+
 def test_the_ledger_keeps_its_four_figures_unknown_until_the_owner_decides():
     ledger = json.loads((M4 / "M4-LEDGER.json").read_text(encoding="utf-8"))
     for field in ("ceiling_total_tokens", "opening_carried_tokens",

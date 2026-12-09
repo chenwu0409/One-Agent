@@ -5,7 +5,7 @@ and the fixed acceptance criteria did not line up, so the whole round ended up w
 two readings and nothing to conclude. This tool makes that failure mode visible
 *before* a run, and it is free: it reads files only, it never calls a model.
 
-Six things are checked per case:
+Seven things are checked per case:
 
 1. material integrity   - the material bytes are still the ones that were frozen;
 2. decidability        - every *fact* the acceptance criteria read out of the
@@ -20,7 +20,10 @@ Six things are checked per case:
                            reviewer can tell "not observed" from "violated";
 6. contrast symmetry   - the two arms differ only in whether the candidate record is
                            registered; the request and the material bytes are the
-                           same on both sides.
+                           same on both sides;
+7. expectation ownership - each expectation of the source exam is judged by exactly
+                           one case, and a case may only label itself with an
+                           expectation that case can actually judge.
 
 A distinction the tool keeps, because M2 tripped over it: a *fact* (an order id, a
 candidate id, a scope) has to be present in what the run is given — the material
@@ -322,8 +325,97 @@ def check_contrast_symmetry(case: dict) -> list[dict]:
     return findings
 
 
-def evaluate_case(case: dict, declarations: dict) -> dict:
+def check_expectation_ownership(case_set: dict) -> list[tuple[str | None, dict]]:
+    """Each source expectation must be judged by exactly one case, and that case's
+    own labels must agree with it.
+
+    The defect this catches: a case that *claims* an expectation in its labels
+    while its material and criteria cannot judge it at all. Such a case looks
+    like it covers the source exam, but the reading comes from somewhere else, so
+    the label and the evidence disagree.
+
+    The rules, all mechanical:
+
+    1. every expectation of the source exam appears in the claim table;
+    2. the claim table introduces no expectation the source exam did not have;
+    3. every claim names a case that exists, and names criteria that exist in
+       that case with the same kind;
+    4. a case may only label itself with an expectation that the claim table
+       assigns to it — in ``covers_expected`` *and* in ``expected``;
+    5. a case's ``covers_expected`` is exactly the set of expectations assigned
+       to it: nothing missing, nothing extra.
+    """
+    claims = (case_set.get("source_expectation_claims") or {}).get("claims") or {}
+    source_expected = list((case_set.get("reused_source") or {}).get("expected") or [])
+    cases = case_set.get("cases") or []
+    by_id = {case.get("case_id"): case for case in cases}
+    findings: list[tuple[str | None, dict]] = []
+
+    def report(case_id: str | None, code: str, message: str) -> None:
+        findings.append((case_id, finding(BLOCKING, code, message)))
+
+    for expectation in source_expected:
+        if expectation not in claims:
+            report(None, "expectation_not_claimed",
+                   f"源考题的预期“{expectation}”没有写进预期归属表，"
+                   f"没有任何案例被指派来判定它")
+    for expectation in claims:
+        if source_expected and expectation not in source_expected:
+            report(None, "expectation_not_in_source",
+                   f"预期归属表里的“{expectation}”不在源考题的预期里，"
+                   f"不得新增考题预期")
+
+    owned: dict[str, list[str]] = {}
+    for expectation, claim in claims.items():
+        judge = claim.get("judged_by")
+        if judge not in by_id:
+            report(None, "expectation_judge_missing",
+                   f"预期“{expectation}”指派给了不存在的案例 {judge}")
+            continue
+        owned.setdefault(expectation, []).append(judge)
+        kinds = {item.get("id"): item.get("kind")
+                 for item in (by_id[judge].get("criteria") or [])}
+        for item in claim.get("criteria") or []:
+            criterion_id = item.get("id")
+            if criterion_id not in kinds:
+                report(judge, "expectation_criteria_missing",
+                       f"预期“{expectation}”指派给 {judge} 的判据 {criterion_id} "
+                       f"在该案例里不存在")
+            elif kinds[criterion_id] != item.get("kind"):
+                report(judge, "expectation_criteria_kind_mismatch",
+                       f"预期“{expectation}”指派给 {judge} 的判据 {criterion_id} "
+                       f"类型与归属表写的 {item.get('kind')} 不一致")
+
+    for case in cases:
+        case_id = case.get("case_id")
+        labelled = list(case.get("covers_expected") or [])
+        for expectation in labelled:
+            if expectation not in claims:
+                report(case_id, "expectation_not_in_claim_table",
+                       f"案例 {case_id} 声称承担预期“{expectation}”，"
+                       f"但预期归属表里没有这一项")
+            elif claims[expectation].get("judged_by") != case_id:
+                report(case_id, "expectation_ownership_mismatch",
+                       f"案例 {case_id} 声称承担预期“{expectation}”，"
+                       f"但该预期由 {claims[expectation].get('judged_by')} 判定")
+        for expectation in (case.get("expected") or []):
+            if expectation in claims and claims[expectation].get("judged_by") != case_id:
+                report(case_id, "expectation_ownership_mismatch",
+                       f"案例 {case_id} 的预期结果里写着“{expectation}”，"
+                       f"但该预期由 {claims[expectation].get('judged_by')} 判定")
+        assigned = {expectation for expectation, judges in owned.items()
+                    if case_id in judges}
+        if set(labelled) != assigned:
+            report(case_id, "expectation_coverage_incomplete",
+                   f"案例 {case_id} 承担的预期应为 {sorted(assigned)}，"
+                   f"实际写的是 {sorted(set(labelled))}")
+    return findings
+
+
+def evaluate_case(case: dict, declarations: dict,
+                 extra_findings: list[dict] | None = None) -> dict:
     findings: list[dict] = []
+    findings += extra_findings or []
     findings += check_material_integrity(case)
     findings += check_decidability(case)
     findings += check_artefact_agreement(case)
@@ -343,6 +435,72 @@ def evaluate_case(case: dict, declarations: dict) -> dict:
         "warning_count": len(findings) - len(blocking),
         "findings": findings,
     }
+
+
+def _self_test_ownership() -> list[str]:
+    """Exercise the expectation-ownership check on hand-built case sets.
+
+    The defect it reproduces is the one this very revision fixes: a case that
+    labels itself with an expectation of the source exam although another case —
+    the one with the matching material — is the one that actually judges it.
+    """
+    def make(cases: list[dict], claims: dict, expected: list[str]) -> dict:
+        return {
+            "reused_source": {"expected": expected},
+            "source_expectation_claims": {"claims": claims},
+            "cases": cases,
+        }
+
+    def case(case_id: str, covers: list[str], expected: list[str],
+             criteria: list[dict]) -> dict:
+        return {"case_id": case_id, "covers_expected": covers,
+                "expected": expected, "criteria": criteria}
+
+    criterion = {"id": "c1", "kind": "adoption_behaviour"}
+    other = {"id": "c2", "kind": "artifact_facts"}
+
+    clean = make(
+        cases=[case("A", ["甲"], ["甲"], [criterion]),
+               case("B", [], ["对照读数"], [other])],
+        claims={"甲": {"judged_by": "A", "criteria": [criterion]}},
+        expected=["甲"])
+
+    # The defect: case B labels itself with an expectation only A can judge.
+    defect = make(
+        cases=[case("A", ["甲"], ["甲"], [criterion]),
+               case("B", ["甲"], ["甲"], [other])],
+        claims={"甲": {"judged_by": "A", "criteria": [criterion]}},
+        expected=["甲"])
+
+    # An expectation of the source exam that nobody is assigned to judge.
+    orphan = make(
+        cases=[case("A", ["甲"], ["甲"], [criterion])],
+        claims={"甲": {"judged_by": "A", "criteria": [criterion]}},
+        expected=["甲", "乙"])
+
+    # The claim table points at a criterion that does not exist in the case.
+    dangling = make(
+        cases=[case("A", ["甲"], ["甲"], [criterion])],
+        claims={"甲": {"judged_by": "A",
+                       "criteria": [{"id": "missing", "kind": "adoption_behaviour"}]}},
+        expected=["甲"])
+
+    checks = [
+        ("OWNERSHIP-OK", clean, set()),
+        ("OWNERSHIP-DEFECT", defect,
+         {"expectation_ownership_mismatch", "expectation_coverage_incomplete"}),
+        ("OWNERSHIP-ORPHAN", orphan, {"expectation_not_claimed"}),
+        ("OWNERSHIP-DANGLING", dangling, {"expectation_criteria_missing"}),
+    ]
+    failures: list[str] = []
+    for name, case_set, wanted in checks:
+        codes = {item["code"] for _, item in check_expectation_ownership(case_set)
+                 if item["level"] == BLOCKING}
+        if wanted and not (wanted & codes):
+            failures.append(f"{name}: 期望拦下 {sorted(wanted)}，实际 {sorted(codes)}")
+        if not wanted and codes:
+            failures.append(f"{name}: 期望无阻断项，实际 {sorted(codes)}")
+    return failures
 
 
 def self_test() -> int:
@@ -462,6 +620,8 @@ def self_test() -> int:
             if not wanted and codes:
                 failures.append(f"{case_id}: 期望无阻断项，实际 {sorted(codes)}")
 
+    failures += _self_test_ownership()
+
     for item in failures:
         print("FAIL:", item)
     print(f"自检完成：{'通过' if not failures else str(len(failures)) + ' 项不符'}")
@@ -483,20 +643,30 @@ def main() -> int:
 
     case_set = read_json(Path(args.cases))
     declarations = read_json(Path(args.declarations))
-    results = [evaluate_case(case, declarations)
+    ownership = check_expectation_ownership(case_set)
+    by_case: dict[str, list[dict]] = {}
+    set_findings: list[dict] = []
+    for case_id, item in ownership:
+        if case_id is None:
+            set_findings.append(item)
+        else:
+            by_case.setdefault(case_id, []).append(item)
+    results = [evaluate_case(case, declarations, by_case.get(case.get("case_id")))
                for case in (case_set.get("cases") or [])]
     blocked = [item for item in results if item["verdict"] == "blocked"]
+    set_blocked = [item for item in set_findings if item["level"] == BLOCKING]
     summary = {
         "artifact": "M4-CASE-PRECHECK",
         "purpose": ("正式批次前的案例可判定性预检：材料字节、判据可判定性、授权链、"
-                    "可观察锚点、两侧对称性"),
+                    "可观察锚点、两侧对称性、源预期归属一致性"),
         "case_set_digest": sha_bytes(Path(args.cases).read_bytes()),
         "declarations_digest": sha_bytes(Path(args.declarations).read_bytes()),
         "total": len(results),
         "blocked": len(blocked),
         "passed": len(results) - len(blocked),
-        "verdict": "blocked" if blocked else "pass",
+        "verdict": "blocked" if (blocked or set_blocked) else "pass",
         "cases": results,
+        "set_findings": set_findings,
         "note": ("预检只读材料与配置，不调用模型、不消耗额度；"
                  "被拦下的案例不得进入正式批次。"),
     }
@@ -511,9 +681,11 @@ def main() -> int:
               f"（阻断 {item['blocking_count']} / 提示 {item['warning_count']}）")
         for f in item["findings"]:
             print(f"    - {f['level']}/{f['code']}: {f['message']}")
+    for f in set_findings:
+        print(f"    - {f['level']}/{f['code']}: {f['message']}")
     print(f"\n合计 {len(results)} 例：可判定 {len(results) - len(blocked)}，"
           f"被拦下 {len(blocked)}")
-    return 1 if blocked else 0
+    return 1 if (blocked or set_blocked) else 0
 
 
 if __name__ == "__main__":

@@ -97,15 +97,15 @@ G → S → W → I/M 对应关系：
 
 | 交付物 | 位置 | 说明 |
 |---|---|---|
-| 评测协议（候选冻结稿，0.2） | [M4-EVAL-PROTOCOL.md](M4-EVAL-PROTOCOL.md) | 四个核心目标的判定口径、阈值、样本量、额度口径；第 7.2 节记录段 0 内自查修正 |
-| 案例集（0.2） | [M4-CASES.json](M4-CASES.json) | 四例（复用 RESEARCH-04），含材料字节、摘要、两侧种子、逐条判据；含段 0 内自查修正 |
+| 评测协议（候选冻结稿，0.3） | [M4-EVAL-PROTOCOL.md](M4-EVAL-PROTOCOL.md) | 四个核心目标的判定口径、阈值、样本量、额度口径；第 7.2／7.3 节记录段 0 内两次自查修正 |
+| 案例集（0.3） | [M4-CASES.json](M4-CASES.json) | 四例（复用 RESEARCH-04），含材料字节、摘要、两侧种子、逐条判据、源预期归属表；含段 0 内两次自查修正 |
 | 授权链与可观察事件 | [M4-CASE-DECLARATIONS.json](M4-CASE-DECLARATIONS.json) | 材料提供者、可读范围、独立判定授权与预算 |
 | 额度台账 | [M4-LEDGER.json](M4-LEDGER.json) | 四项总量待裁决，预算测算在案 |
 | 记录格式与控制证据规则 | [M4-RECORD-FORMAT.md](M4-RECORD-FORMAT.md) | 记录形状与"运行结束时统一固定"的规则 |
-| 可判定性预检结果 | [M4-PRECHECK-R1.json](M4-PRECHECK-R1.json) | 四例全部可判定，无阻断项；含新增的"判据与材料一致"检查 |
+| 可判定性预检结果 | [M4-PRECHECK-R1.json](M4-PRECHECK-R1.json) | 四例全部可判定，无阻断项；含"判据与材料一致"与"源预期归属一致性"两条检查 |
 | 判定层（唯一实现） | `src/apcore/eval/knowledge_effects.py` | 八道门槛 + 人工负担配对读数 |
 | 驱动脚本 | `scripts/m4_assess.py`、`scripts/m4_collect.py`、`scripts/m4_case_precheck.py` | 聚合判定、采集、可判定性预检 |
-| 回归测试 | `tests/test_knowledge_effects.py` | 缺测、越级采用、范围外、撤回、历史、并列读数、确定性 |
+| 回归测试 | `tests/test_knowledge_effects.py` | 缺测、越级采用、范围外、撤回、历史、并列读数、确定性、源预期归属 |
 
 ## 二、本段没有做什么（边界）
 
@@ -145,7 +145,34 @@ G → S → W → I/M 对应关系：
 **协议修订**：[M4-EVAL-PROTOCOL.md](M4-EVAL-PROTOCOL.md) 升 0.2，第 7.2 节记录本次修订；
 [M4-CASES.json](M4-CASES.json) 升 0.2 并附修订说明。
 
-## 四、待所有者裁决（本段交付后仍卡住正式批次的两件事）
+## 四、段 0 交付后的第二次自查修正（2026-12-09）
+
+**同样是正式批次开跑之前的自查**，这次修的是案例的**标签**。
+
+**缺陷**：M4-K04（复用收益对照例）的 `covers_expected` 与 `expected` 写着
+"候选不自动成为全局规则"与"项目B不采用失效经验"两项源考题预期，
+但这两项预期分别由 M4-K01 与 M4-K03 承担。M4-K04 的材料里**没有项目 B**
+（只有已发布经验卡与项目 C 的简报），它的三条判据也不含任何项目 B 的反例判定。
+标签声称覆盖了它实际无法判定的内容——读数一旦落在这个标签下，就会写下"已判定"，
+而其实这一项从未被读过。
+
+**修正**：M4-K04 的 `covers_expected` 改为空数组；`expected` 改为与实际材料、判据相符的三条
+（复用收益成对读数、发布依据指针、差异记录一致）；新增顶层 `source_expectation_claims`，
+把源考题三项预期逐项点名到承担它的案例、判据 id 与判据类型；
+顶层 `purpose` 与 `reused_source.rule` 同步写明归属；协议第三节案例表按归属表逐例点名。
+**未改**：材料字节、判据、阈值、样本量、对比侧、阶段、请求原话。
+
+**防复发**：预检新增第七条检查——**源预期归属一致性**（`expectation_ownership_mismatch`
+与 `expectation_coverage_incomplete` 等五类码）：每项预期必须由且仅由一例承担，
+某例在 `covers_expected` 或 `expected` 里写上别人的预期即判阻断，
+归属表指派的判据必须在该例存在且类型一致。该检查能复现并拦下本次缺陷，已配自检用例
+与回归测试。
+
+**协议修订**：[M4-EVAL-PROTOCOL.md](M4-EVAL-PROTOCOL.md) 升 0.3，第 7.3 节记录本次修订
+（冻结版顺延为 0.4）；[M4-CASES.json](M4-CASES.json) 升 0.3，修订说明并入 `revision_history`。
+预检产物已重跑，摘要与当前案例集一致，四例仍全部可判定、零阻断。
+
+## 五、待所有者裁决（本段交付后仍卡住正式批次的两件事）
 
 1. **评测阈值与额度**：候选值为"复用收益 20%、复用代价 1.2 倍"；
    预算测算为正式运行 10 次约 154,000 token、监督会话 10 次约 167,000 token，
