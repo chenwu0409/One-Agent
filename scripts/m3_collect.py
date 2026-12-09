@@ -82,6 +82,12 @@ def collect(runs_dir: Path) -> list[RunRecord]:
     return records
 
 
+def record_file_name(record: RunRecord) -> str:
+    """One file per record, named after the case and the contrast object."""
+    suffix = f"-r{record.repeat}" if record.repeat != 1 else ""
+    return f"{record.case_id}-{record.contrast}{suffix}.json"
+
+
 def self_test() -> int:
     """Check the collector's two refusals: no stage, and a malformed run."""
     failures: list[str] = []
@@ -148,6 +154,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="M3 采集器：把跑完的运行固定成记录（不消耗额度）")
     parser.add_argument("--runs", default="")
     parser.add_argument("--out", default="")
+    parser.add_argument("--out-dir", default="",
+                        help="把每条记录写成单独一个文件（聚合脚本按目录读）")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
 
@@ -164,6 +172,13 @@ def main() -> int:
         # write_bytes, not write_text: on Windows write_text rewrites "\n" as
         # "\r\n", and the artifact's digest has to be reproducible on any machine.
         out.write_bytes(text.encode("utf-8"))
+    if args.out_dir:
+        directory = Path(args.out_dir)
+        directory.mkdir(parents=True, exist_ok=True)
+        for record in records:
+            body = json.dumps(record.model_dump(mode="json"), ensure_ascii=False,
+                              indent=2, sort_keys=True) + "\n"
+            (directory / record_file_name(record)).write_bytes(body.encode("utf-8"))
     print(f"已固定 {len(records)} 条运行记录", file=sys.stderr)
     return 0
 

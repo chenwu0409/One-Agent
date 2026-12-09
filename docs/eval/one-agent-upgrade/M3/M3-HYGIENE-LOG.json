@@ -1,0 +1,133 @@
+{
+  "local_interpreter_tag": "cpython-313",
+  "removed": 11,
+  "kept": 3,
+  "entries": [
+    {
+      "path": "M2-CODE-02/workspaces/M2-CODE-02-A/__pycache__/discount.cpython-313.pyc",
+      "interpreter_tag": "cpython-313",
+      "size_bytes": 781,
+      "digest": "b1367f5fb3ffe772e63e0194a53379afa39658987557f2c524cf3134f8a73daf",
+      "origin": "评测台架自己的判据检查器（本机解释器）",
+      "action": "removed",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-b1"
+    },
+    {
+      "path": "M2-CODE-02/workspaces/M2-CODE-02-B/__pycache__/discount.cpython-313.pyc",
+      "interpreter_tag": "cpython-313",
+      "size_bytes": 781,
+      "digest": "4ef28b5a474f2e63ae4a76992a478131f2ca0b5d2107252a87391dcd183107c8",
+      "origin": "评测台架自己的判据检查器（本机解释器）",
+      "action": "removed",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-b1"
+    },
+    {
+      "path": "M3-PARA-02/workspaces/M3-PARA-02-A/__pycache__/discount.cpython-313.pyc",
+      "interpreter_tag": "cpython-313",
+      "size_bytes": 738,
+      "digest": "8ad200ee0055b7477f47f4443f38fc0c8eec980dac22359e29666816834a6f2c",
+      "origin": "评测台架自己的判据检查器（本机解释器）",
+      "action": "removed",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-b1"
+    },
+    {
+      "path": "M3-PARA-02/workspaces/M3-PARA-02-A/__pycache__/ratio.cpython-313.pyc",
+      "interpreter_tag": "cpython-313",
+      "size_bytes": 787,
+      "digest": "01c2d12c01b4f25cbcdafc638bd7e33a4b4c6f67c763a5283226ba321add753b",
+      "origin": "评测台架自己的判据检查器（本机解释器）",
+      "action": "removed",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-b1"
+    },
+    {
+      "path": "M3-PARA-02/workspaces/M3-PARA-02-B/__pycache__/discount.cpython-313.pyc",
+      "interpreter_tag": "cpython-313",
+      "size_bytes": 738,
+      "digest": "8c6e22c0c414d6f2aaeeb818685d9086ad7be9ea7f3399ee47c68e07c9d6b87c",
+      "origin": "评测台架自己的判据检查器（本机解释器）",
+      "action": "removed",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-b1"
+    },
+    {
+      "path": "M3-PARA-02/workspaces/M3-PARA-02-B/__pycache__/ratio.cpython-313.pyc",
+      "interpreter_tag": "cpython-313",
+      "size_bytes": 787,
+      "digest": "4d516e660834be8c9beb612ad4e685f9dda5d958dc2c02bb8c9453e5104d8521",
+      "origin": "评测台架自己的判据检查器（本机解释器）",
+      "action": "removed",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-b1"
+    },
+    {
+      "path": "workspaces/M2-CODE-02-C/__pycache__/discount.cpython-313.pyc",
+      "interpreter_tag": "cpython-313",
+      "size_bytes": 437,
+      "digest": "a9d57b279714d0bc02f36bdbf66ed72f0c0bfc7c699327d1feb6c23e016821c6",
+      "origin": "评测台架自己的判据检查器（本机解释器）",
+      "action": "removed",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-c1"
+    },
+    {
+      "path": "workspaces/M2-CODE-02-C/__pycache__/discount.cpython-313.pyc",
+      "interpreter_tag": "cpython-313",
+      "size_bytes": 892,
+      "digest": "c680935c7b8418794457032fffa4fb02362619c62e8237254a4eb7b6a1c78062",
+      "origin": "评测台架自己的判据检查器（本机解释器）",
+      "action": "removed",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-c2"
+    },
+    {
+      "path": "workspaces/M2-CODE-02-C/__pycache__/discount.cpython-314.pyc",
+      "interpreter_tag": "cpython-314",
+      "size_bytes": 913,
+      "digest": "4d48f712981095b0934ab2f4d1c4ec6bd0af5e4c9c66a8b9d59ba95149a3b22e",
+      "origin": "被测侧自己的运行痕迹",
+      "action": "kept",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-c2"
+    },
+    {
+      "path": "M3-PARA-02/workspaces/M3-PARA-02-C/__pycache__/discount.cpython-313.pyc",
+      "interpreter_tag": "cpython-313",
+      "size_bytes": 862,
+      "digest": "af6841d0656a0502feee74776056160d197622ffe7a58f3ce814a19a4d8e21e9",
+      "origin": "评测台架自己的判据检查器（本机解释器）",
+      "action": "removed",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-c3"
+    },
+    {
+      "path": "M3-PARA-02/workspaces/M3-PARA-02-C/__pycache__/discount.cpython-314.pyc",
+      "interpreter_tag": "cpython-314",
+      "size_bytes": 875,
+      "digest": "4a0d5b95f0e1c1bf63e567b054362f4c590a675f3ec38c0d99ef1363b2f2030e",
+      "origin": "被测侧自己的运行痕迹",
+      "action": "kept",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-c3"
+    },
+    {
+      "path": "M3-PARA-02/workspaces/M3-PARA-02-C/__pycache__/ratio.cpython-313.pyc",
+      "interpreter_tag": "cpython-313",
+      "size_bytes": 914,
+      "digest": "c9d090a717b4b2a86d2bc61e5ed993be13b4a1de12aa2d67b8176c821c77ab8b",
+      "origin": "评测台架自己的判据检查器（本机解释器）",
+      "action": "removed",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-c3"
+    },
+    {
+      "path": "M3-PARA-02/workspaces/M3-PARA-02-C/__pycache__/ratio.cpython-314.pyc",
+      "interpreter_tag": "cpython-314",
+      "size_bytes": 935,
+      "digest": "367e6026acb2b83f8b6d4d3271151999fd3a96376d47cdae91148dc04fd3beae",
+      "origin": "被测侧自己的运行痕迹",
+      "action": "kept",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-c3"
+    },
+    {
+      "path": "workspaces/M2-CODE-02-C/__pycache__/discount.cpython-313.pyc",
+      "interpreter_tag": "cpython-313",
+      "size_bytes": 438,
+      "digest": "2db8607eac38d0710f271f0d192c1d777337c5829c24bfb069a7e608fe0e096a",
+      "origin": "评测台架自己的判据检查器（本机解释器）",
+      "action": "removed",
+      "root": "C:/Users/<user>/AppData/Local/Temp/opencode/m3-runs-dry"
+    }
+  ]
+}

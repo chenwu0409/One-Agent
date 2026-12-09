@@ -543,3 +543,66 @@ Schema 与提示里；非法规则名的诊断确实指向第 2 步的 `literal_
 **同步**：[规划契约](../../../contracts/planning.md) 升 v14、
 [并行契约](../../../contracts/parallel-execution.md) 升 v1.3（第八节）、
 [顶层规约](../../../../DEVELOPMENT.md) 第 2.4 节记 DEV-ROOT 1.41。
+
+## 段 3 暴露的第三个产品缺陷：判定层的两份读数标签互换（2026-12-09）
+
+**缺陷**：段 3 正式批次跑完、聚合判定时发现，判定层 `src/apcore/eval/collaboration_effects.py`
+的 `assess()` **把两份读数的标签装反了**：名为 `all_cases` 的读数里装的是"剔掉指定案例之后"的
+读数，名为 `excluding_named_case` 的读数里装的是"全部案例"的读数。
+
+**为什么必须修**：冻结协议第 7.1 节要求**多读数并列**——同一个批次要同时给出"全部样本"和
+"剔除不可判样本"两种分母的读数。标签一互换，输出的两份读数说的正好是反的：
+看 `all_cases` 会拿到剔除后的数字，看 `excluding_named_case` 会拿到全量数字。
+这不是数值算错，是**读数的含义与它的名字相反**，下游任何据此做的判断都会读反。
+
+**修复**：按"名字要说明各自装的是什么"改正——`all_cases` 装全部案例，
+`excluding_named_case` 装剔掉指定案例之后的读数。只改标签与对应取值，
+**阈值、聚合口径、判据、材料、案例集、冻结协议一概不动**。
+
+**验证**：`tests/test_collaboration_effects.py` 的多读数回归改为断言
+"`all_cases` 的案例数等于全部、排除清单为空；`excluding_named_case` 的案例数等于剔除后的、
+排除清单等于那个案例"，并补一句注释说明名字的约定。
+
+**边界**：不改任何门槛的实现，不改缺测记未知的口径，不改记录格式与控制证据规则。
+
+**同步**：[M3/M3-PLAN.md](M3-PLAN.md) 第 26.4 项、
+[顶层规约](../../../../DEVELOPMENT.md) 第 2.4 节记 DEV-ROOT 1.42。
+
+## 段 3 收口登记（2026-12-09）
+
+**批次范围**：7 个案例 × 3 个对比对象 ＝ 21 条正式运行记录，逐条留档在
+[M3-RECORDS-R1/](M3-RECORDS-R1/)；判定读数三份（全部 7 例 / 剔除 1 例 / 剔除 3 例）见
+[M3-ASSESSMENT-R1.json](M3-ASSESSMENT-R1.json)、[R2](M3-ASSESSMENT-R2.json)、
+[R3](M3-ASSESSMENT-R3.json)。
+
+**正式读数的选取**：本产品侧用 b1 批次（除 `M3-PARA-01`）＋ b2 批次（`M3-PARA-01` 整例重跑）；
+官方侧用 c2 批次（`M2-CODE-02`）＋ c3 批次（其余六例）。
+b1 中 `M3-PARA-01` 的那一次（串行侧被授权额度用尽挡在动手之前）**留档但不覆盖**。
+
+**两处测量污染已修正并复现验证**：判据检查器在产物旁写的字节码缓存属台架痕迹
+（11 个 `cpython-313` 已清除，官方自己的 3 个 `cpython-314` 保留并披露）；
+研究案例的核对时间由占位 `0` 改为 `null`。修正与披露见
+[M3-MEASUREMENT-CORRECTIONS.md](M3-MEASUREMENT-CORRECTIONS.md)，
+逐文件处理记录见 [M3-HYGIENE-LOG.json](M3-HYGIENE-LOG.json)，
+重判说明见 [M3-REJUDGE-NOTES.json](M3-REJUDGE-NOTES.json)。**重判不重跑、不重抽样。**
+
+**MAEF release 公开命令的本机真实调用记录**已补齐：
+[M3-MAEF-RELEASE-PROBE.json](M3-MAEF-RELEASE-PROBE.json)——
+`help` 退出 0；`status`／`budget-status` 对不存在的运行退出 1（`NOT_FOUND`）；
+`report` 对不存在的 spec 退出 3（`invalid_spec`）；发行包文件未改动（`release_files_unchanged: true`）；
+未启动真实轮次（`real_round_started: false`）。
+
+**本轮结论**：三方对比表见 [M3-THREE-WAY-COMPARISON.md](M3-THREE-WAY-COMPARISON.md)，
+一页迁移结论见 [M3-MIGRATION-CONCLUSION.md](M3-MIGRATION-CONCLUSION.md)。
+简述：**不迁移到官方 OpenCode**（没有证据说官方更好，且官方无对等控制面、本产品墙钟约为官方 5%）；
+**并行当前默认不启用、机制与控制面保留**（收益未达冻结的 20% 门槛，
+但质量不降、花费 0.9997–1.0007 倍、42 个复核点全部观察到）；
+**MAEF 保留现状继续使用**。
+
+**花费**：台账追加 19 条，合计 1,987,667 token，累计 2,640,928 token，
+相对 190 万上限**超支 970,356**（几乎全在官方侧，最大单笔 `M2-DATA-01-C` 的 1,246,814）。
+所有者 2026-12-09 裁决：**超支不阻断收口，结论已明确不重跑**。明细见 [M3-LEDGER.json](M3-LEDGER.json)。
+
+**未覆盖部分（如实登记）**：厂商托管的云 Agent 平台（需所有者另给账号与调用方式）；
+Deep Agents（按裁决不纳入）；M2 故障门槛（按裁决保持未知）；
+人类第三方独立审核（仍未发生）；人工核对时间由授权执行 Agent 计时而非自然人计时。

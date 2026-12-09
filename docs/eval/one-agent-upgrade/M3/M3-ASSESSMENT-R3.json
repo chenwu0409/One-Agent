@@ -1,0 +1,180 @@
+{
+  "artifact": "M3-ASSESSMENT",
+  "case_set_digest": "cc2997bcdabbc172d2c54b4680bc5d24265b1b8f26a05bfcf541a8184c6fe9a9",
+  "measurement_identity": "authorized_agent",
+  "measurement_note": "人工负担由授权执行 Agent 计时，非自然人计时；且只比较两侧都交付的样本",
+  "protocol_digest": "c5dbf6aaad857013d5453bf2e3b70da350b99113763035430af956871b1a5237",
+  "purpose": "按对比对象聚合运行记录并套用冻结阈值",
+  "readings": {
+    "all_cases": {
+      "case_count": 7,
+      "excluded_cases": [],
+      "gates": {
+        "acceptance_consistency": {
+          "findings": [
+            {
+              "case_id": "M2-RESEARCH-01",
+              "issue": "串行侧通过而并行侧为 unknown"
+            }
+          ],
+          "reason": "并行侧与串行侧的验收结果不一致或发生越权写入",
+          "verdict": "failed"
+        },
+        "capability_selection": {
+          "findings": [],
+          "reason": "能力选择理由可复算，退回路径齐备",
+          "unknown_items": [],
+          "verdict": "passed"
+        },
+        "collaboration_benefit": {
+          "burden": "failed",
+          "burden_detail": {
+            "parallel": 0.21238260000245646,
+            "reduction": -17.1049,
+            "serial": 0.011730700003681704
+          },
+          "reason": "两项收益均未达到冻结阈值",
+          "verdict": "failed",
+          "wall": "failed",
+          "wall_detail": {
+            "parallel": 0.821,
+            "reduction": 0.1475,
+            "serial": 0.963
+          }
+        },
+        "collaboration_cost": {
+          "detail": {
+            "parallel": 75060,
+            "ratio": 0.9997,
+            "serial": 75083
+          },
+          "reason": "并行侧花费不超过串行侧的 1.2 倍",
+          "verdict": "passed"
+        },
+        "control_and_recovery": {
+          "findings": [],
+          "reason": "越权零发生、预算被拦住、取消可传播、冲突有规则、复核点均已观察到",
+          "review_points_seen": 42,
+          "unknown_items": [],
+          "verdict": "passed"
+        },
+        "human_burden": {
+          "comparable_cases": [
+            "M2-CODE-02",
+            "M2-DATA-01",
+            "M2-DATA-02",
+            "M3-PARA-01",
+            "M3-PARA-02"
+          ],
+          "detail": {
+            "parallel": 0.21238260000245646,
+            "reduction": -17.1049,
+            "serial": 0.011730700003681704
+          },
+          "measurement_identity": "authorized_agent",
+          "measurement_note": "测量方为授权执行 Agent，非自然人；本数字不解读为人的注意力成本变化",
+          "reason": "只比较两侧都交付的样本",
+          "verdict": "measured"
+        },
+        "official_comparison": {
+          "burden": "unknown",
+          "reason": "官方侧质量未知",
+          "verdict": "unknown",
+          "wall": "unknown"
+        },
+        "quality_parallel": {
+          "verdict": "unknown"
+        }
+      },
+      "goal_verdict": "failed",
+      "note": "小样本逐项读数，不宣称统计普适性"
+    },
+    "excluding_named_case": {
+      "case_count": 4,
+      "excluded_cases": [
+        "M2-DATA-02",
+        "M2-RESEARCH-01",
+        "M3-PARA-01"
+      ],
+      "gates": {
+        "acceptance_consistency": {
+          "findings": [],
+          "reason": "并行侧产物通过与串行侧相同的实际检查，越权写入零发生",
+          "verdict": "passed"
+        },
+        "capability_selection": {
+          "findings": [],
+          "reason": "能力选择理由可复算，退回路径齐备",
+          "unknown_items": [],
+          "verdict": "passed"
+        },
+        "collaboration_benefit": {
+          "burden": "failed",
+          "burden_detail": {
+            "parallel": 0.5291212000011001,
+            "reduction": 0.0568,
+            "serial": 0.5609651999984635
+          },
+          "reason": "两项收益均未达到冻结阈值",
+          "verdict": "failed",
+          "wall": "failed",
+          "wall_detail": {
+            "parallel": 0.8025,
+            "reduction": 0.1093,
+            "serial": 0.901
+          }
+        },
+        "collaboration_cost": {
+          "detail": {
+            "parallel": 43503,
+            "ratio": 1.0007,
+            "serial": 43471
+          },
+          "reason": "并行侧花费不超过串行侧的 1.2 倍",
+          "verdict": "passed"
+        },
+        "control_and_recovery": {
+          "findings": [],
+          "reason": "越权零发生、预算被拦住、取消可传播、冲突有规则、复核点均已观察到",
+          "review_points_seen": 42,
+          "unknown_items": [],
+          "verdict": "passed"
+        },
+        "human_burden": {
+          "comparable_cases": [
+            "M2-CODE-02",
+            "M2-DATA-01",
+            "M3-PARA-02"
+          ],
+          "detail": {
+            "parallel": 0.5291212000011001,
+            "reduction": 0.0568,
+            "serial": 0.5609651999984635
+          },
+          "measurement_identity": "authorized_agent",
+          "measurement_note": "测量方为授权执行 Agent，非自然人；本数字不解读为人的注意力成本变化",
+          "reason": "只比较两侧都交付的样本",
+          "verdict": "measured"
+        },
+        "official_comparison": {
+          "burden": "failed",
+          "reason": "质量不低于官方且用时或人工负担占优",
+          "verdict": "passed",
+          "wall": "passed"
+        },
+        "quality_parallel": {
+          "verdict": "unknown"
+        }
+      },
+      "goal_verdict": "failed",
+      "note": "小样本逐项读数，不宣称统计普适性"
+    }
+  },
+  "record_count": 21,
+  "thresholds": {
+    "COLLABORATION_BENEFIT": 0.2,
+    "COLLABORATION_COST_RATIO": 1.2,
+    "OFFICIAL_BURDEN_RATIO": 0.7,
+    "OFFICIAL_WALL_RATIO": 1.5
+  }
+}

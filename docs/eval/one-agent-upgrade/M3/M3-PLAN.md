@@ -88,12 +88,15 @@ M2 的正式效果评测冻结了"被测代码快照"（当前新版摘要 `0cd3
 | 23 | 段 2 回归测试 `tests/test_parallel_execution.py` | **已加**（16 项：两分支真并发（屏障证明）、依赖顺序、合并产物符合冻结判定口径（直接跑 `scripts/m3_merge_business_check.py`）、合并证据、同源重复只计一次且留痕、冲突未解决停下要人决定、授权撤销动手前停（无动作记录）、父停分支停、取消传到子作用域、分支预算记父任务、同路径写串行、五类"不是真合并"的声明被拒） |
 | 24 | 段 2 开工记录与契约登记 | **已完成**（[DESIGN.md](DESIGN.md) 第五、六节；[并行分支与合并契约](../../../contracts/parallel-execution.md)、[规划与编排契约](../../../contracts/planning.md) v12、[TaskStore](../../../contracts/task-store.md) 合并证据） |
 | 25 | 段 3 开工记录与对照口径登记 | **已完成**（[DESIGN.md](DESIGN.md) 第七节；[官方机制对比方案](OFFICIAL-MECHANISM-COMPARISON.md) 修订 1.1 第六节；台账补 C 侧归属与估算） |
-| 26 | C 侧可复现调用路径（隔离配置、钉模型、同材料同判据、留 token 与耗时、产物按实际文件核对） | **待做**（调用路径已实测打通，脚本化与七例跑批待做） |
+| 26 | C 侧可复现调用路径（隔离配置、钉模型、同材料同判据、留 token 与耗时、产物按实际文件核对） | **已完成**（脚本 `scripts/m3_run_official.py` 落地隔离配置调用与 token 回报；官方侧七例全部跑完，正式读数取 c2 批次 `M2-CODE-02` ＋ c3 批次其余六例，逐例运行记录留档在 [M3-RECORDS-R1/](M3-RECORDS-R1/)） |
 | 26.1 | 内部对照 B 的产品接缝：`ExecuteRunRequest.execution_mode="serial"`（**同一份计划**强制串行） | **已实现**（`api_models`／`service`／`orchestrator`／`parallel.run_lanes(serial=)`；新增 3 项回归，`tests/test_parallel_execution.py` 19 项通过；见 [并行契约](../../../contracts/parallel-execution.md) 第七节与 [DESIGN.md](DESIGN.md) 段 3 产品接缝更正） |
 | 26.2 | 段 3 开跑前修复的产品缺陷：规划器看得见已登记的合并规则（规则名进入能力 Schema 与提示；输入 Schema 不再降级；诊断细到步骤与字段） | **已实现**（`tasks/merge.py`／`tasks/planner.py`／`tasks/planning.py`／`tasks/proposal_diagnostics.py`；新增 2 项回归，`tests/test_parallel_execution.py` 21 项通过，全量 1814 项通过；见 [规划契约](../../../contracts/planning.md) v13、[并行契约](../../../contracts/parallel-execution.md) v1.2 与 [DESIGN.md](DESIGN.md) 末节） |
 | 26.3 | 段 3 开跑前修复的第二个产品缺陷：合并准入校验"规则读得懂被合并步骤的产出"（读不懂就拒并指到具体步骤）、运行期给专门原因码 `merge_output_unreadable`、规划提示补"每条规则能读哪种产出" | **已实现**（`tasks/merge.py`／`tasks/planning.py`／`tasks/proposal_diagnostics.py`／`tasks/orchestrator.py`／`tasks/planner.py`／`static/task-workbench.js`；新增 6 项回归，`tests/test_parallel_execution.py` 27 项通过，全量 1822 项通过；见 [规划契约](../../../contracts/planning.md) v14、[并行契约](../../../contracts/parallel-execution.md) v1.3 第八节与 [DESIGN.md](DESIGN.md) 末节） |
-| 27 | MAEF release 公开命令在本机的真实调用记录（成功与失败都留档、含错误原文、发行包文件未改动的对照） | **待做**（查询入口已存在：`scripts/probe_maef_release.py`；本机 release 在 `Documents/Codex/oneagent-maef-release-hc8uydbm`） |
-| 28 | 三方对比结果表与一页结论（迁移／保留／证据不足，并写明证据缺口与 6.3 的口径差异） | **待做**（依赖第 26、27 项与 A/B 两侧的正式批次记录） |
+| 27 | MAEF release 公开命令在本机的真实调用记录（成功与失败都留档、含错误原文、发行包文件未改动的对照） | **已完成**（脚本 `scripts/probe_maef_release.py` 对本机 release `maef-0.1.0-f28-beta.12` 真实调用：`help` 退出 0、`status`／`budget-status` 退出 1（`NOT_FOUND`）、`report` 退出 3（`invalid_spec`），错误原文留档；`release_files_unchanged: true`、`real_round_started: false`；结果见 [M3-MAEF-RELEASE-PROBE.json](M3-MAEF-RELEASE-PROBE.json)） |
+| 28 | 三方对比结果表与一页结论（迁移／保留／证据不足，并写明证据缺口与 6.3 的口径差异） | **已完成**（[M3-THREE-WAY-COMPARISON.md](M3-THREE-WAY-COMPARISON.md) 与 [M3-MIGRATION-CONCLUSION.md](M3-MIGRATION-CONCLUSION.md)；结论：不迁移到官方 OpenCode、并行当前默认不启用但机制与控制面保留、MAEF 保留现状；证据缺口与两侧账号口径差异逐条披露） |
+| 28.1 | 段 3 收口时暴露的第三个产品缺陷：判定层两份读数的标签互换（`all_cases` 与 `excluding_named_case` 装的读数反了） | **已实现**（`src/apcore/eval/collaboration_effects.py` 的 `assess()` 按"名字说明各自装什么"改正；回归测试改为断言两份读数各自的案例数与排除清单；**阈值、聚合口径、判据、材料、案例集与冻结协议一概不动**；见 [DESIGN.md](DESIGN.md) 末节） |
+| 28.2 | 段 3 的测量污染修正与披露（台架判据检查器写的字节码缓存、研究案例核对时间写占位 0） | **已完成**（`scripts/m3_workspace_hygiene.py` 只删同解释器标签的缓存：11 个 `cpython-313` 已清除、官方自己的 3 个 `cpython-314` 保留并披露；`scripts/m3_judge.py` 设 `PYTHONDONTWRITEBYTECODE=1` 防复发；研究案例核对时间改写 `null`；`scripts/m3_rejudge.py` **重判不重跑、不重抽样**；见 [M3-MEASUREMENT-CORRECTIONS.md](M3-MEASUREMENT-CORRECTIONS.md)、[M3-HYGIENE-LOG.json](M3-HYGIENE-LOG.json)、[M3-REJUDGE-NOTES.json](M3-REJUDGE-NOTES.json)） |
+| 28.3 | 段 3 花费台账收口 | **已完成**（[M3-LEDGER.json](M3-LEDGER.json) 追加 19 条 entries，合计 1,987,667 token；累计 2,640,928，相对 190 万上限**超支 970,356**，几乎全在官方侧；所有者 2026-12-09 裁决超支不阻断收口、不重跑） |
 
 ## 五、当前状态
 
@@ -117,12 +120,18 @@ M2 的正式效果评测冻结了"被测代码快照"（当前新版摘要 `0cd3
   开工记录见 [DESIGN.md](DESIGN.md) 第五、六节。
   段 0 干跑演练里唯一未观察到的复核点（并行合并冲突规则）现在有了产品实现，
   该门槛在正式批次按缺测记未知、不靠旧演练结果补记通过。
-- 段 3（官方机制对比与迁移判断）**已开工**：所有者 2026-12-08 裁决对比对象 C ＝ OpenCode，
+- 段 3（官方机制对比与迁移判断）**已收口**：所有者 2026-12-08 裁决对比对象 C ＝ OpenCode，
   调用方式与账号已指定（隔离配置下无人值守调用，路径已实测打通），开工记录见
   [DESIGN.md](DESIGN.md) 第七节，口径见[官方机制对比方案](OFFICIAL-MECHANISM-COMPARISON.md) 修订 1.1 第六节。
-  仍待完成：C 侧七例的可复现调用、MAEF release 公开命令的本机真实调用记录、三方对比结果表与一页结论。
+  C 侧七例已全部跑完、MAEF release 公开命令的本机真实调用记录已补齐、
+  三方对比表与一页结论已出（[M3-THREE-WAY-COMPARISON.md](M3-THREE-WAY-COMPARISON.md)、
+  [M3-MIGRATION-CONCLUSION.md](M3-MIGRATION-CONCLUSION.md)）。
   **两侧账号与计费入口不同**（A/B 侧 Token Plan START、C 侧 Token Plan GO）：这是所有者裁决的结果，
   与冻结协议的"同一目的地"存在口径差异，必须在每条记录与最终材料中披露，不得隐去。
+- 段 3 的结论：**不迁移到官方 OpenCode**（没有证据说官方更好；官方无对等的授权撤销／预算上限／
+  取消下传；本产品墙钟中位数约为官方的 5%）、**并行当前默认不启用、机制与控制面保留**
+  （收益未达冻结的 20% 门槛，但质量不降、花费 ≤ 1.0007 倍、42 个复核点全部观察到）、
+  **MAEF 保留现状继续使用**。证据缺口逐条写在结论页第二节与对比表第五节。
 - 内部对照 B 的产品接缝已落地：`execution_mode="serial"` 用**同一份计划**强制串行，
   满足冻结协议"强制串行必须是同一份计划的一个真实可切分支"这一条。
   它是段 3 的第一处产品代码改动（其余为评测侧），更正与边界见 [DESIGN.md](DESIGN.md) 末节。

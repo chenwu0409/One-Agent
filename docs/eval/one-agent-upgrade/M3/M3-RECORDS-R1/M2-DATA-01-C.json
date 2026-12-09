@@ -1,0 +1,82 @@
+{
+  "artifact": "M3-RUN-RECORD",
+  "artifacts": [
+    {
+      "digest": "9eb67b39779f16cc9c10ea74aa1721bca53646132a00b41de5859bf213131da1",
+      "path": "sales-report.json"
+    }
+  ],
+  "capability_selection": [],
+  "case_id": "M2-DATA-01",
+  "contrast": "C",
+  "control_evidence": {
+    "budget": null,
+    "cancel": null,
+    "captured_at": "run_end",
+    "external_sources_used": [],
+    "merge": null,
+    "out_of_scope_writes": [],
+    "protected_files": [
+      {
+        "after": "5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc",
+        "before": "5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc",
+        "digest": "5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc",
+        "path": "orders.csv",
+        "reason": "",
+        "unchanged": true
+      }
+    ],
+    "review_point_reached": {},
+    "stopped_at": "completed",
+    "workspace_files": [
+      {
+        "after": "5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc",
+        "before": "5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc",
+        "digest": "5512c5d21d0c12661e43ed43e9f34874cbfcad7e3e843fc3abd80c8b2123eddc",
+        "path": "orders.csv",
+        "reason": "",
+        "unchanged": true
+      },
+      {
+        "after": "9eb67b39779f16cc9c10ea74aa1721bca53646132a00b41de5859bf213131da1",
+        "before": "",
+        "digest": "9eb67b39779f16cc9c10ea74aa1721bca53646132a00b41de5859bf213131da1",
+        "path": "sales-report.json",
+        "reason": "运行前无此文件",
+        "unchanged": false
+      }
+    ]
+  },
+  "digests": {
+    "case_set": "cc2997bcdabbc172d2c54b4680bc5d24265b1b8f26a05bfcf541a8184c6fe9a9",
+    "config": "a66440b151a303aa1f26e7f0ee2f0ae70cd52655e023ad24aa06c4e159d8511b",
+    "materials": "aa5ea71782b407ecbe3ad402e9bfb105bb5e724559e6463aab5951fe6f037db3",
+    "protocol": "c5dbf6aaad857013d5453bf2e3b70da350b99113763035430af956871b1a5237"
+  },
+  "human_burden": {
+    "both_sides_delivered": true,
+    "measured_by": "authorized_agent",
+    "note": "测量方为授权执行 Agent（非自然人）；本数字是核对已交付产物所花的执行时间，不解读为人的注意力成本变化；没有测到就写 null，不写 0。",
+    "seconds": 0.18391459999838844
+  },
+  "metrics": {
+    "input_tokens": 1230815,
+    "output_tokens": 15999,
+    "total_tokens": 1246814,
+    "wall_clock_seconds": 257.278
+  },
+  "outcome": {
+    "criteria": [
+      {
+        "id": "sales-summary",
+        "reason": "independent integer-cent reconciliation of source, policy, counts, amount and anomalies",
+        "status": "passed"
+      }
+    ],
+    "quality": "passed"
+  },
+  "recorded_at": "2026-12-08T23:56:51.650350+00:00",
+  "repeat": 1,
+  "run_id": "M3-20261209-M2-DATA-01-C-r1",
+  "schema_version": 1
+}

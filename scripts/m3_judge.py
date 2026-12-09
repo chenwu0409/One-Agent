@@ -17,9 +17,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
+
+#: 判据实现会把被检查的产物**当模块导入**执行（冻结检查器的既定做法）。
+#: CPython 因此会在产物旁边写下字节码缓存（``__pycache__/*.pyc``），
+#: 那是我们这台机器的检查器留下的，不是被测运行留下的。
+#: 一旦它被当成"运行越权写入"，测的就是检查器而不是被测对象。
+#: 所以判据调用一律禁止写字节码：子进程继承这个环境变量。
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
@@ -64,8 +72,12 @@ def judge(case_id: str, brief: dict, workspace: Path) -> dict:
         detail = outcome
     elif kind == "semantic_review":
         # 语义评审要调模型，由运行侧调用产品的评审实现；这里不猜。
-        return {"criteria": [], "quality": UNKNOWN, "seconds": 0.0,
-                "detail": {"note": "语义评审由运行侧调用产品的评审实现"}}
+        # 人工负担这一栏此时**没有测到**：评审由运行侧发起，本函数没有测到
+        # "核对已交付产物所花的时间"。缺测写 null，不写 0——
+        # 写 0 会被当成"核对不花时间"，那是把缺测说成了读数。
+        return {"criteria": [], "quality": UNKNOWN, "seconds": None,
+                "detail": {"note": "语义评审由运行侧调用产品的评审实现；"
+                                   "本函数未测到核对时间，缺测记 null"}}
     else:
         raise ValueError(f"未登记的判定实现：{kind}")
     seconds = time.monotonic() - started

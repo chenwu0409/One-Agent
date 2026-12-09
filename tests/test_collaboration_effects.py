@@ -281,8 +281,11 @@ def test_one_reading_with_a_named_case_removed_and_one_without():
         items.append(record(case_id, "B", wall=10.0))
     readings = assess(tuple(items), CASES + ["C3"], {"C3"})
     assert set(readings) == {"all_cases", "excluding_named_case"}
-    assert readings["all_cases"]["case_count"] == 2
-    assert readings["excluding_named_case"]["case_count"] == 3
+    # 名字要说清各自装的是什么：all_cases 装全部，excluding_named_case 装剔掉那一个之后的。
+    assert readings["all_cases"]["case_count"] == 3
+    assert readings["all_cases"]["excluded_cases"] == []
+    assert readings["excluding_named_case"]["case_count"] == 2
+    assert readings["excluding_named_case"]["excluded_cases"] == ["C3"]
 
 
 def test_same_records_give_the_same_reading():

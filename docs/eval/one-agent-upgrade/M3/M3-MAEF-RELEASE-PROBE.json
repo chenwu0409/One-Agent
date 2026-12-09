@@ -1,0 +1,131 @@
+{
+  "identity": {
+    "root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-maef-release-hc8uydbm\\maef-0.1.0-f28-beta.12-win-x64",
+    "entry": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-maef-release-hc8uydbm\\maef-0.1.0-f28-beta.12-win-x64\\bin\\maef.cmd",
+    "tag": "0.1.0-f28-beta.12",
+    "version": "0.1.0",
+    "commit": "4c1b58ea994dec7b1d001a6d45407d3ffcb3c9a6",
+    "resources_digest": "ace2e6f8c6840713f4e764eaced47217d882bed37ec936ae0d1ce7cdd9e42087",
+    "launcher_digest": "fcff8e30a895223b021d70044cce536a254147f744082cd988fe749b3f289cf9"
+  },
+  "observations": [
+    {
+      "argv": [
+        "help"
+      ],
+      "exit_code": 0,
+      "outcome": "ok",
+      "data": {
+        "text": "maef - MAEF local control CLI\n\nUsage:\n  maef core start [--data-dir <path>] [--run-dir <path>] [--allowed-root <path>] [--port <n>]\n  maef core stop [--run-dir <path>]\n  maef info\n  maef register --root <absolute-path> [--name <name>]\n  maef init --project <projectId> --mode simple|team --request-id <id>\n  maef status --project <projectId> [--operation <operationId>] [--format json|text]\n  maef reconcile --project <projectId>\n  maef resume --project <projectId> --operation <operationId>\n  maef work-loop start --config <file> [--run-dir <path>] [--schema-dir <path>]\n  maef work-loop resume-run --config <file> [--run-id <id>] [--note \"<the words of the owner>\"]\n  maef work-loop check-output --role orchestrator|builder|guardian --file <draft.json>\n  maef work-loop budget-status --run-id <id> [--run-dir <path>]\n  maef work-loop status --run-id <id> [--run-dir <path>] [--format json|text]\n  maef work-loop plan --spec <file> --approval <file>\n  maef work-loop prepare --spec <draft-file> --request <raw-request-file>\n      [--role-models <file> --choice-source <owner-reply-reference> [--remember-model]]\n      (or explicitly use --provider <id> --model <id> for all three roles)\n  maef work-loop package --profile <standing-grant.json> --run-id <id>\n      --project-dir <path> --instance-port <n> --core-port <n>\n      --provider <id> --model <id> --native-binary <path> --instruction-file <path>\n      [--budget <n>] [--runtime-root <path>] [--install-root <path>] [--exclude-command <command>]... [--task-ref <id>] [--project-ref <id>]\n  maef work-loop approval --spec <frozen-spec-file> --owner-words <file>\n      --answer-source <text> --out <file> [--owner-decision <text>]\n  maef work-loop recompute --spec <file> --baseline <file> --project-dir <path> --out <file>\n      (exit 0: the reading was complete and nothing changed outside the write face;\n       exit 3: something changed outside the write face, or the reading was not complete)\n  maef work-loop grant-check --spec <file> --profile <standing-grant.json> [--facts <file>]\n  maef model status|forget --project-root <path> [--runtime-root <path>] [--framework-root <path>]\n      (the preferences live in the runtime data root; --framework-root reaches the\n       preferences of the rounds of the older releases)\n  maef work-loop run --spec <file> --approval <file>\n  maef work-loop resume --spec <file> --approval <file> --note \"<the words of the owner>\"\n  maef work-loop report --spec <file> [--run-id <id>] [--format text|json]\n  maef work-loop evidence --spec <file> [--format text|json]\n      (the claims of the roles against the calls the runtime recorded)\n  maef work-loop requests --spec <file> [--format text|json]\n      (the command requests of the roles, as the list the owner decides on)\n  maef work-loop command-scope --spec <file> --command \"<the whole command>\"\n      [--role orchestrator|builder|guardian] [--format text|json]\n      (whether one command is inside the command surface of the round, and\n       which line of the grant covers it)\n  maef work-loop batch validate|show|next --plan <file> [--state <file>]\n      [--approval <file>] [--format text|json]\n      (the plan of a batch: whether it hangs together, where the batch\n       stands, and which task comes next under the approval of the owner)\n  maef work-loop report-digest --spec <file> [--run-id <id>] [--out-dir <dir>]\n      [--summary-cap <n>] [--format text|json]\n      (the digest of the role reports: the conclusion of every report and a\n       pointer to the full text; the full text stays in the ledger, or in the\n       files of the directory when one is named)\n  maef build-control report --spec <prepared-spec> [--previous-fingerprint <hex>]\n  maef build-control resume --spec <prepared-spec> --decision <id>\n      [--approval <file>]\n  maef build-control decision-draft --spec <prepared-spec> --out <file>\n  maef build-gate --project <dir> [--run-id <id>] [--full]\n      (the thin reading of a gate run: conclusion, failing gates, integrity\n       flags and the paths of the evidence; the full report stays in its file)\n  maef build-context --project <dir> (--task <id> | --ac <id>) [--session <id>]\n      (the ledger read by task: the card, its acceptance entries, its risks,\n       the stage of the project; every fact names its source and version)\n  maef build-handoff --project <dir> [--task <id>] [--spec <file>] [--out <file>]\n      [--session <id>]\n      (the continuation package of a Build session, written from the records)\n  maef context-payload [--project <dir>] [--session <id>] [--instance-data-dir <dir>]\n      [--store <file>] [--full] [--json] [--out <file>]\n      (the payload of a session: the occupancy of the window, the bytes that\n       the tools returned, the repeated reads and the water level; the\n       reading is of the store of the runtime, in a copy)\n  maef efficiency --evidence <dir> [--package-root <dir>] [--approval <file>]\n      [--instance-data-dir <dir>] [--json] [--out <file>]\n      (the phases of the round and the model usage of the three roles;\n       the table by default, the structured reading with --json)\n  maef quota probe --provider <id> --model <id> --endpoint <https-url>\n      --credential-env <NAME> [--ledger <file>] [--format text|json]\n      (the upstream quota of a provider, read by one fixed probe: whether\n       the plan had room at this moment; the amount that is left is not\n       read, because no trusted source of it is read)\n\nThe CLI talks to the running MAEF Core over the loopback control API.\nThe work-loop command is the entry point of a run of three roles: it\nmakes the team, starts the run and drives it. It never needs the owner\nto create a session or to carry a message between two roles.\n\nThe three commands of a round read the spec of the round and the approval\nrecord of the owner. plan checks them without any side effect, run runs\none attempt of the round and resume hands the words of the owner back to\nthe same run. Their exit codes are the codes of the runner: 0 is a\nfinished round, 1 is a round that did not finish and 3 is a refusal."
+      },
+      "stderr": "(node:17148) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+    },
+    {
+      "argv": [
+        "work-loop",
+        "status",
+        "--run-id",
+        "oneagent-probe-missing",
+        "--run-dir",
+        "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-release-query-g926dwur\\runtime\\run"
+      ],
+      "exit_code": 1,
+      "outcome": "not_finished",
+      "data": {},
+      "stderr": "(node:6080) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"there is no work-loop file in C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\Temp\\\\oneagent-release-query-g926dwur\\\\runtime\\\\run\"}}\n"
+    },
+    {
+      "argv": [
+        "work-loop",
+        "budget-status",
+        "--run-id",
+        "oneagent-probe-missing",
+        "--run-dir",
+        "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-release-query-g926dwur\\runtime\\run"
+      ],
+      "exit_code": 1,
+      "outcome": "not_finished",
+      "data": {},
+      "stderr": "(node:28004) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"there is no work-loop file in C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\Temp\\\\oneagent-release-query-g926dwur\\\\runtime\\\\run\"}}\n"
+    },
+    {
+      "argv": [
+        "work-loop",
+        "report",
+        "--spec",
+        "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-release-query-g926dwur\\probe workspace\\missing-spec.json",
+        "--format",
+        "json"
+      ],
+      "exit_code": 3,
+      "outcome": "refused",
+      "data": {
+        "ok": false,
+        "problem": "invalid_spec",
+        "round_id": null,
+        "run_id": null,
+        "state": "unknown",
+        "budget": null,
+        "dispatches": {
+          "total": 0,
+          "completed": 0,
+          "failed": 0,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "reports": {
+          "total": 0,
+          "builder_delivered": 0,
+          "guardian_approved": 0,
+          "unknown": 0
+        },
+        "intents": 0,
+        "resume_protocol": null,
+        "recovery": {
+          "kind": "unavailable",
+          "pause_code": null,
+          "detail": "未取得有效账本，不启动或修复任何运行"
+        },
+        "acceptance": "not_assessed"
+      },
+      "stderr": "(node:17044) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+    },
+    {
+      "argv": [
+        "work-loop",
+        "evidence",
+        "--spec",
+        "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-release-query-g926dwur\\probe workspace\\missing-spec.json",
+        "--format",
+        "json"
+      ],
+      "exit_code": 3,
+      "outcome": "refused",
+      "data": {
+        "ok": false,
+        "problem": "invalid_spec",
+        "round_id": null,
+        "claims": [],
+        "calls": [],
+        "gaps": [],
+        "write_gaps": [],
+        "claim_summary": {
+          "total": 0,
+          "confirmed": 0,
+          "exit_mismatch": 0,
+          "not_run": 0
+        },
+        "call_summary": {
+          "total": 0,
+          "by_tool": {},
+          "denied": 0
+        }
+      },
+      "stderr": "(node:32724) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+    }
+  ],
+  "runtime_root": "C:\\Users\\<user>\\AppData\\Local\\Temp\\oneagent-release-query-g926dwur",
+  "release_files_unchanged": true,
+  "real_round_started": false,
+  "business_verification": "not_evaluated"
+}

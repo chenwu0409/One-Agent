@@ -550,9 +550,15 @@ def build_reading(grouped: dict[str, dict[str, list[RunRecord]]], expected_cases
 
 def assess(records: tuple[RunRecord, ...], expected_cases: list[str],
            exclude: set[str] | None = None) -> dict:
-    """Aggregate records into one or two readings (with and without a named case)."""
+    """Aggregate records into one or two readings (with and without a named case).
+
+    The two readings are **named after what they contain**: ``all_cases`` is the
+    reading over every case, ``excluding_named_case`` is the same reading with the
+    named case taken out. Swapping the two labels would make the multi-reading
+    output (frozen protocol §7.1) say the opposite of what it measures.
+    """
     grouped = group_by_contrast(records)
-    readings = {"all_cases": build_reading(grouped, expected_cases, exclude or set())}
+    readings = {"all_cases": build_reading(grouped, expected_cases, set())}
     if exclude:
-        readings["excluding_named_case"] = build_reading(grouped, expected_cases, set())
+        readings["excluding_named_case"] = build_reading(grouped, expected_cases, exclude)
     return readings

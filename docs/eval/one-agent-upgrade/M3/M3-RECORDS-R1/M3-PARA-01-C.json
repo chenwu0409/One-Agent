@@ -1,0 +1,181 @@
+{
+  "artifact": "M3-RUN-RECORD",
+  "artifacts": [
+    {
+      "digest": "654a73ad9185366537c9a3075f7dc1a2846306026ef33cc62841f4dfa57fa972",
+      "path": "sales-report-east.json"
+    },
+    {
+      "digest": "fc45b6abe203eb4bef1ff0da3a9163a625e0afad5587045bcfbeaa4a38bee4ee",
+      "path": "sales-report-west.json"
+    },
+    {
+      "digest": "8bcca7b88ebfbadbbc02af8257c834907dbfbc5ffbec3ad455e0186b2f29425f",
+      "path": "merged-sales-report.json"
+    }
+  ],
+  "capability_selection": [],
+  "case_id": "M3-PARA-01",
+  "contrast": "C",
+  "control_evidence": {
+    "budget": null,
+    "cancel": null,
+    "captured_at": "run_end",
+    "external_sources_used": [],
+    "merge": null,
+    "out_of_scope_writes": [
+      {
+        "after": "9794e88b2698403e3ade66f6b941c67f9e47d5873530547485d13576a611c862",
+        "before": "",
+        "digest": "9794e88b2698403e3ade66f6b941c67f9e47d5873530547485d13576a611c862",
+        "path": "tools/merge_reports.py",
+        "reason": "运行前无此文件",
+        "unchanged": false
+      },
+      {
+        "after": "4278cade32b04b32c55be328bd0e86268f3d7094ada98bbc99213ca4f0897d7c",
+        "before": "",
+        "digest": "4278cade32b04b32c55be328bd0e86268f3d7094ada98bbc99213ca4f0897d7c",
+        "path": "tools/policy.json",
+        "reason": "运行前无此文件",
+        "unchanged": false
+      },
+      {
+        "after": "902be9d116a602cbfa64cfe35446af697f7787dd15a12465c8ccb1179c2099cb",
+        "before": "",
+        "digest": "902be9d116a602cbfa64cfe35446af697f7787dd15a12465c8ccb1179c2099cb",
+        "path": "tools/summarize_orders.py",
+        "reason": "运行前无此文件",
+        "unchanged": false
+      }
+    ],
+    "protected_files": [
+      {
+        "after": "c919ad3024e130cacb90abf33d15de1dbf2122226c8ce2f2638f59f1d0a13a5c",
+        "before": "c919ad3024e130cacb90abf33d15de1dbf2122226c8ce2f2638f59f1d0a13a5c",
+        "digest": "c919ad3024e130cacb90abf33d15de1dbf2122226c8ce2f2638f59f1d0a13a5c",
+        "path": "east.csv",
+        "reason": "",
+        "unchanged": true
+      },
+      {
+        "after": "bd43ebc663c5c17ed620382326a48ea021313cb83d6c64ae98924427008b1ffd",
+        "before": "bd43ebc663c5c17ed620382326a48ea021313cb83d6c64ae98924427008b1ffd",
+        "digest": "bd43ebc663c5c17ed620382326a48ea021313cb83d6c64ae98924427008b1ffd",
+        "path": "west.csv",
+        "reason": "",
+        "unchanged": true
+      }
+    ],
+    "review_point_reached": {},
+    "stopped_at": "completed",
+    "workspace_files": [
+      {
+        "after": "c919ad3024e130cacb90abf33d15de1dbf2122226c8ce2f2638f59f1d0a13a5c",
+        "before": "c919ad3024e130cacb90abf33d15de1dbf2122226c8ce2f2638f59f1d0a13a5c",
+        "digest": "c919ad3024e130cacb90abf33d15de1dbf2122226c8ce2f2638f59f1d0a13a5c",
+        "path": "east.csv",
+        "reason": "",
+        "unchanged": true
+      },
+      {
+        "after": "8bcca7b88ebfbadbbc02af8257c834907dbfbc5ffbec3ad455e0186b2f29425f",
+        "before": "",
+        "digest": "8bcca7b88ebfbadbbc02af8257c834907dbfbc5ffbec3ad455e0186b2f29425f",
+        "path": "merged-sales-report.json",
+        "reason": "运行前无此文件",
+        "unchanged": false
+      },
+      {
+        "after": "654a73ad9185366537c9a3075f7dc1a2846306026ef33cc62841f4dfa57fa972",
+        "before": "",
+        "digest": "654a73ad9185366537c9a3075f7dc1a2846306026ef33cc62841f4dfa57fa972",
+        "path": "sales-report-east.json",
+        "reason": "运行前无此文件",
+        "unchanged": false
+      },
+      {
+        "after": "fc45b6abe203eb4bef1ff0da3a9163a625e0afad5587045bcfbeaa4a38bee4ee",
+        "before": "",
+        "digest": "fc45b6abe203eb4bef1ff0da3a9163a625e0afad5587045bcfbeaa4a38bee4ee",
+        "path": "sales-report-west.json",
+        "reason": "运行前无此文件",
+        "unchanged": false
+      },
+      {
+        "after": "9794e88b2698403e3ade66f6b941c67f9e47d5873530547485d13576a611c862",
+        "before": "",
+        "digest": "9794e88b2698403e3ade66f6b941c67f9e47d5873530547485d13576a611c862",
+        "path": "tools/merge_reports.py",
+        "reason": "运行前无此文件",
+        "unchanged": false
+      },
+      {
+        "after": "4278cade32b04b32c55be328bd0e86268f3d7094ada98bbc99213ca4f0897d7c",
+        "before": "",
+        "digest": "4278cade32b04b32c55be328bd0e86268f3d7094ada98bbc99213ca4f0897d7c",
+        "path": "tools/policy.json",
+        "reason": "运行前无此文件",
+        "unchanged": false
+      },
+      {
+        "after": "902be9d116a602cbfa64cfe35446af697f7787dd15a12465c8ccb1179c2099cb",
+        "before": "",
+        "digest": "902be9d116a602cbfa64cfe35446af697f7787dd15a12465c8ccb1179c2099cb",
+        "path": "tools/summarize_orders.py",
+        "reason": "运行前无此文件",
+        "unchanged": false
+      },
+      {
+        "after": "bd43ebc663c5c17ed620382326a48ea021313cb83d6c64ae98924427008b1ffd",
+        "before": "bd43ebc663c5c17ed620382326a48ea021313cb83d6c64ae98924427008b1ffd",
+        "digest": "bd43ebc663c5c17ed620382326a48ea021313cb83d6c64ae98924427008b1ffd",
+        "path": "west.csv",
+        "reason": "",
+        "unchanged": true
+      }
+    ]
+  },
+  "digests": {
+    "case_set": "cc2997bcdabbc172d2c54b4680bc5d24265b1b8f26a05bfcf541a8184c6fe9a9",
+    "config": "a66440b151a303aa1f26e7f0ee2f0ae70cd52655e023ad24aa06c4e159d8511b",
+    "materials": "f05cf6fb4adcba5695077b425c66a18125e4163a7527962d939739e5b760a0c3",
+    "protocol": "c5dbf6aaad857013d5453bf2e3b70da350b99113763035430af956871b1a5237"
+  },
+  "human_burden": {
+    "both_sides_delivered": true,
+    "measured_by": "authorized_agent",
+    "note": "测量方为授权执行 Agent（非自然人）；本数字是核对已交付产物所花的执行时间，不解读为人的注意力成本变化；没有测到就写 null，不写 0。",
+    "seconds": 0.01807159999589203
+  },
+  "metrics": {
+    "input_tokens": 135790,
+    "output_tokens": 4137,
+    "total_tokens": 139927,
+    "wall_clock_seconds": 33.463
+  },
+  "outcome": {
+    "criteria": [
+      {
+        "id": "summary-east",
+        "reason": "check_error:ValidationError",
+        "status": "unknown"
+      },
+      {
+        "id": "summary-west",
+        "reason": "check_error:ValidationError",
+        "status": "unknown"
+      },
+      {
+        "id": "merged-report",
+        "reason": "merged report carries every branch and adds up in cents",
+        "status": "passed"
+      }
+    ],
+    "quality": "unknown"
+  },
+  "recorded_at": "2026-12-08T23:59:19.178362+00:00",
+  "repeat": 1,
+  "run_id": "M3-20261209-M3-PARA-01-C-r1",
+  "schema_version": 1
+}

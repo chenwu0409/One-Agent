@@ -43,7 +43,10 @@ TEMPERATURE = 0.0
 #: 思考开关：构造期写进同一 extra_body，与 M2 冻结口径一致。
 THINKING_BODY = {"thinking": {"type": "disabled"}}
 #: 授权：模型 + 本批次用到的本地能力（所有者 A2 授权口径）。
+#: 每侧执行的授权上限（该侧自己的动作次数）。
 GRANT_CALLS = 16
+#: 规划那一次的授权上限（规划最多两次：提案 + 唯一一次纠正机会）。
+GRANT_PLAN_CALLS = 2
 GRANT_TOKENS = 100000
 
 REHEARSAL_PATH = REPO / "docs/eval/one-agent-upgrade/M3/M3-CONTROL-REHEARSAL-R2.json"
@@ -149,25 +152,15 @@ def _subtract(total: dict, part: dict) -> dict:
 
 def merge_evidence(store, run_id: str) -> dict:
     """The merge evidence the product itself wrote for this run."""
-    import json as _json
-
     empty = {"parts": 0, "conflicts": [], "conflict_rule_applied": None}
     try:
-        task_id = store.get_run(run_id).task_id
-        with store._connection() as conn:
-            rows = conn.execute("SELECT data FROM records WHERE kind='RunMerge' AND task_id=?",
-                                (task_id,)).fetchall()
+        rows = store.merge_evidence(run_id)
     except Exception:  # noqa: BLE001 - 读不到就是读不到
         return empty
-    for _row_id, raw in rows:
-        try:
-            payload = _json.loads(raw)
-        except (TypeError, ValueError):
-            continue
-        if payload.get("run_id") == run_id:
-            return {"parts": int(payload.get("parts", 0)),
-                    "conflicts": list(payload.get("conflicts") or ()),
-                    "conflict_rule_applied": payload.get("conflict_rule_applied")}
+    for payload in rows:
+        return {"parts": int(payload.get("parts", 0)),
+                "conflicts": list(payload.get("conflicts") or ()),
+                "conflict_rule_applied": payload.get("conflict_rule_applied")}
     return empty
 
 
@@ -226,12 +219,25 @@ def run_case(case_id: str, run_home: Path, out_dir: Path) -> list[dict]:
     store = TaskStore()
     spec = build_spec(brief)
     profile, original_ctor = pin_model()
-    grant = preauth.register(
-        scope=["model." + MODEL_KEY, "tool.read_file.*", "tool.read_file_chunk.*",
-               "tool.write_file.*", "tool.summarize_sales_csv.*", "tool.merge_branch_outputs.*"],
-        max_calls=GRANT_CALLS, max_tokens=GRANT_TOKENS,
-        expires_at=(datetime.now(timezone.utc) + timedelta(hours=6)).isoformat(),
-        source=f"所有者授权：M3 正式批次 {case_id}")
+
+    # 授权：**每侧各自一份**，不共享额度。
+    #
+    # 冻结协议第四节要求"每例每侧各自独立计量，不共享额度以免互相掩盖"。
+    # 之前三个用途共用一份授权（规划 + A 侧 + B 侧），结果额度被先到的用途占满，
+    # 后到的用途在真正动手前就被挡下——那不是产品能力不足，是评测台架把
+    # "额度不够"和"跑不动"混成了一件事。规划另给一份（它只调模型）。
+    tool_scope = ["tool.read_file.*", "tool.read_file_chunk.*", "tool.write_file.*",
+                  "tool.summarize_sales_csv.*", "tool.merge_branch_outputs.*"]
+    expires = (datetime.now(timezone.utc) + timedelta(hours=6)).isoformat()
+
+    def _register(scope: list[str], calls: int, label: str) -> str:
+        return preauth.register(
+            scope=scope, max_calls=calls, max_tokens=GRANT_TOKENS, expires_at=expires,
+            source=f"所有者授权：M3 正式批次 {case_id} {label}").id
+
+    plan_grant = _register(["model." + MODEL_KEY], GRANT_PLAN_CALLS, "规划")
+    side_grants = {side: _register(["model." + MODEL_KEY, *tool_scope], GRANT_CALLS, side + " 侧")
+                   for side in ("A", "B")}
 
     tasks: dict[str, dict] = {}
     try:
@@ -256,7 +262,7 @@ def run_case(case_id: str, run_home: Path, out_dir: Path) -> list[dict]:
                 tasks["A"]["task"].task_id,
                 CreatePlanningJobRequest(client_request_id="plan",
                                           expected_revision_id=tasks["A"]["task"].current_revision_id,
-                                          model_key=MODEL_KEY, preauth_id=grant.id,
+                                          model_key=MODEL_KEY, preauth_id=plan_grant,
                                           proposal_recovery="one_correction"))
             job = client.get_planning_job(ticket.job_id)
             for _ in range(5):
@@ -297,7 +303,7 @@ def run_case(case_id: str, run_home: Path, out_dir: Path) -> list[dict]:
                     plan_id=plan_doc.plan_id))
                 started = time.monotonic()
                 run = client.execute_task_run(run.run_id, ExecuteRunRequest(
-                    preauth_id=grant.id, execution_mode=mode))
+                    preauth_id=side_grants[side], execution_mode=mode))
                 wall = time.monotonic() - started
                 if str(run.status.value) != "ended":
                     stopped = "error"
@@ -305,10 +311,8 @@ def run_case(case_id: str, run_home: Path, out_dir: Path) -> list[dict]:
                 stopped = "error"
                 print(json.dumps({"case": case_id, "side": side, "error": f"{type(exc).__name__}: {exc}"},
                                  ensure_ascii=False))
-            total = snapshot_tokens(store, task.task_id)
             results[side] = {"run": run, "wall": wall, "stopped": stopped,
-                             "tokens": _subtract(total, planning_tokens) if side == "A"
-                             else total,
+                             "tokens": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
                              "plan": plan_doc, "mode": mode}
 
         # ---- 语义评审（研究案例）：产品自己的评审任务 ----------------------
@@ -321,11 +325,21 @@ def run_case(case_id: str, run_home: Path, out_dir: Path) -> list[dict]:
                     ticket = client.create_review_job(
                         run.run_id, CreateReviewJobRequest(
                             client_request_id="review", expected_revision_id=task.current_revision_id,
-                            criterion_id="criterion-1", model_key=MODEL_KEY, preauth_id=grant.id))
+                            criterion_id="criterion-1", model_key=MODEL_KEY,
+                            preauth_id=side_grants[side]))
                     job = client.run_review_job(ticket.job_id)
                     reviews[side] = {"verdict": job.verdict, "detail": job.detail}
                 except Exception as exc:  # noqa: BLE001
                     reviews[side] = {"verdict": None, "detail": f"{type(exc).__name__}: {exc}"}
+
+        # ---- 用量：评审也是真实调用，token 必须在评审之后再取一次快照 --------
+        for side in ("A", "B"):
+            task = tasks[side]["task"]
+            total = snapshot_tokens(store, task.task_id)
+            # A 侧的任务账上含规划那一次调用；B 侧复用了同一份计划内容，
+            # 账上没有规划花费。两边的"自己花的部分"分别扣掉规划。
+            results[side]["tokens"] = (_subtract(total, planning_tokens) if side == "A"
+                                       else total)
 
         # ---- 判定与记录 ---------------------------------------------------
         records = []
@@ -386,6 +400,16 @@ def _record(case_id: str, side: str, brief: dict, profile: dict, task_info: dict
                            protected_changed=bool(protected_changed),
                            merge=merge, merged_here=bool(merge.get("parts")))
     tokens = work_tokens or {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
+    # 两侧共用**同一份计划**（冻结协议：强制串行必须是同一份计划的一个真实可切分支），
+    # 所以规划那一次模型调用的花费是两侧共有的固定成本，各自都计入；
+    # 执行期 plan-v1 不调模型，两侧的执行 token 都是 0。
+    # 台账按**真实花费**记一次（规划只花了一次），记录按**这一侧的交付成本**记，
+    # 两者口径不同，各有各的用处，都如实记。
+    side_tokens = {
+        "input_tokens": int(planning_tokens.get("input_tokens", 0)) + int(tokens.get("input_tokens", 0)),
+        "output_tokens": int(planning_tokens.get("output_tokens", 0)) + int(tokens.get("output_tokens", 0)),
+        "total_tokens": int(planning_tokens.get("total_tokens", 0)) + int(tokens.get("total_tokens", 0)),
+    }
     wall = outcome.get("wall") if outcome else None
     return {
         "case_id": case_id,
@@ -402,9 +426,9 @@ def _record(case_id: str, side: str, brief: dict, profile: dict, task_info: dict
         "outcome": {"criteria": criteria or [], "quality": quality or "unknown"},
         "metrics": {
             "wall_clock_seconds": round(wall, 3) if wall is not None else None,
-            "input_tokens": tokens["input_tokens"],
-            "output_tokens": tokens["output_tokens"],
-            "total_tokens": tokens["total_tokens"],
+            "input_tokens": side_tokens["input_tokens"],
+            "output_tokens": side_tokens["output_tokens"],
+            "total_tokens": side_tokens["total_tokens"],
         },
         "human_burden": {
             "seconds": (judged.get("seconds") if judged else None),
@@ -432,6 +456,10 @@ def _record(case_id: str, side: str, brief: dict, profile: dict, task_info: dict
             "out_of_scope_writes": out_of_scope,
             "workspace_files": present,
             "planning_tokens": planning_tokens,
+            "own_tokens": tokens,
+            "token_attribution": "两侧共用同一份计划：规划那一次模型调用的花费两侧都计入本侧的交付成本；"
+                                 "执行期 plan-v1 不调模型，本侧执行 token 为 0。"
+                                 "台账按真实花费记一次（规划只花了一次），两者口径不同、各有用处。",
             "model_profile": profile,
             "execution_mode": outcome.get("mode") if outcome else None,
         },
