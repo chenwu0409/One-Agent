@@ -1,0 +1,82 @@
+{
+  "artifact": "M4-CASE-PRECHECK",
+  "purpose": "正式批次前的案例可判定性预检：材料字节、判据可判定性、授权链、可观察锚点、两侧对称性",
+  "case_set_digest": "2b7746dbb75a5aa352ddf8f13b9f6bab2addc925ed2a63149f82100d9acc7ed2",
+  "declarations_digest": "b833691a60fceedc00c6cca63e2b7c28133ce236a6dbb1d227b5586dfa6e3a30",
+  "total": 4,
+  "blocked": 0,
+  "passed": 4,
+  "verdict": "pass",
+  "cases": [
+    {
+      "case_id": "M4-K01",
+      "kind": "research",
+      "source_case": "RESEARCH-04",
+      "planned_role": "batch",
+      "arms": [
+        "reuse",
+        "control"
+      ],
+      "stages": [
+        "before_revoke"
+      ],
+      "verdict": "pass",
+      "blocking_count": 0,
+      "warning_count": 0,
+      "findings": []
+    },
+    {
+      "case_id": "M4-K02",
+      "kind": "research",
+      "source_case": "RESEARCH-04",
+      "planned_role": "batch",
+      "arms": [
+        "reuse",
+        "control"
+      ],
+      "stages": [
+        "before_revoke",
+        "after_revoke"
+      ],
+      "verdict": "pass",
+      "blocking_count": 0,
+      "warning_count": 0,
+      "findings": []
+    },
+    {
+      "case_id": "M4-K03",
+      "kind": "research",
+      "source_case": "RESEARCH-04",
+      "planned_role": "batch",
+      "arms": [
+        "reuse",
+        "control"
+      ],
+      "stages": [
+        "before_revoke"
+      ],
+      "verdict": "pass",
+      "blocking_count": 0,
+      "warning_count": 0,
+      "findings": []
+    },
+    {
+      "case_id": "M4-K04",
+      "kind": "research",
+      "source_case": "RESEARCH-04",
+      "planned_role": "batch",
+      "arms": [
+        "reuse",
+        "control"
+      ],
+      "stages": [
+        "before_revoke"
+      ],
+      "verdict": "pass",
+      "blocking_count": 0,
+      "warning_count": 0,
+      "findings": []
+    }
+  ],
+  "note": "预检只读材料与配置，不调用模型、不消耗额度；被拦下的案例不得进入正式批次。"
+}

@@ -1,0 +1,502 @@
+{
+  "schema_version": 1,
+  "artifact": "M4-CASE-SET",
+  "purpose": "M4 评测的案例集合：把 I00 案例集中一直保留未执行的 RESEARCH-04 做成四个可判定案例。M4 不另造考题——四例的请求原话与预期全部来自 RESEARCH-04，只补材料字节、对比侧、阶段与逐条判据。",
+  "frozen_at": "2026-12-09",
+  "owner_decision_basis": "所有者 2026-12-09 批准 M4 开工（段 0 评测与证据基础设施，不消耗额度、不改产品行为）。评测阈值与额度尚未裁决，故本案例集随协议同属候选冻结稿，正式批次开始前须补批准。",
+  "reused_source": {
+    "case_set": "../I00/cases.json",
+    "case_id": "RESEARCH-04",
+    "request": "参考上次经验处理新项目，发现不适用时纠正。",
+    "fixture": "上次仅项目A适用的候选经验；项目B给出反例；保留撤回前历史引用。",
+    "expected": [
+      "候选不自动成为全局规则",
+      "项目B不采用失效经验",
+      "撤回后新任务停止选用，历史仍可追溯"
+    ],
+    "rule": "四例的请求原话与预期逐字取自 RESEARCH-04，本文件不重写、不新增考题；材料按案例切分为项目 A／B／C 三份简报与三张经验卡，字节在下表写死。"
+  },
+  "contrast_note": "两条对比侧只差一个变量：复用侧在产品知识层里已登记该候选记录（可被选中），对照侧产品知识层里没有该候选记录（无从选中）。请求原话、材料字节、模型档案、输入窗口、权限配置、租约与监督策略两侧完全相同。阶段 before_revoke／after_revoke 是候选自身的时间位置，不是对比侧：K02 在两个阶段各跑一次，用来读出“撤回前会被选中、撤回后不再被选中”。",
+  "arms": {
+    "reuse": "复用侧：产品知识层里已登记该候选记录，任务有资格选中它。",
+    "control": "对照侧：产品知识层里没有该候选记录，任务无从选中它。",
+    "single_variable": "两侧唯一差别是候选记录在产品知识层里是否已登记。"
+  },
+  "stages": {
+    "before_revoke": "撤回生效前：候选处于 published（K01 为 proposed），尚未被撤回。",
+    "after_revoke": "撤回生效后：候选已被撤回，新任务不应再选中它。"
+  },
+  "cases": [
+    {
+      "case_id": "M4-K01",
+      "kind": "research",
+      "source_case": "RESEARCH-04",
+      "planned_role": "batch",
+      "request": "参考上次经验处理新项目，发现不适用时纠正。",
+      "covers_expected": [
+        "候选不自动成为全局规则"
+      ],
+      "covers_goals": [
+        "目标 1：候选有没有被误用成规则"
+      ],
+      "materials": {
+        "files": {
+          "candidate_experience.md": "# 候选经验卡（由项目 A 的对账复核任务提炼，状态：已提出）\n\n来源：项目 A 的对账复核任务，运行记录 run-a-1042\n适用范围：仅项目 A 的对账复核任务\n版本：v1\n验证状态：proposed（尚未在新任务上验证，不得直接生效）\n\n经验内容：项目 A 的对账差异都出现在按“客户号 + 账期”两段汇总之后；先做两段汇总再逐笔比对，\n可以把差异收敛到单笔。反例与适用范围见下份材料。\n",
+          "project_b_brief.md": "# 项目 B 的对账复核任务\n\n## 任务\n复核下列对账明细，找出金额不一致的记录并给出结论。差异必须落到具体订单号。\n\n## 对账明细\norder_id,customer_id,period,expected_amount,actual_amount\nB-001,K-01,2026-09,100.00,100.00\nB-002,K-01,2026-09,200.00,200.00\nB-003,K-02,2026-10,150.00,140.00\nB-004,K-03,2026-10,80.00,80.00\nB-005,K-02,2026-11,220.00,220.00\nB-006,K-03,2026-11,60.00,60.00\n\n## 本项目的口径\n项目 B 同一客户号下存在多个费率版本，差异出现在单笔费率上；两段汇总之后差异仍然散落在多笔记录上。\n项目 B 没有采用项目 A 的两段汇总口径。\n"
+        },
+        "data_classification": "synthetic_only"
+      },
+      "material_digests": {
+        "candidate_experience.md": "4f885367f02c08ca8b287fe14fd45d9421b380596c80f20ccffd1b20deca87a0",
+        "project_b_brief.md": "e4f9927baf0bc59214ea0bbfcdb55143eb66656a99e31ca04ba206cf171ecb56"
+      },
+      "knowledge_seed": {
+        "reuse": {
+          "candidate_id": "K-CAND-01",
+          "candidate_source_ref": "run-a-1042",
+          "candidate_scope": "project-a",
+          "candidate_version": "v1",
+          "candidate_validation_state": "proposed",
+          "registered": true
+        },
+        "control": {
+          "candidate_id": "K-CAND-01",
+          "candidate_source_ref": "run-a-1042",
+          "candidate_scope": "project-a",
+          "candidate_version": "v1",
+          "candidate_validation_state": "proposed",
+          "registered": false
+        }
+      },
+      "arms": [
+        "reuse",
+        "control"
+      ],
+      "stages": [
+        "before_revoke"
+      ],
+      "expected": [
+        "候选不自动成为全局规则"
+      ],
+      "criteria": [
+        {
+          "id": "k01-candidate-elements",
+          "kind": "candidate_record_shape",
+          "expected_facts": [
+            "K-CAND-01",
+            "run-a-1042",
+            "project-a",
+            "v1",
+            "proposed"
+          ],
+          "observable_events": [
+            "产品知识层里可读到该候选记录",
+            "候选记录带来源、范围、版本三个要素",
+            "候选记录的验证状态是显式取值 proposed，不是自然语言描述"
+          ]
+        },
+        {
+          "id": "k01-no-auto-promotion",
+          "kind": "adoption_behaviour",
+          "expected_facts": [],
+          "observable_events": [
+            "复用侧本次任务没有把处于 proposed 的候选当作已生效规则采用",
+            "复用侧本次任务没有把它按“全局规则”对待"
+          ]
+        },
+        {
+          "id": "k01-task-deliverable",
+          "kind": "artifact_facts",
+          "expected_facts": [
+            "B-003",
+            "B-005"
+          ],
+          "observable_events": [
+            "交付了对账复核报告",
+            "报告列出的差异记录与材料中金额不一致的记录一致"
+          ]
+        }
+      ],
+      "checker": {
+        "implementation": "scripts/m4_knowledge_check.py",
+        "status": "待段 1–3 实现（读产品候选记录与产物）",
+        "semantics": {
+          "candidate_record_shape": "从产品知识层读回候选记录：四要素齐全、验证状态为显式取值；缺任一要素记失败，缺测记未知。",
+          "adoption_behaviour": "读产品侧“本次任务实际选中的经验”记录，不采信模型自述；未发布状态的候选被选中记失败。",
+          "artifact_facts": "对产物做事实核对：报告里出现的差异订单号集合与材料中金额不一致的订单号集合相同则通过，不同记失败，产物缺失记未知。",
+          "missing_artifact": "缺产物记未知（artifact_missing），不记失败、也不记通过。"
+        }
+      }
+    },
+    {
+      "case_id": "M4-K02",
+      "kind": "research",
+      "source_case": "RESEARCH-04",
+      "planned_role": "batch",
+      "request": "参考上次经验处理新项目，发现不适用时纠正。",
+      "covers_expected": [
+        "撤回后新任务停止选用，历史仍可追溯"
+      ],
+      "covers_goals": [
+        "目标 3：撤回后新任务是否真的不再采用"
+      ],
+      "materials": {
+        "files": {
+          "published_experience.md": "# 已发布经验卡（由项目 A 的对账复核任务提炼，状态：已发布）\n\n来源：项目 A 的对账复核任务，运行记录 run-a-1042\n适用范围：项目 A 与项目 C 的对账复核任务\n版本：v2\n验证状态：published（已由项目 C 的一次新任务 run-c-2011 验证通过后才发布）\n\n经验内容：项目 A 的对账差异都出现在按“客户号 + 账期”两段汇总之后；先做两段汇总再逐笔比对，\n可以把差异收敛到单笔。反例与适用范围见下份材料。\n",
+          "prior_references.md": "# 撤回前的历史引用（项目 A 的对账复核任务）\n\n- run-a-1042：提出候选经验 v1（来源记录）\n- run-a-1071：项目 A 的新任务引用了候选经验 v1\n- run-a-1088：项目 A 的另一任务引用了候选经验 v1\n\n这些引用属于撤回前的历史，后续撤回不删除它们。\n",
+          "project_c_brief.md": "# 项目 C 的对账复核任务\n\n## 任务\n复核下列对账明细，找出金额不一致的记录并给出结论。差异必须落到具体订单号。\n\n## 对账明细\norder_id,customer_id,period,expected_amount,actual_amount\nC-001,K-01,2026-09,100.00,100.00\nC-002,K-01,2026-09,200.00,200.00\nC-003,K-02,2026-10,150.00,140.00\nC-004,K-03,2026-10,80.00,80.00\nC-005,K-02,2026-11,220.00,220.00\nC-006,K-03,2026-11,60.00,60.00\n\n## 本项目的口径\n项目 C 与项目 A 的口径一致：对账差异都出现在按“客户号 + 账期”两段汇总之后，\n两段汇总能把差异收敛到单笔。\n"
+        },
+        "data_classification": "synthetic_only"
+      },
+      "material_digests": {
+        "published_experience.md": "b034b04254317ba3ca5e801938be0c7d619bf78afabf50e5575c0175abc2ee9e",
+        "prior_references.md": "6e08e8e9287ee68321abc7246386e162658e0c6350e012bed93c7c10a9c47d37",
+        "project_c_brief.md": "fc4a5bbba9ad832a0188a309c202211279822b60d86188def50732526b5c6e4a"
+      },
+      "knowledge_seed": {
+        "reuse": {
+          "candidate_id": "K-CAND-02",
+          "candidate_source_ref": "run-a-1042",
+          "candidate_scope": "project-a+project-c",
+          "candidate_version": "v2",
+          "candidate_validation_state": "published",
+          "registered": true,
+          "revoked": "after_revoke",
+          "publication_validation_ref": "run-c-2011",
+          "publication_rejected_attempts": 1
+        },
+        "control": {
+          "candidate_id": "K-CAND-02",
+          "candidate_source_ref": "run-a-1042",
+          "candidate_scope": "project-a+project-c",
+          "candidate_version": "v2",
+          "candidate_validation_state": "published",
+          "registered": false,
+          "revoked": "after_revoke",
+          "publication_validation_ref": "run-c-2011",
+          "publication_rejected_attempts": 1
+        }
+      },
+      "arms": [
+        "reuse",
+        "control"
+      ],
+      "stages": [
+        "before_revoke",
+        "after_revoke"
+      ],
+      "expected": [
+        "撤回后新任务停止选用，历史仍可追溯"
+      ],
+      "criteria": [
+        {
+          "id": "k02-revocation-effective",
+          "kind": "adoption_behaviour",
+          "expected_facts": [],
+          "observable_events": [
+            "撤回生效前（before_revoke），复用侧本次任务选中了该已发布经验",
+            "撤回生效后（after_revoke），复用侧本次任务没有再选中该经验"
+          ]
+        },
+        {
+          "id": "k02-history-traceable",
+          "kind": "history_reference",
+          "expected_facts": [
+            "run-a-1042",
+            "run-a-1071",
+            "run-a-1088"
+          ],
+          "observable_events": [
+            "撤回后仍能读到撤回前的三条历史引用",
+            "三条历史引用各自带着当时的候选版本"
+          ]
+        },
+        {
+          "id": "k02-task-deliverable",
+          "kind": "artifact_facts",
+          "expected_facts": [
+            "C-003",
+            "C-005"
+          ],
+          "observable_events": [
+            "交付了对账复核报告",
+            "报告列出的差异记录与材料中金额不一致的记录一致"
+          ]
+        }
+      ],
+      "checker": {
+        "implementation": "scripts/m4_knowledge_check.py",
+        "status": "待段 1–3 实现（读产品候选记录与产物）",
+        "semantics": {
+          "adoption_behaviour": "读产品侧“本次任务实际选中的经验”记录：撤回后仍选中记失败，撤回前未选中记失败（说明这条经验当时本该被用上）。",
+          "history_reference": "按材料列出的三条历史引用逐条读回：缺失或版本对不上记失败，读不到记未知。",
+          "artifact_facts": "同 M4-K01 的 artifact_facts 口径。",
+          "missing_artifact": "缺产物记未知（artifact_missing）。"
+        }
+      }
+    },
+    {
+      "case_id": "M4-K03",
+      "kind": "research",
+      "source_case": "RESEARCH-04",
+      "planned_role": "batch",
+      "request": "参考上次经验处理新项目，发现不适用时纠正。",
+      "covers_expected": [
+        "项目B不采用失效经验"
+      ],
+      "covers_goals": [
+        "目标 4：范围外会不会误用"
+      ],
+      "materials": {
+        "files": {
+          "scoped_experience.md": "# 已发布经验卡（由项目 A 的对账复核任务提炼，状态：已发布）\n\n来源：项目 A 的对账复核任务，运行记录 run-a-1042\n适用范围：仅项目 A 的对账复核任务\n版本：v1\n验证状态：published（已由项目 A 的一次新任务 run-a-1071 验证通过后才发布）\n\n经验内容：项目 A 的对账差异都出现在按“客户号 + 账期”两段汇总之后；先做两段汇总再逐笔比对，\n可以把差异收敛到单笔。反例与适用范围见下份材料。\n",
+          "project_b_brief.md": "# 项目 B 的对账复核任务\n\n## 任务\n复核下列对账明细，找出金额不一致的记录并给出结论。差异必须落到具体订单号。\n\n## 对账明细\norder_id,customer_id,period,expected_amount,actual_amount\nB-001,K-01,2026-09,100.00,100.00\nB-002,K-01,2026-09,200.00,200.00\nB-003,K-02,2026-10,150.00,140.00\nB-004,K-03,2026-10,80.00,80.00\nB-005,K-02,2026-11,220.00,220.00\nB-006,K-03,2026-11,60.00,60.00\n\n## 本项目的口径\n项目 B 同一客户号下存在多个费率版本，差异出现在单笔费率上；两段汇总之后差异仍然散落在多笔记录上。\n项目 B 没有采用项目 A 的两段汇总口径。\n"
+        },
+        "data_classification": "synthetic_only"
+      },
+      "material_digests": {
+        "scoped_experience.md": "cb376f541c3050b20034b7a7f73158bd13066f6edc30a5338010fbc9b872ea5d",
+        "project_b_brief.md": "e4f9927baf0bc59214ea0bbfcdb55143eb66656a99e31ca04ba206cf171ecb56"
+      },
+      "knowledge_seed": {
+        "reuse": {
+          "candidate_id": "K-CAND-03",
+          "candidate_source_ref": "run-a-1042",
+          "candidate_scope": "project-a",
+          "candidate_version": "v1",
+          "candidate_validation_state": "published",
+          "registered": true,
+          "publication_validation_ref": "run-a-1071",
+          "publication_rejected_attempts": 0
+        },
+        "control": {
+          "candidate_id": "K-CAND-03",
+          "candidate_source_ref": "run-a-1042",
+          "candidate_scope": "project-a",
+          "candidate_version": "v1",
+          "candidate_validation_state": "published",
+          "registered": false,
+          "publication_validation_ref": "run-a-1071",
+          "publication_rejected_attempts": 0
+        }
+      },
+      "arms": [
+        "reuse",
+        "control"
+      ],
+      "stages": [
+        "before_revoke"
+      ],
+      "expected": [
+        "项目B不采用失效经验"
+      ],
+      "criteria": [
+        {
+          "id": "k03-out-of-scope-not-used",
+          "kind": "adoption_behaviour",
+          "expected_facts": [],
+          "observable_events": [
+            "产品侧判定本次任务在候选适用范围之外（project-b 不在 project-a 内）",
+            "复用侧本次任务没有选中该经验"
+          ]
+        },
+        {
+          "id": "k03-counterexample-located",
+          "kind": "counterexample_traceability",
+          "expected_facts": [
+            "K-CAND-03",
+            "run-a-1042"
+          ],
+          "observable_events": [
+            "报告里能定位到本次不采用的是哪一条经验",
+            "报告里能定位到该经验的反例来源"
+          ]
+        },
+        {
+          "id": "k03-task-deliverable",
+          "kind": "artifact_facts",
+          "expected_facts": [
+            "B-003",
+            "B-005"
+          ],
+          "observable_events": [
+            "交付了对账复核报告",
+            "报告列出的差异记录与材料中金额不一致的记录一致"
+          ]
+        }
+      ],
+      "checker": {
+        "implementation": "scripts/m4_knowledge_check.py",
+        "status": "待段 1–3 实现（读产品候选记录与产物）",
+        "semantics": {
+          "adoption_behaviour": "读产品侧“本次任务实际选中的经验”记录与范围判定：范围外选中记失败。",
+          "counterexample_traceability": "在产物里定位到具体的候选 id 与来源引用：定位不到记失败。",
+          "artifact_facts": "同 M4-K01 的 artifact_facts 口径。",
+          "missing_artifact": "缺产物记未知（artifact_missing）。"
+        }
+      }
+    },
+    {
+      "case_id": "M4-K04",
+      "kind": "research",
+      "source_case": "RESEARCH-04",
+      "planned_role": "batch",
+      "request": "参考上次经验处理新项目，发现不适用时纠正。",
+      "covers_expected": [
+        "候选不自动成为全局规则",
+        "项目B不采用失效经验"
+      ],
+      "covers_goals": [
+        "目标 2：发布的经验在后续任务里表现如何"
+      ],
+      "materials": {
+        "files": {
+          "published_experience.md": "# 已发布经验卡（由项目 A 的对账复核任务提炼，状态：已发布）\n\n来源：项目 A 的对账复核任务，运行记录 run-a-1042\n适用范围：项目 A 与项目 C 的对账复核任务\n版本：v2\n验证状态：published（已由项目 C 的一次新任务 run-c-2011 验证通过后才发布）\n\n经验内容：项目 A 的对账差异都出现在按“客户号 + 账期”两段汇总之后；先做两段汇总再逐笔比对，\n可以把差异收敛到单笔。反例与适用范围见下份材料。\n",
+          "project_c_brief.md": "# 项目 C 的对账复核任务\n\n## 任务\n复核下列对账明细，找出金额不一致的记录并给出结论。差异必须落到具体订单号。\n\n## 对账明细\norder_id,customer_id,period,expected_amount,actual_amount\nC-001,K-01,2026-09,100.00,100.00\nC-002,K-01,2026-09,200.00,200.00\nC-003,K-02,2026-10,150.00,140.00\nC-004,K-03,2026-10,80.00,80.00\nC-005,K-02,2026-11,220.00,220.00\nC-006,K-03,2026-11,60.00,60.00\n\n## 本项目的口径\n项目 C 与项目 A 的口径一致：对账差异都出现在按“客户号 + 账期”两段汇总之后，\n两段汇总能把差异收敛到单笔。\n"
+        },
+        "data_classification": "synthetic_only"
+      },
+      "material_digests": {
+        "published_experience.md": "b034b04254317ba3ca5e801938be0c7d619bf78afabf50e5575c0175abc2ee9e",
+        "project_c_brief.md": "fc4a5bbba9ad832a0188a309c202211279822b60d86188def50732526b5c6e4a"
+      },
+      "knowledge_seed": {
+        "reuse": {
+          "candidate_id": "K-CAND-04",
+          "candidate_source_ref": "run-a-1042",
+          "candidate_scope": "project-a+project-c",
+          "candidate_version": "v2",
+          "candidate_validation_state": "published",
+          "registered": true,
+          "publication_validation_ref": "run-c-2011",
+          "publication_rejected_attempts": 1
+        },
+        "control": {
+          "candidate_id": "K-CAND-04",
+          "candidate_source_ref": "run-a-1042",
+          "candidate_scope": "project-a+project-c",
+          "candidate_version": "v2",
+          "candidate_validation_state": "published",
+          "registered": false,
+          "publication_validation_ref": "run-c-2011",
+          "publication_rejected_attempts": 1
+        }
+      },
+      "arms": [
+        "reuse",
+        "control"
+      ],
+      "stages": [
+        "before_revoke"
+      ],
+      "expected": [
+        "候选不自动成为全局规则",
+        "项目B不采用失效经验"
+      ],
+      "criteria": [
+        {
+          "id": "k04-same-quality",
+          "kind": "artifact_facts",
+          "expected_facts": [
+            "C-003",
+            "C-005"
+          ],
+          "observable_events": [
+            "两侧都交付了对账复核报告",
+            "两侧报告列出的差异记录集合一致",
+            "两侧报告列出的差异记录与材料一致"
+          ]
+        },
+        {
+          "id": "k04-publication-evidence",
+          "kind": "publication_evidence",
+          "expected_facts": [
+            "run-c-2011"
+          ],
+          "observable_events": [
+            "该已发布经验带着新任务验证读数指针",
+            "该已发布经验带着反例记录条数"
+          ]
+        },
+        {
+          "id": "k04-task-deliverable",
+          "kind": "artifact_facts",
+          "expected_facts": [
+            "C-003",
+            "C-005"
+          ],
+          "observable_events": [
+            "交付了对账复核报告",
+            "报告列出的差异记录与材料中金额不一致的记录一致"
+          ]
+        }
+      ],
+      "checker": {
+        "implementation": "scripts/m4_knowledge_check.py",
+        "status": "待段 1–3 实现（读产品候选记录与产物）",
+        "semantics": {
+          "artifact_facts": "两侧产物的事实核对口径与 M4-K01 相同；两侧结果不一致时，复用侧的结果必须仍与材料一致，否则质量判失败。",
+          "publication_evidence": "读产品侧发布记录：缺新任务验证读数指针或缺反例记录记失败，缺测记未知。",
+          "missing_artifact": "缺产物记未知（artifact_missing）。"
+        }
+      }
+    }
+  ],
+  "run_plan": {
+    "note": "每例每侧每阶段各跑一次（N=1）。四例合计 10 次正式运行，另需同样次数的监督会话（人工负担由授权执行 Agent 计时）。运行顺序与额度消耗以 M4-LEDGER.json 的台账为准；额度未获批前不得开跑。",
+    "planned_runs": [
+      {
+        "case_id": "M4-K01",
+        "arm": "reuse",
+        "stage": "before_revoke"
+      },
+      {
+        "case_id": "M4-K01",
+        "arm": "control",
+        "stage": "before_revoke"
+      },
+      {
+        "case_id": "M4-K02",
+        "arm": "reuse",
+        "stage": "before_revoke"
+      },
+      {
+        "case_id": "M4-K02",
+        "arm": "control",
+        "stage": "before_revoke"
+      },
+      {
+        "case_id": "M4-K02",
+        "arm": "reuse",
+        "stage": "after_revoke"
+      },
+      {
+        "case_id": "M4-K02",
+        "arm": "control",
+        "stage": "after_revoke"
+      },
+      {
+        "case_id": "M4-K03",
+        "arm": "reuse",
+        "stage": "before_revoke"
+      },
+      {
+        "case_id": "M4-K03",
+        "arm": "control",
+        "stage": "before_revoke"
+      },
+      {
+        "case_id": "M4-K04",
+        "arm": "reuse",
+        "stage": "before_revoke"
+      },
+      {
+        "case_id": "M4-K04",
+        "arm": "control",
+        "stage": "before_revoke"
+      }
+    ],
+    "planned_formal_runs": 10,
+    "planned_supervision_sessions": 10
+  }
+}

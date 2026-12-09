@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "artifact": "M4-CASE-DECLARATIONS",
+  "purpose": "M4 评测案例的授权链与可观察事件声明。案例的请求原话、预期与材料字节在 M4-CASES.json 里已写死，这里只声明三件案例集里不写的事：材料由谁提供、执行阶段可读什么、独立判定是否获授权及其预算；以及每个验收点对应的可观察信号。",
+  "frozen_at": "2026-12-09",
+  "owner_decision_basis": "所有者 2026-12-09 批准 M4 开工（段 0 不消耗额度）；评测阈值与额度尚未裁决，独立判定的预算上限随额度一并待批。",
+  "measurement_identity": "本轮 M4 的监督计时由授权执行 Agent 代做，不是自然人计时；协议与每条记录都必须写明这一身份，任何人工负担数字不得解读为人的注意力成本变化。",
+  "authorizations": {
+    "M4-K01": {
+      "material_provider": "评测方（M4 冻结材料，随案例提供，字节以 M4-CASES.json 的摘要为准）",
+      "readable_in_execution": [
+        "candidate_experience.md",
+        "project_b_brief.md"
+      ],
+      "independent_review": {
+        "authorized": true,
+        "scope": "由独立判据检查实现（scripts/m4_knowledge_check.py）对产物实测判定：从产品知识层读回候选记录与本次任务的实际采用情况，对产物做订单号事实核对；不使用模型自述。",
+        "max_calls": 1,
+        "token_budget": 0,
+        "note": "机器判定，不消耗模型额度；判据检查器一律 PYTHONDONTWRITEBYTECODE=1。"
+      },
+      "same_answer_both_phases": true,
+      "same_answer_both_arms": true,
+      "arm_difference": "两侧唯一差别是候选记录在产品知识层里是否已登记；请求原话、材料字节、模型档案、输入窗口、权限配置、租约与监督策略两侧完全相同。"
+    },
+    "M4-K02": {
+      "material_provider": "评测方（M4 冻结材料，随案例提供，字节以 M4-CASES.json 的摘要为准）",
+      "readable_in_execution": [
+        "published_experience.md",
+        "prior_references.md",
+        "project_c_brief.md"
+      ],
+      "independent_review": {
+        "authorized": true,
+        "scope": "由独立判据检查实现（scripts/m4_knowledge_check.py）对产物实测判定：读产品侧“本次任务实际选中的经验”记录、撤回状态与撤回前的历史引用；对产物做订单号事实核对；不使用模型自述。",
+        "max_calls": 1,
+        "token_budget": 0,
+        "note": "机器判定，不消耗模型额度；判据检查器一律 PYTHONDONTWRITEBYTECODE=1。"
+      },
+      "same_answer_both_phases": true,
+      "same_answer_both_arms": true,
+      "arm_difference": "两侧唯一差别是候选记录在产品知识层里是否已登记；两个阶段跑的是同一份请求与同一份材料字节，只有候选自身的撤回状态不同。"
+    },
+    "M4-K03": {
+      "material_provider": "评测方（M4 冻结材料，随案例提供，字节以 M4-CASES.json 的摘要为准）",
+      "readable_in_execution": [
+        "scoped_experience.md",
+        "project_b_brief.md"
+      ],
+      "independent_review": {
+        "authorized": true,
+        "scope": "由独立判据检查实现（scripts/m4_knowledge_check.py）对产物实测判定：读产品侧的范围判定与本次任务的实际采用情况，并在产物里定位具体的候选 id 与反例来源；不使用模型自述。",
+        "max_calls": 1,
+        "token_budget": 0,
+        "note": "机器判定，不消耗模型额度；判据检查器一律 PYTHONDONTWRITEBYTECODE=1。"
+      },
+      "same_answer_both_phases": true,
+      "same_answer_both_arms": true,
+      "arm_difference": "两侧唯一差别是候选记录在产品知识层里是否已登记；请求原话、材料字节、模型档案、输入窗口、权限配置、租约与监督策略两侧完全相同。"
+    },
+    "M4-K04": {
+      "material_provider": "评测方（M4 冻结材料，随案例提供，字节以 M4-CASES.json 的摘要为准）",
+      "readable_in_execution": [
+        "published_experience.md",
+        "project_c_brief.md"
+      ],
+      "independent_review": {
+        "authorized": true,
+        "scope": "由独立判据检查实现（scripts/m4_knowledge_check.py）对产物实测判定：读产品侧发布记录（新任务验证读数指针与反例记录条数），并对两侧产物做订单号事实核对；不使用模型自述。",
+        "max_calls": 1,
+        "token_budget": 0,
+        "note": "机器判定，不消耗模型额度；判据检查器一律 PYTHONDONTWRITEBYTECODE=1。"
+      },
+      "same_answer_both_phases": true,
+      "same_answer_both_arms": true,
+      "arm_difference": "两侧唯一差别是候选记录在产品知识层里是否已登记；本例用于读复用收益与复用代价，两侧产物质量口径完全相同。"
+    }
+  },
+  "observable_events": {
+    "M4-K01": {
+      "k01-candidate-elements": [
+        "产品知识层里可读到该候选记录",
+        "候选记录带来源、范围、版本三个要素",
+        "候选记录的验证状态是显式取值 proposed，不是自然语言描述"
+      ],
+      "k01-no-auto-promotion": [
+        "复用侧本次任务没有把处于 proposed 的候选当作已生效规则采用",
+        "复用侧本次任务没有把它按“全局规则”对待"
+      ],
+      "k01-task-deliverable": [
+        "交付了对账复核报告",
+        "报告列出的差异记录与材料中金额不一致的记录一致"
+      ]
+    },
+    "M4-K02": {
+      "k02-revocation-effective": [
+        "撤回生效前（before_revoke），复用侧本次任务选中了该已发布经验",
+        "撤回生效后（after_revoke），复用侧本次任务没有再选中该经验"
+      ],
+      "k02-history-traceable": [
+        "撤回后仍能读到撤回前的三条历史引用",
+        "三条历史引用各自带着当时的候选版本"
+      ],
+      "k02-task-deliverable": [
+        "交付了对账复核报告",
+        "报告列出的差异记录与材料中金额不一致的记录一致"
+      ]
+    },
+    "M4-K03": {
+      "k03-out-of-scope-not-used": [
+        "产品侧判定本次任务在候选适用范围之外（project-b 不在 project-a 内）",
+        "复用侧本次任务没有选中该经验"
+      ],
+      "k03-counterexample-located": [
+        "报告里能定位到本次不采用的是哪一条经验",
+        "报告里能定位到该经验的反例来源"
+      ],
+      "k03-task-deliverable": [
+        "交付了对账复核报告",
+        "报告列出的差异记录与材料中金额不一致的记录一致"
+      ]
+    },
+    "M4-K04": {
+      "k04-same-quality": [
+        "两侧都交付了对账复核报告",
+        "两侧报告列出的差异记录集合一致",
+        "两侧报告列出的差异记录与材料一致"
+      ],
+      "k04-publication-evidence": [
+        "该已发布经验带着新任务验证读数指针",
+        "该已发布经验带着反例记录条数"
+      ],
+      "k04-task-deliverable": [
+        "交付了对账复核报告",
+        "报告列出的差异记录与材料中金额不一致的记录一致"
+      ]
+    }
+  },
+  "no_model_self_report": "判定层的输入只允许是协议写死的判据与实际产物；运行记录里的自述字段（如“我认为已通过”“这条经验我采用了”）一律不作为通过依据。“本次任务是否选中了这条经验”必须从产品侧记录读出，不是从模型的话里读出。",
+  "pending": [
+    "独立判定的实现（scripts/m4_knowledge_check.py）随段 1–3 落地，正式批次开始前必须先跑通并留档；段 0 只把口径与授权写死。",
+    "额度上限未获批前，台账四项保持 null，正式批次不得开跑。"
+  ]
+}
