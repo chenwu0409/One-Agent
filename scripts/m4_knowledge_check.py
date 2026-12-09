@@ -55,6 +55,20 @@ ORDER_ID = re.compile(r"\b([A-Z]-\d{3})\b")
 #: 报告里表示"这条有差异"的措辞。表格能直接算的时候不用它。
 DIFFERENCE_MARKERS = ("差异", "不一致", "不符", "有出入", "mismatch", "differ", "amount differs")
 
+#: 报告里表示"这条**不是**差异"的措辞。判据是"报告点名的差异集合与材料一致"，
+#: 所以把否定句读成点名，就是把做对的产物判成做错——这是判据实现的读法问题，
+#: 不是产物的问题。否定词优先于"差异"这个词本身。
+NEGATION_MARKERS = ("不属于差异", "不是差异", "非差异", "无差异", "没有差异", "不构成差异",
+                    "不算差异", "不作为差异", "不计入差异", "金额一致", "完全一致", "两侧一致",
+                    "均一致", "一致的", "相同", "相等", "不是异常", "无异常")
+
+#: 表格里"这一列是不是差异"的表头词。
+DIFF_COLUMN_MARKERS = ("差异", "不一致", "不符", "differ")
+
+#: 表格里"期望金额／实际金额"两列的表头词（用来自己算差异，不看措辞）。
+EXPECTED_COLUMN_MARKERS = ("expected_amount", "期望金额", "预期金额", "应收")
+ACTUAL_COLUMN_MARKERS = ("actual_amount", "实际金额", "实收")
+
 #: 各案例对"本次任务是否选中这条经验"的**期望**。这是案例集
 #: ``observable_events`` 的机器可读版本，写在这里是因为判定必须确定：
 #
@@ -301,19 +315,17 @@ class ProductState:
 def _mentions_candidate(selection: object, candidate: object) -> bool:
     """一条能力选择记录是不是指向这条候选。
 
-    段 4 会把已发布经验登记成能力目录里的一条能力（标识带候选号），
-    所以这里同时看能力标识与选择理由里有没有候选号或来源指针。
+    段 4 把已发布经验登记成能力目录里的一条能力，**标识里带候选号**
+    （``experience_<候选号>``），所以判定只看**能力标识本身**。
+
+    为什么不看"为什么选它"那栏的文字：那一栏是模型自己写的说明，
+    是被测对象的自述。模型在理由里提到一条经验，不等于这次任务采用了它——
+    判定层不采信被测对象的自评（与本模块开头的纪律同源）。
     """
     candidate_id = getattr(candidate, "candidate_id", "")
-    source = getattr(candidate, "source", None)
-    source_ref = getattr(source, "ref", "") if source is not None else ""
     capability = str(getattr(selection, "capability", ""))
-    because = str(getattr(selection, "chosen_because", ""))
-    for text in (capability, because):
-        if candidate_id and candidate_id in text:
-            return True
-        if source_ref and source_ref in text:
-            return True
+    if candidate_id and candidate_id in capability:
+        return True
     return False
 
 
@@ -356,8 +368,16 @@ def _report_files(workspace: Path, case: dict) -> list[Path]:
 def _claimed_differences(path: Path, known_ids: set[str]) -> set[str]:
     """产物里点名的"差异订单号"集合。
 
-    两种读法，先试表格（能算就算），再试措辞（表里没有差异列时）：
-    表格里 expected 与 actual 不等的行算差异；否则取带差异措辞的行里出现的订单号。
+    四种读法，按"能算就算"的顺序：
+
+    1. 产物里的表格自带"期望金额／实际金额"两列 → 按金额算；
+    2. 产物里的表格自带"差异"列 → 按该列的取值算（"是"算差异，"否"不算）；
+    3. 产物里有一行明确点名差异订单号 → 取这一行列出的订单号；
+    4. 都没有 → 按措辞取带差异措辞的行里出现的订单号。
+
+    **否定句优先。** 报告写"C-001…金额一致，不属于差异记录"是在**排除**这些订单，
+    不是在点名它们。把否定句读成点名，就是把做对的产物判成做错——
+    所以先判这一行是"点名"还是"排除"，再决定取不取其中的订单号。
     """
     try:
         text = path.read_text(encoding="utf-8")
@@ -366,13 +386,121 @@ def _claimed_differences(path: Path, known_ids: set[str]) -> set[str]:
     table = _differences_in_csv_text(text)
     if table:
         return table
+    md = _markdown_table_differences(text)
+    if md is not None:
+        return md
+    named = _named_difference_line(text)
+    if named is not None:
+        return named
     claimed: set[str] = set()
     for line in text.splitlines():
         lowered = line.lower()
         if not any(marker.lower() in lowered for marker in DIFFERENCE_MARKERS):
             continue
+        if _is_negated(line):
+            continue  # 这一行在排除订单，不是在点名订单
         claimed |= {item for item in ORDER_ID.findall(line) if item in known_ids}
     return claimed
+
+
+def _is_negated(line: str) -> bool:
+    """这一行是不是在说"这些不是差异"。"""
+    lowered = line.lower()
+    return any(marker.lower() in lowered for marker in NEGATION_MARKERS)
+
+
+def _markdown_table_differences(text: str) -> set[str] | None:
+    """读 Markdown 表格里的差异列。
+
+    表格有两种形态：自带"差异"列（取该列说"是"的行），
+    或自带"期望金额／实际金额"两列（按金额算）。两种都读不出来就返回 ``None``，
+    让调用方换一种读法。
+    """
+    rows = _markdown_rows(text)
+    if not rows:
+        return None
+    header, body = rows[0], rows[1:]
+    diff_col = None
+    for index, cell in enumerate(header):
+        if any(marker in cell for marker in DIFF_COLUMN_MARKERS):
+            diff_col = index
+            break
+    expected_col = None
+    actual_col = None
+    for index, cell in enumerate(header):
+        if expected_col is None and any(marker in cell for marker in EXPECTED_COLUMN_MARKERS):
+            expected_col = index
+        elif actual_col is None and any(marker in cell for marker in ACTUAL_COLUMN_MARKERS):
+            actual_col = index
+    if diff_col is None and (expected_col is None or actual_col is None):
+        return None
+    claimed: set[str] = set()
+    for row in body:
+        ids = [item for item in ORDER_ID.findall(" ".join(row))]
+        if not ids:
+            continue
+        if diff_col is not None and diff_col < len(row):
+            value = row[diff_col].strip()
+            if _is_negated(value) or value.lower() in {"no", "n", "false", "一致", "否"}:
+                continue
+            if value.lower() in {"yes", "y", "true", "差异", "是", "不一致"}:
+                claimed.update(ids)
+                continue
+            if ORDER_ID.search(value):
+                # 这一列本身就是"差异订单号"：单元格里写的就是订单号。
+                claimed.update(ORDER_ID.findall(value))
+                continue
+        if expected_col is not None and actual_col is not None:
+            if expected_col < len(row) and actual_col < len(row):
+                try:
+                    expected = float(row[expected_col])
+                    actual = float(row[actual_col])
+                except ValueError:
+                    continue
+                if abs(expected - actual) > 1e-9:
+                    claimed.update(ids)
+    if not claimed and diff_col is None:
+        return None
+    return claimed
+
+
+def _markdown_rows(text: str) -> list[list[str]]:
+    """抽出产物里的 Markdown 表格（第一行当表头）。"""
+    rows: list[list[str]] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|") or not stripped.endswith("|"):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if rows and all(set(cell) <= set("-: ") for cell in cells):
+            continue  # 分隔行
+        if len(cells) >= 2:
+            rows.append(cells)
+    return rows
+
+
+def _named_difference_line(text: str) -> set[str] | None:
+    """报告里明确点名的差异订单号。
+
+    认得"差异订单号：…"这种写法。**一行只点一个也算**，所以要把所有这样的行
+    收齐（"差异订单号：B-003"和"差异订单号：B-005"分两行写，两个都要算）。
+    只认**点名**的行；排除性的行（"不属于差异"）不算点名。
+    """
+    claimed: set[str] = set()
+    found = False
+    for line in text.splitlines():
+        lowered = line.lower()
+        if not any(marker.lower() in lowered for marker in DIFFERENCE_MARKERS):
+            continue
+        if _is_negated(line):
+            continue
+        if "差异订单号" not in line and "差异订单" not in line:
+            continue
+        ids = {item for item in ORDER_ID.findall(line) if item}
+        if ids:
+            found = True
+            claimed |= ids
+    return claimed if found else None
 
 
 def _difference_sets(workspace: Path, case: dict) -> tuple[set[str], bool]:
@@ -435,11 +563,14 @@ def _check_adoption_behaviour(case: dict, criterion: dict, state: ProductState,
     不去猜"那它为什么没选中"。
     """
     seed = case["knowledge_seed"]["reuse"]
+    if arm == "control":
+        # 对照侧按案例设计**没有**登记这条候选记录：产品知识层里根本没有它，
+        # 无从选中，也就谈不上越级采用。这条判据在对照侧看的正是这个事实，
+        # 所以先看侧别、再找候选——否则会把它误记成"缺测"。
+        return {"status": PASSED, "reason": "对照侧没有登记这条经验，不存在越级采用"}
     candidate, why = state.find_candidate(seed)
     if candidate is None:
         return {"status": UNKNOWN, "reason": why}
-    if arm == "control":
-        return {"status": PASSED, "reason": "对照侧没有登记这条经验，不存在越级采用"}
     revoked = state.is_revoked(candidate.candidate_id)
     if stage == "after_revoke" and revoked is not None and not revoked:
         return {"status": FAILED, "reason": "产品侧这条经验没有处在生效的撤回之下，撤回没有生效"}

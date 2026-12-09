@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from .. import modelcall
 from ..models import structured_model
-from ..capabilities import default_registry
+from ..capabilities import default_registry, task_scope
 from ..execution.models import AuthorizedModel
 from ..memory.assemble import estimate_messages
 from ..settings import get_settings
@@ -281,7 +281,9 @@ def propose_plan(store: TaskStore, task_id: str, expected_revision_id: str, *, m
 
     current_revision()
     revision = store.get_revision(expected_revision_id)
-    registry = default_registry()
+    # 能力目录按**本次任务的适用范围**登记：范围外的经验不会作为可选分支
+    # 交给模型，撤回掉的经验也不会出现在目录里。
+    registry = default_registry(scope=task_scope(store, task_id))
     # Nothing usable right now: stop before spending a model call, and say so.
     if not _usable_capabilities(registry):
         return PlanningResult(status="unknown", plan=None, detail="no_available_capability")

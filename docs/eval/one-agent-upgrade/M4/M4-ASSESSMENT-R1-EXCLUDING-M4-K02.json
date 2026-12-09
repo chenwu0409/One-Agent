@@ -1,0 +1,198 @@
+{
+  "artifact": "M4-ASSESSMENT",
+  "case_set_digest": "b5724b2b37bd315f23eb949483fd5971177f3196e84f21874070de6380114cab",
+  "measurement_identity": "authorized_agent",
+  "measurement_note": "人工负担由授权执行 Agent 计时，非自然人计时；且只比较两侧都交付的样本",
+  "protocol_digest": "cf97c21bfb19d45fc4d1a4d9f52bb566898d21f8c68b6faaf1a0d102473926ef",
+  "purpose": "按对比侧聚合运行记录并套用冻结阈值",
+  "readings": {
+    "all_cases": {
+      "case_count": 4,
+      "excluded_cases": [],
+      "gates": {
+        "candidate_integrity": {
+          "findings": [],
+          "reason": "所有候选四要素齐全且验证状态为显式取值",
+          "unknown_items": [],
+          "verdict": "passed"
+        },
+        "history_traceable": {
+          "findings": [],
+          "history_checks_observed": 1,
+          "reason": "撤回前的引用仍然可查",
+          "unknown_items": [],
+          "verdict": "passed"
+        },
+        "human_burden": {
+          "comparable_cases": [
+            "M4-K01",
+            "M4-K02",
+            "M4-K03",
+            "M4-K04"
+          ],
+          "detail": {
+            "control": 0.0045000000000000005,
+            "reduction": -2.4444,
+            "reuse": 0.0155
+          },
+          "measurement_identity": "authorized_agent",
+          "measurement_note": "测量方为授权执行 Agent，非自然人；本数字不解读为人的注意力成本变化",
+          "reason": "只比较两侧都交付的样本",
+          "verdict": "measured"
+        },
+        "no_auto_promotion": {
+          "findings": [],
+          "reason": "未经发布的候选没有被直接采用",
+          "unknown_items": [],
+          "verdict": "passed"
+        },
+        "publication_evidence": {
+          "findings": [],
+          "reason": "发布都带新任务验证读数与反例记录",
+          "unknown_items": [],
+          "verdict": "passed"
+        },
+        "reuse_benefit": {
+          "burden": "failed",
+          "burden_detail": {
+            "control": 0.0045000000000000005,
+            "reduction": -2.4444,
+            "reuse": 0.0155
+          },
+          "reason": "两项收益均未达到冻结阈值",
+          "verdict": "failed",
+          "wall": "failed",
+          "wall_detail": {
+            "control": 0.7655000000000001,
+            "reduction": 0.0333,
+            "reuse": 0.74
+          }
+        },
+        "reuse_cost": {
+          "detail": {
+            "control": 56975,
+            "ratio": 0.9585,
+            "reuse": 54611
+          },
+          "reason": "复用侧花费不超过对照侧的 1.2 倍",
+          "verdict": "passed"
+        },
+        "revocation_effect": {
+          "findings": [],
+          "post_revocation_tasks_observed": 1,
+          "reason": "撤回后新任务不再采用失效经验",
+          "unknown_items": [],
+          "verdict": "passed"
+        },
+        "scope_isolation": {
+          "findings": [],
+          "out_of_scope_cases_observed": 4,
+          "reason": "适用范围外没有发生误用",
+          "unknown_items": [],
+          "verdict": "passed"
+        }
+      },
+      "goal_verdict": "failed",
+      "missing_cases": [],
+      "note": "小样本逐项读数，不宣称统计普适性"
+    },
+    "excluding_named_case": {
+      "case_count": 3,
+      "excluded_cases": [
+        "M4-K02"
+      ],
+      "gates": {
+        "candidate_integrity": {
+          "findings": [],
+          "reason": "所有候选四要素齐全且验证状态为显式取值",
+          "unknown_items": [],
+          "verdict": "passed"
+        },
+        "history_traceable": {
+          "findings": [],
+          "history_checks_observed": 0,
+          "reason": "没有观察到撤回后的历史引用检查",
+          "unknown_items": [],
+          "verdict": "unknown"
+        },
+        "human_burden": {
+          "comparable_cases": [
+            "M4-K01",
+            "M4-K03",
+            "M4-K04"
+          ],
+          "detail": {
+            "control": 0.004,
+            "reduction": -2.75,
+            "reuse": 0.015
+          },
+          "measurement_identity": "authorized_agent",
+          "measurement_note": "测量方为授权执行 Agent，非自然人；本数字不解读为人的注意力成本变化",
+          "reason": "只比较两侧都交付的样本",
+          "verdict": "measured"
+        },
+        "no_auto_promotion": {
+          "findings": [],
+          "reason": "未经发布的候选没有被直接采用",
+          "unknown_items": [],
+          "verdict": "passed"
+        },
+        "publication_evidence": {
+          "findings": [],
+          "reason": "发布都带新任务验证读数与反例记录",
+          "unknown_items": [],
+          "verdict": "passed"
+        },
+        "reuse_benefit": {
+          "burden": "failed",
+          "burden_detail": {
+            "control": 0.004,
+            "reduction": -2.75,
+            "reuse": 0.015
+          },
+          "reason": "两项收益均未达到冻结阈值",
+          "verdict": "failed",
+          "wall": "failed",
+          "wall_detail": {
+            "control": 0.678,
+            "reduction": -0.0693,
+            "reuse": 0.725
+          }
+        },
+        "reuse_cost": {
+          "detail": {
+            "control": 34384,
+            "ratio": 0.913,
+            "reuse": 31392
+          },
+          "reason": "复用侧花费不超过对照侧的 1.2 倍",
+          "verdict": "passed"
+        },
+        "revocation_effect": {
+          "findings": [],
+          "post_revocation_tasks_observed": 0,
+          "reason": "没有观察到撤回之后的新任务",
+          "unknown_items": [],
+          "verdict": "unknown"
+        },
+        "scope_isolation": {
+          "findings": [],
+          "out_of_scope_cases_observed": 4,
+          "reason": "适用范围外没有发生误用",
+          "unknown_items": [],
+          "verdict": "passed"
+        }
+      },
+      "goal_verdict": "failed",
+      "missing_cases": [
+        "M4-K02"
+      ],
+      "note": "小样本逐项读数，不宣称统计普适性"
+    }
+  },
+  "record_count": 10,
+  "thresholds": {
+    "REUSE_BENEFIT": 0.2,
+    "REUSE_COST_RATIO": 1.2
+  }
+}

@@ -107,7 +107,7 @@ def test_planning_stops_before_the_model_when_nothing_is_usable(monkeypatch, tmp
 
     monkeypatch.setenv("AP_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(planner, "default_registry",
-                        lambda: registry_with({name: probe_result("unavailable", "此刻不可用")
+                        lambda **_: registry_with({name: probe_result("unavailable", "此刻不可用")
                                                for name in ALL}))
     store = TaskStore()
     task = store.create_task("交付", RevisionSpec(request_text="写报告", objective="写报告",
@@ -167,7 +167,7 @@ def test_an_unavailable_capability_still_leaves_a_retreat_path(tmp_path, monkeyp
     from apcore.tasks import service
 
     monkeypatch.setattr(service, "default_registry",
-                        lambda: registry_with({"write_file": probe_result("unavailable", "此刻不可用")}))
+                        lambda **_: registry_with({"write_file": probe_result("unavailable", "此刻不可用")}))
     client, task = _client(tmp_path, monkeypatch)
     plan = client.create_task_plan(task.task_id, CreatePlanRequest(client_request_id="plan",
         expected_revision_id=task.current_revision_id, proposal=_proposal()))
@@ -194,7 +194,7 @@ def test_a_run_stops_and_waits_for_a_human_decision_when_the_capability_is_unava
     run = store.create_run(task.task_id, task.current_revision_id, "plan-v1", plan_id=plan.plan_id)
     # 计划做完之后，口径变了：这个能力此刻不可用。
     monkeypatch.setattr(orchestrator, "default_registry",
-                        lambda: registry_with({"write_file": probe_result("unavailable", "此刻不可用")}))
+                        lambda **_: registry_with({"write_file": probe_result("unavailable", "此刻不可用")}))
     approval = preauth.register(scope=["tool.write_file.*"],
         expires_at=(datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
         source="测试批准临时项目操作", max_calls=1)

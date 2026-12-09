@@ -540,3 +540,180 @@ G → S → W → I/M 对应关系：
   段 3 的撤回与采用记录都不带任何权限字段，也不产出可改变授权策略的东西。
 - **没有做工作台读取接口**：撤回记录与采用记录的对外读取接口形状留给段 5。
 - **没有做界面**：工作台本体按 EXEC-ORDER 1.4 仍解禁至 M4 之后。
+
+## 十、段 4 开工记录（2026-12-09：能力目录接入与复用收益读数）
+
+（本节前半是开工时的快照；交付结果见本节末尾的「段 4 交付记录」。）
+
+**状态：段 4 已开工**（M4-T08 `experience`：已发布经验进入能力目录、撤回后不再入选；
+M4-T09：复用收益读数与 M4 验收材料）。段 4 分两件事：
+产品侧把"已发布的经验"接进能力目录（改 `src/apcore/`），
+评测侧跑冻结的正式批次并出验收材料（改 `scripts/` 与 `docs/eval/`）。
+本段**会消耗额度**（M4 单独分配 1,000,000 token，已获批），
+**不部署、不推送**，也**不改动段 0 冻结的案例集、判据与阈值**。
+
+```text
+清单修订及源文件 ID／修订／相关章节（含未提交文档差异）：
+  DEV-ROOT 1.53（拟升 1.54）；EXEC-ORDER 1.15（拟升 1.16）；TARGET-MAP 1.1
+  （里程碑第 4 节 M4、目标效果判据第 5 节 O07）；IMPLEMENTATION 0.3（I10 能力成长包）；
+  M-TWO-PLAN 0.5；DOMAIN-TERMS 1.1；CONTRACT-RULES 1.1；ACCEPTANCE 1.1（AC-K01）；
+  TECH-CONSTRAINTS 1.2；M4-EVAL-PROTOCOL 0.4（冻结版）；M4-RESEARCH 0.1；
+  M4-CASES 0.1（冻结件，不改）。
+  开工时基线 HEAD＝e8c86b1（段 3 交付），工作区**已有段 4 的未提交产品代码改动**：
+  src/apcore/capabilities.py、src/apcore/tasks/planner.py、src/apcore/tasks/orchestrator.py、
+  docs/contracts/capabilities.md（v1 → v2）、scripts/m4_knowledge_check.py、
+  tests/test_capability_selection.py；未跟踪：tests/test_knowledge_capability.py、
+  scripts/m4_run_case.py、scripts/m4_run_batch.py。
+
+现行执行顺序 ID／修订、选中B编号、对应原案例、当前阻断证据、未选择后续增强的依据：
+  EXEC-ORDER 1.15。段 3 已交付，正式批次的开跑门槛已由所有者 2026-12-09 裁决解除
+  （阈值照协议候选值、M4 单独 1,000,000 token 上限、发布与撤回都要人批准）。
+  段 4 是 M4 效果层读数的唯一一段，先交付产品侧的目录接入，再跑正式批次出验收材料。
+  阻断证据：无。
+  未选择后续增强的依据：工作台读取接口与界面预留属段 5（M4-T10），
+  按工作段顺序推进，不插中间。
+
+实际代码基线（HEAD、已有差异、当前包）：
+  HEAD＝e8c86b1。段 4 的产品改动（未提交，本记录如实登记）：
+  ①src/apcore/capabilities.py——新增 EXPERIENCE_CAPABILITY_PREFIX、
+    experience_capability_id、task_scope、ExperienceUseRequest、
+    _experience_tool／_experience_reader／_experience_probe、
+    _register_experience_capabilities；default_registry 增开 scope／store 两个可选项，
+    按"已发布且不在生效撤回下"登记经验类能力（kind="skill"）；
+  ②src/apcore/tasks/planner.py——规划时按 task_scope(store, task_id) 建目录，
+    范围外的经验登记但判为不可用、不作为模型可选分支；
+  ③src/apcore/tasks/orchestrator.py——运行前按同一范围复核可用性；
+    经验步骤真的动手成功后由产品写一条采用记录（_record_experience_use）；
+    observe_files 改为仅在参数里有 path 时才传。
+  评测侧（未跟踪）：scripts/m4_run_case.py（一次运行：播种／撤回／规划／执行／判据／
+  知识观察／产物与控制证据）、scripts/m4_run_batch.py（按冻结 run_plan 逐条跑子进程、
+  回填"两侧都交付"、逐条追加额度台账）；scripts/m4_knowledge_check.py 收窄
+  _mentions_candidate（只看能力标识，不看模型自己写的选择理由），
+  并把对照侧的采用判据判断前移到"找候选"之前。
+  未改 src/apcore/memory/、src/apcore/verification/、src/apcore/eval/ 与段 0 冻结的任何文件。
+
+用户授权范围／本次可执行动作：
+  所有者 2026-12-09 已批准 M4 开工并单独分配 1,000,000 token 上限；
+  发布与撤回都要人批准。段 4 允许的动作：改能力目录与运行侧的产品代码、
+  补回归测试、跑冻结的正式批次（10 次运行）、采集与判定、写验收材料与同步登记。
+  禁止的动作：改动冻结的案例集／判据／阈值／材料字节、部署、推送、
+  改动 M2／M3 的既有结论与记录、自行批准发布或撤回。
+  **评测里的发布与撤回的人批准留档**：所有者 2026-12-09 答复，沿用其既有裁决作为留档——
+  批准人＝所有者，批准时间＝2026-12-09，依据＝「批准 M4 开工并单独分配 1,000,000 token
+  上限；发布与撤回都要人批准」。授权执行 Agent 只负责留档，不自行批准。
+
+G → S → W → I/M 对应关系：
+  G07（经验变成可靠能力）→ S04（能力注册）、S09（上下文与知识）、S08（验证与交付）→
+  W12（知识与能力成长）、W04（能力目录）、W14（目标评测）→ M4／I10。
+  本段直接支撑 M4-T08 与 M4-T09，并为 AC-K01 与 O07 提供可核对的读数。
+
+用户行为如何变化（一条正常例＋一条失败例）：
+  正常例：一条经验被验证并发布之后，它以"经验类能力"出现在任务的能力目录里；
+  规划时它作为可选分支交给模型，模型说明为什么选它；真的动手成功后产品写下采用记录；
+  之后这条经验被撤回——新的任务在规划阶段就看不到它，动手前再复核一次也不会让它溜过去；
+  撤回前用过的历史引用仍然查得到。
+  失败例：一条还处在"已提出"的候选、或范围外的经验、或处在生效撤回下的经验，
+  都不会进入模型的可选分支；撤回发生在计划做出来之后、动手之前，这一步会停在动手之前
+  （capability_unavailable），不会"先用了再说"。
+
+实体、字段、接口契约位置及状态不变量：
+  能力目录契约：docs/contracts/capabilities.md（v2，"经验类能力"一节）；
+  知识层契约：docs/contracts/knowledge.md（v3，撤回语义与采用记录）；
+  经验类能力的标识：experience_<候选号>（capabilities.EXPERIENCE_CAPABILITY_PREFIX）。
+  不变量：只登记已发布的经验；撤回即刻生效（目录里查不到、规划时不可见、动手前再拦一次）；
+  适用范围由本次任务所属项目决定，范围未知不登记；
+  范围外的经验仍登记但判为不可用、模型看得见它存在与不可用原因，但**不作为可选分支**；
+  目录条目只引用已发布记录，不复制经验正文；
+  经验类能力不引入新的权限来源（required_permissions 为空、副作用 none）；
+  撤回状态由知识层的单一裁决入口（is_revoked）判定，目录侧不另存一份。
+
+代码位置、调用方、消费者、存储及迁移影响：
+  改 src/apcore/capabilities.py、src/apcore/tasks/planner.py、src/apcore/tasks/orchestrator.py、
+  docs/contracts/capabilities.md、scripts/m4_knowledge_check.py、tests/test_capability_selection.py；
+  新增 tests/test_knowledge_capability.py、scripts/m4_run_case.py、scripts/m4_run_batch.py。
+  调用方：规划（tasks/planner.py）、运行（tasks/orchestrator.py）；
+  消费者：独立判据检查（scripts/m4_knowledge_check.py）、M4 采集与判定层。
+  存储与迁移：能力目录是**运行期视图**（由任务库里的知识层记录算出），不新增表、不改 schema、
+  不迁移既有数据；采用记录沿用段 3 已有的只追加 kind。
+
+适用 R / AC / O，必须读取的实际对象及预期：
+  R06（不信任执行者自报）、R07、R09；AC-K01；AC-F02；O03、O07。
+  实际读取对象：产品知识层的候选记录与发布事件、撤回事件、采用记录、
+  计划里的能力选择记录（由产品填写，不是模型填的）、运行产物文件。
+  预期：已发布经验进入目录且可选；撤回后不再入选；范围外不误用；
+  判据层只读产品记录与产物，不采信模型自述。
+
+不在本包内的内容、未确定项及处理方式：
+  不在段 4 内：工作台读取接口与界面（M4-T10，段 5）、工作台本体（EXEC-ORDER 1.4 解禁至 M4 之后）。
+  未确定项与处理方式：
+  ①人类第三方独立审核——本轮**未发生**，验收材料里如实登记为未发生，不冒充已完成；
+  ②复用收益门槛（复用收益下降 ≥ 20%、复用侧花费 ≤ 对照侧 1.2 倍）在
+    对照侧质量不可观测时记**未知**（不假装通过，也不写成失败）；
+  ③对照侧按案例设计不登记候选记录，因此需要候选记录才能检查的判据在对照侧
+    记"本侧不适用"（不冒充通过，也不冒充缺测）；
+  ④M3 的故障门槛保持未知，不因 M4 而改写。
+```
+
+
+---
+
+## 十一、段 4 交付记录（2026-12-09）
+
+**状态：段 4 已交付**（M4-T08 已发布经验进入能力目录；M4-T09 复用收益读数与 M4 验收材料）。
+基线 HEAD＝e8c86b1，段 4 的改动在本记录之后本地提交，**未推送、未部署**。
+
+### 段 4 交付了什么
+
+```text
+产品侧（M4-T08）：
+  ①src/apcore/capabilities.py——经验类能力登记分支（kind="skill"）、
+    experience_capability_id、task_scope、三态可用性探针；
+  ②src/apcore/tasks/planner.py——规划时按任务所属项目建目录，
+    范围外的经验登记但判为不可用、不作为模型可选分支；
+  ③src/apcore/tasks/orchestrator.py——动手前按同一范围复核可用性，
+    经验步骤真的动手成功后由产品写采用记录；
+  ④src/apcore/tasks/proposal_attempts.py——规划阶段按任务范围建目录
+    （否则模型只读工作目录里的经验卡文件，把"文件"当成"可用经验"）；
+  ⑤docs/contracts/capabilities.md 升 v2（"经验类能力"一节）；
+  ⑥回归 tests/test_knowledge_capability.py（17 项）、tests/test_capability_selection.py。
+
+评测侧（M4-T09）：
+  ①scripts/m4_run_case.py——一次真实运行：播种／撤回（带人批准留档）／规划／执行／
+    独立判据／知识观察／产物与控制证据；本次用哪个服务商账号由 --account-env 显式声明，
+    凭据只从环境变量取、不落盘；--preflight 开跑前先探一次服务商；
+  ②scripts/m4_run_batch.py——按冻结 run_plan 逐条跑子进程、回填"两侧都交付"、
+    逐条追加额度台账；遇 429／额度用尽立即中止整个批次，不留假的"未知"读数；
+  ③scripts/m4_collect.py——采集器跳过批次自留的辅助文件（不自称运行记录的一律不当运行记录）；
+  ④scripts/m4_knowledge_check.py——否定句优先的差异订单号提取（K03 分两行写 B-003／B-005）；
+  ⑤正式批次读数 10 条（M4-RECORDS-R1/）、判定读数 1＋4 份（M4-ASSESSMENT-R1.json
+    与 M4-ASSESSMENT-R1-EXCLUDING-M4-K0*.json）、验收材料（M4-ACCEPTANCE.md）、
+    额度台账（M4-LEDGER.json，修订 0.5）。
+
+读数结论（详见 M4-ACCEPTANCE.md）：
+  · 可靠性门槛全部通过：候选不自动成规则、撤回后新任务不再采用且撤回前历史可追溯、
+    范围外不误用、发布依据齐全；
+  · 复用代价门槛通过：复用侧 54,611 token ／ 对照侧 56,975 token，比值 0.958 ≤ 1.2 倍；
+  · 复用收益门槛未达：用时下降 3.33%、人工投入不降反升（门槛为下降 ≥ 20%）；
+  · 按 M4 立项时写死的口径，M4 判定为达成（可靠性已证明），
+    同时明确不能把"复用"设为默认动作、经验不得被发布为通用规则；
+  · 花费 123,881 token（正式批次 111,586 ＋ 被取代的第一次尝试 12,295），
+    上限 1,000,000，剩余 876,119。
+```
+
+### 段 4 没有做什么
+
+```text
+  · 没有部署、没有推送（仓库无远程地址，只做本地提交）；
+  · 没有改动段 0 冻结的任何东西：M4-CASES.json（摘要 b5724b2b…）、M4-EVAL-PROTOCOL.md
+    （冻结版 0.4）、M4-RECORD-FORMAT.md 与既有阈值、判据、材料字节一字未改；
+  · 没有改 M2／M3 的既有结论与记录，M3 的故障门槛保持未知；
+  · 没有做工作台的读取接口与界面（属段 5／M4-T10），也没有做工作台本体；
+  · 没有做人类第三方独立审核（未发生，验收材料里如实登记为"未复核"）；
+  · 没有自行批准发布或撤回：发布与撤回的人批准留档全部记为
+    批准人＝所有者、批准时间＝2026-12-09、依据＝「批准 M4 开工并单独分配 1,000,000
+    token 上限；发布与撤回都要人批准」，由脚本留档、由人给出；
+  · 没有为了好看重跑任何一次运行：第一次批次因服务商账号额度用尽而中断，
+    其第 1 条留档标为"被取代的尝试"（花费照实计入总量，不作正式读数），
+    正式读数取自第二次批次的 10 条；失败不重跑是冻结纪律；
+  · 没有把外部报告里的费用或时长改善幅度当作门槛（门槛一律取冻结协议的 20%／1.2 倍）。
+```

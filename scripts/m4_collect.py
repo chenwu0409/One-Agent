@@ -96,6 +96,12 @@ def record_from_run(path: Path) -> M4RunRecord:
 def collect(runs_dir: Path) -> list[M4RunRecord]:
     records = []
     for path in sorted(runs_dir.glob("*.json")):
+        # 运行目录里还有批次自留的辅助文件（连通性探针、批次摘要）。
+        # 它们不自称运行记录（没有 case_id），就直接跳过；
+        # 自称运行记录却缺"停在哪一步"的，仍然是错误，不当零分。
+        doc = read_json(path)
+        if "case_id" not in doc:
+            continue
         records.append(record_from_run(path))
     if not records:
         raise ValueError(f"{runs_dir} 里没有运行记录")

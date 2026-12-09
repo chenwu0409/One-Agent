@@ -66,7 +66,9 @@ def test_inflight_write_is_recorded_but_following_write_is_never_dispatched(fact
             return result
     registry=CapabilityRegistry()
     registry.register(replace(original,tool=Tool()))
-    monkeypatch.setattr(orchestrator,"default_registry",lambda:registry)
+    # 产品侧现在按"本次任务的适用范围"建目录（default_registry(scope=...)），
+    # 这里的替身接受并忽略关键字参数即可，测的仍是在手写这件事。
+    monkeypatch.setattr(orchestrator,"default_registry",lambda **_:registry)
     def run():
         with tenant_scope("default"):
             return advance_cycle(store,ticket.cycle_id,owner="inflight")

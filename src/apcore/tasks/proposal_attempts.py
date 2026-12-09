@@ -43,7 +43,10 @@ class PlanningAdapter:
         if job.repair_delivery_id is not None:
             from .repair_evidence import load_repair_evidence
             evidence=load_repair_evidence(store,owner.task_id,owner.revision_id,job.repair_delivery_id)
-        registry=default_registry()
+        # The catalog is scoped to this task: experience capabilities are only
+        # offered when the task's own project scope covers them.
+        from ..capabilities import task_scope
+        registry=default_registry(scope=task_scope(store,owner.task_id))
         from .planning_context import context_for_job
         context=context_for_job(store,job.job_id)
         from .planning_context_requests import dynamic_parent,decision_schema,disclosure

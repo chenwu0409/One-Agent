@@ -414,13 +414,22 @@ def test_the_precheck_catches_a_case_that_claims_another_cases_expectation():
 
 
 def test_the_ledger_records_the_owner_approved_ceiling_and_figures():
-    """所有者 2026-12-09 裁决后：四项按裁决填定，段 0 未消耗额度故 entries 为空。"""
+    """所有者 2026-12-09 裁决后的四项仍是上限；正式批次的花费逐条入账，余量按上限减累计算出。
+
+    段 0 时台账是空的（没跑过就没有花费）；正式批次跑完后 entries 逐条追加，
+    **不得**用 0 冒充未发生的花费，也不得覆盖既有条目。
+    """
     ledger = json.loads((M4 / "M4-LEDGER.json").read_text(encoding="utf-8"))
     assert ledger["ceiling_total_tokens"] == 1_000_000
     assert ledger["opening_carried_tokens"] == 0
     assert ledger["opening_spent_tokens"] == 0
-    assert ledger["available_tokens"] == 1_000_000
-    assert ledger["entries"] == []
+    entries = ledger["entries"]
+    assert entries, "正式批次已跑完，台账里应有逐条记录"
+    spent = sum(int(item["tokens"]) for item in entries)
+    assert ledger["available_tokens"] == ledger["ceiling_total_tokens"] - spent
+    for item in entries:
+        assert item["tokens"] >= 0
+        assert item["record"] or item["kind"] != "formal_run"
     plan = ledger["budget_plan"]
     # 余量 = 已批上限 − 预算测算，不是另一次裁决
     assert plan["reserve"] == plan["ceiling_approved_tokens"] - plan["estimated_total"]

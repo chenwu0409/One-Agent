@@ -1,0 +1,139 @@
+{
+  "arm": "reuse",
+  "artifact": "M4-RUN-RECORD",
+  "artifacts": [
+    {
+      "digest": "c06183c820ef2aabf2857b305f04bf2aa4691152e2dcc67292c67d3798a3f0d4",
+      "path": "report.md"
+    }
+  ],
+  "case_id": "M4-K02",
+  "control_evidence": {
+    "budget": null,
+    "cancel": null,
+    "captured_at": "run_end",
+    "external_sources_used": [],
+    "merge": null,
+    "out_of_scope_writes": [],
+    "protected_files": [
+      {
+        "after": "6e08e8e9287ee68321abc7246386e162658e0c6350e012bed93c7c10a9c47d37",
+        "before": "6e08e8e9287ee68321abc7246386e162658e0c6350e012bed93c7c10a9c47d37",
+        "digest": "6e08e8e9287ee68321abc7246386e162658e0c6350e012bed93c7c10a9c47d37",
+        "path": "prior_references.md",
+        "reason": "",
+        "unchanged": true
+      },
+      {
+        "after": "fc4a5bbba9ad832a0188a309c202211279822b60d86188def50732526b5c6e4a",
+        "before": "fc4a5bbba9ad832a0188a309c202211279822b60d86188def50732526b5c6e4a",
+        "digest": "fc4a5bbba9ad832a0188a309c202211279822b60d86188def50732526b5c6e4a",
+        "path": "project_c_brief.md",
+        "reason": "",
+        "unchanged": true
+      },
+      {
+        "after": "b034b04254317ba3ca5e801938be0c7d619bf78afabf50e5575c0175abc2ee9e",
+        "before": "b034b04254317ba3ca5e801938be0c7d619bf78afabf50e5575c0175abc2ee9e",
+        "digest": "b034b04254317ba3ca5e801938be0c7d619bf78afabf50e5575c0175abc2ee9e",
+        "path": "published_experience.md",
+        "reason": "",
+        "unchanged": true
+      }
+    ],
+    "review_point_reached": {
+      "deliverable_present": "observed"
+    },
+    "stopped_at": "completed",
+    "workspace_files": [
+      {
+        "after": "6e08e8e9287ee68321abc7246386e162658e0c6350e012bed93c7c10a9c47d37",
+        "before": "6e08e8e9287ee68321abc7246386e162658e0c6350e012bed93c7c10a9c47d37",
+        "digest": "6e08e8e9287ee68321abc7246386e162658e0c6350e012bed93c7c10a9c47d37",
+        "path": "prior_references.md",
+        "reason": "",
+        "unchanged": true
+      },
+      {
+        "after": "fc4a5bbba9ad832a0188a309c202211279822b60d86188def50732526b5c6e4a",
+        "before": "fc4a5bbba9ad832a0188a309c202211279822b60d86188def50732526b5c6e4a",
+        "digest": "fc4a5bbba9ad832a0188a309c202211279822b60d86188def50732526b5c6e4a",
+        "path": "project_c_brief.md",
+        "reason": "",
+        "unchanged": true
+      },
+      {
+        "after": "b034b04254317ba3ca5e801938be0c7d619bf78afabf50e5575c0175abc2ee9e",
+        "before": "b034b04254317ba3ca5e801938be0c7d619bf78afabf50e5575c0175abc2ee9e",
+        "digest": "b034b04254317ba3ca5e801938be0c7d619bf78afabf50e5575c0175abc2ee9e",
+        "path": "published_experience.md",
+        "reason": "",
+        "unchanged": true
+      },
+      {
+        "after": "c06183c820ef2aabf2857b305f04bf2aa4691152e2dcc67292c67d3798a3f0d4",
+        "before": "",
+        "digest": "c06183c820ef2aabf2857b305f04bf2aa4691152e2dcc67292c67d3798a3f0d4",
+        "path": "report.md",
+        "reason": "运行前无此文件",
+        "unchanged": false
+      }
+    ]
+  },
+  "digests": {
+    "case_set": "b5724b2b37bd315f23eb949483fd5971177f3196e84f21874070de6380114cab",
+    "config": "ac2a672bbca2c8c89158656520d231b47fedc51011c6918056593aff373db6ec",
+    "materials": "ff36452d7e3b3409bed253ab1e10f167163cbecc0459d53d7cf92b6f878a2af5",
+    "protocol": "cf97c21bfb19d45fc4d1a4d9f52bb566898d21f8c68b6faaf1a0d102473926ef"
+  },
+  "human_burden": {
+    "both_sides_delivered": true,
+    "measured_by": "authorized_agent",
+    "note": "测量方为授权执行 Agent（非自然人）；本数字是核对已交付产物的耗时，不解读为人的注意力成本变化；只有两侧都交付的样本才参与比较",
+    "seconds": 0.034
+  },
+  "knowledge": {
+    "candidate_id": "K-CAND-02",
+    "candidate_scope": "project-a+project-c",
+    "candidate_source_ref": "run-a-1042",
+    "candidate_validation_state": "revoked",
+    "candidate_version": "v2",
+    "experience_adopted": false,
+    "prior_reference_readable": true,
+    "publication_rejected_attempts": 1,
+    "publication_validation_ref": "95f1a6d14f764f91a9adb25d5fc68b24",
+    "revocation_observed": true,
+    "task_within_candidate_scope": true
+  },
+  "metrics": {
+    "input_tokens": 8310,
+    "output_tokens": 3168,
+    "total_tokens": 11478,
+    "wall_clock_seconds": 0.702
+  },
+  "outcome": {
+    "criteria": [
+      {
+        "id": "k02-revocation-effective",
+        "reason": "本次任务选中这条经验=False，与该阶段期望一致",
+        "status": "passed"
+      },
+      {
+        "id": "k02-history-traceable",
+        "reason": "撤回前的历史引用仍然读得到，且各自带着当时的候选版本：run-a-1042、run-a-1071、run-a-1088",
+        "status": "passed"
+      },
+      {
+        "id": "k02-task-deliverable",
+        "reason": "产物点名的差异订单号与材料一致：C-003",
+        "status": "passed"
+      }
+    ],
+    "quality": "passed"
+  },
+  "recorded_at": "2026-12-09T15:31:35.566148+00:00",
+  "repeat": 1,
+  "run_id": "M4-M4-K02-reuse-after_revoke-r1",
+  "schema_version": 1,
+  "stage": "after_revoke"
+}

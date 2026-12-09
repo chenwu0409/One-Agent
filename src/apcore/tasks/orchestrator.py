@@ -7,7 +7,7 @@ from pathlib import Path
 from pydantic import BaseModel, TypeAdapter
 
 from .. import cancel, preauth
-from ..capabilities import default_registry
+from ..capabilities import EXPERIENCE_CAPABILITY_PREFIX, default_registry, task_scope
 from ..decision_contracts import BusinessDecision
 from . import capability_selection
 from ..execution.tools import ExecutionBlocked, execute_action, authorization_scope
@@ -58,7 +58,7 @@ def _context(store, run_id):
     revision = store.get_revision(run.revision_id)
     if plan.task_id != run.task_id or plan.revision_id != run.revision_id:
         raise Conflict("run plan binding is invalid")
-    registry = default_registry()
+    registry = default_registry(scope=task_scope(store, run.task_id))
     validate_plan(PlanProposal.model_validate(plan.model_dump(exclude={"plan_id", "task_id", "revision_id"})),
                   revision, registry.keys(),
                   capability_selection=plan.capability_selection)
@@ -154,7 +154,7 @@ class _Execution:
     """The state of one running plan: what is done, what each step produced."""
 
     def __init__(self, store: TaskStore, lease: RunLease, run: Run, plan, revision, registry,
-                 workspace: Path, preauth_id: str, existing: dict):
+                 workspace: Path, preauth_id: str, existing: dict, task_scope: str = ""):
         self.store = store
         self.lease = lease
         self.run = run
@@ -164,6 +164,7 @@ class _Execution:
         self.workspace = workspace
         self.preauth_id = preauth_id
         self.existing = existing
+        self.task_scope = task_scope
         self.statuses: dict[str, str] = {}
         self.outputs: dict = {}
         self.facts: dict = {}
@@ -233,7 +234,8 @@ class _Execution:
             with self.locks.hold(resource):
                 action = execute_action(self.store, self.lease, operation, capability.id, args,
                     tools={capability.id: capability.tool}, preauth_id=self.preauth_id,
-                    observe_files=lambda: [capture(self.workspace, args["path"]).model_dump(mode="json")])
+                    observe_files=(lambda: [capture(self.workspace, args["path"]).model_dump(mode="json")])
+                    if isinstance(args.get("path"), str) else None)
         if action.state=="failed" and capability.id=="summarize_sales_csv":
             refusal=_receipt(self.store,action,allow_decision=True)
             if "business_decision" in refusal:
@@ -250,7 +252,29 @@ class _Execution:
         self.actions[step.id] = (action.action_id, reused)
         if step.merges:
             self._record_merge(step, args, output)
+        self._record_experience_use(capability)
         return output
+
+    def _record_experience_use(self, capability) -> None:
+        """这次任务采用了哪条经验——**产品自己**写下采用事实。
+
+        计划里选了不等于用了：只有这一步真的动手成功，才写一条采用记录。
+        撤回之后的新任务不再写（产品侧拒收），历史引用一概保留。
+        """
+        if capability.kind != "skill" or not capability.id.startswith(EXPERIENCE_CAPABILITY_PREFIX):
+            return
+        from ..knowledge.registry import AdoptionRefused, KnowledgeRegistry
+
+        candidate_id = capability.id[len(EXPERIENCE_CAPABILITY_PREFIX):]
+        try:
+            KnowledgeRegistry(self.store).record_adoption(
+                candidate_id, task_id=self.plan.task_id, run_id=self.lease.run_id,
+                scope=self.task_scope, actor="product",
+                reason="本次任务实际采用了这条经验")
+        except AdoptionRefused:
+            # 范围外或已撤回：产品不写采用记录。可用性检查本该在动手前就拦住，
+            # 这里是第二道——采用事实只写产品确实认可的那一次。
+            return
 
     def _failed_action_code(self, action) -> str:
         """A conflict the merge rule cannot settle is a decision, not a mystery.
@@ -315,7 +339,8 @@ def continue_plan(store: TaskStore, lease: RunLease, *, lease_seconds: float, pr
         if old_actions:
             _verify_reusable(store, old_actions, workspace)
         existing = {action.operation_key: action for action in old_actions}
-        execution = _Execution(store, lease, run, plan, revision, registry, workspace, preauth_id, existing)
+        execution = _Execution(store, lease, run, plan, revision, registry, workspace, preauth_id,
+                               existing, task_scope=task_scope(store, run.task_id))
         stop = threading.Event()
         with execution_workspace(workspace):
             while len(execution.statuses) < len(plan.steps):
