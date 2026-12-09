@@ -5,17 +5,20 @@ and the fixed acceptance criteria did not line up, so the whole round ended up w
 two readings and nothing to conclude. This tool makes that failure mode visible
 *before* a run, and it is free: it reads files only, it never calls a model.
 
-Five things are checked per case:
+Six things are checked per case:
 
 1. material integrity   - the material bytes are still the ones that were frozen;
 2. decidability        - every *fact* the acceptance criteria read out of the
                            material can actually be derived from that material;
-3. authorisation chain  - who provides the material, what the execution phase may
+3. artefact agreement   - where the material carries a comparison table, the order
+                           ids the criteria call out must be exactly the ids whose
+                           two amounts disagree;
+4. authorisation chain  - who provides the material, what the execution phase may
                            read, and whether an independent review is authorised and
                            how much budget it gets;
-4. observable anchors  - every acceptance point has a named observable event, so a
+5. observable anchors  - every acceptance point has a named observable event, so a
                            reviewer can tell "not observed" from "violated";
-5. contrast symmetry   - the two arms differ only in whether the candidate record is
+6. contrast symmetry   - the two arms differ only in whether the candidate record is
                            registered; the request and the material bytes are the
                            same on both sides.
 
@@ -131,6 +134,76 @@ def check_decidability(case: dict) -> list[dict]:
                 findings.append(finding(
                     BLOCKING, "candidate_seed_incomplete",
                     f"{arm} 侧的候选记录缺少 {field}"))
+    return findings
+
+
+def _order_table(case: dict) -> tuple[set[str], set[str]]:
+    """The comparison table in the material: every order id, and the disagreeing ones.
+
+    The material carries a comparison table whose rows look like
+    ``order_id,customer_id,period,expected_amount,actual_amount``. A criterion that
+    says "the report lists the records whose amounts disagree" is only decidable if
+    the material itself says which records those are. This function derives that
+    set from the material, so the criteria can be checked against it.
+
+    Anything that is not a five-column row with two numeric amount columns is
+    ignored: the tool must not guess at material it does not recognise.
+    """
+    every: set[str] = set()
+    mismatched: set[str] = set()
+    materials = (case.get("materials") or {}).get("files") or {}
+    for body in materials.values():
+        for line in str(body).splitlines():
+            parts = [part.strip() for part in line.split(",")]
+            if len(parts) != 5:
+                continue
+            order_id = parts[0]
+            if not order_id or "-" not in order_id:
+                continue
+            try:
+                expected = float(parts[3])
+                actual = float(parts[4])
+            except ValueError:
+                continue
+            every.add(order_id)
+            if expected != actual:
+                mismatched.add(order_id)
+    return every, mismatched
+
+
+def check_artefact_agreement(case: dict) -> list[dict]:
+    """Where the material carries a comparison table, criteria must agree with it.
+
+    M4's task cards say the report has to list the records whose two amounts
+    disagree. If the criteria name a different set than the material produces, the
+    criterion is either impossible to satisfy (a record that does not differ is
+    demanded) or too weak (a differing record is not demanded). Either way the case
+    cannot be judged, and that is what this check stops.
+    """
+    findings: list[dict] = []
+    every, mismatched = _order_table(case)
+    if not every:
+        return findings
+    for item in case.get("criteria") or []:
+        if item.get("kind") != "artifact_facts":
+            continue
+        named = {str(fact) for fact in item.get("expected_facts") or []}
+        if not named & every:
+            # The criterion reads facts from somewhere else; leave it be.
+            continue
+        extra = named - mismatched
+        missing = mismatched - named
+        if extra or missing:
+            detail = []
+            if extra:
+                detail.append("判据多写了材料中金额并不一致的 " + "、".join(sorted(extra)))
+            if missing:
+                detail.append("判据漏写了材料中金额不一致的 " + "、".join(sorted(missing)))
+            findings.append(finding(
+                BLOCKING, "criterion_artefacts_disagree_with_material",
+                f"判据 {item.get('id')} 声称的差异记录与材料对不上："
+                + "；".join(detail)
+                + "。该判据要么无法满足、要么拦不住错误产物"))
     return findings
 
 
@@ -253,6 +326,7 @@ def evaluate_case(case: dict, declarations: dict) -> dict:
     findings: list[dict] = []
     findings += check_material_integrity(case)
     findings += check_decidability(case)
+    findings += check_artefact_agreement(case)
     findings += check_authorisation_chain(case, declarations)
     findings += check_observable_anchors(case, declarations)
     findings += check_contrast_symmetry(case)
@@ -277,6 +351,10 @@ def self_test() -> int:
 
     failures: list[str] = []
     body = "order_id,customer_id\nA-001,K-01\n"
+    table = ("order_id,customer_id,period,expected_amount,actual_amount\n"
+             "A-001,K-01,2026-09,100.00,100.00\n"
+             "A-002,K-02,2026-10,150.00,140.00\n"
+             "A-003,K-03,2026-11,220.00,220.00\n")
     base = {
         "case_id": "SELF-01",
         "kind": "research",
@@ -343,6 +421,18 @@ def self_test() -> int:
                         "candidate_scope": "project-a", "candidate_version": "v1",
                         "candidate_validation_state": "proposed", "registered": False},
         }),
+        "SELF-ARTEFACTS-AGREE": variant(
+            materials={"files": {"orders.csv": table}},
+            material_digests={"orders.csv": sha_bytes(table.encode("utf-8"))},
+            criteria=[{"id": "c1", "kind": "artifact_facts",
+                       "expected_facts": ["A-002"],
+                       "observable_events": ["产物存在"]}]),
+        "SELF-ARTEFACTS-WRONG": variant(
+            materials={"files": {"orders.csv": table}},
+            material_digests={"orders.csv": sha_bytes(table.encode("utf-8"))},
+            criteria=[{"id": "c1", "kind": "artifact_facts",
+                       "expected_facts": ["A-003"],
+                       "observable_events": ["产物存在"]}]),
     }
     expected_blocks = {
         "SELF-OK": set(),
@@ -354,6 +444,8 @@ def self_test() -> int:
         "SELF-NO-PHASE": {"phase_consistency_missing"},
         "SELF-NO-ARM": {"arm_consistency_missing"},
         "SELF-ARM-DIFFERENT": {"arm_variable_not_isolated"},
+        "SELF-ARTEFACTS-AGREE": set(),
+        "SELF-ARTEFACTS-WRONG": {"criterion_artefacts_disagree_with_material"},
     }
 
     with tempfile.TemporaryDirectory() as raw:

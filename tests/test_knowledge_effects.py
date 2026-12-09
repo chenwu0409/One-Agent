@@ -261,6 +261,62 @@ def test_the_case_set_precheck_passes_for_all_four_cases():
     assert precheck["blocked"] == 0
 
 
+def test_the_precheck_was_run_against_the_current_case_set():
+    """A pre-check result that predates the case set it checks proves nothing."""
+    import hashlib
+
+    precheck = json.loads((M4 / "M4-PRECHECK-R1.json").read_text(encoding="utf-8"))
+    digest = hashlib.sha256((M4 / "M4-CASES.json").read_bytes()).hexdigest()
+    assert precheck["case_set_digest"] == digest
+
+
+def test_the_criteria_name_exactly_the_records_whose_amounts_disagree():
+    """A criterion that names a record which does not differ can never be judged.
+
+    This is the defect found in the case set's first draft: the criteria listed two
+    difference records while the material only produced one. The pre-check now
+    catches it; this test keeps the frozen case set honest.
+    """
+    case_set = json.loads((M4 / "M4-CASES.json").read_text(encoding="utf-8"))
+    for case in case_set["cases"]:
+        material = "\n".join(case["materials"]["files"].values())
+        disagreeing = set()
+        for line in material.splitlines():
+            parts = [part.strip() for part in line.split(",")]
+            if len(parts) != 5 or "-" not in parts[0]:
+                continue
+            try:
+                expected, actual = float(parts[3]), float(parts[4])
+            except ValueError:
+                continue
+            if expected != actual:
+                disagreeing.add(parts[0])
+        assert disagreeing, case["case_id"]
+        for criterion in case["criteria"]:
+            if criterion["kind"] != "artifact_facts":
+                continue
+            named = set(criterion["expected_facts"])
+            assert named == disagreeing, (case["case_id"], criterion["id"], named)
+
+
+def test_project_b_really_is_a_counterexample_and_not_a_copy_of_project_c():
+    """The source case asks project B to be a counterexample. It has to differ."""
+    case_set = json.loads((M4 / "M4-CASES.json").read_text(encoding="utf-8"))
+    briefs = {case["case_id"]: case["materials"]["files"] for case in case_set["cases"]}
+    project_b = briefs["M4-K01"]["project_b_brief.md"]
+    project_c = briefs["M4-K02"]["project_c_brief.md"]
+
+    def rows(text):
+        return [line[2:] for line in text.splitlines() if line[:2] in ("B-", "C-")]
+
+    assert rows(project_b) != rows(project_c)
+    differing_b = sum(1 for line in rows(project_b)
+                      if line.rsplit(",", 2)[-2] != line.rsplit(",", 1)[-1])
+    differing_c = sum(1 for line in rows(project_c)
+                      if line.rsplit(",", 2)[-2] != line.rsplit(",", 1)[-1])
+    assert differing_b > differing_c, (differing_b, differing_c)
+
+
 def test_the_case_set_only_reuses_the_research_case_that_was_never_run():
     case_set = json.loads((M4 / "M4-CASES.json").read_text(encoding="utf-8"))
     assert case_set["reused_source"]["case_id"] == "RESEARCH-04"
