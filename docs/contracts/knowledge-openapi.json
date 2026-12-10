@@ -1,0 +1,1459 @@
+{
+  "components": {
+    "schemas": {
+      "ApprovalView": {
+        "additionalProperties": false,
+        "description": "人批准留档（批准人／批准时间／依据）——对外也是业务事实，不裁剪。",
+        "properties": {
+          "approved_at": {
+            "format": "date-time",
+            "title": "Approved At",
+            "type": "string"
+          },
+          "approver": {
+            "title": "Approver",
+            "type": "string"
+          },
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          }
+        },
+        "required": [
+          "approver",
+          "approved_at",
+          "basis"
+        ],
+        "title": "ApprovalView",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "KnowledgeAdoptionView": {
+        "additionalProperties": false,
+        "description": "一条引用历史（\"这次任务采用了它\"）的对外视图。",
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "adoption_id": {
+            "title": "Adoption Id",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "adoption_id",
+          "candidate_id",
+          "scope",
+          "version",
+          "at",
+          "actor",
+          "reason",
+          "owner",
+          "tenant_id"
+        ],
+        "title": "KnowledgeAdoptionView",
+        "type": "object"
+      },
+      "KnowledgeCandidateInternalView": {
+        "additionalProperties": false,
+        "description": "完整视图（`internal`）：在对外视图之上补回内部标识。",
+        "properties": {
+          "adoption_count": {
+            "default": 0,
+            "title": "Adoption Count",
+            "type": "integer"
+          },
+          "adoption_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Adoption Ids",
+            "type": "array"
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "capability_id": {
+            "title": "Capability Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "publication_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Publication Ids",
+            "type": "array"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          },
+          "rejected_attempts": {
+            "default": 0,
+            "title": "Rejected Attempts",
+            "type": "integer"
+          },
+          "revocation_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Revocation Ids",
+            "type": "array"
+          },
+          "revoked": {
+            "title": "Revoked",
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked By"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "source_kind": {
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_ref": {
+            "title": "Source Ref",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "proposed",
+              "evaluated",
+              "published",
+              "withdrawn"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "validation_count": {
+            "default": 0,
+            "title": "Validation Count",
+            "type": "integer"
+          },
+          "validation_refs": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Refs",
+            "type": "array"
+          },
+          "validation_run_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Run Ids",
+            "type": "array"
+          },
+          "validation_task_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Task Ids",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "title",
+          "statement",
+          "scope",
+          "version",
+          "state",
+          "owner",
+          "tenant_id",
+          "created_at",
+          "updated_at",
+          "published",
+          "revoked",
+          "task_id",
+          "source_kind",
+          "source_ref",
+          "capability_id"
+        ],
+        "title": "KnowledgeCandidateInternalView",
+        "type": "object"
+      },
+      "KnowledgeCandidatePage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/KnowledgeCandidateView"
+                },
+                {
+                  "$ref": "#/components/schemas/KnowledgeCandidateInternalView"
+                }
+              ]
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "KnowledgeCandidatePage",
+        "type": "object"
+      },
+      "KnowledgeCandidateView": {
+        "additionalProperties": false,
+        "description": "一条经验候选的对外视图（`client`）。",
+        "properties": {
+          "adoption_count": {
+            "default": 0,
+            "title": "Adoption Count",
+            "type": "integer"
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          },
+          "rejected_attempts": {
+            "default": 0,
+            "title": "Rejected Attempts",
+            "type": "integer"
+          },
+          "revoked": {
+            "title": "Revoked",
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked By"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "proposed",
+              "evaluated",
+              "published",
+              "withdrawn"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "validation_count": {
+            "default": 0,
+            "title": "Validation Count",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "title",
+          "statement",
+          "scope",
+          "version",
+          "state",
+          "owner",
+          "tenant_id",
+          "created_at",
+          "updated_at",
+          "published",
+          "revoked"
+        ],
+        "title": "KnowledgeCandidateView",
+        "type": "object"
+      },
+      "KnowledgeExperienceInternalView": {
+        "additionalProperties": false,
+        "description": "完整视图（`internal`）：在对外视图之上补回内部标识。",
+        "properties": {
+          "adoption_count": {
+            "default": 0,
+            "title": "Adoption Count",
+            "type": "integer"
+          },
+          "adoption_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Adoption Ids",
+            "type": "array"
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "capability_id": {
+            "title": "Capability Id",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "publication_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Publication Ids",
+            "type": "array"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "rejected_attempts": {
+            "default": 0,
+            "title": "Rejected Attempts",
+            "type": "integer"
+          },
+          "revocation_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Revocation Ids",
+            "type": "array"
+          },
+          "revoked": {
+            "title": "Revoked",
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked By"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "source_kind": {
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_ref": {
+            "title": "Source Ref",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "validation_count": {
+            "default": 0,
+            "title": "Validation Count",
+            "type": "integer"
+          },
+          "validation_refs": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Refs",
+            "type": "array"
+          },
+          "validation_run_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Run Ids",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "title",
+          "statement",
+          "scope",
+          "version",
+          "owner",
+          "tenant_id",
+          "published_at",
+          "available",
+          "revoked",
+          "task_id",
+          "source_kind",
+          "source_ref",
+          "capability_id"
+        ],
+        "title": "KnowledgeExperienceInternalView",
+        "type": "object"
+      },
+      "KnowledgeExperiencePage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/KnowledgeExperienceView"
+                },
+                {
+                  "$ref": "#/components/schemas/KnowledgeExperienceInternalView"
+                }
+              ]
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "KnowledgeExperiencePage",
+        "type": "object"
+      },
+      "KnowledgeExperienceView": {
+        "additionalProperties": false,
+        "description": "一条已发布经验的对外视图（`client`）。",
+        "properties": {
+          "adoption_count": {
+            "default": 0,
+            "title": "Adoption Count",
+            "type": "integer"
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "rejected_attempts": {
+            "default": 0,
+            "title": "Rejected Attempts",
+            "type": "integer"
+          },
+          "revoked": {
+            "title": "Revoked",
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked By"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "validation_count": {
+            "default": 0,
+            "title": "Validation Count",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "title",
+          "statement",
+          "scope",
+          "version",
+          "owner",
+          "tenant_id",
+          "published_at",
+          "available",
+          "revoked"
+        ],
+        "title": "KnowledgeExperienceView",
+        "type": "object"
+      },
+      "KnowledgePublicationView": {
+        "additionalProperties": false,
+        "description": "一条发布事件的对外视图（发布批准入口的返回）。",
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "approval": {
+            "$ref": "#/components/schemas/ApprovalView"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "publication_id": {
+            "title": "Publication Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "rejected_attempts": {
+            "title": "Rejected Attempts",
+            "type": "integer"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "publication_id",
+          "candidate_id",
+          "scope",
+          "version",
+          "at",
+          "actor",
+          "reason",
+          "rejected_attempts",
+          "approval",
+          "owner",
+          "tenant_id"
+        ],
+        "title": "KnowledgePublicationView",
+        "type": "object"
+      },
+      "KnowledgeRevocationView": {
+        "additionalProperties": false,
+        "description": "一条撤回事件的对外视图。",
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "approval": {
+            "$ref": "#/components/schemas/ApprovalView"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "replaces": {
+            "default": "",
+            "title": "Replaces",
+            "type": "string"
+          },
+          "revocation_id": {
+            "title": "Revocation Id",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revocation_id",
+          "candidate_id",
+          "scope",
+          "version",
+          "at",
+          "actor",
+          "reason",
+          "approval",
+          "owner",
+          "tenant_id"
+        ],
+        "title": "KnowledgeRevocationView",
+        "type": "object"
+      },
+      "PublishApprovalRequest": {
+        "description": "发布批准的请求体。",
+        "properties": {
+          "approved_at": {
+            "format": "date-time",
+            "title": "Approved At",
+            "type": "string"
+          },
+          "approver": {
+            "minLength": 1,
+            "title": "Approver",
+            "type": "string"
+          },
+          "basis": {
+            "minLength": 1,
+            "title": "Basis",
+            "type": "string"
+          },
+          "reason": {
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "approver",
+          "approved_at",
+          "basis",
+          "reason"
+        ],
+        "title": "PublishApprovalRequest",
+        "type": "object"
+      },
+      "RevokeApprovalRequest": {
+        "description": "撤回的请求体。\n\n``counterexample_ref`` 是反例的证据指针（可空，但留痕要能定位到反例）；\n``replaces`` 是\"撤销一次误撤回\"时才填的旧撤回号。",
+        "properties": {
+          "approved_at": {
+            "format": "date-time",
+            "title": "Approved At",
+            "type": "string"
+          },
+          "approver": {
+            "minLength": 1,
+            "title": "Approver",
+            "type": "string"
+          },
+          "basis": {
+            "minLength": 1,
+            "title": "Basis",
+            "type": "string"
+          },
+          "counterexample_ref": {
+            "default": "",
+            "title": "Counterexample Ref",
+            "type": "string"
+          },
+          "reason": {
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "replaces": {
+            "default": "",
+            "title": "Replaces",
+            "type": "string"
+          }
+        },
+        "required": [
+          "approver",
+          "approved_at",
+          "basis",
+          "reason"
+        ],
+        "title": "RevokeApprovalRequest",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "本文件是知识层对外接口的**离线快照**，由 scripts/export_knowledge_openapi.py 从运行中的 FastAPI 应用生成。逐条说明见 docs/contracts/knowledge-api.md；在线查看：http://127.0.0.1:8000/docs 与 /openapi.json。",
+    "title": "One Agent 知识层对外接口（工作台接入用）",
+    "version": "1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v3/knowledge/candidates": {
+      "get": {
+        "operationId": "listKnowledgeCandidates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "client",
+              "title": "View",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeCandidatePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Knowledge Candidates V3"
+      }
+    },
+    "/v3/knowledge/candidates/{candidate_id}": {
+      "get": {
+        "operationId": "getKnowledgeCandidate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "client",
+              "title": "View",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/KnowledgeCandidateView"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KnowledgeCandidateInternalView"
+                    }
+                  ],
+                  "title": "Response Getknowledgecandidate"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Knowledge Candidate V3"
+      }
+    },
+    "/v3/knowledge/candidates/{candidate_id}/adoptions": {
+      "get": {
+        "operationId": "listKnowledgeAdoptions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KnowledgeAdoptionView"
+                  },
+                  "title": "Response Listknowledgeadoptions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Knowledge Adoptions V3"
+      }
+    },
+    "/v3/knowledge/candidates/{candidate_id}/publish": {
+      "post": {
+        "operationId": "publishKnowledgeCandidate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishApprovalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgePublicationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Knowledge Candidate V3"
+      }
+    },
+    "/v3/knowledge/candidates/{candidate_id}/revocations": {
+      "get": {
+        "operationId": "listKnowledgeRevocations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KnowledgeRevocationView"
+                  },
+                  "title": "Response Listknowledgerevocations",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Knowledge Revocations V3"
+      }
+    },
+    "/v3/knowledge/candidates/{candidate_id}/revoke": {
+      "post": {
+        "operationId": "revokeKnowledgeCandidate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeApprovalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeRevocationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Knowledge Candidate V3"
+      }
+    },
+    "/v3/knowledge/experiences": {
+      "get": {
+        "operationId": "listKnowledgeExperiences",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "client",
+              "title": "View",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeExperiencePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Knowledge Experiences V3"
+      }
+    },
+    "/v3/knowledge/experiences/{candidate_id}": {
+      "get": {
+        "operationId": "getKnowledgeExperience",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "client",
+              "title": "View",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/KnowledgeExperienceView"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KnowledgeExperienceInternalView"
+                    }
+                  ],
+                  "title": "Response Getknowledgeexperience"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Knowledge Experience V3"
+      }
+    }
+  }
+}

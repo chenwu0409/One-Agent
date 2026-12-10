@@ -50,6 +50,7 @@ VIEWS = (VIEW_CLIENT, VIEW_INTERNAL)
 #: 对外只表达业务口径：档位、范围、状态、条数、批准留档。
 INTERNAL_ONLY_FIELDS = (
     "task_id",
+    "source_kind",
     "source_ref",
     "capability_id",
     "validation_refs",
