@@ -18,7 +18,7 @@
 离线快照 `docs/contracts/workbench-openapi.json`（12 条路径）、
 回归 `tests/test_workbench_multi_identity.py`（17 项）与
 `tests/test_workbench_api_contract.py`（5 项）；包记录
-[WB/DESIGN.md](WB/DESIGN.md) 与 [WB/RESULTS.md](WB/RESULTS.md)。
+[WB/DESIGN.md](WB/DESIGN.md) 与 [WB/RESULTS.md](WB/RESULTS.md)；接续记录（换模型或移交时先读） [WB/HANDOVER.md](WB/HANDOVER.md)。
 **写路径也按归属校验**：挂在任务／会话／运行／交付物下的 56 处入口（改任务、起停运行、
 计划与规划任务、修复周期、接续与启用接续、复核自动化、代码检查、复核任务、验收交付物、
 理解草案的读与确认、会话尝试）先按归属校验，看不见按 403 拒；**写响应也按身份裁剪**
