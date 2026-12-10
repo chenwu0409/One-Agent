@@ -175,7 +175,8 @@ class TaskStore:
             return self._replay(conn, "confirm_draft:"+draft_id, client_request_id,
                                 self._confirmation_payload(title, project_id), Task)
 
-    def confirm_draft(self, draft_id: str, title: str, client_request_id: str, *, project_id: str | None = None) -> Task:
+    def confirm_draft(self, draft_id: str, title: str, client_request_id: str, *, project_id: str | None = None,
+                      owner: str = "", group_id: str = "", company_id: str = "") -> Task:
         """An explicit caller decision creates a task, never execution authority."""
         from .intake import StoredDraft, proposal_spec, proposal_status
         if not title.strip() or not client_request_id.strip():
@@ -216,7 +217,10 @@ class TaskStore:
             if conn.execute("SELECT 1 FROM records WHERE id=?", (task_id,)).fetchone():
                 raise Conflict("reserved task identity is already in use")
             task = Task(task_id=task_id, title=title, project_id=project_id,
-                        current_revision_id=revision_id, version=1, created_at=now)
+                        current_revision_id=revision_id, version=1, created_at=now,
+                        owner=owner or (session.owner if session else ""),
+                        group_id=group_id or (session.group_id if session else ""),
+                        company_id=company_id or (session.company_id if session else ""))
             revision = Revision(**spec.model_dump(), task_id=task_id, revision_id=revision_id,
                                 sequence=1, supersedes_revision_id=None, created_at=now)
             self._put(conn, task, "task.created")
@@ -367,17 +371,21 @@ class TaskStore:
                 del data[name]
         return data
 
-    def create_task(self, title: str, spec: RevisionSpec, project_id: str | None = None, *, client_request_id: str | None = None) -> Task:
+    def create_task(self, title: str, spec: RevisionSpec, project_id: str | None = None, *,
+                    client_request_id: str | None = None, owner: str = "",
+                    group_id: str = "", company_id: str = "") -> Task:
         if not title.strip():
             raise ValueError("title must not be blank")
         spec = RevisionSpec.model_validate(spec)
-        payload = json.dumps([title, self._spec_payload(spec), project_id], sort_keys=True, ensure_ascii=False)
+        payload = json.dumps([title, self._spec_payload(spec), project_id, owner, group_id, company_id],
+                             sort_keys=True, ensure_ascii=False)
         now = datetime.now(timezone.utc)
         task_id, revision_id = uuid4().hex, uuid4().hex
         revision = Revision(**spec.model_dump(), revision_id=revision_id, task_id=task_id,
                             sequence=1, supersedes_revision_id=None, created_at=now)
         task = Task(task_id=task_id, title=title, project_id=project_id,
-                    current_revision_id=revision_id, version=1, created_at=now)
+                    current_revision_id=revision_id, version=1, created_at=now,
+                    owner=owner, group_id=group_id, company_id=company_id)
         with self._connection(write=True) as conn:
             previous = self._replay(conn, "create_task", client_request_id, payload, Task)
             if previous is not None:

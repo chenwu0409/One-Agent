@@ -5,7 +5,9 @@
 **开发工作台（Electron）的接入入口**：知识层对外接口的接入手册是
 [知识层对外 API 契约 v1](knowledge-api.md)（逐字段说明、错误行为、在线 `/docs` 与
 `/openapi.json`、离线快照 `knowledge-openapi.json` 三种查看方式）；
-语义口径以[知识与经验候选 v5](knowledge.md)的"对外接口"一节为准。
+语义口径以[知识与经验候选 v5](knowledge.md)的"对外接口"一节为准；
+多身份与归属的底座口径见[工作台与多身份（后台口径）v1](workbench-multi-identity.md)
+（谁看得见什么、两种视图怎么裁、客户材料上传必须带什么）。
 
 | 契约 | 定义／类型 | 实现 | 消费者／验证 | 目标 |
 |---|---|---|---|---|
@@ -52,6 +54,7 @@
 | I00 目标评测协议 v1 | [I00 DESIGN](../eval/one-agent-upgrade/I00/DESIGN.md)；[cases.json](../eval/one-agent-upgrade/I00/cases.json) | 原12项冻结协议；M1另有5个实际控制适配器，其余7项未执行 | [M1报告契约](m1-readiness.md)；控制结果不等于目标验收 | G01–G08、W14 |
 | 知识与经验候选v5 | [四要素/状态流转/只追加/来源/隔离/验证/发布/撤回/采用/对外接口](knowledge.md)；knowledge/candidates唯一形状、knowledge/sources来源接入、knowledge/store只追加账本、knowledge/registry验证发布撤回、knowledge/workbench视图与可见性判定唯一入口 | src/apcore/knowledge/（M4段1–3）；落任务库records表新增kind（KnowledgeCandidate/KnowledgeValidation/KnowledgePublication/KnowledgeRevocation/KnowledgeAdoption），不改既有表结构；M4段5另加src/apcore/knowledge/workbench.py（视图形状／可见性判定／裁剪规则／发布与撤回入口）与knowledge/api_models.py，路由挂/api.py的/v3/knowledge/* | tests/test_knowledge_candidates、tests/test_knowledge_registry、tests/test_knowledge_revoke、tests/test_knowledge_workbench（13项）、tests/test_knowledge_api_contract；能力目录接入见下一行（M4段4已接入） | G07/G09、W12 |
 | 知识层对外 API 契约v1（工作台接入手册） | [鉴权/通用约定/逐字段/错误行为/三种查看方式](knowledge-api.md)；只增不改，语义以知识契约v5为准 | 快照docs/contracts/knowledge-openapi.json（由scripts/export_knowledge_openapi.py从实现导出） | 回归tests/test_knowledge_api_contract核对文档与快照不漂移；消费方＝工作台（Electron）接入方，在线看本机服务的/docs与/openapi.json | G07/G05、W13 |
+| 工作台与多身份（后台口径）v1 | [归属三层/可见性单一判据/双视图/上传同意凭据](workbench-multi-identity.md)；workbench/ownership.py可见性唯一入口、workbench/views.py对外视图与档位、workbench/uploads.py上传与撤回即删 | src/apcore/workbench/（本包新增）；Task/IntakeSession加归属字段、Run/Delivery由任务派生；路由挂api.py的/v3/uploads/*，既有/v3入口新增view参数 | tests/test_workbench_multi_identity（17项）、tests/test_workbench_api_contract；离线快照docs/contracts/workbench-openapi.json（由scripts/export_workbench_openapi.py从实现导出）；不含界面（Electron属第二包） | G05/G06/G08、W13/W14 |
 | 能力注册v2 | [可用性三态/选择记录/经验类能力](capabilities.md)；capabilities.RegisteredCapability、CapabilityChoice、experience_capability_id唯一类型 | src/apcore/capabilities.py（登记分支与三态探针）、tasks/planner.py（按任务范围建目录）、tasks/orchestrator.py（动手前复核并写采用记录） | tests/test_capability_selection、tests/test_knowledge_capability（17项）；M4正式批次读数（M4-K04复用侧采用experience_K-CAND-04、K-CAND-04:a0001；K02撤回后不再入选） | G03/G07、W04/W12 |
 
 Task/TaskRevision/Run 等在 I01 建立具体实体卡及类型定义后登记，不用本索引将设计标为现实。现有公共 HTTP 模型入口为 src/apcore/contract.py，与未来 v3 模型分开审查兼容。

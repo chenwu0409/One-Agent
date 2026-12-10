@@ -1,0 +1,93 @@
+"""上传入口的请求体形状（工作台与多身份包·第一包）。
+
+约定：
+- 归属主体（谁）**不能由客户端指定**：服务端从身份推导；
+  客户端只能声明"群"（`group_id`）与可选的关联任务。
+- 同意凭据（谁同意／依据什么／范围多大）**必须带**，缺一即拒。
+"""
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import Field
+
+from ..records import Record
+
+
+class UploadConsentRequest(Record):
+    """同意凭据三要素。字段都非空——空的按缺处理，接口直接拒。"""
+
+    consented_by: str = Field(min_length=1, max_length=200, pattern=r".*\S.*")
+    basis: str = Field(min_length=1, max_length=500, pattern=r".*\S.*")
+    scope: str = Field(min_length=1, max_length=500, pattern=r".*\S.*")
+    consented_at: datetime | None = None
+
+
+class CreateUploadRequest(Record):
+    """上传一份客户材料。"""
+
+    filename: str = Field(min_length=1, max_length=300, pattern=r".*\S.*")
+    #: 文件内容（base64）。用 JSON 传是为了让 Electron 与 HTTP SDK 走同一条路。
+    content_base64: str = Field(min_length=1)
+    content_type: str = Field(default="application/octet-stream", max_length=200)
+    consent: UploadConsentRequest
+    #: 群（租户内的群）。留空表示不属于任何群。
+    group_id: str = Field(default="", max_length=200)
+    #: 关联的任务（可空）。
+    task_id: str | None = Field(default=None, max_length=64)
+
+
+class DeleteUploadRequest(Record):
+    """撤回同意（撤回即删）。"""
+
+    reason: str = Field(default="", max_length=500)
+
+
+class UploadConsentView(Record):
+    """同意凭据（业务事实，对外也看得见：谁同意、依据什么、范围多大）。"""
+
+    consented_by: str
+    basis: str
+    scope: str
+    consented_at: datetime
+
+
+class UploadView(Record):
+    """一份上传材料（对外视图）。"""
+
+    upload_id: str
+    filename: str
+    content_type: str
+    size_bytes: int
+    tenant_id: str
+    owner: str
+    company_id: str
+    group_id: str = ""
+    task_id: str | None = None
+    created_at: datetime
+    #: 留存到期时间（在线 3 年）。
+    retention_until: datetime
+    consent: UploadConsentView
+
+
+class UploadPage(Record):
+    items: tuple[UploadView, ...]
+    next_cursor: str | None = None
+
+
+class UploadDeletionView(Record):
+    """删除回执：分别记正文与附件的删除数量；同意凭据长期保留。"""
+
+    upload_id: str
+    at: datetime
+    actor: str
+    reason: str
+    text_bodies_deleted: int
+    attachments_deleted: int
+    consent_retained: bool = True
+
+
+__all__ = [
+    "CreateUploadRequest", "DeleteUploadRequest", "UploadConsentRequest", "UploadConsentView",
+    "UploadDeletionView", "UploadPage", "UploadView",
+]

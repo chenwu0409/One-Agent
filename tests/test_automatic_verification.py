@@ -83,7 +83,10 @@ def test_public_query_is_read_only_and_fresh_supervision_records_real_checks(fac
     assert len(store.run_actions(run.run_id)) == 1 and preauth.get(grant.id).calls_used == 1
     assert get_delivery(store, result.delivery_id).task_id == task.task_id
     from apcore.tasks import service
-    assert service.get_automatic_verification(run.run_id, Identity("default", "reader", (contract.SCOPE_READ,))) == result
+    # 同租户内默认"仅创建者可见"，带人批准权限的才看得见全部
+    # （工作台与多身份包·第一包引入的归属口径）。所以这里的读身份带 approve。
+    assert service.get_automatic_verification(
+        run.run_id, Identity("default", "reader", (contract.SCOPE_READ, contract.SCOPE_APPROVE))) == result
     with pytest.raises(TenantError):
         service.get_automatic_verification(run.run_id, Identity("default", "none", ()))
     with tenant_scope("another-tenant"):

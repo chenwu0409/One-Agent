@@ -12,6 +12,8 @@ class CreateTaskRequest(Record):
     title: str = Field(min_length=1, max_length=500, pattern=r".*\S.*")
     spec: RevisionSpec
     project_id: str | None = Field(default=None, min_length=1)
+    #: 群（租户内的群）。归属的人与企业由服务端从身份推导，客户端不能指定。
+    group_id: str = Field(default="", max_length=200)
 
 
 class ReviseTaskRequest(Record):
@@ -100,6 +102,8 @@ class CreateIntakeSessionRequest(Record):
     request_text: str = Field(min_length=1, pattern=r".*\S.*")
     sources: tuple[SourceRef, ...] = ()
     project_id: str | None = Field(default=None, min_length=1)
+    #: 群（租户内的群）。归属的人与企业由服务端从身份推导，客户端不能指定。
+    group_id: str = Field(default="", max_length=200)
 
 
 class GapAnswer(Record):

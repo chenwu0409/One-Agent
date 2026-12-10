@@ -35,66 +35,86 @@ from ..verification.automation_models import ReviewAutomation,CreateReviewAutoma
 def create_review_automation(task_id: str, request: CreateReviewAutomationRequest, identity: Identity) -> ReviewAutomation:
     from ..verification.automation import create_automation
     with _store(identity,contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         return create_automation(store,task_id,request,actor=identity.principal)
 
 
 def get_review_automation(automation_id: str, identity: Identity) -> ReviewAutomation:
     from ..verification.automation import get_automation
     with _store(identity,contract.SCOPE_READ) as store:
-        return get_automation(store,automation_id)
+        automation = get_automation(store,automation_id)
+        _require_task_visible_by_id(store, automation.task_id, identity)
+        return automation
 
 
 def list_review_automations(task_id: str, identity: Identity) -> tuple[ReviewAutomation,...]:
     from ..verification.automation import list_automations
     with _store(identity,contract.SCOPE_READ) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         return list_automations(store,task_id)
 
 
 def advance_review_automation(automation_id: str, identity: Identity) -> ReviewAutomation:
-    from ..verification.automation import advance_automation
+    from ..verification.automation import advance_automation, get_automation
     with _store(identity,contract.SCOPE_RUN) as store:
+        automation = get_automation(store,automation_id)
+        _require_task_visible_by_id(store, automation.task_id, identity)
         return advance_automation(store,automation_id)
 
 
 def stop_review_automation(automation_id: str, identity: Identity) -> ReviewAutomation:
-    from ..verification.automation import stop_automation
+    from ..verification.automation import stop_automation, get_automation
     with _store(identity,contract.SCOPE_RUN) as store:
+        automation = get_automation(store,automation_id)
+        _require_task_visible_by_id(store, automation.task_id, identity)
         return stop_automation(store,automation_id)
 
 
 def resume_review_automation(automation_id: str, request: ResumeReviewAutomationRequest, identity: Identity) -> ReviewAutomation:
-    from ..verification.automation import resume_automation
+    from ..verification.automation import resume_automation, get_automation
     with _store(identity,contract.SCOPE_RUN) as store:
+        automation = get_automation(store,automation_id)
+        _require_task_visible_by_id(store, automation.task_id, identity)
         return resume_automation(store,automation_id,request)
 
 
 def create_code_check_job(run_id, request, identity):
     from ..verification.code_jobs import create_code_job
-    with _store(identity,contract.SCOPE_RUN) as store:return create_code_job(store,run_id,request)
+    with _store(identity,contract.SCOPE_RUN) as store:
+        _require_run_visible(store, run_id, identity)
+        return create_code_job(store,run_id,request)
 
 
 def get_code_check_job(job_id, identity):
     from ..verification.code_jobs import get_code_job
-    with _store(identity,contract.SCOPE_READ) as store:return get_code_job(store,job_id)
+    with _store(identity,contract.SCOPE_READ) as store:
+        job=get_code_job(store,job_id)
+        _require_task_visible_by_id(store, job.task_id, identity)
+        return job
 
 
 def list_code_check_jobs(run_id, identity):
     from ..verification.code_jobs import list_code_jobs
-    with _store(identity,contract.SCOPE_READ) as store:return list_code_jobs(store,run_id)
+    with _store(identity,contract.SCOPE_READ) as store:
+        _require_run_visible(store, run_id, identity)
+        return list_code_jobs(store,run_id)
 
 
 def run_code_check_job(job_id, identity):
-    from ..verification.code_jobs import run_code_job
+    from ..verification.code_jobs import run_code_job, get_code_job
     from ..verification.automatic import verify_predefined_delivery
     with _store(identity,contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, get_code_job(store,job_id).task_id, identity)
         job=run_code_job(store,job_id)
         if job.status=="checked":verify_predefined_delivery(store,job.run_id)
         return job
 
 
 def stop_code_check_job(job_id, identity):
-    from ..verification.code_jobs import stop_code_job
-    with _store(identity,contract.SCOPE_RUN) as store:return stop_code_job(store,job_id)
+    from ..verification.code_jobs import stop_code_job, get_code_job
+    with _store(identity,contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, get_code_job(store,job_id).task_id, identity)
+        return stop_code_job(store,job_id)
 
 
 def get_code_check_logs(job_id, identity):
@@ -104,6 +124,7 @@ def get_code_check_logs(job_id, identity):
     with _store(identity,contract.SCOPE_READ) as store:
         job=_stored(store,job_id)
         if not valid_response(job):raise NotFound(job_id)
+        _require_task_visible_by_id(store, job.task_id, identity)
         return CodeCheckLogs(job_id=job_id,result_digest=job.result.result_digest,
             stdout=job.worker_result.stdout,stderr=job.worker_result.stderr,screenshot_digest=job.result.screenshot_digest)
 
@@ -115,31 +136,37 @@ def get_code_check_screenshot(job_id, identity):
     with _store(identity,contract.SCOPE_READ) as store:
         job=_stored(store,job_id)
         if not valid_response(job) or not job.worker_result.screenshot_b64:raise NotFound(job_id)
+        _require_task_visible_by_id(store, job.task_id, identity)
         return base64.b64decode(job.worker_result.screenshot_b64,validate=True)
 
 
 def create_review_job(run_id: str, request: CreateReviewJobRequest, identity: Identity) -> ReviewTicket:
     from ..verification.review_jobs import create_review_job as create
     with _store(identity,contract.SCOPE_RUN) as store:
+        _require_run_visible(store, run_id, identity)
         return create(store,run_id,request)
 
 
 def get_review_job(job_id: str, identity: Identity) -> ReviewJob:
     from ..verification.review_jobs import get_review_job as read
     with _store(identity,contract.SCOPE_READ) as store:
-        return read(store,job_id)
+        job=read(store,job_id)
+        _require_task_visible_by_id(store, job.task_id, identity)
+        return job
 
 
 def list_review_jobs(run_id: str, identity: Identity) -> tuple[ReviewJob, ...]:
     from ..verification.review_jobs import list_review_jobs as read
     with _store(identity,contract.SCOPE_READ) as store:
+        _require_run_visible(store, run_id, identity)
         return read(store,run_id)
 
 
 def run_review_job(job_id: str, identity: Identity) -> ReviewJob:
-    from ..verification.review_jobs import run_review_job as advance
+    from ..verification.review_jobs import run_review_job as advance, get_review_job as read
     from ..verification.automatic import verify_predefined_delivery
     with _store(identity,contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, read(store,job_id).task_id, identity)
         job = advance(store,job_id)
         if job.status == "reviewed":
             verify_predefined_delivery(store,job.run_id)
@@ -147,72 +174,112 @@ def run_review_job(job_id: str, identity: Identity) -> ReviewJob:
 
 
 def resume_review_job(job_id: str, request: ResumeReviewRequest, identity: Identity) -> ReviewJob:
-    from ..verification.review_jobs import resume_review_job as resume
+    from ..verification.review_jobs import resume_review_job as resume, get_review_job as read
     with _store(identity,contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, read(store,job_id).task_id, identity)
         return resume(store,job_id,request)
 
 
 def stop_review_job(job_id: str, identity: Identity) -> ReviewJob:
-    from ..verification.review_jobs import stop_review_job as stop
+    from ..verification.review_jobs import stop_review_job as stop, get_review_job as read
     with _store(identity,contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, read(store,job_id).task_id, identity)
         return stop(store,job_id)
 
 
 def create_intake_session(request: CreateIntakeSessionRequest, identity: Identity) -> IntakeSession:
     from .intake_sessions import create_session
+    from ..workbench.ownership import company_of
     with _store(identity, contract.SCOPE_RUN) as store:
-        return create_session(store, request)
+        return create_session(store, request, owner=identity.principal,
+                              group_id=getattr(request, "group_id", "") or "",
+                              company_id=company_of(identity.tenant_id))
 
 
 def get_intake_lookup(session_id,identity):
     from .intake_lookup import get_lookup
-    with _store(identity,contract.SCOPE_READ) as store:return get_lookup(store,session_id)
+    with _store(identity,contract.SCOPE_READ) as store:
+        lookup=get_lookup(store,session_id)
+        _require_session_visible_by_id(store, getattr(lookup,"session_id",session_id), identity)
+        return lookup
 
 
 def resume_intake_lookup(session_id,request,identity):
     from .intake_lookup import resume_lookup
-    with _store(identity,contract.SCOPE_RUN) as store:return resume_lookup(store,session_id,request,actor=identity.principal)
+    with _store(identity,contract.SCOPE_RUN) as store:
+        _require_session_visible_by_id(store, session_id, identity)
+        return resume_lookup(store,session_id,request,actor=identity.principal)
 
 
 def get_intake_session(session_id: str, identity: Identity) -> IntakeSession:
     from .intake_sessions import get_session
     with _store(identity, contract.SCOPE_READ) as store:
-        return get_session(store, session_id)
+        session = get_session(store, session_id)
+    _require_session_visible(session, identity)
+    return session
+
+
+def _require_session_visible(session: IntakeSession, identity: Identity) -> None:
+    from ..workbench.ownership import require_visible
+
+    require_visible(session.owner, identity, "这个会话不属于你")
+
+
+def _require_session_visible_by_id(store: TaskStore, session_id: str, identity: Identity) -> None:
+    """按会话归属判可见性（会话里的尝试、草案都从会话继承归属）。"""
+    from .intake_sessions import get_session
+
+    try:
+        session = get_session(store, session_id)
+    except NotFound:
+        raise ServiceError(contract.ERROR_NOT_FOUND, "session not found") from None
+    _require_session_visible(session, identity)
 
 
 def list_intake_sessions(identity: Identity, *, limit: int = 50, after: str | None = None) -> IntakeSessionPage:
+    """会话清单：**服务端过滤**——只返回调用方看得见的那部分。"""
     from .intake_sessions import list_sessions
+    from ..workbench.ownership import visible_to
+
     with _store(identity, contract.SCOPE_READ) as store:
-        return list_sessions(store, limit=limit, after=after)
+        page = list_sessions(store, limit=limit, after=after)
+        visible = [item for item in page.items if visible_to(item.owner, identity)]
+    return IntakeSessionPage(items=tuple(visible), next_cursor=page.next_cursor)
 
 
 def list_intake_attempts(session_id: str, identity: Identity) -> tuple[IntakeAttempt, ...]:
     from .intake_sessions import list_attempts
     with _store(identity, contract.SCOPE_READ) as store:
+        _require_session_visible_by_id(store, session_id, identity)
         return list_attempts(store, session_id)
 
 
 def create_intake_attempt(session_id: str, request: CreateIntakeAttemptRequest, identity: Identity) -> IntakeTicket:
     from .intake_sessions import create_attempt
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_session_visible_by_id(store, session_id, identity)
         return create_attempt(store, session_id, request, actor=identity.principal)
 
 
 def get_intake_attempt(attempt_id: str, identity: Identity) -> IntakeAttempt:
     from .intake_sessions import get_attempt
     with _store(identity, contract.SCOPE_READ) as store:
-        return get_attempt(store, attempt_id)
+        attempt=get_attempt(store, attempt_id)
+        _require_session_visible_by_id(store, attempt.session_id, identity)
+        return attempt
 
 
 def execute_intake_attempt(attempt_id: str, identity: Identity) -> IntakeAttempt:
-    from .intake_sessions import run_attempt
+    from .intake_sessions import run_attempt, get_attempt
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_session_visible_by_id(store, get_attempt(store, attempt_id).session_id, identity)
         return run_attempt(store, attempt_id)
 
 
 def stop_intake_attempt(attempt_id: str, identity: Identity) -> IntakeAttempt:
-    from .intake_sessions import stop_attempt
+    from .intake_sessions import stop_attempt, get_attempt
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_session_visible_by_id(store, get_attempt(store, attempt_id).session_id, identity)
         return stop_attempt(store, attempt_id)
 
 
@@ -240,18 +307,55 @@ def create_task(request: CreateTaskRequest, identity: Identity) -> Task:
             from .. import projects
             if projects.get_project(request.project_id, tenant_id=identity.tenant_id) is None:
                 raise ServiceError(contract.ERROR_NOT_FOUND, "project not found")
+        from ..workbench.ownership import company_of
         return store.create_task(request.title, request.spec, project_id=request.project_id,
-                                 client_request_id=request.client_request_id)
+                                 client_request_id=request.client_request_id,
+                                 owner=identity.principal,
+                                 group_id=getattr(request, "group_id", "") or "",
+                                 company_id=company_of(identity.tenant_id))
 
 
 def get_task(task_id: str, identity: Identity) -> Task:
     with _store(identity, contract.SCOPE_READ) as store:
-        return store.get_task(task_id)
+        task = store.get_task(task_id)
+    _require_task_visible(task, identity)
+    return task
+
+
+def _require_task_visible(task: Task, identity: Identity) -> None:
+    """**存在但看不见**与**不存在**分开表达：看不见按 403，不冒充 404。"""
+    from ..workbench.ownership import require_visible
+
+    require_visible(task.owner, identity, "这条任务不属于你")
 
 
 def list_tasks(identity: Identity, *, limit: int = 50, after: str | None = None) -> TaskPage:
+    """任务清单：**服务端过滤**——只返回调用方看得见的那部分。
+
+    分页语义不变（按不透明 ID 排序，`after` 是上页 `next_cursor`）：
+    过滤发生在分页之内，翻页时看不到的那几条不占位。
+    """
+    from ..workbench.ownership import visible_to
+
     with _store(identity, contract.SCOPE_READ) as store:
-        return store.list_tasks(limit, after)
+        items: list[Task] = []
+        cursor = after
+        next_cursor: str | None = None
+        while True:
+            page = store.list_tasks(limit, cursor)
+            for task in page.items:
+                if visible_to(task.owner, identity):
+                    items.append(task)
+                    if len(items) >= limit:
+                        break
+            if len(items) >= limit:
+                # 这一页还有没看完的条目 → 还有下一页；否则数据到此为止。
+                next_cursor = items[-1].task_id if page.next_cursor else None
+                break
+            if not page.next_cursor:
+                break
+            cursor = page.next_cursor
+        return TaskPage(items=tuple(items), next_cursor=next_cursor)
 
 
 def list_capabilities(identity: Identity) -> tuple[CapabilityView, ...]:
@@ -264,6 +368,7 @@ def create_plan(task_id: str, request: CreatePlanRequest, identity: Identity) ->
     # The client's own availability claims are ignored; the product checks itself.
     proposal = request.proposal.model_copy(update={"capability_selection": ()})
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         try:
             selection = evaluate_selection(registry, proposal)
         except CapabilitySelectionError as exc:
@@ -275,17 +380,21 @@ def create_plan(task_id: str, request: CreatePlanRequest, identity: Identity) ->
 
 def get_plan(plan_id: str, identity: Identity) -> ValidatedPlan:
     with _store(identity, contract.SCOPE_READ) as store:
-        return store.get_plan(plan_id)
+        plan = store.get_plan(plan_id)
+        _require_task_visible_by_id(store, plan.task_id, identity)
+        return plan
 
 
 def list_plans(task_id: str, identity: Identity) -> tuple[ValidatedPlan, ...]:
     with _store(identity, contract.SCOPE_READ) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         return store.list_plans(task_id)
 
 
 def create_planning_job(task_id: str, request: CreatePlanningJobRequest, identity: Identity) -> PlanningTicket:
     from .planning_jobs import create_job, run_job
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         ticket, job = create_job(store, task_id, request)
         if job is not None:
             run_job(store, job.job_id)
@@ -300,6 +409,7 @@ def advance_planning_job(job_id: str, identity: Identity) -> PlanningJob:
     from .planning_jobs import get_job, run_job
     with _store(identity, contract.SCOPE_RUN) as store:
         job = get_job(store, job_id)
+        _require_task_visible_by_id(store, job.task_id, identity)
         if job.proposal_recovery != "one_correction":
             raise Conflict("this job did not select bounded proposal recovery")
         return run_job(store, job_id)
@@ -308,28 +418,34 @@ def advance_planning_job(job_id: str, identity: Identity) -> PlanningJob:
 def get_planning_job(job_id: str, identity: Identity) -> PlanningJob:
     from .planning_jobs import get_job
     with _store(identity, contract.SCOPE_READ) as store:
-        return get_job(store, job_id)
+        job=get_job(store, job_id)
+        _require_task_visible_by_id(store, job.task_id, identity)
+        return job
 
 
 def list_planning_jobs(task_id: str, identity: Identity) -> tuple[PlanningJob, ...]:
     from .planning_jobs import list_jobs
     with _store(identity, contract.SCOPE_READ) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         return list_jobs(store, task_id)
 
 
 def stop_planning_job(job_id: str, identity: Identity) -> PlanningJob:
-    from .planning_jobs import stop_job
+    from .planning_jobs import stop_job, get_job
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, get_job(store, job_id).task_id, identity)
         return stop_job(store, job_id)
 
 
 def list_runs(task_id: str, identity: Identity, *, limit: int = 50, after: str | None = None) -> RunPage:
     with _store(identity, contract.SCOPE_READ) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         return store.list_runs(task_id, limit, after)
 
 
 def get_revision(task_id: str, revision_id: str, identity: Identity) -> Revision:
     with _store(identity, contract.SCOPE_READ) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         revision = store.get_revision(revision_id)
         if revision.task_id != task_id:
             raise ServiceError(contract.ERROR_NOT_FOUND, "task or revision not found")
@@ -338,17 +454,38 @@ def get_revision(task_id: str, revision_id: str, identity: Identity) -> Revision
 
 def revise_task(task_id: str, request: ReviseTaskRequest, identity: Identity) -> Revision:
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         return store.revise(task_id, request.expected_revision_id, request.spec,
                             client_request_id=request.client_request_id)
 
 
 def get_draft(draft_id: str, identity: Identity) -> StoredDraft:
     with _store(identity, contract.SCOPE_READ) as store:
-        return store.get_draft(draft_id)
+        draft = store.get_draft(draft_id)
+        _require_draft_visible(store, draft, identity)
+        return draft
+
+
+def _require_draft_visible(store: TaskStore, draft: StoredDraft, identity: Identity) -> None:
+    """草案从它的理解会话继承归属；没有会话的旧草案按"归属未标注"处理。"""
+    from ..workbench.ownership import require_visible
+
+    session_id = getattr(draft, "intake_session_id", "") or ""
+    if not session_id:
+        return
+    from .intake_sessions import get_session
+
+    try:
+        session = get_session(store, session_id)
+    except NotFound:
+        raise ServiceError(contract.ERROR_NOT_FOUND, "session not found") from None
+    require_visible(session.owner, identity, "这个草案不属于你")
 
 
 def confirm_draft(draft_id: str, request: ConfirmDraftRequest, identity: Identity) -> Task:
+    from ..workbench.ownership import company_of
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_draft_visible(store, store.get_draft(draft_id), identity)
         replay = store.replay_draft_confirmation(draft_id, request.title, request.client_request_id, request.project_id)
         if replay is not None:
             return replay
@@ -356,11 +493,14 @@ def confirm_draft(draft_id: str, request: ConfirmDraftRequest, identity: Identit
             from .. import projects
             if projects.get_project(request.project_id, tenant_id=identity.tenant_id) is None:
                 raise ServiceError(contract.ERROR_NOT_FOUND, "project not found")
-        return store.confirm_draft(draft_id, request.title, request.client_request_id, project_id=request.project_id)
+        return store.confirm_draft(draft_id, request.title, request.client_request_id,
+                                   project_id=request.project_id, owner=identity.principal,
+                                   company_id=company_of(identity.tenant_id))
 
 
 def create_run(task_id: str, request: CreateRunRequest, identity: Identity) -> Run:
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         # Queuing is durable; it grants neither tool access nor automatic execution.
         version = request.executor_version or ("plan-v1" if request.plan_id else "legacy-v1")
         return store.create_run(task_id, request.revision_id, version,
@@ -369,17 +509,21 @@ def create_run(task_id: str, request: CreateRunRequest, identity: Identity) -> R
 
 def get_run(run_id: str, identity: Identity) -> Run:
     with _store(identity, contract.SCOPE_READ) as store:
-        return store.get_run(run_id)
+        run = store.get_run(run_id)
+        _require_task_visible_by_id(store, run.task_id, identity)
+        return run
 
 
 def stop_run(run_id: str, identity: Identity) -> Run:
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_run_visible(store, run_id, identity)
         return store.stop_run(run_id)
 
 
 def latest_steps(run_id: str, identity: Identity) -> tuple[StepAttempt, ...]:
     from .progress import latest_steps as read_steps
     with _store(identity, contract.SCOPE_READ) as store:
+        _require_run_visible(store, run_id, identity)
         return read_steps(store, run_id)
 
 
@@ -387,6 +531,7 @@ def supervise_run(run_id: str, request: SuperviseRunRequest, identity: Identity)
     from .supervision import supervise_once
     from ..settings import limits
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_run_visible(store, run_id, identity)
         return supervise_once(store, run_id, owner="supervisor:"+identity.principal,
             lease_seconds=float(limits().get("run_lease_seconds", 300)), request_key=request.client_request_id)
 
@@ -394,48 +539,57 @@ def supervise_run(run_id: str, request: SuperviseRunRequest, identity: Identity)
 def get_supervision(run_id: str, identity: Identity) -> SupervisionObservation | None:
     from .supervision import latest_observation
     with _store(identity, contract.SCOPE_READ) as store:
+        _require_run_visible(store, run_id, identity)
         return latest_observation(store, run_id)
 
 
 def get_automatic_verification(run_id: str, identity: Identity) -> AutomaticVerification | None:
     from ..verification.automatic import get_automatic_verification as read_verification
     with _store(identity, contract.SCOPE_READ) as store:
+        _require_run_visible(store, run_id, identity)
         return read_verification(store, run_id)
 
 
 def create_repair_cycle(run_id: str, request: CreateRepairCycleRequest, identity: Identity) -> RepairTicket:
     from .repair import create_cycle
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_run_visible(store, run_id, identity)
         return create_cycle(store, run_id, request)
 
 
 def get_repair_cycle(cycle_id: str, identity: Identity) -> RepairCycle:
     from .repair import get_cycle
     with _store(identity, contract.SCOPE_READ) as store:
-        return get_cycle(store, cycle_id)
+        cycle=get_cycle(store, cycle_id)
+        _require_task_visible_by_id(store, cycle.task_id, identity)
+        return cycle
 
 
 def list_repair_cycles(task_id: str, identity: Identity) -> tuple[RepairCycle, ...]:
     from .repair import list_cycles
     with _store(identity, contract.SCOPE_READ) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         return list_cycles(store, task_id)
 
 
 def advance_repair_cycle(cycle_id: str, identity: Identity) -> RepairCycle:
-    from .repair import advance_cycle
+    from .repair import advance_cycle, get_cycle
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, get_cycle(store, cycle_id).task_id, identity)
         return advance_cycle(store, cycle_id, owner="repair:"+identity.principal)
 
 
 def stop_repair_cycle(cycle_id: str, identity: Identity) -> RepairCycle:
-    from .repair import stop_cycle
+    from .repair import stop_cycle, get_cycle
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, get_cycle(store, cycle_id).task_id, identity)
         return stop_cycle(store, cycle_id)
 
 
 def resume_repair_cycle(cycle_id: str, request: ResumeRepairCycleRequest, identity: Identity) -> RepairCycle:
-    from .repair import resume_cycle
+    from .repair import resume_cycle, get_cycle
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, get_cycle(store, cycle_id).task_id, identity)
         return resume_cycle(store,cycle_id,request)
 
 
@@ -445,6 +599,7 @@ def resume_run(run_id: str, request: ResumeRunRequest, identity: Identity) -> Re
     from ..settings import limits
     with _store(identity, contract.SCOPE_RUN) as store:
         run = store.get_run(run_id)
+        _require_task_visible_by_id(store, run.task_id, identity)
         if run.execution_config is None:
             raise Conflict("run has no execution configuration")
         preauth_id = request.preauth_id or run.execution_config.preauth_id
@@ -479,28 +634,85 @@ def _workspace(store: TaskStore, task_id: str, identity: Identity) -> Path:
 def create_delivery(run_id: str, request: deliveries.CreateDeliveryRequest, identity: Identity) -> deliveries.Delivery:
     with _store(identity, contract.SCOPE_RUN) as store:
         run = store.get_run(run_id)
+        _require_task_visible_by_id(store, run.task_id, identity)
         return deliveries.create_delivery(store, run_id, _workspace(store, run.task_id, identity), request.specs,
                                           client_request_id=request.client_request_id)
 
 
 def get_delivery(delivery_id: str, identity: Identity) -> deliveries.Delivery:
     with _store(identity, contract.SCOPE_READ) as store:
-        return deliveries.get_delivery(store, delivery_id)
+        delivery = deliveries.get_delivery(store, delivery_id)
+        _require_task_visible_by_id(store, delivery.task_id, identity)
+        return delivery
 
 
 def list_deliveries(run_id: str, identity: Identity) -> tuple[deliveries.Delivery, ...]:
     with _store(identity, contract.SCOPE_READ) as store:
+        _require_task_visible_by_id(store, _task_id_of_run(store, run_id), identity)
         return deliveries.list_deliveries(store, run_id)
+
+
+def _task_id_of_run(store: TaskStore, run_id: str) -> str:
+    return store.get_run(run_id).task_id
+
+
+def _require_task_visible_by_id(store: TaskStore, task_id: str, identity: Identity) -> None:
+    """按任务归属判可见性（交付物与运行都从任务继承归属）。"""
+    from ..workbench.ownership import require_visible
+
+    try:
+        task = store.get_task(task_id)
+    except NotFound:
+        raise ServiceError(contract.ERROR_NOT_FOUND, "task not found") from None
+    require_visible(task.owner, identity, "这条内容不属于你")
+
+
+def _require_run_visible(store: TaskStore, run_id: str, identity: Identity) -> str:
+    """按运行所属任务判可见性；返回任务 ID（调用方常常还要用它取归属）。"""
+    try:
+        run = store.get_run(run_id)
+    except NotFound:
+        raise ServiceError(contract.ERROR_NOT_FOUND, "run not found") from None
+    _require_task_visible_by_id(store, run.task_id, identity)
+    return run.task_id
+
+
+def _require_delivery_visible(store: TaskStore, delivery_id: str, identity: Identity) -> str:
+    """按交付物所属任务判可见性；返回任务 ID。"""
+    try:
+        delivery = deliveries.get_delivery(store, delivery_id)
+    except NotFound:
+        raise ServiceError(contract.ERROR_NOT_FOUND, "delivery not found") from None
+    _require_task_visible_by_id(store, delivery.task_id, identity)
+    return delivery.task_id
+
+
+def require_task_visible(task_id: str, identity: Identity) -> None:
+    """**对外的可见性校验入口**（跨模块用，例如上传挂任务时）。
+
+    看不见 → `forbidden`；不存在或跨租户 → `not_found`。
+    """
+    with _store(identity, contract.SCOPE_READ) as store:
+        _require_task_visible_by_id(store, task_id, identity)
+
+
+def task_ownership(task_id: str, identity: Identity) -> tuple[str, str, str]:
+    """任务的归属三元组（人／群／企业）——视图用；可见性由调用方另行判定。"""
+    with _store(identity, contract.SCOPE_READ) as store:
+        task = store.get_task(task_id)
+    return task.owner, task.group_id, task.company_id
 
 
 def get_acceptance(delivery_id: str, identity: Identity) -> deliveries.Acceptance | None:
     with _store(identity, contract.SCOPE_READ) as store:
+        _require_delivery_visible(store, delivery_id, identity)
         return deliveries.get_acceptance(store, delivery_id)
 
 
 def accept_delivery(delivery_id: str, request: AcceptDeliveryRequest, identity: Identity) -> deliveries.Acceptance:
     with _store(identity, contract.SCOPE_RUN) as store:
         delivery = deliveries.get_delivery(store, delivery_id)
+        _require_task_visible_by_id(store, delivery.task_id, identity)
         return deliveries.accept_delivery(store, delivery_id, request.expected_manifest,
             _workspace(store, delivery.task_id, identity), identity.principal,
             accept_with_limits=request.accept_with_limits, note=request.note)
@@ -515,6 +727,7 @@ def execute_run(run_id: str, request: ExecuteRunRequest, identity: Identity) -> 
     from ..fake import fake_factory
     with _store(identity, contract.SCOPE_RUN) as store:
         run = store.get_run(run_id)
+        _require_task_visible_by_id(store, run.task_id, identity)
         if run.executor_version == "plan-v1":
             from .orchestrator import execute_plan
             try:
@@ -545,57 +758,70 @@ def execute_run(run_id: str, request: ExecuteRunRequest, identity: Identity) -> 
 def create_continuation(task_id, request, identity):
     from .continuation import create_continuation as create
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         return create(store,task_id,request,actor=identity.principal)
 
 
 def get_continuation(continuation_id, identity):
     from .continuation import get_continuation as get
     with _store(identity, contract.SCOPE_READ) as store:
-        return get(store,continuation_id)
+        item=get(store,continuation_id)
+        _require_task_visible_by_id(store, item.task_id, identity)
+        return item
 
 
 def list_continuations(task_id, identity):
     from .continuation import list_continuations as items
     with _store(identity, contract.SCOPE_READ) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         return items(store,task_id)
 
 
 def enable_continuation(continuation_id, request, identity):
-    from .continuation import enable_continuation as enable
+    from .continuation import enable_continuation as enable, get_continuation as get
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, get(store,continuation_id).task_id, identity)
         return enable(store,continuation_id,request)
 
 
 def advance_continuation(continuation_id, request, identity):
-    from .continuation import advance_continuation as advance
+    from .continuation import advance_continuation as advance, get_continuation as get
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, get(store,continuation_id).task_id, identity)
         return advance(store,continuation_id,request,owner="continuation:"+identity.principal)
 
 
 def stop_continuation(continuation_id, request, identity):
-    from .continuation import stop_continuation as stop
+    from .continuation import stop_continuation as stop, get_continuation as get
     with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, get(store,continuation_id).task_id, identity)
         return stop(store,continuation_id,request)
 
 
 def get_check_dispatch_scope(task_id,criterion_id,identity):
     from ..verification.check_dispatch import get_check_dispatch_scope as get_scope,CheckDispatchScopePreview
     with _store(identity,contract.SCOPE_READ) as store:
+        _require_task_visible_by_id(store, task_id, identity)
         scope=get_scope(store,task_id,criterion_id)
         return CheckDispatchScopePreview(scope=scope,authorization_scope=scope.grant_scope())
 
 
 def resume_continuation(continuation_id,request,identity):
-    from .continuation import resume_continuation as resume
+    from .continuation import resume_continuation as resume, get_continuation as get
     with _store(identity,contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, get(store,continuation_id).task_id, identity)
         return resume(store,continuation_id,request,actor=identity.principal)
 
 
 def get_revision_impact(task_id,impact_id,identity):
     from .change_impact import get_impact
-    with _store(identity,contract.SCOPE_READ) as store:return get_impact(store,task_id,impact_id)
+    with _store(identity,contract.SCOPE_READ) as store:
+        _require_task_visible_by_id(store, task_id, identity)
+        return get_impact(store,task_id,impact_id)
 
 
 def list_revision_impacts(task_id,identity):
     from .change_impact import list_impacts
-    with _store(identity,contract.SCOPE_READ) as store:return list_impacts(store,task_id)
+    with _store(identity,contract.SCOPE_READ) as store:
+        _require_task_visible_by_id(store, task_id, identity)
+        return list_impacts(store,task_id)

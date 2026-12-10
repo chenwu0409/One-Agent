@@ -40,6 +40,9 @@ tenants:
   #   home: .agent/tenants/team-a
   #   scopes: [run, read, approve]
   #   budget_profile: m27
+  #   # 所属企业（客户公司）：一个集团＝一个企业，其下多个分公司各占一个租户，
+  #   # 各自声明同一个 company。留空＝这个租户自己就是一家独立企业。
+  #   company: 集团A
   #   auth:
   #     required: true
   #     tokens:

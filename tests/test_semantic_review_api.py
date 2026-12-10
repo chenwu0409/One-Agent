@@ -1,6 +1,7 @@
 import pytest
 from starlette.testclient import TestClient
 
+from apcore import contract
 from apcore.api import app
 from apcore.fake import ScriptedChatModel
 from apcore.sdk.client import ApcoreClient,LocalClient
@@ -45,7 +46,7 @@ def test_write_requires_run_scope_and_tenant_cannot_read_other_review(material):
     approval = grant()
     request = CreateReviewJobRequest(client_request_id="permission",expected_revision_id=task.current_revision_id,
         criterion_id="criterion-1",model_key="m27",preauth_id=approval.id,dry=True)
-    readonly = Identity(tenant_id="default",principal="reader",scopes=frozenset({"read"}))
+    readonly = Identity(tenant_id="default",principal="reader",scopes=frozenset({"read",contract.SCOPE_APPROVE}))
     with pytest.raises(TenantError):
         service.create_review_job(run.run_id,request,readonly)
     owner = LocalClient()

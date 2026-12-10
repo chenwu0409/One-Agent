@@ -23,6 +23,10 @@ class IntakeSession(Record):
     version: int = Field(ge=1)
     current_attempt_id: str | None = None
     confirmed_task_id: str | None = None
+    # 归属（工作台与多身份包·第一包）：从创建起就在；老记录没有＝归属未标注。
+    owner: str = ""
+    group_id: str = ""
+    company_id: str = ""
 
     @model_validator(mode="after")
     def confirmation_identity(self):
@@ -125,7 +129,8 @@ def _sources(existing, added):
     return values
 
 
-def create_session(store: TaskStore, request: CreateIntakeSessionRequest) -> IntakeSession:
+def create_session(store: TaskStore, request: CreateIntakeSessionRequest, *, owner: str = "",
+                   group_id: str = "", company_id: str = "") -> IntakeSession:
     from .. import projects
     payload = json.dumps(request.model_dump(mode="json", exclude={"client_request_id"}), sort_keys=True)
     with store._connection(write=True) as conn:
@@ -136,7 +141,7 @@ def create_session(store: TaskStore, request: CreateIntakeSessionRequest) -> Int
             raise NotFound(request.project_id)
         session = IntakeSession(session_id=uuid4().hex, reserved_task_id=uuid4().hex,
             request_text=request.request_text, sources=_sources((), request.sources), project_id=request.project_id,
-            created_at=store._now(), version=1)
+            created_at=store._now(), version=1, owner=owner, group_id=group_id, company_id=company_id)
         if request.lookup_policy is not None:
             from .intake_lookup import configure
             session=session.model_copy(update={"lookup_id":configure(store,conn,session,request.lookup_policy)})

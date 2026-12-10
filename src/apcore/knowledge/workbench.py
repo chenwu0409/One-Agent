@@ -210,7 +210,7 @@ class KnowledgeExperiencePage(Record):
 
 
 def visible_to(owner: str, identity: Identity) -> bool:
-    """**可见性判定的唯一入口。**
+    """**可见性判定的唯一入口**（转调 `workbench.ownership.visible_to`）。
 
     判据只有两条：
 
@@ -222,10 +222,13 @@ def visible_to(owner: str, identity: Identity) -> bool:
     跨租户根本读不到别人的记录。
 
     客户端传入的身份标识不能作为授权依据：入参里没有"我要看谁的"这种字段。
+
+    工作台与多身份包·第一包起，**可见性的实现只有一处**
+    （`src/apcore/workbench/ownership.py`）；这里的语义一字未改。
     """
-    if identity.can(contract.SCOPE_APPROVE):
-        return True
-    return bool(owner) and owner == identity.principal
+    from ..workbench.ownership import visible_to as _visible_to
+
+    return _visible_to(owner, identity)
 
 
 def _require_view(view: str) -> str:

@@ -11,7 +11,9 @@
 """
 from __future__ import annotations
 
+import base64
 import json
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import FastAPI, Request, Query
@@ -97,6 +99,14 @@ from .tasks.api_models import CreateTaskRequest, ReviseTaskRequest, ConfirmDraft
 from .tasks.models import Task, Revision, Run, TaskPage, RunPage
 from .tasks.intake import StoredDraft
 from .verification.delivery import Delivery, CreateDeliveryRequest, Acceptance
+from .workbench import uploads as wb_uploads
+from .workbench.api_models import (CreateUploadRequest, DeleteUploadRequest, UploadConsentRequest,
+                                    UploadConsentView, UploadDeletionView, UploadPage, UploadView)
+from .workbench.ownership import is_internal, resolve_view
+from .workbench.views import (DeliveryClientView, DraftClientView, IntakeSessionClientPage,
+                               IntakeSessionClientView, RunClientPage, RunClientView,
+                               TaskClientPage, TaskClientView, draft_view,
+                               delivery_view, run_view, session_view, task_view)
 from .capabilities import CapabilityView
 from .tasks.planning import ValidatedPlan
 from .tasks.api_models import ResumeRunRequest
@@ -233,14 +243,29 @@ def resume_intake_lookup_v3(session_id: str,body: ResumeIntakeLookupRequest,requ
     return task_service.resume_intake_lookup(session_id,body,current_identity(request))
 
 
-@app.get("/v3/intake-sessions/{session_id}", response_model=IntakeSession, operation_id="getIntakeSession")
-def get_intake_session_v3(session_id: str, request: Request):
-    return task_service.get_intake_session(session_id, current_identity(request))
+@app.get("/v3/intake-sessions/{session_id}", response_model=IntakeSession | IntakeSessionClientView,
+         operation_id="getIntakeSession")
+def get_intake_session_v3(session_id: str, request: Request, view: str | None = Query(None)):
+    identity = current_identity(request)
+    session = task_service.get_intake_session(session_id, identity)
+    if is_internal(resolve_view(view, identity)):
+        return session
+    return session_view(session, identity, view, owner=session.owner, group_id=session.group_id,
+                        company_id=session.company_id)
 
 
-@app.get("/v3/intake-sessions", response_model=IntakeSessionPage, operation_id="listIntakeSessions")
-def list_intake_sessions_v3(request: Request, limit: int = Query(50, ge=1, le=100), after: str | None = None):
-    return task_service.list_intake_sessions(current_identity(request), limit=limit, after=after)
+@app.get("/v3/intake-sessions", response_model=IntakeSessionPage | IntakeSessionClientPage,
+         operation_id="listIntakeSessions")
+def list_intake_sessions_v3(request: Request, view: str | None = Query(None),
+                            limit: int = Query(50, ge=1, le=100), after: str | None = None):
+    identity = current_identity(request)
+    page = task_service.list_intake_sessions(identity, limit=limit, after=after)
+    if is_internal(resolve_view(view, identity)):
+        return page
+    return IntakeSessionClientPage(
+        items=tuple(session_view(item, identity, view, owner=item.owner, group_id=item.group_id,
+                                  company_id=item.company_id) for item in page.items),
+        next_cursor=page.next_cursor)
 
 
 @app.post("/v3/intake-sessions/{session_id}/attempts", response_model=IntakeTicket, status_code=202, operation_id="createIntakeAttempt")
@@ -346,6 +371,91 @@ def resume_task_run_v3(run_id: str, body: ResumeRunRequest, request: Request):
 @app.get("/v3/runs/{run_id}/steps", response_model=tuple[StepAttempt, ...], operation_id="getTaskRunSteps")
 def get_task_run_steps_v3(run_id: str, request: Request):
     return task_service.latest_steps(run_id, current_identity(request))
+
+
+# -- 工作台与多身份包·第一包：上传（同意凭据、留存、撤回即删、调取留痕）----------
+# 上传与任务同等对待：**必须带归属**（服务端从身份推导）与**同意凭据**
+# （谁同意／依据什么／范围多大），缺一直接拒——不落文件、不落记录。
+
+def _upload_view(record) -> UploadView:
+    return UploadView(
+        upload_id=record.upload_id,
+        filename=record.filename,
+        content_type=record.content_type,
+        size_bytes=record.size_bytes,
+        tenant_id=record.tenant_id,
+        owner=record.owner,
+        company_id=record.company_id,
+        group_id=record.group_id,
+        task_id=record.task_id,
+        created_at=record.created_at,
+        retention_until=record.retention_until,
+        consent=UploadConsentView(consented_by=record.consent.consented_by,
+                                  basis=record.consent.basis,
+                                  scope=record.consent.scope,
+                                  consented_at=record.consent.consented_at),
+    )
+
+
+@app.post("/v3/uploads", response_model=UploadView, status_code=201, operation_id="createUpload")
+def create_upload_v3(body: CreateUploadRequest, request: Request):
+    identity = current_identity(request)
+    try:
+        payload = base64.b64decode(body.content_base64, validate=True)
+    except Exception as exc:  # noqa: BLE001 内容不是合法 base64 → 参数不对
+        raise service.ServiceError(contract.ERROR_INVALID, "内容不是合法的 base64") from exc
+    consent = wb_uploads.UploadConsent(
+        consented_by=body.consent.consented_by,
+        basis=body.consent.basis,
+        scope=body.consent.scope,
+        consented_at=body.consent.consented_at or datetime.now(timezone.utc),
+    )
+    record = wb_uploads.create_upload(identity, filename=body.filename, content=payload,
+                                      content_type=body.content_type, consent=consent,
+                                      group_id=body.group_id, task_id=body.task_id)
+    return _upload_view(record)
+
+
+@app.get("/v3/uploads", response_model=UploadPage, operation_id="listUploads")
+def list_uploads_v3(request: Request, limit: int = Query(50, ge=1, le=100),
+                    after: str | None = Query(None, max_length=64)):
+    identity = current_identity(request)
+    page = wb_uploads.list_uploads(identity, limit=limit, after=after)
+    return UploadPage(items=tuple(_upload_view(item) for item in page.items),
+                      next_cursor=page.next_cursor)
+
+
+@app.get("/v3/uploads/{upload_id}", response_model=UploadView, operation_id="getUpload")
+def get_upload_v3(upload_id: str, request: Request):
+    return _upload_view(wb_uploads.get_upload(current_identity(request), upload_id))
+
+
+@app.get("/v3/uploads/{upload_id}/content", response_class=Response, operation_id="readUploadContent")
+def read_upload_content_v3(upload_id: str, request: Request):
+    payload = wb_uploads.read_upload(current_identity(request), upload_id)
+    return Response(content=payload, media_type="application/octet-stream")
+
+
+@app.delete("/v3/uploads/{upload_id}", response_model=UploadDeletionView, operation_id="deleteUpload")
+def delete_upload_v3(upload_id: str, request: Request, body: DeleteUploadRequest | None = None):
+    reason = body.reason if body is not None else ""
+    deletion = wb_uploads.delete_upload(current_identity(request), upload_id, reason=reason)
+    return UploadDeletionView(upload_id=deletion.upload_id, at=deletion.at, actor=deletion.actor,
+                              reason=deletion.reason,
+                              text_bodies_deleted=deletion.text_bodies_deleted,
+                              attachments_deleted=deletion.attachments_deleted,
+                              consent_retained=deletion.consent_retained)
+
+
+@app.get("/v3/uploads/{upload_id}/deletions", response_model=tuple[UploadDeletionView, ...],
+         operation_id="listUploadDeletions")
+def list_upload_deletions_v3(upload_id: str, request: Request):
+    items = wb_uploads.deletions_of(current_identity(request), upload_id)
+    return tuple(UploadDeletionView(upload_id=item.upload_id, at=item.at, actor=item.actor,
+                                    reason=item.reason,
+                                    text_bodies_deleted=item.text_bodies_deleted,
+                                    attachments_deleted=item.attachments_deleted,
+                                    consent_retained=item.consent_retained) for item in items)
 
 
 @app.get("/v3/capabilities", response_model=tuple[CapabilityView, ...], operation_id="listCapabilities")
@@ -474,29 +584,62 @@ def task_workbench_js():
                         media_type="application/javascript", headers={"Cache-Control":"no-store"})
 
 
-@app.get("/v3/tasks", response_model=TaskPage, operation_id="listTasks")
-def list_tasks_v3(request: Request, limit: int = Query(50, ge=1, le=100), after: str | None = Query(None, max_length=64)):
-    return task_service.list_tasks(current_identity(request), limit=limit, after=after)
+@app.get("/v3/tasks", response_model=TaskPage | TaskClientPage, operation_id="listTasks")
+def list_tasks_v3(request: Request, view: str | None = Query(None),
+                  limit: int = Query(50, ge=1, le=100), after: str | None = Query(None, max_length=64)):
+    identity = current_identity(request)
+    page = task_service.list_tasks(identity, limit=limit, after=after)
+    if is_internal(resolve_view(view, identity)):
+        return page
+    return TaskClientPage(items=tuple(task_view(task, identity, view) for task in page.items),
+                          next_cursor=page.next_cursor)
 
 
-@app.get("/v3/tasks/{task_id}/runs", response_model=RunPage, operation_id="listTaskRuns")
-def list_task_runs_v3(task_id: str, request: Request, limit: int = Query(50, ge=1, le=100), after: str | None = Query(None, max_length=64)):
-    return task_service.list_runs(task_id, current_identity(request), limit=limit, after=after)
+@app.get("/v3/tasks/{task_id}/runs", response_model=RunPage | RunClientPage, operation_id="listTaskRuns")
+def list_task_runs_v3(task_id: str, request: Request, view: str | None = Query(None),
+                      limit: int = Query(50, ge=1, le=100), after: str | None = Query(None, max_length=64)):
+    identity = current_identity(request)
+    page = task_service.list_runs(task_id, identity, limit=limit, after=after)
+    if is_internal(resolve_view(view, identity)):
+        return page
+    owner, group_id, company_id = task_service.task_ownership(task_id, identity)
+    return RunClientPage(items=tuple(run_view(run, identity, view, owner=owner, group_id=group_id,
+                                              company_id=company_id) for run in page.items),
+                         next_cursor=page.next_cursor)
 
 
-@app.post("/v3/runs/{run_id}/execute", response_model=Run, operation_id="executeTaskRun")
+@app.post("/v3/runs/{run_id}/execute", response_model=Run | RunClientView, operation_id="executeTaskRun")
 def execute_task_run_v3(run_id: str, body: ExecuteRunRequest, request: Request):
-    return task_service.execute_run(run_id, body, current_identity(request))
+    identity = current_identity(request)
+    run = task_service.execute_run(run_id, body, identity)
+    if is_internal(resolve_view(None, identity)):
+        return run
+    owner, group_id, company_id = task_service.task_ownership(run.task_id, identity)
+    return run_view(run, identity, "client", owner=owner, group_id=group_id, company_id=company_id)
 
 
-@app.post("/v3/runs/{run_id}/deliveries", response_model=Delivery, status_code=201, operation_id="createDelivery")
+@app.post("/v3/runs/{run_id}/deliveries", response_model=Delivery | DeliveryClientView, status_code=201, operation_id="createDelivery")
 def create_delivery_v3(run_id: str, body: CreateDeliveryRequest, request: Request):
-    return task_service.create_delivery(run_id, body, current_identity(request))
+    identity = current_identity(request)
+    delivery = task_service.create_delivery(run_id, body, identity)
+    if is_internal(resolve_view(None, identity)):
+        return delivery
+    owner, group_id, company_id = task_service.task_ownership(delivery.task_id, identity)
+    return delivery_view(delivery, identity, "client", owner=owner, group_id=group_id,
+                         company_id=company_id)
 
 
-@app.get("/v3/runs/{run_id}/deliveries", response_model=tuple[Delivery, ...], operation_id="listDeliveries")
-def list_deliveries_v3(run_id: str, request: Request):
-    return task_service.list_deliveries(run_id, current_identity(request))
+@app.get("/v3/runs/{run_id}/deliveries", response_model=tuple[Delivery, ...] | tuple[DeliveryClientView, ...],
+         operation_id="listDeliveries")
+def list_deliveries_v3(run_id: str, request: Request, view: str | None = Query(None)):
+    identity = current_identity(request)
+    items = task_service.list_deliveries(run_id, identity)
+    if is_internal(resolve_view(view, identity)):
+        return items
+    owner, group_id, company_id = task_service.task_ownership(
+        task_service.get_run(run_id, identity).task_id, identity)
+    return tuple(delivery_view(item, identity, view, owner=owner, group_id=group_id,
+                               company_id=company_id) for item in items)
 
 
 @app.get("/v3/deliveries/{delivery_id}/acceptance", response_model=Acceptance | None, operation_id="getDeliveryAcceptance")
@@ -504,9 +647,14 @@ def get_acceptance_v3(delivery_id: str, request: Request):
     return task_service.get_acceptance(delivery_id, current_identity(request))
 
 
-@app.get("/v3/deliveries/{delivery_id}", response_model=Delivery, operation_id="getDelivery")
-def get_delivery_v3(delivery_id: str, request: Request):
-    return task_service.get_delivery(delivery_id, current_identity(request))
+@app.get("/v3/deliveries/{delivery_id}", response_model=Delivery | DeliveryClientView, operation_id="getDelivery")
+def get_delivery_v3(delivery_id: str, request: Request, view: str | None = Query(None)):
+    identity = current_identity(request)
+    delivery = task_service.get_delivery(delivery_id, identity)
+    if is_internal(resolve_view(view, identity)):
+        return delivery
+    owner, group_id, company_id = task_service.task_ownership(delivery.task_id, identity)
+    return delivery_view(delivery, identity, view, owner=owner, group_id=group_id, company_id=company_id)
 
 
 @app.post("/v3/deliveries/{delivery_id}/accept", response_model=Acceptance, operation_id="acceptDelivery")
@@ -514,39 +662,70 @@ def accept_delivery_v3(delivery_id: str, body: AcceptDeliveryRequest, request: R
     return task_service.accept_delivery(delivery_id, body, current_identity(request))
 
 
-@app.post("/v3/tasks/{task_id}/runs", response_model=Run, status_code=202, operation_id="queueTaskRun")
+@app.post("/v3/tasks/{task_id}/runs", response_model=Run | RunClientView, status_code=202, operation_id="queueTaskRun")
 def create_task_run_v3(task_id: str, body: CreateRunRequest, request: Request):
-    return task_service.create_run(task_id, body, current_identity(request))
+    identity = current_identity(request)
+    run = task_service.create_run(task_id, body, identity)
+    if is_internal(resolve_view(None, identity)):
+        return run
+    owner, group_id, company_id = task_service.task_ownership(task_id, identity)
+    return run_view(run, identity, "client", owner=owner, group_id=group_id, company_id=company_id)
 
 
-@app.get("/v3/runs/{run_id}", response_model=Run, operation_id="getTaskRun")
-def get_task_run_v3(run_id: str, request: Request):
-    return task_service.get_run(run_id, current_identity(request))
+@app.get("/v3/runs/{run_id}", response_model=Run | RunClientView, operation_id="getTaskRun")
+def get_task_run_v3(run_id: str, request: Request, view: str | None = Query(None)):
+    identity = current_identity(request)
+    run = task_service.get_run(run_id, identity)
+    if is_internal(resolve_view(view, identity)):
+        return run
+    owner, group_id, company_id = task_service.task_ownership(run.task_id, identity)
+    return run_view(run, identity, view, owner=owner, group_id=group_id, company_id=company_id)
 
 
-@app.post("/v3/runs/{run_id}/stop", response_model=Run, operation_id="stopTaskRun")
+@app.post("/v3/runs/{run_id}/stop", response_model=Run | RunClientView, operation_id="stopTaskRun")
 def stop_task_run_v3(run_id: str, request: Request):
-    return task_service.stop_run(run_id, current_identity(request))
+    identity = current_identity(request)
+    run = task_service.stop_run(run_id, identity)
+    if is_internal(resolve_view(None, identity)):
+        return run
+    owner, group_id, company_id = task_service.task_ownership(run.task_id, identity)
+    return run_view(run, identity, "client", owner=owner, group_id=group_id, company_id=company_id)
 
 
-@app.get("/v3/intake-drafts/{draft_id}", response_model=StoredDraft, operation_id="getIntakeDraft")
+@app.get("/v3/intake-drafts/{draft_id}", response_model=StoredDraft | DraftClientView, operation_id="getIntakeDraft")
 def get_draft_v3(draft_id: str, request: Request):
-    return task_service.get_draft(draft_id, current_identity(request))
+    identity = current_identity(request)
+    draft = task_service.get_draft(draft_id, identity)
+    if is_internal(resolve_view(None, identity)):
+        return draft
+    return draft_view(draft, identity, "client")
 
 
-@app.post("/v3/intake-drafts/{draft_id}/confirm", response_model=Task, status_code=201, operation_id="confirmIntakeDraft")
+@app.post("/v3/intake-drafts/{draft_id}/confirm", response_model=Task | TaskClientView, status_code=201, operation_id="confirmIntakeDraft")
 def confirm_draft_v3(draft_id: str, body: ConfirmDraftRequest, request: Request):
-    return task_service.confirm_draft(draft_id, body, current_identity(request))
+    identity = current_identity(request)
+    task = task_service.confirm_draft(draft_id, body, identity)
+    if is_internal(resolve_view(None, identity)):
+        return task
+    return task_view(task, identity, "client")
 
 
-@app.post("/v3/tasks", response_model=Task, status_code=201, operation_id="createTask")
+@app.post("/v3/tasks", response_model=Task | TaskClientView, status_code=201, operation_id="createTask")
 def create_task_v3(body: CreateTaskRequest, request: Request):
-    return task_service.create_task(body, current_identity(request))
+    identity = current_identity(request)
+    task = task_service.create_task(body, identity)
+    if is_internal(resolve_view(None, identity)):
+        return task
+    return task_view(task, identity, "client")
 
 
-@app.get("/v3/tasks/{task_id}", response_model=Task, operation_id="getTask")
-def get_task_v3(task_id: str, request: Request):
-    return task_service.get_task(task_id, current_identity(request))
+@app.get("/v3/tasks/{task_id}", response_model=Task | TaskClientView, operation_id="getTask")
+def get_task_v3(task_id: str, request: Request, view: str | None = Query(None)):
+    identity = current_identity(request)
+    task = task_service.get_task(task_id, identity)
+    if is_internal(resolve_view(view, identity)):
+        return task
+    return task_view(task, identity, view)
 
 
 @app.post("/v3/tasks/{task_id}/revisions", response_model=Revision, status_code=201, operation_id="reviseTask")

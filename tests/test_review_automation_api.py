@@ -1,5 +1,6 @@
 import pytest
 from starlette.testclient import TestClient
+from apcore import contract
 from apcore.api import app
 from apcore.fake import ScriptedChatModel
 from apcore.sdk.client import ApcoreClient,LocalClient
@@ -43,7 +44,7 @@ def test_read_scope_tenant_isolation_and_unknown_inputs(material):
     _,task,_,_,_,_=material
     body=CreateReviewAutomationRequest(client_request_id="permission",expected_revision_id=task.current_revision_id,
         criterion_ids=("criterion-1",),model_key="m27",preauth_id=grant().id,max_model_calls=2,dry=True)
-    reader=Identity(tenant_id="default",principal="reader",scopes=frozenset({"read"}))
+    reader=Identity(tenant_id="default",principal="reader",scopes=frozenset({"read",contract.SCOPE_APPROVE}))
     with pytest.raises(TenantError):
         service.create_review_automation(task.task_id,body,reader)
     config=LocalClient().create_review_automation(task.task_id,body)

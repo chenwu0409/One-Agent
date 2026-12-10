@@ -242,7 +242,8 @@ def test_revoke_before_paid_phase_and_read_permission_only(setup):
     from apcore import contract
     store,local,task,request,grant,root,model,_=setup
     item=advance(store,begin(setup),model)
-    reader=Identity(tenant_id="default",principal="reader",scopes=frozenset({contract.SCOPE_READ}))
+    # 带人批准权限的读身份（工作台与多身份包·第一包起：同租户内默认仅创建者可见）
+    reader=Identity(tenant_id="default",principal="reader",scopes=frozenset({contract.SCOPE_READ,contract.SCOPE_APPROVE}))
     assert service.get_continuation(item.continuation_id,reader).planning_job_id==item.planning_job_id
     with pytest.raises(TenantError):service.advance_continuation(item.continuation_id,command(item),reader)
     preauth.revoke(grant.id)

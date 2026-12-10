@@ -88,6 +88,19 @@ routing:
   simple_model: m27
   complex_model: m3
 
+# 对外的执行档位：客户只看到"快速／标准／精细"，看不到模型名、参数与预算档。
+# 映射由平台维护（客户不得通过接口自行指定档位映射）；
+# 匹配不上的组合按"未标注档位"如实显示，不猜。
+tiers:
+  quick:
+    label: 快速
+    model_key: m27
+    budget_profile: m27
+  standard:
+    label: 标准
+    model_key: m3
+    budget_profile: m3
+
 limits:
   # 自主监督政策在 Run 首次观察时持久锁定。
   # 调高这些配置不会清零既有 Run 的尝试计数。

@@ -1,6 +1,6 @@
 # M1 委托闭环：阻断项与执行顺序
 
-文档 ID：EXEC-ORDER｜修订：1.18｜更新日期：2026-12-10。
+文档 ID：EXEC-ORDER｜修订：1.19｜更新日期：2026-12-10。
 
 现行版本与接续流程由根[DEVELOPMENT](../../../../DEVELOPMENT.md)登记。本清单决定当前开工优先级，替代历史建议顺序；目标、架构依赖、契约及验收保持原规范。
 
@@ -493,6 +493,43 @@ M2／M3 的结论与记录；工作台本体的解禁时点不变（仍延至 M4
 **已知缺口（如实写进手册第六节）**：既有 `/v3/tasks` 等任务／会话／交付物接口
 **尚未**按多身份口径改造——目前只有租户隔离，没有"我的事／客户 A 的事"这一层归属，
 也没有双视图裁剪。工作台要展示任务与交付物时，这部分需要另立一包补齐。
+（**该缺口已于 2026-12-10 由"工作台与多身份"包第一包补齐**，见下一节。）
+
+## 现行登记："工作台与多身份"包第一包已交付（后台多身份口径 + 上传同意凭据，2026-12-10）
+
+**开工授权**：所有者 2026-12-10 批准开工第一包（"先做第一包"；
+客户端以 Electron 为主、暂不做 Web；并批准开工前需定的三件事）。
+本包位置即 1.6 节登记的"丙：M4 之后、Meet Bot 之前，作为 v1.0 收尾包"的**第一包**，
+第二包才是 Electron 客户端本体。
+
+**交付事实**：**改了产品代码**（后台口径），**不做界面**、不开发 Electron、
+**不开跑真实模型调用、不消耗额度**、不部署、不推送；
+**不改 M0–M4 的目标、契约、验收与判定读数**，不改租户隔离模型，
+**不新增数据库表、不改 `user_version`**。
+
+- 新增 `src/apcore/workbench/`：`ownership.py`（归属三层与**可见性唯一判据**
+  `visible_to`＋集中裁剪清单）、`views.py`（双视图与档位）、
+  `uploads.py`（同意凭据、在线留存 3 年、撤回即删与删除回执、调取留痕）、
+  `api_models.py`（上传请求体）。
+- 改 `src/apcore/tasks/{models,store,service,api_models,intake_sessions}.py`
+  （任务／会话落归属、列表服务端过滤、越权 403）、
+  `src/apcore/api.py`（既有 8 条只读路径新增 `view` 参数、新增 6 条 `/v3/uploads/*`）、
+  `src/apcore/knowledge/workbench.py`（`visible_to` 转调新单一入口，**语义一字未改**）、
+  `src/apcore/tenancy.py`（`Tenant.company`）、`config/tenants.yaml`、`config/budgets.yaml`。
+- 契约 [工作台与多身份（后台口径）v1](../../../contracts/workbench-multi-identity.md)、
+  离线快照 `docs/contracts/workbench-openapi.json`（12 条路径）、
+  `scripts/export_workbench_openapi.py`（`--check` 核对漂移）、
+  回归 `tests/test_workbench_multi_identity.py`（17 项）与
+  `tests/test_workbench_api_contract.py`（5 项）。
+- 包记录：[WB/DESIGN.md](../WB/DESIGN.md) 开工记录、[WB/RESULTS.md](../WB/RESULTS.md) 交付记录。
+
+**未做（如实登记）**：Electron 界面本体（第二包）、登录与身份签发、
+群与外部聊天平台绑定、派生事实与原始消息采集、"不出境"的采购与供应商层面、
+**客户视图的真实联调**（需真实客户数据与人员，另需授权）、
+**人类第三方独立审核至今未发生**。
+
+**后续顺序不变**：Electron 客户端（第二包）在本包之后；Meet Bot（M5 阶段 A–E）
+仍在 v1.0 收尾包之后开始。
 
 ## 历史M1执行记录
 

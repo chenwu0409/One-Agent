@@ -79,6 +79,9 @@ class Tenant:
     auth_required: bool = False
     # 租户被停用：所有令牌立刻失效，历史数据保留。
     disabled: bool = False
+    # 所属企业（客户公司）：一个集团＝一个企业，其下多个分公司各占一个租户；
+    # 留空表示这个租户自己就是一家独立企业。
+    company: str = ""
 
     @property
     def label(self) -> str:
@@ -268,6 +271,7 @@ def load_tenants() -> dict[str, Tenant]:
             budget_profile=str(raw.get("budget_profile", "")),
             auth_required=bool(tokens) or bool(auth.get("required", False)),
             disabled=bool(raw.get("disabled", False)),
+            company=str(raw.get("company", "")),
         )
     if DEFAULT_TENANT not in out:
         # 没有显式配默认租户也能跑：本地自用默认免鉴权，但只允许本机访问。
