@@ -373,11 +373,15 @@ class TaskStore:
 
     def create_task(self, title: str, spec: RevisionSpec, project_id: str | None = None, *,
                     client_request_id: str | None = None, owner: str = "",
-                    group_id: str = "", company_id: str = "") -> Task:
+                    group_id: str = "", company_id: str = "",
+                    origin_conversation_id: str | None = None) -> Task:
         if not title.strip():
             raise ValueError("title must not be blank")
         spec = RevisionSpec.model_validate(spec)
-        payload = json.dumps([title, self._spec_payload(spec), project_id, owner, group_id, company_id],
+        fingerprint = [title, self._spec_payload(spec), project_id, owner, group_id, company_id]
+        if origin_conversation_id is not None:
+            fingerprint.append(origin_conversation_id)
+        payload = json.dumps(fingerprint,
                              sort_keys=True, ensure_ascii=False)
         now = datetime.now(timezone.utc)
         task_id, revision_id = uuid4().hex, uuid4().hex
@@ -385,7 +389,8 @@ class TaskStore:
                             sequence=1, supersedes_revision_id=None, created_at=now)
         task = Task(task_id=task_id, title=title, project_id=project_id,
                     current_revision_id=revision_id, version=1, created_at=now,
-                    owner=owner, group_id=group_id, company_id=company_id)
+                    owner=owner, group_id=group_id, company_id=company_id,
+                    origin_conversation_id=origin_conversation_id)
         with self._connection(write=True) as conn:
             previous = self._replay(conn, "create_task", client_request_id, payload, Task)
             if previous is not None:

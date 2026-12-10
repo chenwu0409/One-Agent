@@ -1,4 +1,36 @@
-# 工作台与多身份（后台口径）v1
+# 工作台与多身份（后台口径）v7
+
+> 2026-12-10 最新增量：第二包已接入个人项目/会话/本机文件、会话来源任务、任务级进度与修订、交付核对与接受、资料调取/撤回、知识候选详情及受控停止运行。上一批定向测试 42 passed。**更正**：此前记为"六张真实运行截图"的那批里，有四张实际是抓到的上一屏旧帧（相邻屏字节完全相同），不能作逐屏证据；抓图时序已修（等渲染刷新、断言相邻两屏必须不同），重跑后为 **26 屏、25 张不同**（首尾同为身份页，本就相同）。已覆盖的窗口级流程：登录、项目与会话、任务草案与建立、**任务修订（新版本落地，旧运行不自动继续）**、项目文件预览/差异/写入并回读确认、**资料撤回并留回执**、**待决定详情与受控停止运行**、**交付核对与人的接受**、**知识候选可见与详情（客户身份无批准发布入口）**、跨项目隔离。**仍未验收**：任务级"批准后继续"的安全契约、客户安全的规划/启动入口；对话回复页因发送会派发模型请求，本轮未取窗口证据。任务级批准并续跑及客户安全规划启动仍缺契约；不能把修订或按钮解释为旧运行恢复。下文旧版本段落为历史。
+
+## v4–v7：个人工作台 API 增量契约（实施中）
+
+**身份与边界**：客户端连接时以预签个人 Bearer 令牌调用 `GET /v1/me`，主进程仅内存持令牌。无 `approve` 权限的 HTTP 主体只准访问 `workbench/access.py` 明列的客户安全路径；旧 `/v1/projects`、`/v1/threads` 及规划、修复、监督等内部流程路径返回 403。后台仍按租户隔离，项目与会话再按 `ownership.visible_to` 判个人归属。不存在/跨租户返回 404，存在但不可见返回 403。客户端隐藏入口不替代服务端判断。
+
+| 实体 | 字段与不变量 | 存储 |
+|---|---|---|
+| Project | `project_id/name/owner/root?`；root 空表示无目录，不能读写文件或开工具；对外只给 `folder_bound/folder_name`，不返回绝对根路径 | 既有租户项目 JSON 台账，兼容旧项目 |
+| Conversation | `conversation_id/project_id/owner/title/created_at`；创建后项目不可改绑；一项目可多会话 | 同项目 JSON 台账及 thread 绑定 |
+| MessageReceipt | `conversation_id/status/replayed`；同一身份的 `client_request_id` 重试不重复派发；同键内容变化 409 | 会话派发请求台账 |
+| FileWriteProposal | `proposal_id/project_id/relative_path/expected_digest/new_digest/diff/status`；只有受限项目内相对路径、文本不超 256 KiB；`apply` 前重新核对原摘要 | 租户私有提案台账，文件落项目目录 |
+
+| 方法与路径 | 输入 | 输出／错误 | 状态 |
+|---|---|---|---|
+| `GET/POST /v3/workbench/projects` | 列表 `limit/after`；创建 `client_request_id/name/root?/note` | `WorkbenchProjectPage`／`WorkbenchProject`；重复键幂等；目录非同机 403 | 已实现、定向测 |
+| `GET /v3/workbench/projects/{project_id}` | 项目 ID | 可见项目裁剪视图；403/404 | 已实现、定向测 |
+| `GET/POST /v3/workbench/projects/{project_id}/conversations` | 列表 `limit/after`；创建 `client_request_id/title` | `ConversationPage`／`Conversation`；跨项目或他人 403 | 已实现、定向测 |
+| `GET /v3/workbench/conversations/{conversation_id}` | 会话 ID | `Conversation`；绑定不一致 409 | 已实现、定向测 |
+| `GET/POST /v3/workbench/conversations/{conversation_id}/messages` | 读无参数；写 `client_request_id/content/use_project_files` | 只返回用户/助手文本与 `status`，不返回工具调用；写返回 `MessageReceipt` 202；无目录启用文件 403 | 已实现，真实模型回复未测 |
+| `GET /v3/tasks?project_id=` | 可选项目过滤，兼容既有 `limit/after/view` | 先授权项目，再服务端筛任务；他人项目 403 | 已实现、定向测 |
+| `GET /v3/workbench/projects/{project_id}/files[ /preview]` | 项目内 `path` 相对路径 | 文件清单或 UTF-8 预览及 SHA-256；私有/越界路径 403 | 已实现、定向测 |
+| `POST /v3/workbench/projects/{project_id}/file-proposals` | `client_request_id/relative_path/content/expected_digest` | 差异提案；版本变化 409 | 已实现、定向测 |
+| `GET /v3/workbench/file-proposals/{proposal_id}` 与 `POST …/{proposal_id}/apply` | 提案 ID | 差异/一次写入回执；重新核对版本，冲突 409 | 已实现、定向测 |
+| `GET /v3/workbench/tasks/{task_id}/progress` | 任务 ID | `TaskProgress`：任务版本、每次运行状态、`needs_human`、可披露的问题；他人任务 403；不返回内部执行配置和源摘要 | 已实现、定向测 |
+| `POST /v3/workbench/tasks/{task_id}/revisions` | `client_request_id/expected_task_version/spec`；服务端取当前修订 ID，合并未编辑的来源与要求 | 新版 `TaskProgress`；过期版本 409；修订不自动批准或恢复旧运行 | 已编码、定向测 |
+| `GET /v3/workbench/decisions` | 可选 `limit/after/project_id`，游标按任务分页 | `TaskDecisionPage`：可见任务中等待决定的运行及问题；只读，不代表已批准或可直接操作；他人项目 403 | 已实现、定向测 |
+| `GET /v3/workbench/deliveries/{delivery_id}/review` | 交付 ID | `DeliveryReview`：客户可见交付、当前任务版本、既有人的接受事实 | 已编码、定向测路由 |
+| `POST /v3/workbench/deliveries/{delivery_id}/accept` | `expected_task_version/accept_with_limits/note` | 服务端取实际 manifest，核对版本与产物后沿既有验收流程留档；未知检查必须选择有限制接受并说明 | 已编码、行为未完成端到端窗口验收 |
+
+**客户端当前状态**：`desktop/` 使用 Electron 43、隔离渲染进程、具名 IPC、固定 loopback 后端与操作白名单；令牌仅在主进程内存。项目切换和身份切换清理草案/上传及旧请求；任务建立使用稳定请求 ID 防响应丢失后重复建单。已编码身份、项目、多会话、任务草案/详情/修订、待决定事实/停止确认、交付验收、资料上传/调取/撤回、文件预览/差异/写入、知识候选/发布以及项目/会话/任务/决定/资料分页。六屏初版 Electron smoke 通过，分页和第二项目隔离的扩展 smoke 未跑。任务级批准续跑与客户安全规划启动尚无写入口。离线 OpenAPI 快照现为 28 条路径；快照不表示目标效果通过。
 
 G05/G06/G08→S02/S07/S08/S10→W13/W14（为 Electron 客户端提供后台底座）。
 
@@ -6,10 +38,16 @@ G05/G06/G08→S02/S07/S08/S10→W13/W14（为 Electron 客户端提供后台底�
 对外能看见哪些字段、客户材料上传时必须带什么。实现落在
 `src/apcore/workbench/`（归属与可见性、视图裁剪、上传与同意凭据）。
 
-**本契约只增不改**：
-既有 `/v3` 路径的语义不动（同一批接口既服务内部工作台，也服务客户侧）；
+**v1 第一包只增不改**：
+既有 `/v3` 路径的核心任务语义不动（同一批接口既服务内部工作台，也服务客户侧）；
 既有知识记录的落库形态不动；M4 的判定读数不动。
 本包**不含界面**——Electron 客户端属本包的第二包。
+
+**v2 已批准的第二包权限边界（2026-12-10）**：桌面端只使用管理员预先签发、明确租户／主体／权限的个人令牌，不在客户端签发，也不把 loopback 免鉴权身份当成客户身份；客户不能调用内部流程入口，只能取得任务级进度与可披露的交付；第二包界面最小验收含身份切换、我的任务、进度与交付、待决定事项、上传及撤回。此处登记的是**已批准口径**，不是这些接口和界面已实现。页面与接口的候选设计见 [WB/UI-DESIGN.md](../eval/one-agent-upgrade/WB/UI-DESIGN.md)。v1 已交付结果仍是 v1 基线。
+
+**v3 已明确的项目／会话／本地目录方向（2026-12-10，尚未编码）**：所有者指出工作台不能只有一条对话；一个身份可用多个项目，项目内可有多条会话；每条会话创建时固定归属一个项目，项目切换不携带另一项目的消息或私有文件进入模型上下文。项目可选择绑定本机目录，用作该项目的文件根；未绑定时文件读取／写入／命令都禁用，不能退到 One Agent 仓库根。选择目录只定义边界，不授予全目录写入权；写文件必须有目标路径、具体差异及服务端授权。此处是用户确定的**产品方向与安全不变量**，具体实体/API 字段和 23 屏交互仍见 [界面设计候选](../eval/one-agent-upgrade/WB/UI-DESIGN.md) 待审核。现行 `Project.root` 必填、旧线程列表按租户读、项目登记需 `approve`、目录选择在服务端弹窗等均未满足 v3；不要把 v1 代码或 v1 OpenAPI 快照说成 v3 已实现。
+
+项目与会话的归属是现有租户／企业／群／人四维之下的**工作作用域**，不替换这四维：`Project` 由身份可见，`Conversation` 隶属一个 Project 且有 owner，Task 可指向来源 Conversation 与 Project；任务身份、运行状态及交付仍独立于 Conversation。客户侧项目／会话列表必须在服务端同时按身份与项目过滤；跨项目材料默认不可见、不可注入。Electron 本机目录选择只适用于客户端与后台同机的个人／OPC 部署；后台在远端时，客户端本地路径不能直接当作服务器工作目录，需另行设计上传/同步。文件夹路径和权限以服务端标准化校验与授权为准，不以界面隐藏或目录选择结果代替。
 
 ## 一、归属：三层
 
@@ -64,8 +102,9 @@ G05/G06/G08→S02/S07/S08/S10→W13/W14（为 Electron 客户端提供后台底�
 不是完整模型——否则内部旋钮（模型名、授权标识、落盘路径、执行配置、
 来源定位指针）会顺着写响应流到客户侧。
 本版已覆盖**任务、运行、交付物、理解草案**四类写响应。
-**已知缺口**：规划任务、修复周期、理解尝试、监督观察等**内部流程型**写入口，
-其响应仍带内部旋钮（这些是内部执行链路，客户侧本不该驱动），需在第二包前另做一次裁剪。
+**本版已改口径（第二包）**：规划任务、修复周期、理解尝试、监督观察等**内部流程型**入口，对没有 `approve` 权限的主体由**服务端直接拒绝**（HTTP 403，白名单在 `src/apcore/workbench/access.py`），因此不再需要对这些响应做裁剪——客户侧压根调不到；带人批准权限的内部主体照旧拿完整视图。这条拒绝有自动回归守着：`tests/test_workbench_http_surface.py` 逐条断言内部流程入口对客户令牌一律 403、客户安全路径不被误伤、白名单按路径形状判（不靠前缀碰巧相同）。
+
+第二包获批处理原则：这些内部流程入口对没有 `approve` 权限的客户主体由**服务端拒绝**，读与写同样处理；客户端改用后端生成的任务级进度与待决定投影。范围至少涵盖理解尝试/查证、规划与计划、修复周期、监督、接续、复核自动化、代码检查与复核任务，以及它们的推进/停止/恢复/日志和内部版本/步骤查询；逐项 operation_id 与例外在第二包实施前列入接口卡。历史完整响应仅供有权内部主体使用。拒绝前的旧行为是已知缺口，不能把本段写成修复完成；目标是防止 HTTP 层泄露，而非只在 Electron 隐藏字段。
 
 ## 三、两种视图、同一批接口
 

@@ -23,6 +23,7 @@ import json
 import os
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -45,6 +46,7 @@ class Project:
     id: str
     name: str
     root: str
+    owner: str = ""
     created_at: str = ""
     note: str = ""
     # 有多少条对话绑在这个项目上（统计用，不参与判定）
@@ -55,6 +57,7 @@ class Project:
             "id": self.id,
             "name": self.name,
             "root": self.root,
+            "owner": self.owner,
             "created_at": self.created_at,
             "note": self.note,
             "threads": self.threads,
@@ -67,6 +70,7 @@ class Project:
             id=str(data.get("id", "")),
             name=str(data.get("name", "")),
             root=str(data.get("root", "")),
+            owner=str(data.get("owner", "")),
             created_at=str(data.get("created_at", "")),
             note=str(data.get("note", "")),
             threads=int(data.get("threads", 0) or 0),
@@ -216,19 +220,34 @@ def create_project(
     project_id: str = "",
     tenant_id: str | None = None,
     path: Path | None = None,
+    owner: str = "",
+    allow_unbound: bool = False,
+    client_request_id: str = "",
 ) -> Project:
     """登记一个项目（名字 + 一段本地目录）。"""
     label = str(name or "").strip()
     if not label:
         raise ProjectError("缺名字：这个项目叫什么，得写清楚")
-    resolved = _normalize_root(root)
+    resolved = _normalize_root(root) if str(root or "").strip() else ""
+    if not resolved and not allow_unbound:
+        raise ProjectError("缺目录：这个项目要在哪一段目录里干活，得写清楚")
 
     target = path or ledger_path(tenant_id)
     with _LOCK, _FileLock(_lock_path(target)):
         data = _read(target)
         items = [Project.from_dict(p) for p in data.get("projects", [])]
+        request_key = f"{owner}:{client_request_id}" if client_request_id else ""
+        requests = data.get("project_requests", {}) or {}
+        if request_key and request_key in requests:
+            previous = requests[request_key]
+            if previous.get("name") != label or previous.get("root") != resolved or previous.get("note") != str(note or ""):
+                raise ProjectError("同一请求编号的项目参数已变化")
+            replay = next((p for p in items if p.id == previous.get("project_id")), None)
+            if replay is None:
+                raise ProjectError("原请求所建项目已不存在")
+            return replay
         for item in items:
-            if item.root == resolved:
+            if resolved and item.root == resolved:
                 raise ProjectError(f"这段目录已经登记过了：{resolved}（项目「{item.name}」）")
         pid = str(project_id or "").strip() or f"P-{len(items) + 1:03d}"
         if any(item.id == pid for item in items):
@@ -237,11 +256,15 @@ def create_project(
             id=pid,
             name=label,
             root=resolved,
+            owner=owner,
             created_at=_stamp(),
             note=str(note or ""),
         )
         items.append(project)
         data["projects"] = [p.as_dict() for p in items]
+        if request_key:
+            requests[request_key] = {"project_id": project.id, "name": label, "root": resolved, "note": str(note or "")}
+            data["project_requests"] = requests
         _write(target, data)
     return project
 
@@ -348,9 +371,99 @@ def workspace_for_thread(
     if not pid:
         return None
     project = get_project(pid, tenant_id=tenant_id, path=path)
-    if project is None:
+    if project is None or not project.root:
         return None
     return Path(project.root)
+
+
+def create_conversation(
+    *, project_id: str, owner: str, title: str, client_request_id: str,
+    tenant_id: str | None = None, path: Path | None = None,
+) -> dict[str, str]:
+    """在同一项目台账事务内建立独立会话及不可改绑的线程映射。"""
+    target = path or ledger_path(tenant_id)
+    with _LOCK, _FileLock(_lock_path(target)):
+        data = _read(target)
+        project = next((Project.from_dict(p) for p in data["projects"] if str(p.get("id")) == project_id), None)
+        if project is None:
+            raise ProjectError("项目不存在")
+        requests = data.setdefault("conversation_requests", {})
+        key = f"{owner}:{client_request_id}"
+        previous = requests.get(key)
+        if previous:
+            if previous.get("project_id") != project_id or previous.get("title") != title:
+                raise ProjectError("同一请求编号的会话参数已变化")
+            conversation = data.get("conversations", {}).get(previous.get("conversation_id"))
+            if conversation is None:
+                raise ProjectError("原请求所建会话已不存在")
+            return conversation
+        conversation_id = f"conv-{uuid.uuid4().hex}"
+        conversation = {
+            "conversation_id": conversation_id,
+            "project_id": project_id,
+            "owner": owner,
+            "title": title,
+            "created_at": _stamp(),
+        }
+        data.setdefault("conversations", {})[conversation_id] = conversation
+        data["threads"][conversation_id] = project_id
+        requests[key] = {"conversation_id": conversation_id, "project_id": project_id, "title": title}
+        _write(target, data)
+        return conversation
+
+
+def list_conversations(project_id: str, tenant_id: str | None = None, path: Path | None = None) -> list[dict[str, str]]:
+    target = path or ledger_path(tenant_id)
+    with _LOCK, _FileLock(_lock_path(target)):
+        data = _read(target)
+    return [dict(c) for c in data.get("conversations", {}).values() if c.get("project_id") == project_id]
+
+
+def get_conversation(conversation_id: str, tenant_id: str | None = None, path: Path | None = None) -> dict[str, str] | None:
+    target = path or ledger_path(tenant_id)
+    with _LOCK, _FileLock(_lock_path(target)):
+        data = _read(target)
+    item = data.get("conversations", {}).get(conversation_id)
+    return dict(item) if item else None
+
+
+def reserve_conversation_message(
+    conversation_id: str, owner: str, client_request_id: str, content: str,
+    tenant_id: str | None = None, path: Path | None = None,
+) -> tuple[dict[str, str], bool]:
+    """同一请求只派发一次；未知提交窗口保留 unknown，不盲目重发。"""
+    target = path or ledger_path(tenant_id)
+    with _LOCK, _FileLock(_lock_path(target)):
+        data = _read(target)
+        key = f"{owner}:{client_request_id}"
+        requests = data.setdefault("message_requests", {})
+        previous = requests.get(key)
+        if previous:
+            if previous.get("conversation_id") != conversation_id or previous.get("content") != content:
+                raise ProjectError("同一请求编号的消息参数已变化")
+            return dict(previous), True
+        record = {
+            "conversation_id": conversation_id,
+            "content": content,
+            "status": "unknown",
+            "created_at": _stamp(),
+        }
+        requests[key] = record
+        _write(target, data)
+        return dict(record), False
+
+
+def finish_conversation_message(
+    owner: str, client_request_id: str, status: str,
+    tenant_id: str | None = None, path: Path | None = None,
+) -> None:
+    target = path or ledger_path(tenant_id)
+    with _LOCK, _FileLock(_lock_path(target)):
+        data = _read(target)
+        record = data.get("message_requests", {}).get(f"{owner}:{client_request_id}")
+        if record is not None:
+            record["status"] = status
+            _write(target, data)
 
 
 def list_dir(path: str) -> list[dict[str, Any]]:

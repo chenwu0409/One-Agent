@@ -22,6 +22,22 @@ DEFAULT_OUT = ROOT / "docs" / "contracts" / "workbench-openapi.json"
 
 #: 本包对外的路径（归属、可见性、双视图、上传）。
 PATHS = (
+    "/v1/me",
+    "/v3/workbench/projects",
+    "/v3/workbench/projects/{project_id}",
+    "/v3/workbench/projects/{project_id}/conversations",
+    "/v3/workbench/conversations/{conversation_id}",
+    "/v3/workbench/conversations/{conversation_id}/messages",
+    "/v3/workbench/projects/{project_id}/files",
+    "/v3/workbench/projects/{project_id}/files/preview",
+    "/v3/workbench/projects/{project_id}/file-proposals",
+    "/v3/workbench/file-proposals/{proposal_id}",
+    "/v3/workbench/file-proposals/{proposal_id}/apply",
+    "/v3/workbench/tasks/{task_id}/progress",
+    "/v3/workbench/tasks/{task_id}/revisions",
+    "/v3/workbench/decisions",
+    "/v3/workbench/deliveries/{delivery_id}/review",
+    "/v3/workbench/deliveries/{delivery_id}/accept",
     "/v3/tasks",
     "/v3/tasks/{task_id}",
     "/v3/tasks/{task_id}/runs",

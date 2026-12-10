@@ -89,6 +89,7 @@ class TaskClientView(Record):
     task_id: str
     title: str
     project_id: str | None = None
+    origin_conversation_id: str | None = None
     #: 归属：企业／群／人（三个业务名字）。
     tenant_id: str
     owner: str
@@ -216,6 +217,7 @@ def task_view(task, identity: Identity, view: str) -> TaskClientView:
         task_id=task.task_id,
         title=task.title,
         project_id=task.project_id,
+        origin_conversation_id=task.origin_conversation_id,
         tenant_id=identity.tenant_id,
         owner=task.owner,
         company_id=task.company_id or company_of(identity.tenant_id),

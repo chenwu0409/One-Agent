@@ -354,6 +354,13 @@ def _resolve_workspace(
             raise ServiceError(
                 contract.ERROR_NOT_FOUND, f"没有这个项目：{project_id}"
             )
+        from .workbench.ownership import require_visible
+        require_visible(project.owner, identity, "这个项目不属于你")
+        if not project.root and req.tools:
+            raise ServiceError(
+                contract.ERROR_FORBIDDEN,
+                "这个项目未绑定目录，文件、命令与工具能力不可用",
+            )
         try:
             projects_mod.bind_thread(run_id, project_id, tenant_id=tenant_id)
         except projects_mod.ProjectError as exc:
@@ -366,6 +373,13 @@ def _resolve_workspace(
     project = projects_mod.get_project(bound, tenant_id=tenant_id)
     if project is None:
         return "", ""
+    from .workbench.ownership import require_visible
+    require_visible(project.owner, identity, "这个项目不属于你")
+    if not project.root and req.tools:
+        raise ServiceError(
+            contract.ERROR_FORBIDDEN,
+            "这个项目未绑定目录，文件、命令与工具能力不可用",
+        )
     return project.root, project.id
 
 

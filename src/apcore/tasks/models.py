@@ -88,6 +88,7 @@ class Task(Record):
     current_revision_id: str
     version: int
     created_at: datetime
+    origin_conversation_id: str | None = None
     # 归属（工作台与多身份包·第一包）：**从创建起就在**，不是界面层临时判定的东西。
     # owner＝租户内的人（令牌主体）；group_id＝租户内的群；company_id＝所属企业。
     # 老记录没有这三个字段＝"归属未标注"（服务端不猜它属于谁）。

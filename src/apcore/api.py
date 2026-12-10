@@ -56,8 +56,131 @@ CONTRACT_VERSION = contract.CONTRACT_VERSION
 
 # Additive v3 task endpoints; existing run/thread endpoints retain their semantics.
 from .tasks import service as task_service
+from .workbench import project_api as workbench_projects
+from .workbench import file_api as workbench_files
+from .workbench import task_projection as workbench_tasks
 from .tasks.continuation_models import TaskContinuation, CreateContinuationRequest, ContinuationCommand, ResumeContinuationRequest
 from .verification.check_dispatch import CheckDispatchScopePreview
+
+
+@app.get("/v3/workbench/projects", response_model=workbench_projects.WorkbenchProjectPage,
+         operation_id="listWorkbenchProjects")
+def list_workbench_projects(request: Request, limit: int = Query(50, ge=1, le=100),
+                            after: str | None = Query(None, max_length=100)):
+    return workbench_projects.list_projects(current_identity(request), limit=limit, after=after)
+
+
+@app.post("/v3/workbench/projects", response_model=workbench_projects.WorkbenchProject,
+          status_code=201, operation_id="createWorkbenchProject")
+def create_workbench_project(body: workbench_projects.CreateWorkbenchProject, request: Request):
+    return workbench_projects.create_project(body, current_identity(request))
+
+
+@app.get("/v3/workbench/projects/{project_id}", response_model=workbench_projects.WorkbenchProject,
+         operation_id="getWorkbenchProject")
+def get_workbench_project(project_id: str, request: Request):
+    return workbench_projects.get_project(project_id, current_identity(request))
+
+
+@app.get("/v3/workbench/projects/{project_id}/conversations",
+         response_model=workbench_projects.ConversationPage, operation_id="listWorkbenchConversations")
+def list_workbench_conversations(project_id: str, request: Request,
+                                  limit: int = Query(50, ge=1, le=100),
+                                  after: str | None = Query(None, max_length=100)):
+    return workbench_projects.list_conversations(project_id, current_identity(request), limit=limit, after=after)
+
+
+@app.post("/v3/workbench/projects/{project_id}/conversations",
+          response_model=workbench_projects.Conversation, status_code=201,
+          operation_id="createWorkbenchConversation")
+def create_workbench_conversation(project_id: str, body: workbench_projects.CreateConversation, request: Request):
+    return workbench_projects.create_conversation(project_id, body, current_identity(request))
+
+
+@app.get("/v3/workbench/conversations/{conversation_id}",
+         response_model=workbench_projects.Conversation, operation_id="getWorkbenchConversation")
+def get_workbench_conversation(conversation_id: str, request: Request):
+    return workbench_projects.get_conversation(conversation_id, current_identity(request))
+
+
+@app.get("/v3/workbench/conversations/{conversation_id}/messages",
+         response_model=workbench_projects.ConversationMessages, operation_id="listWorkbenchConversationMessages")
+def list_workbench_conversation_messages(conversation_id: str, request: Request):
+    return workbench_projects.messages(conversation_id, current_identity(request))
+
+
+@app.post("/v3/workbench/conversations/{conversation_id}/messages",
+          response_model=workbench_projects.MessageReceipt, status_code=202,
+          operation_id="sendWorkbenchConversationMessage")
+def send_workbench_conversation_message(conversation_id: str, body: workbench_projects.SendMessage,
+                                         request: Request):
+    return workbench_projects.send_message(conversation_id, body, current_identity(request))
+
+
+@app.get("/v3/workbench/projects/{project_id}/files", response_model=workbench_files.FileList,
+         operation_id="listWorkbenchProjectFiles")
+def list_workbench_project_files(project_id: str, request: Request, path: str = Query("", max_length=500)):
+    return workbench_files.list_files(project_id, current_identity(request), path)
+
+
+@app.get("/v3/workbench/projects/{project_id}/files/preview", response_model=workbench_files.FilePreview,
+         operation_id="previewWorkbenchProjectFile")
+def preview_workbench_project_file(project_id: str, request: Request, path: str = Query(..., max_length=500)):
+    return workbench_files.preview_file(project_id, path, current_identity(request))
+
+
+@app.post("/v3/workbench/projects/{project_id}/file-proposals",
+          response_model=workbench_files.FileWriteProposal, status_code=201,
+          operation_id="proposeWorkbenchFileWrite")
+def propose_workbench_file_write(project_id: str, body: workbench_files.ProposeFileWrite, request: Request):
+    return workbench_files.propose_write(project_id, body, current_identity(request))
+
+
+@app.get("/v3/workbench/file-proposals/{proposal_id}",
+         response_model=workbench_files.FileWriteProposal, operation_id="getWorkbenchFileWriteProposal")
+def get_workbench_file_write_proposal(proposal_id: str, request: Request):
+    return workbench_files.get_proposal(proposal_id, current_identity(request))
+
+
+@app.post("/v3/workbench/file-proposals/{proposal_id}/apply",
+          response_model=workbench_files.FileWriteReceipt, operation_id="applyWorkbenchFileWrite")
+def apply_workbench_file_write(proposal_id: str, request: Request):
+    return workbench_files.apply_write(proposal_id, current_identity(request))
+
+
+@app.get("/v3/workbench/tasks/{task_id}/progress", response_model=workbench_tasks.TaskProgress,
+         operation_id="getWorkbenchTaskProgress")
+def get_workbench_task_progress(task_id: str, request: Request):
+    return workbench_tasks.task_progress(task_id, current_identity(request))
+
+
+@app.post("/v3/workbench/tasks/{task_id}/revisions", response_model=workbench_tasks.TaskProgress,
+          operation_id="reviseWorkbenchTask")
+def revise_workbench_task(task_id: str, body: workbench_tasks.ReviseWorkbenchTask, request: Request):
+    return workbench_tasks.revise_task(task_id, body, current_identity(request))
+
+
+@app.get("/v3/workbench/decisions", response_model=workbench_tasks.TaskDecisionPage,
+         operation_id="listWorkbenchDecisions")
+def list_workbench_decisions(request: Request, limit: int = Query(50, ge=1, le=100),
+                             after: str | None = Query(None, max_length=64),
+                             project_id: str | None = Query(None, max_length=100)):
+    return workbench_tasks.list_decisions(current_identity(request), limit=limit,
+                                          after=after, project_id=project_id)
+
+
+@app.get("/v3/workbench/deliveries/{delivery_id}/review",
+         response_model=workbench_tasks.DeliveryReview,
+         operation_id="getWorkbenchDeliveryReview")
+def get_workbench_delivery_review(delivery_id: str, request: Request):
+    return workbench_tasks.delivery_review(delivery_id, current_identity(request))
+
+
+@app.post("/v3/workbench/deliveries/{delivery_id}/accept",
+          response_model=workbench_tasks.Acceptance, operation_id="acceptWorkbenchDelivery")
+def accept_workbench_delivery(delivery_id: str, body: workbench_tasks.AcceptWorkbenchDelivery,
+                              request: Request):
+    return workbench_tasks.accept_delivery(delivery_id, body, current_identity(request))
 
 
 @app.post("/v3/tasks/{task_id}/continuations",response_model=TaskContinuation,status_code=201,operation_id="createTaskContinuation")
@@ -586,9 +709,10 @@ def task_workbench_js():
 
 @app.get("/v3/tasks", response_model=TaskPage | TaskClientPage, operation_id="listTasks")
 def list_tasks_v3(request: Request, view: str | None = Query(None),
-                  limit: int = Query(50, ge=1, le=100), after: str | None = Query(None, max_length=64)):
+                  limit: int = Query(50, ge=1, le=100), after: str | None = Query(None, max_length=64),
+                  project_id: str | None = Query(None, max_length=100)):
     identity = current_identity(request)
-    page = task_service.list_tasks(identity, limit=limit, after=after)
+    page = task_service.list_tasks(identity, limit=limit, after=after, project_id=project_id)
     if is_internal(resolve_view(view, identity)):
         return page
     return TaskClientPage(items=tuple(task_view(task, identity, view) for task in page.items),
@@ -797,6 +921,14 @@ async def _tenant_scope(request: Request, call_next):
     if identity is None:
         # 没有身份 → 让路由自己拒（/health 这类不认身份的接口照常放行）
         return await call_next(request)
+    if not identity.can(contract.SCOPE_APPROVE):
+        from .workbench.access import customer_route_allowed
+
+        if not customer_route_allowed(request.method, request.url.path):
+            return JSONResponse(
+                status_code=403,
+                content=contract.error_body(contract.ERROR_FORBIDDEN, "此入口只供内部流程使用"),
+            )
     request.state.identity = identity
     token = tenancy.set_current_tenant(identity.tenant_id)
     try:

@@ -1,0 +1,79 @@
+"""Default-deny HTTP surface for personal tokens without human approval scope."""
+from __future__ import annotations
+
+import re
+
+
+def customer_route_allowed(method: str, path: str) -> bool:
+    """The workbench client uses only task-level/customer-safe projections.
+
+    This guard is independent of renderer visibility. Existing internal and
+    legacy routes remain available to explicitly approved internal identities.
+    """
+    if method == "GET" and path == "/v1/me":
+        return True
+    if path.startswith("/health"):
+        return method == "GET"
+    if path == "/v3/workbench/projects":
+        return method in {"GET", "POST"}
+    if path == "/v3/workbench/decisions":
+        return method == "GET"
+    if re.fullmatch(r"/v3/workbench/tasks/[^/]+/progress", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/workbench/tasks/[^/]+/revisions", path):
+        return method == "POST"
+    if re.fullmatch(r"/v3/workbench/deliveries/[^/]+/review", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/workbench/deliveries/[^/]+/accept", path):
+        return method == "POST"
+    if re.fullmatch(r"/v3/workbench/projects/[^/]+", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/workbench/projects/[^/]+/conversations", path):
+        return method in {"GET", "POST"}
+    if re.fullmatch(r"/v3/workbench/projects/[^/]+/files", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/workbench/projects/[^/]+/files/preview", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/workbench/projects/[^/]+/file-proposals", path):
+        return method == "POST"
+    if re.fullmatch(r"/v3/workbench/file-proposals/[^/]+", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/workbench/file-proposals/[^/]+/apply", path):
+        return method == "POST"
+    if re.fullmatch(r"/v3/workbench/conversations/[^/]+", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/workbench/conversations/[^/]+/messages", path):
+        return method in {"GET", "POST"}
+    if path.startswith("/v3/uploads"):
+        return method in {"GET", "POST", "DELETE"}
+    if path.startswith("/v3/knowledge/"):
+        return method == "GET"
+    if path == "/v3/capabilities":
+        return method == "GET"
+    if path == "/v3/tasks":
+        return method in {"GET", "POST"}
+    if re.fullmatch(r"/v3/tasks/[^/]+", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/tasks/[^/]+/runs", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/runs/[^/]+", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/runs/[^/]+/stop", path):
+        return method == "POST"
+    if re.fullmatch(r"/v3/runs/[^/]+/deliveries", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/deliveries/[^/]+", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/deliveries/[^/]+/acceptance", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/deliveries/[^/]+/accept", path):
+        return method == "POST"
+    if path == "/v3/intake-sessions":
+        return method in {"GET", "POST"}
+    if re.fullmatch(r"/v3/intake-sessions/[^/]+", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/intake-drafts/[^/]+", path):
+        return method == "GET"
+    if re.fullmatch(r"/v3/intake-drafts/[^/]+/confirm", path):
+        return method == "POST"
+    return False

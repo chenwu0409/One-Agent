@@ -190,6 +190,8 @@ def stop_review_job(job_id: str, identity: Identity) -> ReviewJob:
 def create_intake_session(request: CreateIntakeSessionRequest, identity: Identity) -> IntakeSession:
     from .intake_sessions import create_session
     from ..workbench.ownership import company_of
+    if request.project_id is not None:
+        _require_project_visible(request.project_id, identity)
     with _store(identity, contract.SCOPE_RUN) as store:
         return create_session(store, request, owner=identity.principal,
                               group_id=getattr(request, "group_id", "") or "",
@@ -304,15 +306,21 @@ def _store(identity: Identity, scope: str):
 def create_task(request: CreateTaskRequest, identity: Identity) -> Task:
     with _store(identity, contract.SCOPE_RUN) as store:
         if request.project_id is not None:
-            from .. import projects
-            if projects.get_project(request.project_id, tenant_id=identity.tenant_id) is None:
-                raise ServiceError(contract.ERROR_NOT_FOUND, "project not found")
+            _require_project_visible(request.project_id, identity)
+        if request.origin_conversation_id is not None:
+            if request.project_id is None:
+                raise ServiceError(contract.ERROR_INVALID, "会话来源必须关联项目")
+            from ..workbench.project_api import _visible_conversation
+            conversation = _visible_conversation(request.origin_conversation_id, identity)
+            if conversation["project_id"] != request.project_id:
+                raise ServiceError(contract.ERROR_CONFLICT, "会话与任务不属于同一项目")
         from ..workbench.ownership import company_of
         return store.create_task(request.title, request.spec, project_id=request.project_id,
                                  client_request_id=request.client_request_id,
                                  owner=identity.principal,
                                  group_id=getattr(request, "group_id", "") or "",
-                                 company_id=company_of(identity.tenant_id))
+                                 company_id=company_of(identity.tenant_id),
+                                 origin_conversation_id=request.origin_conversation_id)
 
 
 def get_task(task_id: str, identity: Identity) -> Task:
@@ -329,13 +337,16 @@ def _require_task_visible(task: Task, identity: Identity) -> None:
     require_visible(task.owner, identity, "这条任务不属于你")
 
 
-def list_tasks(identity: Identity, *, limit: int = 50, after: str | None = None) -> TaskPage:
+def list_tasks(identity: Identity, *, limit: int = 50, after: str | None = None,
+               project_id: str | None = None) -> TaskPage:
     """任务清单：**服务端过滤**——只返回调用方看得见的那部分。
 
     分页语义不变（按不透明 ID 排序，`after` 是上页 `next_cursor`）：
     过滤发生在分页之内，翻页时看不到的那几条不占位。
     """
     from ..workbench.ownership import visible_to
+    if project_id is not None:
+        _require_project_visible(project_id, identity)
 
     with _store(identity, contract.SCOPE_READ) as store:
         items: list[Task] = []
@@ -344,7 +355,7 @@ def list_tasks(identity: Identity, *, limit: int = 50, after: str | None = None)
         while True:
             page = store.list_tasks(limit, cursor)
             for task in page.items:
-                if visible_to(task.owner, identity):
+                if visible_to(task.owner, identity) and (project_id is None or task.project_id == project_id):
                     items.append(task)
                     if len(items) >= limit:
                         break
@@ -490,9 +501,7 @@ def confirm_draft(draft_id: str, request: ConfirmDraftRequest, identity: Identit
         if replay is not None:
             return replay
         if request.project_id is not None:
-            from .. import projects
-            if projects.get_project(request.project_id, tenant_id=identity.tenant_id) is None:
-                raise ServiceError(contract.ERROR_NOT_FOUND, "project not found")
+            _require_project_visible(request.project_id, identity)
         return store.confirm_draft(draft_id, request.title, request.client_request_id,
                                    project_id=request.project_id, owner=identity.principal,
                                    company_id=company_of(identity.tenant_id))
@@ -626,9 +635,21 @@ def _workspace(store: TaskStore, task_id: str, identity: Identity) -> Path:
     from .. import projects
     task = store.get_task(task_id)
     project = projects.get_project(task.project_id, tenant_id=identity.tenant_id) if task.project_id else None
-    if project is None or not Path(project.root).is_dir():
+    if project is None or not project.root or not Path(project.root).is_dir():
         raise ServiceError(contract.ERROR_CONFLICT, "task requires an available registered project")
+    from ..workbench.ownership import require_visible
+    require_visible(project.owner, identity, "这个项目不属于你")
     return Path(project.root)
+
+
+def _require_project_visible(project_id: str, identity: Identity) -> None:
+    from .. import projects
+    from ..workbench.ownership import require_visible
+
+    project = projects.get_project(project_id, tenant_id=identity.tenant_id)
+    if project is None:
+        raise ServiceError(contract.ERROR_NOT_FOUND, "project not found")
+    require_visible(project.owner, identity, "这个项目不属于你")
 
 
 def create_delivery(run_id: str, request: deliveries.CreateDeliveryRequest, identity: Identity) -> deliveries.Delivery:
