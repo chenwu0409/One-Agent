@@ -1,15 +1,23 @@
 {
-  "workspace": "C:\\Users\\<user>\\AppData\\Local\\Temp\\one-agent-real-e2e-pXvGgE",
-  "started_at": "2026-12-11T07:16:51.928Z",
-  "task_id": "548208a85a59438d9ac92ebdf698e0d7",
-  "plan_id": "7562d32995bd49f08000bf5651dd4dd2",
-  "tool_grant": "PA-13",
+  "workspace": "C:\\Users\\<user>\\AppData\\Local\\Temp\\one-agent-real-e2e-pJxNh0",
+  "started_at": "2026-12-11T10:15:04.497Z",
+  "task_id": "cf6bd2af0e9a45df8ca56188ed834f7f",
+  "plan_id": "45cc4d806306476e96a0fa6698a39538",
+  "tool_grant": "PA-24",
   "capabilities": [
     "write_file",
     "read_file"
   ],
-  "run_id": "6ea8319cb0d545d39ae49918906b2b08",
-  "delivery_id": "2c72f74c5ca449a18c0c92a9c9fb4da4",
-  "rate_limit": "上限 200.0 元 / 24 小时，已用 0.173355 元",
-  "finished_at": "2026-12-11T07:17:41.381Z"
+  "run_id": "947365b793044cf7a156347fc2f8ef30",
+  "delivery_id": "9d2efca8a39f487a93ca69f34b64e43f",
+  "gate_plan_id": "2bfa650c0dac4ce9a53551a478a6cca4",
+  "blocked_run_id": "1419862385e940c08fef7ad9db4e6acc",
+  "narrow_grant": "PA-25",
+  "redo_plan_id": "4af7652030634374a9dd43823649e6b0",
+  "redo_revision_id": "3adb9e6d20cd40e695031f9150478a93",
+  "redo_grant": "PA-26",
+  "redo_run_id": "0236c782191a480d83449caba6db67ad",
+  "redo_delivery_id": "e8852e7619a149de9eef82b661b9ab9e",
+  "rate_limit": "上限 200.0 元 / 24 小时，已用 0.433864 元",
+  "finished_at": "2026-12-11T10:17:29.435Z"
 }
