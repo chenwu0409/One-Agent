@@ -19,6 +19,27 @@ import argparse
 import sys
 from pathlib import Path
 
+
+def _force_utf8_output() -> None:
+    """把标准输出/错误统一成 UTF-8。
+
+    自托管运行器那台机器的控制台代码页是 GBK，输出一旦被重定向到文件，
+    Python 会拿 GBK 去编码阶段名里的符号（▶），直接抛
+    ``UnicodeEncodeError``，流水线在第一个阶段就崩。这里统一成 UTF-8，
+    遇到编不出来的字符用替代字符兜底，保证不因编码问题中断。
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
+
+_force_utf8_output()
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 for _path in (REPO_ROOT, REPO_ROOT / "src"):
     if str(_path) not in sys.path:

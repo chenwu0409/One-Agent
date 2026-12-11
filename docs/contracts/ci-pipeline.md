@@ -1,6 +1,6 @@
 # 持续集成流水线契约
 
-文档 ID：CI-PIPELINE｜规约版本：1.1｜更新日期：2026-12-11。
+文档 ID：CI-PIPELINE｜规约版本：1.2｜更新日期：2026-12-11。
 
 这份文件说清三件事：门禁跑哪几项、每项怎么判定、跑不动的时候算什么。
 它不重复产品行为，也不代替 [开发规约](../../DEVELOPMENT.md)——那里是流程与文档权威的入口。
@@ -74,7 +74,7 @@
 
 ### 3.1 回归测试的选取
 
-门禁组（默认，12 个测试文件，实测 197 项、约 1.5 分钟）：
+门禁组（默认，13 个测试文件，实测 206 项、约 1.5 分钟）：
 
 ```
 tests/test_api_tenancy.py      tests/test_contract.py
@@ -83,7 +83,11 @@ tests/test_eval_redact.py      tests/test_development_docs.py
 tests/test_workbench_multi_identity.py   tests/test_sdk.py
 tests/test_ops.py              tests/test_eval.py
 tests/test_sandbox.py          tests/test_models.py
+tests/test_ci_pipeline.py
 ```
+
+其中 `tests/test_ci_pipeline.py` 守的是流水线自身：开关的取值解析（写错一个别名，
+门禁口径就反了，而且不会报错，只会"看起来都通过"）与输出编码。
 
 环境变量 `CI_TEST_SELECTION=full` 改成跑全量（`python -m pytest -q`）。
 全量单次五十多分钟，门禁上不建议；发布前照那条跑。
@@ -190,6 +194,11 @@ Bandit 的判定是"基线 + 新增"：
   SHA-1 仓库，两边算法对不上会直接报
   `mismatched algorithms: client sha1; server sha256`。
   自托管机器上要用 `GIT_DEFAULT_HASH=sha256` 起运行器，让它建出来的仓库也是 SHA-256。
+- **输出编码由入口统一接管**。自托管机器那台 Windows 的控制台代码页是 GBK，
+  阶段名里带 `▶` 这类符号，一旦输出被重定向到文件，Python 会拿 GBK 去编码，
+  直接抛 `UnicodeEncodeError`，流水线在第一个阶段就崩。入口脚本加载时就把标准
+  输出与标准错误切成 UTF-8（编不出来的字符用替代字符兜底），工作流那侧另加
+  `python -u` 让输出不被缓冲。这条不是假想：托管侧第一次实跑就撞上过。
 - **跑的是门禁组，不是全量**。全量回归是发布前的动作，见第 3.1 节。
 - **静态扫描的基线是人工维护的**。基线里的理由如果过时了，扫描器不会自己发现；
   基线要随代码一起复核。
@@ -201,7 +210,8 @@ Bandit 的判定是"基线 + 新增"：
 
 | 位置 | 是什么 |
 |---|---|
-| `scripts/ci.py` | 命令行入口 |
+| `scripts/ci.py` | 命令行入口（并负责把输出统一切成 UTF-8） |
+| `tests/test_ci_pipeline.py` | 流水线自身的回归（开关解析、输出编码、阶段齐不齐） |
 | `ci/config.py` | 开关（模式）定义与解析 |
 | `ci/runner.py` | 阶段执行与结论汇总 |
 | `ci/stages/` | 六个阶段各一个文件 |

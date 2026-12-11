@@ -64,7 +64,8 @@ jobs:
           python -m pip install -r requirements-ci.txt
 
       - name: 跑流水线
-        run: python scripts/ci.py --mode github --json-report ci-report.json
+        # -u：不缓冲输出。托管运行器把输出收进管道，不加它会长时间看不到进度。
+        run: python -u scripts/ci.py --mode github --json-report ci-report.json
 
       - name: 交结论
         if: always()
