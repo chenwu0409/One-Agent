@@ -24,7 +24,7 @@ IM-BOT-PLAN 0.8 §15A（企业／人／群三层主体标识）。
   M5-B-DESIGN 0.4；CONTRACT-RULES 1.1；ACCEPTANCE 1.1；TECH-CONSTRAINTS 1.2。
   既有知识契约 v5（`docs/contracts/knowledge.md` 的"对外接口"一节＝可见性与双视图的样板）、
   `docs/contracts/task-workbench.md`（M2-D02 延期有效，本包不改它的既有语义）。
-  开工时工作区无未提交改动；HEAD＝763b51c。
+  开工时工作区无未提交改动；HEAD＝36df822。
 
 现行执行顺序 ID／修订、选中B编号、对应原案例、当前阻断证据、未选择后续增强的依据：
   EXEC-ORDER 1.18。M1 已闭环；M2/M3 目标级效果未达成（故障门槛与真实语义未知）；
@@ -38,7 +38,7 @@ IM-BOT-PLAN 0.8 §15A（企业／人／群三层主体标识）。
   "多身份与归属先于客户视图"），先做界面会把"谁都能看到全部"的临时实现固化进客户端。
 
 实际代码基线（HEAD、已有差异、当前包）：
-  HEAD＝763b51c（工作区干净）。
+  HEAD＝36df822（工作区干净）。
   `src/apcore/tenancy.py`：租户＝数据目录物理隔离（`Tenant.home`）；`Identity(tenant_id,
   principal, scopes, local)`；令牌主体＝principal；**没有公司／群／人的层级**；
   `config/tenants.yaml` 只有 `default`（本机自用，免鉴权）＋注释示例。
@@ -145,7 +145,7 @@ G → S → W → I/M 对应关系：
 ```text
 清单及版本：接手时 DEV-ROOT 1.58；EXEC-ORDER 1.19；TARGET-MAP 1.1（G05/G06/G08，S02/S07/S08/S10，W13/W14）；IMPLEMENTATION 0.3；DOMAIN-TERMS 1.1；CONTRACT-RULES 1.1；ACCEPTANCE 1.1；TECH-CONSTRAINTS 1.2。工作台接手时 v1，获批权限口径同步后为 workbench-multi-identity v2；知识接口知识层 v5 / knowledge-api v1。接手时无未提交差异；本轮文档差异另见 git diff。
 现行顺序及选择：EXEC-ORDER 1.19 的第一包（已交付）→ 第二包 Electron 客户端 → M5。旧 M1 B01–B05 是历史阻断编号，本包不重新选择旧 B 项；当前阻断是 WB/HANDOVER 第七、九节列出的内部流程写响应泄露、桌面身份取得方式和界面验收口径。M2/M3 真实效果的未知项仍独立保留，不作为重跑理由。
-代码基线：HEAD 34e3e05ba6f5d89ebcd8e7d619f5a4879ac521c1a8554b8e7eac2cdaff18702b；git status --porcelain 为空。第一包实现在 9c2d838，34e3e05 只补交接文档。无 Electron/package.json 项目；现有 UI 为 src/apcore/webui.py 与 static/*，不能把它当成第二包已实现。
+代码基线：HEAD c5cfd61985bd2c2f83fa922cda4de9bc985e46704cc08e14e880588ff7f7166e；git status --porcelain 为空。第一包实现在 35f3971，c5cfd61 只补交接文档。无 Electron/package.json 项目；现有 UI 为 src/apcore/webui.py 与 static/*，不能把它当成第二包已实现。
 授权边界：用户先前批准第一包并要求以 Electron 为主、暂不做 Web；本轮批准第二包“预签个人令牌、客户不驱动内部流程、最小界面范围”，随后要求先审核界面设计。当前可做现状核对、已批准口径同步与界面方案；**产品代码待方案审核后再动**。未授权部署、推送、真实客户数据、真实外部写入、真实模型调用；不以实现细节扩大权限。
 G→S→W→I/M：G05 人掌握权限、G06 交付有事实依据、G08 状态可理解可接续 → S02 任务事实、S07 授权、S08 验证交付、S10 工作台 → W13 工作台、W14 目标评测 → M4 之后的 WB 第二包；M5 在后。
 正常例：用户以租户内自己的身份打开桌面端，只看到自己可见的任务及对外字段；发起已授权任务后可查看真实交付与待决定事项。失败例：不带身份或只持客户权限时，不能取得内部流程字段、操作其他人的任务、借 loopback 默认身份升格，且不能把未知检查显示为通过。
@@ -159,7 +159,7 @@ G→S→W→I/M：G05 人掌握权限、G06 交付有事实依据、G08 状态�
 
 所有者指出单张“我的任务”图只能定风格，不能防止普通用户对话、管理员决定、资料详情等页面在编码时走偏。因此将 [UI-DESIGN.md](UI-DESIGN.md) 升 0.3，新增 [15 屏总览](ui-overview.png)、[同源静态原型](ui-gallery.html)及 `ui-screens/` 逐屏图片。图集覆盖对话→草案确认→任务→决定→资料→交付→身份异常的导航、关键操作和确认状态；均是设计数据，不接后端、不代表 Electron 已实现。旧单张效果图降为风格历史参考。
 
-新增设计依赖：普通用户对话与 Task 的关联目前没有经核实的客户安全 API；既有 `/v1/runs`、`/v1/threads/*` 属旧聊天面，不能直接当成第二包对外契约。任务级决定、进度与客户可启动运行的接口缺口仍在。对话和知识页是本轮扩展候选，**设计审核时明确是否进入第二包**，再同步唯一契约；不以画面生成推定用户已批准扩大编码范围。当前 HEAD 仍为 `34e3e05`，本轮差异仅设计文档、静态原型与图片；产品代码、配置、测试和已记载的第一包行为验收没有修改。
+新增设计依赖：普通用户对话与 Task 的关联目前没有经核实的客户安全 API；既有 `/v1/runs`、`/v1/threads/*` 属旧聊天面，不能直接当成第二包对外契约。任务级决定、进度与客户可启动运行的接口缺口仍在。对话和知识页是本轮扩展候选，**设计审核时明确是否进入第二包**，再同步唯一契约；不以画面生成推定用户已批准扩大编码范围。当前 HEAD 仍为 `c5cfd61`，本轮差异仅设计文档、静态原型与图片；产品代码、配置、测试和已记载的第一包行为验收没有修改。
 
 ## 项目／会话／本地目录设计增量（2026-12-10，设计阶段）
 
@@ -175,7 +175,7 @@ G→S→W→I/M：G05 人掌握权限、G06 交付有事实依据、G08 状态�
 
 现行顺序与阻断：第一包已交付 → **WB 第二包 Electron** → M5，不重做 M1 旧 B 编号；当前阻断是项目/会话个人隔离、无目录项目的安全执行边界、客户任务投影和内部流程接口拒绝，随后是 Electron 身份壳与 23 屏真实接入。M5 和知识页扩展不前置于当前工作台闭环。
 
-代码基线：HEAD `34e3e05`，已有未提交的 DEV-ROOT 1.62、工作台契约 v3、UI-DESIGN 0.4、23 屏图集及状态/交接差异，全部保留。项目台账 `src/apcore/projects.py` 的 Project.root 必填、无 owner；`src/apcore/service.py::_resolve_workspace` 的无项目旧线程回退仓库根；`service.list_threads/thread_messages` 仅租户 read；`/v1/projects` 仅租户级、创建需 approve，服务端弹目录框不等于 Electron 本机选择。`/v3/tasks`、运行、交付、理解会话、上传、知识已有第一包可见性/双视图，部分字段不足界面，内部流程响应仍暴露完整对象。Node 24/npm 11 可用，尚无 Electron/package.json。
+代码基线：HEAD `c5cfd61`，已有未提交的 DEV-ROOT 1.62、工作台契约 v3、UI-DESIGN 0.4、23 屏图集及状态/交接差异，全部保留。项目台账 `src/apcore/projects.py` 的 Project.root 必填、无 owner；`src/apcore/service.py::_resolve_workspace` 的无项目旧线程回退仓库根；`service.list_threads/thread_messages` 仅租户 read；`/v1/projects` 仅租户级、创建需 approve，服务端弹目录框不等于 Electron 本机选择。`/v3/tasks`、运行、交付、理解会话、上传、知识已有第一包可见性/双视图，部分字段不足界面，内部流程响应仍暴露完整对象。Node 24/npm 11 可用，尚无 Electron/package.json。
 
 授权：用户本轮明确“按最新 UI 界面实现，确认后端 API 及契约”；允许在本仓进行常规契约、后端和客户端开发与离线验证。部署、推送、真实客户资料、生产写入和真实付费模型调用仍不在本次动作内。权限/目标/验收不做静默放宽。
 

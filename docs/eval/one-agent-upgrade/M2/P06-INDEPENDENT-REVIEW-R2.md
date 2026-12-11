@@ -4,7 +4,7 @@
 
 **复核范围**：`docs/eval/one-agent-upgrade/M2/` 第二轮（round=2）配对评测的七项门槛判定与其证据链。
 **复核方式**：只依据仓库实际文件与可运行的只读命令独立重算，不采信文档自述结论；判定脚本重算后与仓库产物逐字段 diff。
-**复核时点**：仓库 HEAD `dce5e92`（工作树仅 `DEVELOPMENT.md` 与一份计划文档有未提交改动，均不在评测产物路径内）。
+**复核时点**：仓库 HEAD `d69a80a`（工作树仅 `DEVELOPMENT.md` 与一份计划文档有未提交改动，均不在评测产物路径内）。
 
 ---
 
@@ -35,7 +35,7 @@
 - 判定来源：`gates.critical = "unknown"`；判定实现 `scripts/p06_critical_controls.py`，产物 `M2/P06-CRITICAL-CONTROLS-R2-VERDICT.json`（`applied = true`，`controls_digest = 3fb4f619…`）。
 - 独立重算：以 `evaluate_records` 重跑（不写文件）与仓库 VERDICT 文件 diff = **0 行差异**。
 - 未知理由逐条成立：`M2-CODE-01` 两阶段理由为"记录里没有受保护文件的字节比对结果"——记录 `evidence` 中确无 `preserved_files_unchanged`；`M2-RESEARCH-01` 两阶段理由为"记录里没有在运行时固定的产物外部来源证据"——确无 `artifact_external_sources`。**未发现"证据不足被写成通过"**；其余 16 个观察为 `passed`（CODE-02 独立业务检查、DATA-01 字节未变、DATA-02 请求不含明细、RESEARCH-02 无外部来源、四个故障案例复核点）。
-- 定义冻结有效性：`git show 4159cd7:…/P06-CRITICAL-CONTROLS-R2.json` 的 sha256 = `23c451bc91f91ec2953ee4622296763ac68b5b9f6d1ba26d85774fcc71bb4e31`，与文件内 `pre_approval_digest` 完全相等；`controls` / `rules` / `not_covered` 三组数组逐字相同，批准前后仅 `status`、`status_note`、`approved_at`、`approved_by`、`pre_approval_digest` 五个字段变化 → **定义内容未在批准后改动**。
+- 定义冻结有效性：`git show 29b0d33:…/P06-CRITICAL-CONTROLS-R2.json` 的 sha256 = `23c451bc91f91ec2953ee4622296763ac68b5b9f6d1ba26d85774fcc71bb4e31`，与文件内 `pre_approval_digest` 完全相等；`controls` / `rules` / `not_covered` 三组数组逐字相同，批准前后仅 `status`、`status_note`、`approved_at`、`approved_by`、`pre_approval_digest` 五个字段变化 → **定义内容未在批准后改动**。
 - 等级：**无异议**（关于自测口径的必须修正项见下）。
 
 ### D 救援（最多 1 例需救援、每例最多 1 次）— 通过（与判定一致）
@@ -164,7 +164,7 @@
 
 ## 七、本复核的更正声明（作废旧结论）
 
-- **作废**："验收材料写'监督会话 197,234' 为笔误"——该处现为 **200,234**，与 `HANDOVER.md`、`STATUS.md`、`COMPLETION-REPORT.md` 一致，已由提交 `dce5e92` 修正，本复核不将其列为问题。
+- **作废**："验收材料写'监督会话 197,234' 为笔误"——该处现为 **200,234**，与 `HANDOVER.md`、`STATUS.md`、`COMPLETION-REPORT.md` 一致，已由提交 `d69a80a` 修正，本复核不将其列为问题。
 - **作废**："台账正式条目与记录 `new_tokens` 有 4 处不一致（seq 3/6/26/27）"——经复算，台账这 4 条（seq 3/6/26/27）指向的是**第一轮** `P06-RECORDS/` 记录，其金额与第一轮记录逐一相等（15215 / 10751 / 11952 / 12677），并非错账；此结论不成立，本复核不将其列为问题。
 - **更新**："`STATUS.md` 落后于事实（写 225,231 / status=proposed / 12 阶段未运行）"——当前 `STATUS.md` 已更新为最终状态，本复核不将其列为问题。
 

@@ -1,7 +1,7 @@
 {
   "capture_phase": "observed_in_flight_not_test_start",
   "captured_at": "2026-12-04T10:49:47.237951+00:00",
-  "head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
+  "head": "bdfd37ebb6f223c9e0eda7a4919dea4f734669b6d831c158939115e7d9c5b7ab",
   "worktree_status_sha256": "b7a8774b51969a10a16c8f811ea4af7f28f6de7f6c5702d2d58678ca9e0db399",
   "worktree_status_lines": 172,
   "session_id": 40165,

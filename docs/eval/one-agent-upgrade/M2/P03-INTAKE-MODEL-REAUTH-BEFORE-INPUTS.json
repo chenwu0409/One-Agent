@@ -1,7 +1,7 @@
 {
   "run_id": "P03-INTAKE-MODEL-REAUTH-BEFORE",
   "captured_at": "2026-12-04T20:11:26.116331+00:00",
-  "head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
+  "head": "bdfd37ebb6f223c9e0eda7a4919dea4f734669b6d831c158939115e7d9c5b7ab",
   "executable": "F:\\projects\\oneagent\\.venv312\\Scripts\\python.exe",
   "pytest_args": [
     "-p",

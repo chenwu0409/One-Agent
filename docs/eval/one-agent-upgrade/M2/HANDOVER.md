@@ -62,7 +62,7 @@ M3 侧的消费入口是 [../M3/M3-START-ALIGNMENT.md](../M3/M3-START-ALIGNMENT.
 
 ### 2026-12-07 P06 真实配对评测已执行（本轮，待所有者 review）
 
-开工记录：同目录 DESIGN.md「2026-12-07 开工：P06 真实配对评测执行」段；源版本 DEV-ROOT1.17 / EXEC-ORDER1.3 / M-TWO-PLAN0.4 未变，契约 m2-effects v1 未变。上一轮的四包提交点 cce3945 保留，本轮全部改动尚未提交、不推送。
+开工记录：同目录 DESIGN.md「2026-12-07 开工：P06 真实配对评测执行」段；源版本 DEV-ROOT1.17 / EXEC-ORDER1.3 / M-TWO-PLAN0.4 未变，契约 m2-effects v1 未变。上一轮的四包提交点 a9e942e 保留，本轮全部改动尚未提交、不推送。
 
 本轮事实：
 
@@ -83,7 +83,7 @@ M3 侧的消费入口是 [../M3/M3-START-ALIGNMENT.md](../M3/M3-START-ALIGNMENT.
 
 > 历史提示：本节记录的冻结形态 `94a88fa6…` 在任何正式运行之前已被最后一次改写取代（见 P06-AMENDMENTS.md 首条）；正式样本绑定的是 `5ecf9872…`。本节其余事实仍有效。
 
-开工记录见同目录 DESIGN.md「2026-12-07 开工：P06 配对评测配置与判据映射冻结」段；源版本 DEV-ROOT1.17（仅入口现状描述事实更正）／EXEC-ORDER1.3／M-TWO-PLAN0.4 不变，契约 m2-effects v1 不变。上一轮的四包提交后当前提交点 62439a9，工作区干净。
+开工记录见同目录 DESIGN.md「2026-12-07 开工：P06 配对评测配置与判据映射冻结」段；源版本 DEV-ROOT1.17（仅入口现状描述事实更正）／EXEC-ORDER1.3／M-TWO-PLAN0.4 不变，契约 m2-effects v1 不变。上一轮的四包提交后当前提交点 eb9bd56，工作区干净。
 
 本轮事实：
 
@@ -97,7 +97,7 @@ M3 侧的消费入口是 [../M3/M3-START-ALIGNMENT.md](../M3/M3-START-ALIGNMENT.
 
 ### 2026-12-07 自检适配与审批链路回归覆盖（本轮）
 
-开工记录见同目录 DESIGN.md「2026-12-07 开工」段；源版本 DEV-ROOT1.16 / EXEC-ORDER1.3 / M-TWO-PLAN0.4 未变，HEAD cd79955 及工作区全部既有差异保留。
+开工记录见同目录 DESIGN.md「2026-12-07 开工」段；源版本 DEV-ROOT1.16 / EXEC-ORDER1.3 / M-TWO-PLAN0.4 未变，HEAD bdfd37e 及工作区全部既有差异保留。
 
 本轮事实：
 

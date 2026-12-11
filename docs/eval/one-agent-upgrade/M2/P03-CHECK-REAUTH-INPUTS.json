@@ -2,7 +2,7 @@
   "run_id": "P03-CHECK-REAUTH",
   "captured_at": "2026-12-04T13:36:42.842635+00:00",
   "phase": "before_start",
-  "head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
+  "head": "bdfd37ebb6f223c9e0eda7a4919dea4f734669b6d831c158939115e7d9c5b7ab",
   "dirty_state_sha256": "891d59ff5165157f5e4b4a3b35ae58a5432130dd514e4cb5d817479697a5ea4a",
   "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
   "executable": "F:\\projects\\oneagent\\.venv312\\Scripts\\python.exe",

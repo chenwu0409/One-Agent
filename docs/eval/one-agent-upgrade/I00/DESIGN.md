@@ -2,7 +2,7 @@
 
 授权：2026-11-30 用户明确要求按已认可方案开始实施。允许本地开发与隔离测试；不调用付费真实模型，不部署或执行真实业务外写。
 
-读取基线：DEV-ROOT 1.1、TARGET-MAP 1.1、IMPLEMENTATION 0.3、DOMAIN-TERMS 1.1、CONTRACT-RULES 1.1、ACCEPTANCE 1.1、TECH-CONSTRAINTS 1.2；HEAD cd79955。入口和源文档均为本会话未提交文件。已有 graph/runstate/service/webui 与两份测试差异保留，属于历史 B1a-01 候选，不在 I00 扩写。
+读取基线：DEV-ROOT 1.1、TARGET-MAP 1.1、IMPLEMENTATION 0.3、DOMAIN-TERMS 1.1、CONTRACT-RULES 1.1、ACCEPTANCE 1.1、TECH-CONSTRAINTS 1.2；HEAD bdfd37e。入口和源文档均为本会话未提交文件。已有 graph/runstate/service/webui 与两份测试差异保留，属于历史 B1a-01 候选，不在 I00 扩写。
 
 映射：G01–G08 → 全部 S → W00/W14 → I00/M0。正常例：清单引用正确版本，检查返回无错误。失败例：源文件修订变化未更新入口，检查必须报告该 ID，不能继续宣称文档一致。
 

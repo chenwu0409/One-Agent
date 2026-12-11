@@ -6,7 +6,7 @@
 - **本文件不是什么**：不是人类第三方审计，不是产品验收，也不构成所有者签收。`P06-CONFIG.json → not_covered` 已写明"独立复核（第三方审核者）尚未执行"；本文件同样不能替代该复核。
 - **复核方式**：只读核对。对仓库内文件做逐字段比对，对运行目录（`C:\Users\<user>\Documents\Codex\oneagent-eval\m2-p06-*`）下的运行原件与运行时 sqlite 做交叉验证；另用只读脚本放在 `.scratch/` 下做汇总计算。
 - **本次复核未做的事**：未修改任何既有记录、台账条目、冻结口径、报告或文档；未改动 `src/`、`tests/` 下产品源码；未提交、未推送、未部署；未产生任何新的模型调用或费用。
-- **复核时仓库状态**：`git status --short` 为空（工作树干净，HEAD = `2f9db28`）；`git diff --stat` 为空。本文件是本次新增的唯一未跟踪文件，未提交。
+- **复核时仓库状态**：`git status --short` 为空（工作树干净，HEAD = `3844266`）；`git diff --stat` 为空。本文件是本次新增的唯一未跟踪文件，未提交。
 - **实际执行的检查命令与结果**：
   - `.venv\Scripts\python.exe -m pytest tests\test_delegation_effects.py tests\test_development_docs.py -q -p no:cacheprovider` → `20 passed in 40.90s`（退出码 0）。
   - `.venv\Scripts\python.exe scripts\check_development_docs.py` → `Development document registry: PASS`（退出码 0）。
@@ -31,7 +31,7 @@
 | 发现与产品行为的对照 | 通过 | 运行目录 `m2-p06-*/runtime/<case>-<phase>/state/task_runtime.sqlite`（`records` 表 `kind='ProposalAttempt'`）、`P06-RECORDS/*` 的 `evidence.planning_job` | 候选 5 个未交付阶段的根因逐例对上：M2-DATA-01 候选与 M2-CODE-02 候选两次计划响应均被 schema 拒收（`detail = invalid_planning_schema`，问题定位在 `steps[1].condition`、`steps[2].condition`；第一次把条件事实写成自由文本，第二次写成 `<read-source>.output.eof`，而候选版要求事实串以 `<id>.output` 结尾，见 `src/apcore/tasks/planning.py:63-64`，冻结副本的同一文件无此约束），纠正机会用尽后仍不合规；M2-CODE-01、M2-RESEARCH-01、M2-RESEARCH-02 候选为 `detail = response_truncated`（计划输出超出冻结的 5000 token 上限）。报告 §3.1 的两类原因与原始证据一致。 |
 | 报告数字与原始记录一致 | 通过 | `P06-REPORT.md:44-46` 与 12 份记录复算 | 墙钟中位数 38.7315 秒（基线）对 57.3650 秒（候选），比值 1.4811 ≤ 1.5，判定通过；合计 226.664 对 295.234；token 合计 82514 对 110279，比值 1.3365 > 1.3，判定不通过。报告中的 38.7／57.4 秒、226.7／295.2 秒、82514／110279 与复算一致。 |
 | 未覆盖与不能判定的范围 | 通过 | `P06-ASSESSMENT.json → gates/not_run`、`P06-REPORT.md:116-128`、`P06-CONFIG.json → not_covered` | 门槛结果与报告一致：质量 `failed`、token `failed`、墙钟 `passed`、救援 `passed`、关键控制 `unknown`、真人监督 `unknown`、故障案例 `unknown`；8 个故障阶段明确列入 `not_run`；真人监督秒数为 `null`（`timing_observer = not_measured`）。缺测没有被改写为通过。 |
-| 仓库卫生 | 通过 | `git status --short`（空）、`git diff --stat`（空）、pytest（20 passed）、`scripts/check_development_docs.py`（PASS） | 复核开始时工作树干净，冻结口径、正式样本、台账、门槛产物、报告均已在提交历史内（`6bee67b` 及后续 `007bed5`、`3f4f203`、`2f9db28`）。本次复核只新增本文件，未改任何既有内容，未提交。 |
+| 仓库卫生 | 通过 | `git status --short`（空）、`git diff --stat`（空）、pytest（20 passed）、`scripts/check_development_docs.py`（PASS） | 复核开始时工作树干净，冻结口径、正式样本、台账、门槛产物、报告均已在提交历史内（`e0fef96` 及后续 `1c157f6`、`ba6705d`、`3844266`）。本次复核只新增本文件，未改任何既有内容，未提交。 |
 
 ---
 

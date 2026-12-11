@@ -15,7 +15,7 @@
 
 ### 当前精确基线与验证状态
 
-- HEAD `cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c`；全部原有及本窗口修改/untracked保留，均未提交。仅看git diff会遗漏大量新增模块/测试/契约，审查须包含untracked。
+- HEAD `bdfd37ebb6f223c9e0eda7a4919dea4f734669b6d831c158939115e7d9c5b7ab`；全部原有及本窗口修改/untracked保留，均未提交。仅看git diff会遗漏大量新增模块/测试/契约，审查须包含untracked。
 - 规约DEV-ROOT1.4；TARGET-MAP1.1、IMPLEMENTATION0.3、DOMAIN-TERMS1.1、CONTRACT-RULES1.1、ACCEPTANCE1.1、TECH-CONSTRAINTS1.2未变。具体新增领域契约见contracts/task-budget.md、semantic-review.md、automatic-verification v2、repair-cycles v3。
 - 最新完整隔离离线 `.venv/Scripts/python.exe -m pytest -q -o faulthandler_timeout=60`：**1122 passed in 562.15s，exit0**（独立AP_HOME、AP_MAEF_OFFLINE=1、允许本机HTTP/测试进程）。该启动后仅后补历史Attempt引用的UI/专项测试；随后才实现新核验证据的Cycle接续，不能用1122覆盖后补业务差异。
 - 后补 `.venv/Scripts/python.exe -m pytest tests/test_semantic_review_delivery.py -q`：**7 passed in 43.12s**，包含原未知Attempt依据不被后续通过替换。

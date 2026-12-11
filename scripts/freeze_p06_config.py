@@ -22,7 +22,7 @@ BASELINE = (
     / "m2-baseline-19eaf66375634aeab0a429b66dee8d1f"
     / "frozen"
 )
-BASELINE_COMMIT = "cd79955"
+BASELINE_COMMIT = "bdfd37e"
 
 PROTOCOL_FILE = M2 / "cases.json"
 OUTPUT = M2 / "P06-CONFIG.json"
@@ -138,7 +138,7 @@ def main() -> int:
             "files": {rel: config_files[rel] for rel in
                       ("config/sandbox.yaml", "config/tenants.yaml", "config/redact.yaml",
                        "config/eval.yaml", "config/scenarios.yaml", "config/mcp.yaml")},
-            "rule": "两阶段使用同一权限配置字节；基线冻结副本缺失的 6 份配置按 cd79955 blob 物化（与 HEAD 字节相同）。",
+            "rule": "两阶段使用同一权限配置字节；基线冻结副本缺失的 6 份配置按 bdfd37e blob 物化（与 HEAD 字节相同）。",
         },
         "resources": {
             "files": {rel: config_files[rel] for rel in

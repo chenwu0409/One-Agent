@@ -1,6 +1,6 @@
 {
   "purpose": "B04 release query source identities, not a full-suite baseline",
-  "head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
+  "head": "bdfd37ebb6f223c9e0eda7a4919dea4f734669b6d831c158939115e7d9c5b7ab",
   "files": {
     "src/apcore/adapters/maef/client.py": "4e1418c42b6e222784a2052d7d7e8c4e10726ba7af184dcebf5a1e9a865ea9e1",
     "src/apcore/adapters/maef/release.py": "8d5297fb43a761d8eb1bb79ac2be199d9eab86416edb9a367874285f626a63a2",

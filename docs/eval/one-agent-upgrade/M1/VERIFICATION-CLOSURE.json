@@ -30,7 +30,7 @@
   "reused_passed_node_digest": "8ba1725433194ff356c6e295d44cea63a0fdb31044bb41cf31314aa9526125cf",
   "full_junit_digest": "2520b22b54b6e0269d0cdf5d165bd70006bbee85d2c899cf95e7181764aed4db",
   "residual_junit_digest": "927c3e5cf7085ee331a8a8f3384c6eda65b5f3328bfdf4fb93d8695aa32ea1e9",
-  "head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
+  "head": "bdfd37ebb6f223c9e0eda7a4919dea4f734669b6d831c158939115e7d9c5b7ab",
   "changed_validation_inputs": [
     "tests\\test_repair_inflight.py"
   ],

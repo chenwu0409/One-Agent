@@ -224,7 +224,7 @@ v1.0 定版与客户群 Bot 未开工；未部署、未推送（仓库无远程�
 
 ## 2026-12-10 OpenCode 接手后的即时交接（当前；先于下方各段）
 
-**基线**：HEAD 仍是 `34e3e05`，Codex 的第二包增量全部**未提交**（Electron 客户端、
+**基线**：HEAD 仍是 `c5cfd61`，Codex 的第二包增量全部**未提交**（Electron 客户端、
 `src/apcore/workbench/{access,project_api,file_api,task_projection}.py`、工作台契约 v7、
 UI-DESIGN 0.7、23 屏图集）。本轮改动同样未提交，接手者需先 `git status` 核对。
 
@@ -264,7 +264,7 @@ Electron 扩展 smoke 通过（16 屏）。**全仓回归正在跑**，结果见
 
 ## 2026-12-10 给 OpenCode 的即时交接（最新；先于以下历史段落）
 
-**用户最新指令**：One Agent 第二包代码没有完成就继续开发；因本轮 token 将尽，现要求总结并交接给 OpenCode。接手时先完整读取仓库根目录 `AGENTS.md`、`DEVELOPMENT.md`，依版本清单读源文档，并核对本节与实际 Git 差异。保留全部未提交改动，不重复第一包全仓回归。现行顺序：WB 第一包已完成 → **第二包 Electron 继续编码及验收** → M5；Web 工作台暂缓。当前 HEAD 仍是 `34e3e05`，本批改动均未提交、未推送。
+**用户最新指令**：One Agent 第二包代码没有完成就继续开发；因本轮 token 将尽，现要求总结并交接给 OpenCode。接手时先完整读取仓库根目录 `AGENTS.md`、`DEVELOPMENT.md`，依版本清单读源文档，并核对本节与实际 Git 差异。保留全部未提交改动，不重复第一包全仓回归。现行顺序：WB 第一包已完成 → **第二包 Electron 继续编码及验收** → M5；Web 工作台暂缓。当前 HEAD 仍是 `c5cfd61`，本批改动均未提交、未推送。
 
 **本轮可复现结果**：工作台定向后端测试 `42 passed`（`tests/test_workbench_projects.py`、`test_workbench_files.py`、`test_workbench_multi_identity.py`、`test_workbench_api_contract.py`）；OpenAPI 快照 `--check`、开发文档清单检查、`npm run check` 和 `git diff --check` 通过（这些结果在本轮后续分页改动**之前**，分页后仅重新跑了 `npm run check`）。Electron 43 真正启动并通过新建的 `desktop/smoke_ui.cjs` 走通测试令牌登录→无目录项目→项目会话→核对草案→建 Task→切身份；六张运行截图在 `WB/runtime-screens/01-identity.png` 至 `06-switched-identity.png`。这是临时本机服务 `desktop/smoke_backend.py`、租户 smoke、临时数据目录；无模型请求/真实客户数据/生产写入。前一轮 CUA 窗口捕获只得桌面背景，现已由 Electron 自身 `capturePage` 取得实际渲染证据；不能再声称“二进制未下载”或“窗口无法取图”。
 
@@ -294,7 +294,7 @@ Electron 扩展 smoke 通过（16 屏）。**全仓回归正在跑**，结果见
 
 用户已明确按最新 23 屏 UI 开发，覆盖项目、多会话、可选本机目录，并核对后端 API 契约。现行 DEV-ROOT 1.63、EXEC-ORDER 1.19、工作台契约 v4、UI-DESIGN 0.5；第一包完成 → 第二包 Electron 实施中 → M5，M0–M4 结论不变。下面旧“待审核/尚未编码”是历史时点，不是当前状态。
 
-本次基线 HEAD `34e3e05`，保留已存在的设计文档和 23 屏图集未提交差异；新增 `src/apcore/workbench/{project_api,file_api,access}.py`、项目台账与任务服务修订、新 `/v3/workbench/*` 路由、项目过滤任务列表、`desktop/` Electron 43 初版。已更新 `scripts/export_workbench_openapi.py` 和 23 路径离线快照，测试 10 passed，`npm run check`、快照 `--check`、`git diff --check` 通过。Electron 依赖已在本地安装，`node_modules` 被 `desktop/.gitignore` 排除，尚未完成窗口级操作/截图。
+本次基线 HEAD `c5cfd61`，保留已存在的设计文档和 23 屏图集未提交差异；新增 `src/apcore/workbench/{project_api,file_api,access}.py`、项目台账与任务服务修订、新 `/v3/workbench/*` 路由、项目过滤任务列表、`desktop/` Electron 43 初版。已更新 `scripts/export_workbench_openapi.py` 和 23 路径离线快照，测试 10 passed，`npm run check`、快照 `--check`、`git diff --check` 通过。Electron 依赖已在本地安装，`node_modules` 被 `desktop/.gitignore` 排除，尚未完成窗口级操作/截图。
 
 下一步按 UI-DESIGN 页面 ID 对照真实接口：先补任务级进度和决定投影及资料上传撤回、文件差异确认；再验证身份切换、跨项目隔离、失败态与全部关键页面。当前客户端仅有身份、项目、会话、任务、资料清单、文件预览、交付列表的真实数据初版；待决定/知识/草案仍占位。旧项目/线程接口仅给有批准权限主体，个人令牌走新工作台入口。定向测试通过不等于第二包完成；目标效果、真实客户联调、独立审核均未测。当前不启动全仓回归，因最小闭环仍未稳定。
 
@@ -302,16 +302,16 @@ Electron 扩展 smoke 通过（16 屏）。**全仓回归正在跑**，结果见
 
 **后续同日决定（现行）**：所有者已批准管理员预签个人令牌、桌面端不签发或沿用本机免鉴权身份、客户不调用内部流程入口而看任务级进度、最小界面验收范围；要求**真正开工编码前先审核整套界面设计**，并进一步明确项目内多会话、跨项目上下文隔离、可选本地目录与受控文件读写。现行候选为 [UI-DESIGN.md](UI-DESIGN.md) 0.4、[23 屏总览](ui-overview.png)、[逐屏图](ui-screens/)与[静态原型](ui-gallery.html)，含项目列表／新建／首页／无目录状态、不同项目和同项目会话、项目文件与写入核对、对话到 Task 草案及原决定／资料／交付页面；旧[单张风格参考](electron-ui-concept.png)只作历史。工作台口径契约为 v3（方向明确，**未实现**）。现有代码 Project.root 必填、旧未绑定项目线程回退仓库根、线程读取只按租户授权，不能直接给客户用。当前下一步是审核整套页面与项目/会话/文件/任务级进度/决定 API 缺口，再开产品代码；不按下方历史“先补响应、再开第二包”直接编码。现行 DEV-ROOT 1.62，EXEC-ORDER 1.19 未变；M0–M4 无影响。
 
-接手时入口 DEV-ROOT 1.58、EXEC-ORDER 1.19；已核对 STATUS、第一包 DESIGN/RESULTS、工作台契约 v1 与实际代码。接手时 HEAD 为 `34e3e05`（比下方第一包 HEAD 多一次仅文档交接提交），工作区干净；本次新增第二包接续核对在 [DESIGN.md](DESIGN.md)，尚未修改产品代码、尚未运行第二包行为验证。第一包的 2002 passed 仅是历史基线，不能算第二包结果。
+接手时入口 DEV-ROOT 1.58、EXEC-ORDER 1.19；已核对 STATUS、第一包 DESIGN/RESULTS、工作台契约 v1 与实际代码。接手时 HEAD 为 `c5cfd61`（比下方第一包 HEAD 多一次仅文档交接提交），工作区干净；本次新增第二包接续核对在 [DESIGN.md](DESIGN.md)，尚未修改产品代码、尚未运行第二包行为验证。第一包的 2002 passed 仅是历史基线，不能算第二包结果。
 
 现行选择仍是 WB 第二包（Electron）。现有 `tenancy.authenticate` 支持 Bearer 与本机默认租户免鉴权，`service.issue_token` 要 `manage_tokens` 且可签可吊销的租户令牌，Electron 客户端尚不存在。内部流程写响应仍返回 `IntakeAttempt`／`PlanningJob`／`RepairCycle`／`SupervisionObservation` 等完整对象；第一包契约已列为缺口，未误写为已修。只读路由模型探针实际发现 `executeIntakeAttempt` 含 `dry/model_key/preauth_id`、`advancePlanningJob` 含 `dry/model_key/plan_id/preauth_id/revision_id`，不能靠 Electron 隐藏字段解决。
 
-本次无真实模型调用、无生产数据、无部署或推送；独立审核与真实客户联调仍未发生。交付前复核开发规约版本、实际差异与新证据。下方的“HEAD 应为 9c2d838 / 工作区干净”仅是交接提交前的历史基线。
+本次无真实模型调用、无生产数据、无部署或推送；独立审核与真实客户联调仍未发生。交付前复核开发规约版本、实际差异与新证据。下方的“HEAD 应为 35f3971 / 工作区干净”仅是交接提交前的历史基线。
 
 > 写给接手本仓的下一个开发 Agent（当前是 Codex）。本文只作指针与约束，
 > 事实以本文列出的源文档和实际代码为准；本文与代码冲突时以代码与源文档为准，
 > 并按 `DEVELOPMENT.md` 第 2.6 节把差异同步回来。
-> 记录时间：2026-12-10；对应提交：`9c2d838`（本地提交，**仓库无远程地址，未推送**）。
+> 记录时间：2026-12-10；对应提交：`35f3971`（本地提交，**仓库无远程地址，未推送**）。
 
 ---
 
@@ -326,13 +326,13 @@ Electron 扩展 smoke 通过（16 屏）。**全仓回归正在跑**，结果见
    - `docs/eval/one-agent-upgrade/STATUS.md`：统一进展入口。
    - `docs/contracts/workbench-multi-identity.md`：**本包对外口径契约 v1**（业务语义以此为准）。
    - `docs/eval/one-agent-upgrade/WB/DESIGN.md`（开工记录）与 `WB/RESULTS.md`（交付记录）。
-3. **看实际 git 状态**：`git status` 与 `git log --oneline -5`。当前应干净，HEAD=`9c2d838`。
+3. **看实际 git 状态**：`git status` 与 `git log --oneline -5`。当前应干净，HEAD=`35f3971`。
 
 ## 二、基线与读数（可复现）
 
 | 项 | 读数 |
 |---|---|
-| HEAD | `9c2d838 feat(workbench): 工作台与多身份包第一包（后台多身份口径 + 上传同意凭据）` |
+| HEAD | `35f3971 feat(workbench): 工作台与多身份包第一包（后台多身份口径 + 上传同意凭据）` |
 | 工作区 | 干净，无未提交改动，无临时文件残留 |
 | 全仓回归 | `.venv\Scripts\python.exe -m pytest -q` → **2002 passed in 972.57s**（一次干净运行，零失败零跳过） |
 | 文档检查 | `.venv\Scripts\python.exe scripts\check_development_docs.py` → **PASS** |

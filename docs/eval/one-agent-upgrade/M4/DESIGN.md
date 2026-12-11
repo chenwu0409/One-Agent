@@ -34,7 +34,7 @@
   否则会出现"先写实现再补口径"的后门。
 
 实际代码基线（HEAD、已有差异、当前包）：
-  HEAD 见本次提交记录（上一提交 eff7d1a）。本段新增两个产品侧评测文件：
+  HEAD 见本次提交记录（上一提交 97ee284）。本段新增两个产品侧评测文件：
   src/apcore/eval/knowledge_effects.py（判定层唯一实现），
   复用 src/apcore/eval/collaboration_effects.py 的测量形状与聚合，
   复用 src/apcore/eval/control_capture.py 的控制证据固定；M3 的阈值与既有记录一概未动。
@@ -221,7 +221,7 @@ G → S → W → I/M 对应关系：
   （里程碑第 4 节 M4、目标效果判据第 5 节 O07）；IMPLEMENTATION 0.3（I10 能力成长包）；
   M-TWO-PLAN 0.5；DOMAIN-TERMS 1.1；CONTRACT-RULES 1.1；ACCEPTANCE 1.1（AC-K01）；
   TECH-CONSTRAINTS 1.2；M4-EVAL-PROTOCOL 0.4（冻结版）；M4-RESEARCH 0.1。
-  开工时工作区干净，基线 HEAD＝c475372（所有者两条裁决落地），无未提交的产品代码改动。
+  开工时工作区干净，基线 HEAD＝53d3417（所有者两条裁决落地），无未提交的产品代码改动。
 
 现行执行顺序 ID／修订、选中B编号、对应原案例、当前阻断证据、未选择后续增强的依据：
   EXEC-ORDER 1.12。段 0 已交付，正式批次的开跑门槛已由所有者裁决解除；
@@ -231,7 +231,7 @@ G → S → W → I/M 对应关系：
   能力目录接入（M4-T08）、工作台读取接口（M4-T10）按工作段顺序推进，不插中间。
 
 实际代码基线（HEAD、已有差异、当前包）：
-  HEAD＝c475372，工作区干净。段 1 新增 src/apcore/knowledge/（三个模块）、
+  HEAD＝53d3417，工作区干净。段 1 新增 src/apcore/knowledge/（三个模块）、
   docs/contracts/knowledge.md、tests/test_knowledge_candidates.py；
   未改 src/apcore/tasks/、src/apcore/memory/、src/apcore/verification/、
   src/apcore/eval/ 与任何既有契约文件。
@@ -324,7 +324,7 @@ G → S → W → I/M 对应关系：
   （里程碑第 4 节 M4、目标效果判据第 5 节 O07）；IMPLEMENTATION 0.3（I10 能力成长包）；
   M-TWO-PLAN 0.5；DOMAIN-TERMS 1.1；CONTRACT-RULES 1.1；ACCEPTANCE 1.1（AC-K01）；
   TECH-CONSTRAINTS 1.2；M4-EVAL-PROTOCOL 0.4（冻结版）；M4-RESEARCH 0.1。
-  开工时工作区干净，基线 HEAD＝2b199b3（段 1 交付），无未提交的产品代码改动。
+  开工时工作区干净，基线 HEAD＝d9f4a2d（段 1 交付），无未提交的产品代码改动。
 
 现行执行顺序 ID／修订、选中B编号、对应原案例、当前阻断证据、未选择后续增强的依据：
   EXEC-ORDER 1.13。段 1 已交付，正式批次的开跑门槛已由所有者裁决解除；
@@ -334,7 +334,7 @@ G → S → W → I/M 对应关系：
   收益读数（M4-T09）、工作台读取接口（M4-T10）按工作段顺序推进，不插中间。
 
 实际代码基线（HEAD、已有差异、当前包）：
-  HEAD＝2b199b3，工作区干净。段 2 新增 src/apcore/knowledge/registry.py、
+  HEAD＝d9f4a2d，工作区干净。段 2 新增 src/apcore/knowledge/registry.py、
   scripts/m4_knowledge_check.py、tests/test_knowledge_registry.py、
   tests/test_m4_knowledge_check.py；改 src/apcore/knowledge/store.py
   （补 plan_transition／append_in／list_all）、src/apcore/knowledge/__init__.py、
@@ -439,7 +439,7 @@ G → S → W → I/M 对应关系：
   （里程碑第 4 节 M4、目标效果判据第 5 节 O07）；IMPLEMENTATION 0.3（I10 能力成长包）；
   M-TWO-PLAN 0.5；DOMAIN-TERMS 1.1；CONTRACT-RULES 1.1；ACCEPTANCE 1.1（AC-K01）；
   TECH-CONSTRAINTS 1.2；M4-EVAL-PROTOCOL 0.4（冻结版）；M4-RESEARCH 0.1。
-  开工时工作区干净，基线 HEAD＝6e7d1e7（段 2 交付），无未提交的产品代码改动。
+  开工时工作区干净，基线 HEAD＝a03ee29（段 2 交付），无未提交的产品代码改动。
 
 现行执行顺序 ID／修订、选中B编号、对应原案例、当前阻断证据、未选择后续增强的依据：
   EXEC-ORDER 1.14。段 2 已交付，正式批次的开跑门槛已由所有者裁决解除；
@@ -449,7 +449,7 @@ G → S → W → I/M 对应关系：
   工作台读取接口（M4-T10）按工作段顺序推进，不插中间。
 
 实际代码基线（HEAD、已有差异、当前包）：
-  HEAD＝6e7d1e7，工作区干净。段 3 改 src/apcore/knowledge/registry.py
+  HEAD＝a03ee29，工作区干净。段 3 改 src/apcore/knowledge/registry.py
   （新增 Revocation／Adoption 两个记录形状、RevocationRefused／AdoptionRefused、
   revoke／record_adoption／revocations／effective_revocations／is_revoked／adoptions／
   available_candidates）、src/apcore/knowledge/candidates.py（scope_matches 支持
@@ -559,7 +559,7 @@ M4-T09：复用收益读数与 M4 验收材料）。段 4 分两件事：
   M-TWO-PLAN 0.5；DOMAIN-TERMS 1.1；CONTRACT-RULES 1.1；ACCEPTANCE 1.1（AC-K01）；
   TECH-CONSTRAINTS 1.2；M4-EVAL-PROTOCOL 0.4（冻结版）；M4-RESEARCH 0.1；
   M4-CASES 0.1（冻结件，不改）。
-  开工时基线 HEAD＝b760240（段 3 交付），工作区**已有段 4 的未提交产品代码改动**：
+  开工时基线 HEAD＝bb44376（段 3 交付），工作区**已有段 4 的未提交产品代码改动**：
   src/apcore/capabilities.py、src/apcore/tasks/planner.py、src/apcore/tasks/orchestrator.py、
   docs/contracts/capabilities.md（v1 → v2）、scripts/m4_knowledge_check.py、
   tests/test_capability_selection.py；未跟踪：tests/test_knowledge_capability.py、
@@ -574,7 +574,7 @@ M4-T09：复用收益读数与 M4 验收材料）。段 4 分两件事：
   按工作段顺序推进，不插中间。
 
 实际代码基线（HEAD、已有差异、当前包）：
-  HEAD＝b760240。段 4 的产品改动（未提交，本记录如实登记）：
+  HEAD＝bb44376。段 4 的产品改动（未提交，本记录如实登记）：
   ①src/apcore/capabilities.py——新增 EXPERIENCE_CAPABILITY_PREFIX、
     experience_capability_id、task_scope、ExperienceUseRequest、
     _experience_tool／_experience_reader／_experience_probe、
@@ -660,7 +660,7 @@ G → S → W → I/M 对应关系：
 ## 十一、段 4 交付记录（2026-12-09）
 
 **状态：段 4 已交付**（M4-T08 已发布经验进入能力目录；M4-T09 复用收益读数与 M4 验收材料）。
-基线 HEAD＝b760240，段 4 的改动在本记录之后本地提交，**未推送、未部署**。
+基线 HEAD＝bb44376，段 4 的改动在本记录之后本地提交，**未推送、未部署**。
 
 ### 段 4 交付了什么
 
@@ -736,7 +736,7 @@ G → S → W → I/M 对应关系：
   M-TWO-PLAN 0.5；DOMAIN-TERMS 1.1；CONTRACT-RULES 1.1；ACCEPTANCE 1.1（AC-K01）；
   TECH-CONSTRAINTS 1.2；M4-EVAL-PROTOCOL 0.4（冻结版）；M4-RESEARCH 0.1；
   M4-CASES 0.1（冻结件，不改）；KNOWLEDGE 契约 v3（拟升 v4，补"对外接口"一节）。
-  开工时基线 HEAD＝6e52d12（段 4 交付，已本地提交、未推送）；
+  开工时基线 HEAD＝a2875c0（段 4 交付，已本地提交、未推送）；
   工作区在开工时**干净**（段 4 已单独提交）。
 
 现行执行顺序 ID／修订、选中 B 编号、对应原案例、当前阻断证据、未选择后续增强的依据：
@@ -828,7 +828,7 @@ G → S → W → I/M 对应关系：
 
 **状态：段 5 已交付**（M4-T10 对外接口预留：候选／已发布经验／撤回记录／引用历史的
 读取入口，以及发布批准与撤回两个操作入口）。
-基线 HEAD＝6e52d12（段 4 交付），段 5 的改动在本记录之后本地提交，**未推送、未部署**。
+基线 HEAD＝a2875c0（段 4 交付），段 5 的改动在本记录之后本地提交，**未推送、未部署**。
 
 ### 段 5 交付了什么
 

@@ -2,7 +2,7 @@
   "run_id": "P03-PLANNING-OBSERVATION",
   "phase": "before_start",
   "captured_at": "2026-12-04T17:43:57.976377+00:00",
-  "head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
+  "head": "bdfd37ebb6f223c9e0eda7a4919dea4f734669b6d831c158939115e7d9c5b7ab",
   "dirty_state_sha256": "1b8db2c3f506deeff1de1677706e6df7700689579174954e9f3f61e7e3aa1968",
   "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
   "executable": "F:\\projects\\oneagent\\.venv312\\Scripts\\python.exe",
