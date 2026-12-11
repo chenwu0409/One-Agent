@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,7 +17,11 @@ concurrency:
 jobs:
   pipeline:
     name: 门禁流水线
-    runs-on: ubuntu-latest
+    # 跑在哪台机器上，由仓库变量 CI_RUNNER 决定：
+    #   ubuntu-latest  托管的运行器（GitHub 官方机器）
+    #   self-hosted    自托管的运行器（仓库自己登记的机器，不消耗托管分钟数）
+    # 不设这个变量就用 ubuntu-latest。切换只改这一个变量，不用动代码。
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
       # 托管运行器口径：跑不了的阶段按失败算，"没跑"和"跑过"必须分得开。
