@@ -45,6 +45,7 @@ TENANT_FIELDS = (
     "budget_profile",
     "disabled",
     "sandbox",
+    "default_authorization",
 )
 
 _OVERLAY_HEADER = """# 租户治理叠加配置（运行时可改，不入库）

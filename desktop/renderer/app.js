@@ -43,6 +43,8 @@ function panel(title, body = '') { return add(el('div', 'panel'), el('h2', '', t
 function notice(message, bad = false) { return el('div', `notice ${bad ? 'error' : ''}`, message); }
 function empty(message) { return el('div', 'empty', message); }
 function canRun() { return (state.identity?.scopes || []).includes('run'); }
+// 能放行、能给结论的是带"人批准"权限的主体；客户身份没有这个权限，服务端也会拒。
+function canApprove() { return (state.identity?.scopes || []).includes('approve'); }
 function listRow(title, note, action, badge = '') {
   const row = el('div', 'cardrow'); const copy = add(el('div'), el('strong', '', title), el('div', 'smalltext', note));
   add(row, copy, button(badge || '查看', action)); return row;
@@ -220,11 +222,67 @@ function tasksPage(content) {
   add(content, section('我的任务', state.project ? `当前项目：${state.project.name}` : '全部可见项目'));
   if (!state.detail?.length) add(content, empty('当前范围没有任务。'));
   for (const item of state.detail || []) add(content, listRow(item.title, `创建于 ${item.created_at || ''}`, () => work(async () => {
-    state.page = 'task-detail'; state.detail = {task: await api.call('task', {taskId: item.task_id}),
-      runs: (await api.call('runs', {taskId: item.task_id})).items,
-      progress: await api.call('progress', {taskId: item.task_id})};
+    state.page = 'task-detail'; state.detail = await loadTaskDetail(item.task_id);
   }), '详情'));
   if (state.nextCursor) add(content, button('加载更多任务', () => more('tasks', state.nextCursor, state.project?.project_id)));
+}
+// 任务详情一次取齐：任务本体、运行、进度、推进请求与已落档的人的结论。
+async function loadTaskDetail(taskId) {
+  return {task: await api.call('task', {taskId}),
+    runs: (await api.call('runs', {taskId})).items,
+    progress: await api.call('progress', {taskId}),
+    starts: await api.call('startRequests', {taskId}),
+    decisions: await api.call('taskDecisions', {taskId})};
+}
+// 推进面板：提出请求、等放行、放行留档都在这一块，文字用业务说法。
+function pushPanel(detail) {
+  const taskId = detail.task.task_id;
+  const starts = detail.starts || [];
+  const decisions = detail.decisions || [];
+  const card = el('div', 'panel');
+  add(card, el('h2', '', '推进状态'));
+  if (!starts.length) card.append(el('p', 'muted', '还没有提出过推进请求。提出请求只是请有权的人放行，事情不会自己跑起来。'));
+  for (const item of starts) {
+    const row = el('div', 'cardrow');
+    add(row, el('strong', '', item.kind === 'redo' ? '按新要求重做的请求' : '启动请求'),
+      el('div', 'smalltext', `${item.message || ''}　请求时间 ${item.requested_at || ''}`));
+    if (item.released_at) row.append(el('div', 'smalltext', `已放行：${item.released_at}`));
+    card.append(row);
+  }
+  if (decisions.length) {
+    card.append(el('div', 'smalltext', `已有人给出结论：${decisions.length} 条。结论落档后仍要再点一次"按新要求重做"，并由有权的人放行。`));
+  }
+  if (canRun()) {
+    card.append(button('提出启动请求', () => work(async () => {
+      await api.call('requestStart', {taskId}, {client_request_id: crypto.randomUUID(), kind: 'start'});
+      state.detail = await loadTaskDetail(taskId);
+    }), 'primary'));
+    if (decisions.length) {
+      card.append(button('按新要求重做', () => work(async () => {
+        await api.call('requestStart', {taskId}, {client_request_id: crypto.randomUUID(),
+          kind: 'redo', decision_id: decisions[0].decision_id});
+        state.detail = await loadTaskDetail(taskId);
+      })));
+    }
+  }
+  const waiting = starts.find(item => item.status === 'waiting_release');
+  if (canApprove() && waiting) {
+    const [basisWrap, basis] = input('放行依据', '为什么可以放行这次推进');
+    add(card, basisWrap, button('放行这次推进', () => {
+      if (!basis.value.trim()) { state.error = '放行依据必须填写。'; render(); return; }
+      work(async () => {
+        const outcome = await api.call('releaseStart', {requestId: waiting.request_id}, {basis: basis.value.trim()});
+        state.detail = {...await loadTaskDetail(taskId), release: outcome};
+      });
+    }, 'primary'));
+  }
+  if (detail.release) {
+    add(card, el('h2', '', '放行留档'),
+      el('p', 'muted', `放行人 ${detail.release.released_by || ''}　放行时间 ${detail.release.released_at || ''}`),
+      el('p', 'muted', `依据 ${detail.release.basis || ''}`),
+      el('p', 'muted', `规划作业 ${detail.release.planning_job_id || ''}　状态 ${detail.release.job_status || ''}`));
+  }
+  return card;
 }
 function taskDetail(content) {
   const detail = state.detail; add(content, section(detail?.task?.title || '任务详情', '任务状态来自后端记录'));
@@ -235,6 +293,7 @@ function taskDetail(content) {
   const criteria = panel('验收要求');
   for (const item of detail.progress?.criteria || []) criteria.append(el('div', 'cardrow', item));
   add(content, criteria);
+  add(content, pushPanel(detail));
   if (canRun()) add(content,
     button('修订任务要求', () => { state.detail = {taskId: detail.task.task_id, progress: detail.progress}; state.page = 'task-revise'; render(); }));
   for (const progress of detail.progress?.runs || []) if (progress.needs_human) add(content, notice(progress.question || '此运行等待人工决定。'));
@@ -248,9 +307,7 @@ function taskDetail(content) {
       if (!confirm('确认请求停止？已经派出的动作仍需核对实际结果。')) return;
       work(async () => {
         await api.call('stopRun', {runId: run.run_id});
-        state.detail = {task: await api.call('task', {taskId: detail.task.task_id}),
-          runs: (await api.call('runs', {taskId: detail.task.task_id})).items,
-          progress: await api.call('progress', {taskId: detail.task.task_id})};
+        state.detail = await loadTaskDetail(detail.task.task_id);
       });
     }, 'warn'));
     add(content, row);
@@ -310,6 +367,28 @@ function decisionDetailPage(content) {
   const item = state.detail;
   add(content, section('决定详情', item?.title || ''), panel('待回答的问题', item?.question || ''));
   add(content, panel('处理边界', '此运行正在等待业务决定。若原任务要求有误，可修订任务；原运行不会自动恢复，仍需有权处理的人核对后续计划。'));
+  if (canApprove()) {
+    const card = el('div', 'panel');
+    add(card, el('h2', '', '给出结论'));
+    card.append(el('p', 'muted', '结论会留档（谁、何时、结论、依据）。结论落档不等于事情跑起来：客户还要再提出一次重做，并等有权的人放行。'));
+    const questionWrap = el('label', 'formrow');
+    const question = el('textarea', 'field'); question.value = item?.question || '';
+    add(questionWrap, el('span', 'label', '待回答的问题'), question);
+    const [conclusionWrap, conclusion] = input('结论', '你给出的答案');
+    const [basisWrap, basis] = input('依据', '为什么是这个结论');
+    add(card, questionWrap, conclusionWrap, basisWrap, button('记录结论', () => {
+      if (!conclusion.value.trim() || !basis.value.trim()) { state.error = '结论与依据都必须填写。'; render(); return; }
+      work(async () => {
+        await api.call('recordDecision', {taskId: item.task_id}, {
+          client_request_id: crypto.randomUUID(), run_id: item.run_id,
+          question: question.value.trim() || item?.question || '', conclusion: conclusion.value.trim(),
+          basis: basis.value.trim()});
+        state.detail = await loadTaskDetail(item.task_id);
+        state.page = 'task-detail';
+      });
+    }, 'primary'));
+    add(content, card);
+  }
   if (canRun()) add(content, button('核对并修订任务要求', () => work(async () => {
     state.detail = {taskId: item.task_id, progress: await api.call('progress', {taskId: item.task_id})};
     state.page = 'task-revise';
@@ -317,7 +396,7 @@ function decisionDetailPage(content) {
   if (canRun()) add(content, button('停止此运行后续派发', () => {
     state.detail = item; state.page = 'decision-confirm'; render();
   }, 'warn'));
-  add(content, notice('当前任务级批准/拒绝写入口尚未建立；查看或修订任务都不代表已批准原运行。'));
+  add(content, notice('给出结论只留档，不会恢复旧运行；结论落档后还需要客户提出重做、并由有权的人放行。'));
 }
 function decisionConfirmPage(content) {
   const item = state.detail;

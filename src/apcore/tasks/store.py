@@ -79,6 +79,10 @@ class TaskStore:
                     token INTEGER NOT NULL, data TEXT NOT NULL, UNIQUE(run_id,step_id,token));
                 CREATE TABLE IF NOT EXISTS planning_jobs (
                     job_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, data TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS start_requests (
+                    request_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, data TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS human_decisions (
+                    decision_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, data TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS supervision_ticks (
                     tick_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, data TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS supervision_run ON supervision_ticks(run_id);

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import Field
 
@@ -87,7 +88,38 @@ class UploadDeletionView(Record):
     consent_retained: bool = True
 
 
+class CreateStartRequest(Record):
+    """客户提出启动请求。
+
+    只带"这次请求"与"要做什么"两件事：**授权、模型、预算档、工具名、演练开关
+    一律不由客户端给**，服务端从租户默认策略取。
+    """
+
+    client_request_id: str = Field(min_length=1, max_length=200, pattern=r".*\S.*")
+    #: `start`＝按当前要求推进；`redo`＝按人的结论重新安排。
+    kind: Literal["start", "redo"] = "start"
+    #: `redo` 时必须指明所依据的人的结论。
+    decision_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class ReleaseStartRequest(Record):
+    """放行（只有带"人批准"权限的主体能提）。"""
+
+    basis: str = Field(min_length=1, max_length=2000, pattern=r".*\S.*")
+
+
+class RecordHumanDecisionRequest(Record):
+    """记录人的结论（只有带"人批准"权限的主体能提）。"""
+
+    client_request_id: str = Field(min_length=1, max_length=200, pattern=r".*\S.*")
+    run_id: str = Field(min_length=1, max_length=64)
+    question: str = Field(min_length=1, max_length=2000, pattern=r".*\S.*")
+    conclusion: str = Field(min_length=1, max_length=4000, pattern=r".*\S.*")
+    basis: str = Field(min_length=1, max_length=2000, pattern=r".*\S.*")
+
+
 __all__ = [
     "CreateUploadRequest", "DeleteUploadRequest", "UploadConsentRequest", "UploadConsentView",
     "UploadDeletionView", "UploadPage", "UploadView",
+    "CreateStartRequest", "ReleaseStartRequest", "RecordHumanDecisionRequest",
 ]

@@ -692,6 +692,46 @@
         "title": "CreateRunRequest",
         "type": "object"
       },
+      "CreateStartRequest": {
+        "additionalProperties": false,
+        "description": "客户提出启动请求。\n\n只带\"这次请求\"与\"要做什么\"两件事：**授权、模型、预算档、工具名、演练开关\n一律不由客户端给**，服务端从租户默认策略取。",
+        "properties": {
+          "client_request_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": ".*\\S.*",
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "decision_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Id"
+          },
+          "kind": {
+            "default": "start",
+            "enum": [
+              "start",
+              "redo"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_request_id"
+        ],
+        "title": "CreateStartRequest",
+        "type": "object"
+      },
       "CreateTaskRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1514,6 +1554,57 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HumanDecisionView": {
+        "additionalProperties": false,
+        "description": "人的结论。客户视图只说明\"已有人给出结论\"，不含结论正文与依据。",
+        "properties": {
+          "basis": {
+            "default": "",
+            "title": "Basis",
+            "type": "string"
+          },
+          "conclusion": {
+            "default": "",
+            "title": "Conclusion",
+            "type": "string"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "decided_by": {
+            "default": "",
+            "title": "Decided By",
+            "type": "string"
+          },
+          "decision_id": {
+            "title": "Decision Id",
+            "type": "string"
+          },
+          "question": {
+            "default": "",
+            "title": "Question",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision_id",
+          "task_id",
+          "run_id",
+          "decided_at"
+        ],
+        "title": "HumanDecisionView",
+        "type": "object"
+      },
       "IndependentReview": {
         "additionalProperties": false,
         "description": "Placeholder for required independent review with no available review evidence. Produces unknown; not the built-in model review job.",
@@ -2036,6 +2127,136 @@
           "expected_digest"
         ],
         "title": "ProposeFileWrite",
+        "type": "object"
+      },
+      "RecordHumanDecisionRequest": {
+        "additionalProperties": false,
+        "description": "记录人的结论（只有带\"人批准\"权限的主体能提）。",
+        "properties": {
+          "basis": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "pattern": ".*\\S.*",
+            "title": "Basis",
+            "type": "string"
+          },
+          "client_request_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": ".*\\S.*",
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "conclusion": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "pattern": ".*\\S.*",
+            "title": "Conclusion",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "pattern": ".*\\S.*",
+            "title": "Question",
+            "type": "string"
+          },
+          "run_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "run_id",
+          "question",
+          "conclusion",
+          "basis"
+        ],
+        "title": "RecordHumanDecisionRequest",
+        "type": "object"
+      },
+      "ReleaseOutcome": {
+        "additionalProperties": false,
+        "description": "放行结果：放行留档（谁、何时、依据）与随之产生的规划作业。",
+        "properties": {
+          "basis": {
+            "default": "",
+            "title": "Basis",
+            "type": "string"
+          },
+          "job_status": {
+            "default": "",
+            "title": "Job Status",
+            "type": "string"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "planning_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planning Job Id"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released At"
+          },
+          "released_by": {
+            "default": "",
+            "title": "Released By",
+            "type": "string"
+          },
+          "request": {
+            "$ref": "#/components/schemas/StartRequestView"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "title": "ReleaseOutcome",
+        "type": "object"
+      },
+      "ReleaseStartRequest": {
+        "additionalProperties": false,
+        "description": "放行（只有带\"人批准\"权限的主体能提）。",
+        "properties": {
+          "basis": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "pattern": ".*\\S.*",
+            "title": "Basis",
+            "type": "string"
+          }
+        },
+        "required": [
+          "basis"
+        ],
+        "title": "ReleaseStartRequest",
         "type": "object"
       },
       "ReviseWorkbenchTask": {
@@ -2604,6 +2825,80 @@
           "excerpt"
         ],
         "title": "SourceRef",
+        "type": "object"
+      },
+      "StartRequestView": {
+        "additionalProperties": false,
+        "description": "客户可见的启动请求：状态是业务事实，内部依据不在这里。",
+        "properties": {
+          "decision_available": {
+            "default": false,
+            "title": "Decision Available",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "planning_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planning Job Id"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released At"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "waiting_for_release": {
+            "default": false,
+            "title": "Waiting For Release",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_id",
+          "task_id",
+          "kind",
+          "status",
+          "requested_at"
+        ],
+        "title": "StartRequestView",
         "type": "object"
       },
       "Task": {
@@ -5225,6 +5520,147 @@
         "summary": "Preview Workbench Project File"
       }
     },
+    "/v3/workbench/start-requests/{request_id}/release": {
+      "post": {
+        "description": "放行：只有带\"人批准\"权限的主体能放行；放行后才产生规划作业。",
+        "operationId": "releaseWorkbenchTaskStart",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseOutcome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Release Workbench Task Start"
+      }
+    },
+    "/v3/workbench/tasks/{task_id}/decisions": {
+      "get": {
+        "operationId": "listWorkbenchTaskDecisions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HumanDecisionView"
+                  },
+                  "title": "Response Listworkbenchtaskdecisions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Workbench Task Decisions"
+      },
+      "post": {
+        "description": "记录人的结论：留档，但不恢复旧运行。",
+        "operationId": "recordWorkbenchTaskDecision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordHumanDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanDecisionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Workbench Task Decision"
+      }
+    },
     "/v3/workbench/tasks/{task_id}/progress": {
       "get": {
         "operationId": "getWorkbenchTaskProgress",
@@ -5311,6 +5747,97 @@
           }
         },
         "summary": "Revise Workbench Task"
+      }
+    },
+    "/v3/workbench/tasks/{task_id}/start-requests": {
+      "get": {
+        "operationId": "listWorkbenchTaskStartRequests",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StartRequestView"
+                  },
+                  "title": "Response Listworkbenchtaskstartrequests",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Workbench Task Start Requests"
+      },
+      "post": {
+        "description": "客户**提出**启动请求：事情还没有开始跑，等有权的人放行。",
+        "operationId": "requestWorkbenchTaskStart",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartRequestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Workbench Task Start"
       }
     }
   }

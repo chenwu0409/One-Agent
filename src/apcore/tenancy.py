@@ -65,6 +65,23 @@ class TokenSpec:
 
 
 @dataclass(frozen=True)
+class DefaultAuthorization:
+    """租户配置里写明的默认执行授权。
+
+    客户安全的启动入口只认这一份配置：客户端不选模型、不选授权、不选演练开关，
+    服务端从这里取。**没写就是没写**——启动入口明确拒绝，不降级、不临时挑一条既有授权。
+    """
+
+    preauth_id: str = ""
+    model_key: str = ""
+    dry: bool = False
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.preauth_id.strip())
+
+
+@dataclass(frozen=True)
 class Tenant:
     """一个租户：它的边界与口径。"""
 
@@ -82,6 +99,8 @@ class Tenant:
     # 所属企业（客户公司）：一个集团＝一个企业，其下多个分公司各占一个租户；
     # 留空表示这个租户自己就是一家独立企业。
     company: str = ""
+    # 客户安全启动入口唯一可用的授权来源；缺它＝启动入口明确拒绝。
+    default_authorization: DefaultAuthorization = field(default_factory=DefaultAuthorization)
 
     @property
     def label(self) -> str:
@@ -182,6 +201,21 @@ def _scopes_from(raw: Any, fallback: tuple[str, ...]) -> tuple[str, ...]:
     return fallback
 
 
+def _default_authorization_from(raw: Any) -> DefaultAuthorization:
+    """把租户配置里的 ``default_authorization`` 段读成默认授权。
+
+    写错形状（不是映射、缺授权标识）一律当成**没写**：启动入口据此明确拒绝，
+    不猜、不挑一条既有授权顶上。
+    """
+    if not isinstance(raw, dict):
+        return DefaultAuthorization()
+    return DefaultAuthorization(
+        preauth_id=str(raw.get("preauth_id", "") or "").strip(),
+        model_key=str(raw.get("model_key", "") or "").strip(),
+        dry=bool(raw.get("dry", False)),
+    )
+
+
 def _merge_tenant_raw(
     static: dict[str, Any], overlay: dict[str, Any]
 ) -> dict[str, Any]:
@@ -272,6 +306,7 @@ def load_tenants() -> dict[str, Tenant]:
             auth_required=bool(tokens) or bool(auth.get("required", False)),
             disabled=bool(raw.get("disabled", False)),
             company=str(raw.get("company", "")),
+            default_authorization=_default_authorization_from(raw.get("default_authorization")),
         )
     if DEFAULT_TENANT not in out:
         # 没有显式配默认租户也能跑：本地自用默认免鉴权，但只允许本机访问。

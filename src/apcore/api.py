@@ -59,6 +59,8 @@ from .tasks import service as task_service
 from .workbench import project_api as workbench_projects
 from .workbench import file_api as workbench_files
 from .workbench import task_projection as workbench_tasks
+from .workbench import task_start as workbench_start
+from .workbench import api_models as workbench_start_models
 from .tasks.continuation_models import TaskContinuation, CreateContinuationRequest, ContinuationCommand, ResumeContinuationRequest
 from .verification.check_dispatch import CheckDispatchScopePreview
 
@@ -167,6 +169,49 @@ def list_workbench_decisions(request: Request, limit: int = Query(50, ge=1, le=1
                              project_id: str | None = Query(None, max_length=100)):
     return workbench_tasks.list_decisions(current_identity(request), limit=limit,
                                           after=after, project_id=project_id)
+
+
+@app.post("/v3/workbench/tasks/{task_id}/start-requests",
+          response_model=workbench_start.StartRequestView, status_code=201,
+          operation_id="requestWorkbenchTaskStart")
+def request_workbench_task_start(task_id: str, body: workbench_start_models.CreateStartRequest,
+                                 request: Request):
+    """客户**提出**启动请求：事情还没有开始跑，等有权的人放行。"""
+    return workbench_start.request_start(task_id, body, current_identity(request))
+
+
+@app.get("/v3/workbench/tasks/{task_id}/start-requests",
+         response_model=tuple[workbench_start.StartRequestView, ...],
+         operation_id="listWorkbenchTaskStartRequests")
+def list_workbench_task_start_requests(task_id: str, request: Request):
+    return workbench_start.list_starts(task_id, current_identity(request))
+
+
+@app.post("/v3/workbench/start-requests/{request_id}/release",
+          response_model=workbench_start.ReleaseOutcome,
+          operation_id="releaseWorkbenchTaskStart")
+def release_workbench_task_start(request_id: str,
+                                 body: workbench_start_models.ReleaseStartRequest,
+                                 request: Request):
+    """放行：只有带"人批准"权限的主体能放行；放行后才产生规划作业。"""
+    return workbench_start.release_start(request_id, body, current_identity(request))
+
+
+@app.post("/v3/workbench/tasks/{task_id}/decisions",
+          response_model=workbench_start.HumanDecisionView, status_code=201,
+          operation_id="recordWorkbenchTaskDecision")
+def record_workbench_task_decision(task_id: str,
+                                   body: workbench_start_models.RecordHumanDecisionRequest,
+                                   request: Request):
+    """记录人的结论：留档，但不恢复旧运行。"""
+    return workbench_start.record_decision(task_id, body, current_identity(request))
+
+
+@app.get("/v3/workbench/tasks/{task_id}/decisions",
+         response_model=tuple[workbench_start.HumanDecisionView, ...],
+         operation_id="listWorkbenchTaskDecisions")
+def list_workbench_task_decisions(task_id: str, request: Request):
+    return workbench_start.list_decisions(task_id, current_identity(request))
 
 
 @app.get("/v3/workbench/deliveries/{delivery_id}/review",

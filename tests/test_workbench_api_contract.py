@@ -38,6 +38,9 @@ EXPECTED_PATHS = {
     "/v3/uploads/{upload_id}",
     "/v3/uploads/{upload_id}/content",
     "/v3/uploads/{upload_id}/deletions",
+    "/v3/workbench/tasks/{task_id}/start-requests",
+    "/v3/workbench/start-requests/{request_id}/release",
+    "/v3/workbench/tasks/{task_id}/decisions",
 }
 
 

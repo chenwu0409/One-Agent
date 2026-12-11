@@ -32,6 +32,8 @@ INTERNAL_ENTRIES = [
     ("GET", "/v3/tasks/abc/continuations"),
     ("POST", "/v3/intake-sessions/abc/attempts"),
     ("POST", "/v3/knowledge/candidates/kc-1/publish"),
+    ("POST", "/v3/workbench/start-requests/sr-1/release"),
+    ("POST", "/v3/workbench/tasks/t1/decisions"),
 ]
 
 #: 客户安全路径：任务级进度、决定投影、项目会话、资料与文件提案。
@@ -44,6 +46,8 @@ CUSTOMER_ENTRIES = [
     ("GET", "/v3/uploads"),
     ("GET", "/v3/workbench/projects/p1/conversations"),
     ("GET", "/v3/workbench/projects/p1/files"),
+    ("GET", "/v3/workbench/tasks/t1/start-requests"),
+    ("GET", "/v3/workbench/tasks/t1/decisions"),
 ]
 
 
@@ -103,3 +107,53 @@ def test_approver_is_not_blocked_by_the_customer_surface():
     approver = Identity(tenant_id="surface", principal="admin",
                         scopes=frozenset(contract.SCOPES))
     assert approver.can(contract.SCOPE_APPROVE)
+
+
+def _tenant(root, env: str, value: str, *, scopes=(contract.SCOPE_READ, contract.SCOPE_RUN),
+            tokens=None):
+    specs = (TokenSpec(env=env, principal="customer", scopes=tuple(scopes)),) if tokens is None else tuple(tokens)
+    return Tenant(id="surface", home=root / "tenant", scopes=tuple(scopes),
+                  tokens=specs, auth_required=True)
+
+
+def test_project_without_folder_closes_file_capability(tmp_path, monkeypatch):
+    """没绑定目录的项目：文件能力在**服务端**关闭，客户端藏按钮不算数。"""
+    env = "ONE_AGENT_WORKBENCH_NOFOLDER_TOKEN"
+    monkeypatch.setenv("AP_HOME", str(tmp_path / "ap"))
+    monkeypatch.setenv(env, "nofolder-token-value")
+    tenant = _tenant(tmp_path, env, "nofolder-token-value")
+    monkeypatch.setattr(tenancy, "load_tenants", lambda: {"surface": tenant})
+    with TestClient(app) as http:
+        headers = {"Authorization": "Bearer nofolder-token-value", "X-Ap-Tenant": "surface"}
+        created = http.post("/v3/workbench/projects", headers=headers,
+                            json={"client_request_id": "p-nofolder", "name": "无目录项目",
+                                  "root": None, "note": ""})
+        assert created.status_code in (200, 201), created.text
+        body = created.json()
+        assert body["folder_bound"] is False
+        response = http.get(f"/v3/workbench/projects/{body['project_id']}/files", headers=headers)
+        assert response.status_code == 403, response.text
+        assert response.json()["error"] == "forbidden"
+        assert response.json()["message"] == "项目未绑定本地目录"
+
+
+def test_revoked_token_returns_401_and_no_old_data(tmp_path, monkeypatch):
+    """令牌被吊销后：后台一律 401，且不返回任何旧数据（客户端据此清空界面）。"""
+    env = "ONE_AGENT_WORKBENCH_REVOKED_TOKEN"
+    monkeypatch.setenv("AP_HOME", str(tmp_path / "ap"))
+    monkeypatch.setenv(env, "revoked-token-value")
+    scopes = (contract.SCOPE_READ, contract.SCOPE_RUN)
+    tenant = _tenant(tmp_path, env, "revoked-token-value", scopes=scopes)
+    monkeypatch.setattr(tenancy, "load_tenants", lambda: {"surface": tenant})
+    with TestClient(app) as http:
+        headers = {"Authorization": "Bearer revoked-token-value", "X-Ap-Tenant": "surface"}
+        assert http.get("/v1/me", headers=headers).status_code == 200
+        # 管理员把这个令牌从租户里摘掉：它从此不再匹配任何身份。
+        monkeypatch.setattr(tenancy, "load_tenants", lambda: {"surface": _tenant(
+            tmp_path, env, "revoked-token-value", scopes=scopes, tokens=())})
+        for path in ("/v1/me", "/v3/workbench/projects", "/v3/tasks", "/v3/uploads"):
+            response = http.get(path, headers=headers)
+            assert response.status_code == 401, f"{path} -> {response.status_code}"
+            payload = response.json()
+            assert payload["error"] == "unauthenticated", path
+            assert "items" not in payload, path

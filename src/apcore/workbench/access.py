@@ -22,6 +22,10 @@ def customer_route_allowed(method: str, path: str) -> bool:
         return method == "GET"
     if re.fullmatch(r"/v3/workbench/tasks/[^/]+/revisions", path):
         return method == "POST"
+    if re.fullmatch(r"/v3/workbench/tasks/[^/]+/start-requests", path):
+        return method in {"GET", "POST"}
+    if re.fullmatch(r"/v3/workbench/tasks/[^/]+/decisions", path):
+        return method == "GET"
     if re.fullmatch(r"/v3/workbench/deliveries/[^/]+/review", path):
         return method == "GET"
     if re.fullmatch(r"/v3/workbench/deliveries/[^/]+/accept", path):

@@ -3,11 +3,34 @@
 // Local Electron integration check against smoke_backend.py. No model request is sent.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
-const {app} = require('electron');
+const {app, dialog} = require('electron');
 
 const output = process.env.ONE_AGENT_UI_EVIDENCE || path.join(__dirname, 'smoke-output');
+const backend = process.env.ONE_AGENT_WORKBENCH_URL || 'http://127.0.0.1:8000';
 const timeout = 15000;
+
+// 原生的目录选择框与保存框会弹出系统对话框并卡住自动化。
+// 这里在**验收脚本里**把它们换掉：产品代码的对话框路径一行没改，
+// 只是验收时由脚本代替人给出"选中的文件"和"保存位置"。
+const scratch = fsSync.mkdtempSync(path.join(os.tmpdir(), 'one-agent-ui-smoke-'));
+const uploadSample = path.join(scratch, '界面验收资料.csv');
+fsSync.writeFileSync(uploadSample, `项目,金额,说明\nA,10,本轮界面验收上传 ${Date.now()}\n`, 'utf8');
+const savedCopies = path.join(scratch, 'saved');
+fsSync.mkdirSync(savedCopies, {recursive: true});
+dialog.showOpenDialog = async (...args) => {
+  const options = args[args.length - 1] || {};
+  const properties = options.properties || [];
+  if (properties.includes('openFile')) return {canceled: false, filePaths: [uploadSample]};
+  return {canceled: false, filePaths: []};
+};
+dialog.showSaveDialog = async (...args) => {
+  const options = args[args.length - 1] || {};
+  const name = path.basename(String(options.defaultPath || '资料'));
+  return {canceled: false, filePath: path.join(savedCopies, `${Date.now()}-${name}`)};
+};
 
 async function waitFor(win, predicate, label) {
   const started = Date.now();
@@ -38,12 +61,59 @@ async function assertNoError(win, label) {
   if (message) throw new Error(`UI error after ${label}: ${message}`);
 }
 
+// 关键内容常在长页面下方：抓图前把"要证明的那句话"滚进窗口，
+// 否则截图只拍到页首，等于没有证据；不给锚点时回到页首。
+// 滚完还要确认这句话真的落在可见区域内。
+async function reveal(win, anchor) {
+  const script = anchor
+    ? `(() => {
+        const box = document.querySelector('.content');
+        const nodes = [...document.querySelectorAll('.content *')]
+          .filter(el => el.children.length === 0 && el.textContent.includes(${JSON.stringify(anchor)}));
+        if (!nodes.length) return 'no-match';
+        const target = nodes[nodes.length - 1];
+        target.scrollIntoView({block: 'center'});
+        const boxRect = box.getBoundingClientRect();
+        let rect = target.getBoundingClientRect();
+        if (rect.top < boxRect.top || rect.bottom > boxRect.bottom) {
+          // 容器自己再滚一次：scrollIntoView 偶尔停在够不着的位置。
+          const delta = rect.top - boxRect.top - (box.clientHeight - rect.height) / 2;
+          box.scrollTop = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, box.scrollTop + delta));
+          rect = target.getBoundingClientRect();
+        }
+        return (rect.top >= boxRect.top - 1 && rect.bottom <= boxRect.bottom + 1)
+          ? 'ok'
+          : 'offscreen top=' + Math.round(rect.top) + ' bottom=' + Math.round(rect.bottom)
+            + ' box=' + Math.round(boxRect.top) + '-' + Math.round(boxRect.bottom)
+            + ' scroll=' + Math.round(box.scrollTop) + '/' + Math.round(box.scrollHeight)
+            + ' matches=' + nodes.length;
+      })()`
+    : `(() => { const box = document.querySelector('.content'); if (box) box.scrollTop = 0; return 'ok'; })()`;
+  const result = await win.webContents.executeJavaScript(script, true);
+  if (result !== 'ok') throw new Error(`anchor not visible on screen: ${anchor} (${result})`);
+}
+
 // 抓当前屏并存证：返回该帧的内容指纹，供末尾断言"各屏互不相同"。
-async function capture(win, name, shots) {
-  await settle(win);
-  const image = await win.capturePage();
-  const png = image.toPNG();
-  const digest = require('node:crypto').createHash('sha256').update(png).digest('hex');
+// 合成器在窗口没有焦点时会迟迟不出新帧，曾经抓到"上一屏"的假证据。
+// 所以这里：强制整窗重绘 → 连抓两次，字节相同才算稳定 → 并且必须不同于上一屏，
+// 一直做不到就失败（宁可报错，也不留一张拍错的图）。
+async function capture(win, name, shots, anchor = '') {
+  await reveal(win, anchor);
+  const previous = shots.length ? shots[shots.length - 1].digest : null;
+  const digestOf = bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+  let png = null;
+  let digest = null;
+  let settled = false;
+  for (let attempt = 0; attempt < 15 && !settled; attempt += 1) {
+    await settle(win);
+    win.webContents.invalidate();
+    await new Promise(resolve => setTimeout(resolve, 300));
+    png = (await win.capturePage()).toPNG();
+    const current = digestOf(png);
+    settled = current === digest && current !== previous;
+    digest = current;
+  }
+  if (!settled) throw new Error(`screen never settled into a fresh frame: ${name}`);
   shots.push({name, digest});
   await fs.writeFile(path.join(output, `${name}.png`), png);
   return digest;
@@ -66,6 +136,39 @@ function rowAction(win, rowText, buttonText) {
   })()`);
 }
 
+// 点按钮：按可见文字找（同名按钮只有一个时才用）。
+function click(win, label) {
+  return win.webContents.executeJavaScript(
+    `[...document.querySelectorAll('button')].find(b => b.textContent === '${label}').click()`, true);
+}
+
+// 填一个带标签的输入框：按标签文字定位行，再写值。
+function fill(win, label, value) {
+  return win.webContents.executeJavaScript(`(() => {
+    const row = [...document.querySelectorAll('label.formrow')].find(x => x.querySelector('span')?.textContent === '${label}');
+    if (!row) throw new Error('field not found: ${label}');
+    row.querySelector('input,textarea').value = ${JSON.stringify(value)};
+  })()`);
+}
+
+// 用个人令牌登录（界面上真的填表单、真的点"验证并进入"）。
+async function login(win, tenant, token) {
+  await win.webContents.executeJavaScript(`(() => {
+    const fields = document.querySelectorAll('input.field');
+    fields[0].value = ${JSON.stringify(tenant)}; fields[1].value = ${JSON.stringify(token)};
+    [...document.querySelectorAll('button')].find(button => button.textContent === '验证并进入').click();
+  })()`);
+}
+
+// 切回身份页（清空旧数据），不重新登录。
+async function switchIdentity(win) {
+  await nav(win, '身份');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '身份与连接'", 'identity page');
+  await click(win, '切换身份');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '身份与连接'"
+    + " && document.querySelector('input.field')", 'identity form');
+}
+
 async function run(win) {
   await fs.mkdir(output, {recursive: true});
   const shots = [];
@@ -79,18 +182,14 @@ async function run(win) {
   await assertNoError(win, 'identity page');
   await capture(win, '01-identity', shots);
 
-  await win.webContents.executeJavaScript(`(() => {
-    const fields = document.querySelectorAll('input.field');
-    fields[0].value = 'smoke'; fields[1].value = 'one-agent-ui-smoke-only';
-    [...document.querySelectorAll('button')].find(button => button.textContent === '验证并进入').click();
-  })()`);
+  await login(win, 'smoke', 'one-agent-ui-smoke-only');
   await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'project list');
   console.log('STEP project list');
   await assertNoError(win, 'project list');
   assert.match(await win.webContents.executeJavaScript("document.body.textContent"), /smoke-user/);
   await capture(win, '02-projects', shots);
 
-  await win.webContents.executeJavaScript("[...document.querySelectorAll('button')].find(b => b.textContent === '新建项目').click()");
+  await click(win, '新建项目');
   await waitFor(win, "document.querySelector('h1')?.textContent === '新建项目与目录'", 'project setup');
   console.log('STEP project setup');
   await assertNoError(win, 'project setup');
@@ -104,6 +203,15 @@ async function run(win) {
   assert.match(await win.webContents.executeJavaScript("document.body.textContent"), /无目录项目/);
   await capture(win, '03-project-home', shots);
 
+  // -- 没绑目录的项目：文件能力在界面上写明关闭（服务端也会拒）--------------------
+  await nav(win, '项目文件');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '项目文件'"
+    + " && document.body.textContent.includes('文件读取、写入和命令均关闭')", 'files closed');
+  console.log('STEP files closed');
+  await assertNoError(win, 'files closed');
+  await capture(win, '04-files-closed', shots);
+
+  // -- 对话：同一项目的两条会话各自独立 -----------------------------------------
   await nav(win, '对话');
   await waitFor(win, "document.querySelector('h1')?.textContent === '对话'", 'chat');
   console.log('STEP chat');
@@ -115,9 +223,25 @@ async function run(win) {
   await waitFor(win, "document.body.textContent.includes('界面验收会话') && document.querySelector('textarea')", 'conversation');
   console.log('STEP conversation');
   await assertNoError(win, 'conversation');
-  await capture(win, '04-chat', shots);
+  await capture(win, '05-chat', shots);
 
-  await win.webContents.executeJavaScript("[...document.querySelectorAll('button')].find(b => b.textContent === '核对任务草案').click()");
+  await win.webContents.executeJavaScript(`(() => {
+    window.prompt = () => '界面验收会话二';
+    [...document.querySelectorAll('button')].find(b => b.textContent === '新建会话').click();
+  })()`);
+  await waitFor(win, "document.body.textContent.includes('界面验收会话二')", 'second conversation');
+  console.log('STEP second conversation');
+  await assertNoError(win, 'second conversation');
+  // 回到第一条会话：正文标题跟着选中的那条换（不串台）。
+  await win.webContents.executeJavaScript(`(() => {
+    [...document.querySelectorAll('.listbtn')].find(b => b.textContent === '界面验收会话').click();
+  })()`);
+  await waitFor(win, "[...document.querySelectorAll('h2')].some(h => h.textContent === '界面验收会话')", 'first conversation selected');
+  console.log('STEP first conversation selected');
+  await assertNoError(win, 'first conversation selected');
+  await capture(win, '06-second-conversation', shots);
+
+  await click(win, '核对任务草案');
   await waitFor(win, "document.querySelector('h1')?.textContent === '任务草案确认'", 'task draft');
   console.log('STEP task draft');
   await assertNoError(win, 'task draft');
@@ -130,14 +254,14 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收任务' && document.body.textContent.includes('任务已建立')", 'created task');
   console.log('STEP created task');
   await assertNoError(win, 'created task');
-  await capture(win, '05-task-detail', shots);
+  await capture(win, '07-task-detail', shots);
 
   // -- 任务修订：新要求形成新版本，旧运行不会自动继续 ----------------------------
-  await win.webContents.executeJavaScript("[...document.querySelectorAll('button')].find(b => b.textContent === '修订任务要求').click()");
+  await click(win, '修订任务要求');
   await waitFor(win, "document.querySelector('h1')?.textContent === '修订任务要求'", 'task revise');
   console.log('STEP task revise');
   await assertNoError(win, 'task revise');
-  await capture(win, '06-task-revise', shots);
+  await capture(win, '08-task-revise', shots);
   await win.webContents.executeJavaScript(`(() => {
     const field = (name) => { const row = [...document.querySelectorAll('label.formrow')].find(x => x.querySelector('span')?.textContent === name); return row.querySelector('textarea,input'); };
     field('目标').value = '得到可核对的清单，并且留下一条新要求';
@@ -147,7 +271,7 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '修订任务要求' && document.body.textContent.includes('当前任务版本：2')", 'task revised');
   console.log('STEP task revised');
   await assertNoError(win, 'task revised');
-  await capture(win, '07-task-revised', shots);
+  await capture(win, '09-task-revised', shots);
   // 回到任务详情：确认后台真的存了新版本（版本号 + 新目标）。
   await nav(win, '我的任务');
   await waitFor(win, "document.querySelector('h1')?.textContent === '我的任务' && document.body.textContent.includes('界面验收任务')", 'tasks after revise');
@@ -157,7 +281,14 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收任务' && document.body.textContent.includes('版本 2') && document.body.textContent.includes('并且留下一条新要求')", 'revised task detail');
   console.log('STEP revised task detail');
   await assertNoError(win, 'revised task detail');
-  await capture(win, '08-task-revised-detail', shots);
+  await capture(win, '10-task-revised-detail', shots);
+
+  // -- 客户提出推进请求：只是提出请求，事情仍等人放行 ----------------------------
+  await click(win, '提出启动请求');
+  await waitFor(win, "document.body.textContent.includes('已请求推进，等有权的人放行')", 'start requested');
+  console.log('STEP start requested');
+  await assertNoError(win, 'start requested');
+  await capture(win, '11-start-requested', shots, '已请求推进，等有权的人放行');
 
   // -- 项目文件：预览 → 提出修改 → 差异核对 → 写入 → 再预览确认真的改了 ----------
   await nav(win, '项目');
@@ -176,8 +307,8 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '文件预览' && document.body.textContent.includes('原始内容')", 'file preview');
   console.log('STEP file preview');
   await assertNoError(win, 'file preview');
-  await capture(win, '09-file-preview', shots);
-  await win.webContents.executeJavaScript("[...document.querySelectorAll('button')].find(b => b.textContent === '提出修改').click()");
+  await capture(win, '12-file-preview', shots);
+  await click(win, '提出修改');
   await waitFor(win, "document.querySelector('h1')?.textContent === '修改项目文件'", 'file edit');
   console.log('STEP file edit');
   await assertNoError(win, 'file edit');
@@ -190,12 +321,12 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '写入核对' && document.body.textContent.includes('新增一行')", 'write review');
   console.log('STEP write review');
   await assertNoError(win, 'write review');
-  await capture(win, '10-write-review', shots);
-  await win.webContents.executeJavaScript("[...document.querySelectorAll('button')].find(b => b.textContent === '确认本次写入').click()");
+  await capture(win, '13-write-review', shots);
+  await click(win, '确认本次写入');
   await waitFor(win, "document.querySelector('h1')?.textContent === '本次写入回执' && document.body.textContent.includes('applied')", 'write receipt');
   console.log('STEP write receipt');
   await assertNoError(win, 'write receipt');
-  await capture(win, '11-write-receipt', shots);
+  await capture(win, '14-write-receipt', shots);
   // 再读一次：后台读到新内容，才说明真的写进去了（不是只画了个回执）。
   await nav(win, '项目文件');
   await waitFor(win, "document.querySelector('h1')?.textContent === '项目文件' && document.body.textContent.includes('清单.txt')", 'project files again');
@@ -205,54 +336,91 @@ async function run(win) {
   await waitFor(win, "document.body.textContent.includes('新增一行：验收通过')", 'file content changed');
   console.log('STEP file content changed');
   await assertNoError(win, 'file content changed');
-  await capture(win, '12-file-updated', shots);
+  await capture(win, '15-file-updated', shots);
 
   // -- 资料：详情 → 撤回 → 回执（原文删除、回执保留）--------------------------------
   await nav(win, '资料');
   await waitFor(win, "document.querySelector('h1')?.textContent === '资料' && document.body.textContent.includes('客户材料.csv')", 'materials list');
   console.log('STEP materials list');
   await assertNoError(win, 'materials list');
-  await capture(win, '13-materials', shots);
+  await capture(win, '16-materials', shots);
   await rowAction(win, '客户材料.csv', '详情');
   await waitFor(win, "document.querySelector('h1')?.textContent === '客户材料.csv' && document.body.textContent.includes('客户法务')", 'material detail');
   console.log('STEP material detail');
   await assertNoError(win, 'material detail');
-  await capture(win, '14-material-detail', shots);
-  await win.webContents.executeJavaScript("[...document.querySelectorAll('button')].find(b => b.textContent === '撤回并删除附件').click()");
+  await capture(win, '17-material-detail', shots);
+  await click(win, '撤回并删除附件');
   await waitFor(win, "document.querySelector('h1')?.textContent === '撤回确认'", 'revoke confirm');
   console.log('STEP revoke confirm');
   await assertNoError(win, 'revoke confirm');
-  await win.webContents.executeJavaScript(`(() => {
-    const row = [...document.querySelectorAll('label.formrow')].find(x => x.querySelector('span')?.textContent === '撤回原因');
-    row.querySelector('input').value = '客户撤回同意';
-    [...document.querySelectorAll('button')].find(b => b.textContent === '确认撤回').click();
-  })()`);
+  await fill(win, '撤回原因', '客户撤回同意');
+  await click(win, '确认撤回');
   await waitFor(win, "document.querySelector('h1')?.textContent === '客户材料.csv' && document.body.textContent.includes('撤回回执') && document.body.textContent.includes('附件删除 1')", 'revoke receipt');
   console.log('STEP revoke receipt');
   await assertNoError(win, 'revoke receipt');
-  await capture(win, '15-revoke-receipt', shots);
+  await capture(win, '18-revoke-receipt', shots);
+
+  // -- 上传：选本机文件 → 同意凭据 → 上传 → 详情 → 调取原文 → 撤回并留回执 --------
+  await nav(win, '资料');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '资料'", 'materials page for upload');
+  await click(win, '上传资料');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '上传资料'", 'upload page');
+  console.log('STEP upload page');
+  await assertNoError(win, 'upload page');
+  await click(win, '选择本机文件');
+  await waitFor(win, "document.body.textContent.includes('界面验收资料.csv')", 'upload file chosen');
+  console.log('STEP upload file chosen');
+  await assertNoError(win, 'upload file chosen');
+  await fill(win, '同意人', '客户法务');
+  await fill(win, '同意依据', '客户书面同意邮件');
+  await fill(win, '使用范围', '本轮复核');
+  await click(win, '上传并记录同意');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '资料' && document.body.textContent.includes('界面验收资料.csv')", 'uploaded');
+  console.log('STEP uploaded');
+  await assertNoError(win, 'uploaded');
+  await capture(win, '19-upload-done', shots);
+  await rowAction(win, '界面验收资料.csv', '详情');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收资料.csv' && document.body.textContent.includes('客户书面同意邮件') && document.body.textContent.includes('本轮复核')", 'upload detail');
+  console.log('STEP upload detail');
+  await assertNoError(win, 'upload detail');
+  await capture(win, '20-upload-detail', shots);
+  await click(win, '调取原文到本机');
+  await waitFor(win, "document.body.textContent.includes('原文已保存为')", 'upload downloaded');
+  console.log('STEP upload downloaded');
+  await assertNoError(win, 'upload downloaded');
+  await capture(win, '21-upload-downloaded', shots, '原文已保存为');
+  await click(win, '撤回并删除附件');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '撤回确认'", 'upload revoke confirm');
+  console.log('STEP upload revoke confirm');
+  await assertNoError(win, 'upload revoke confirm');
+  await fill(win, '撤回原因', '客户撤回上传');
+  await click(win, '确认撤回');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收资料.csv' && document.body.textContent.includes('撤回回执') && document.body.textContent.includes('附件删除 1')", 'upload revoke receipt');
+  console.log('STEP upload revoke receipt');
+  await assertNoError(win, 'upload revoke receipt');
+  await capture(win, '22-upload-revoked', shots, '撤回回执');
 
   // -- 待决定：等待人工决定的运行（不是空态，是真的有一条在等）------------------
   await nav(win, '待我决定');
   await waitFor(win, "document.querySelector('h1')?.textContent === '待我决定' && document.body.textContent.includes('等待决定任务')", 'decisions list');
   console.log('STEP decisions list');
   await assertNoError(win, 'decisions list');
-  await capture(win, '16-decisions', shots);
+  await capture(win, '23-decisions', shots);
   await rowAction(win, '等待决定任务', '查看依据');
   await waitFor(win, "document.querySelector('h1')?.textContent === '决定详情' && document.body.textContent.includes('待回答的问题')", 'decision detail');
   console.log('STEP decision detail');
   await assertNoError(win, 'decision detail');
-  await capture(win, '17-decision-detail', shots);
-  await win.webContents.executeJavaScript("[...document.querySelectorAll('button')].find(b => b.textContent === '停止此运行后续派发').click()");
+  await capture(win, '24-decision-detail', shots);
+  await click(win, '停止此运行后续派发');
   await waitFor(win, "document.querySelector('h1')?.textContent === '停止运行确认' && document.body.textContent.includes('影响范围')", 'stop confirm');
   console.log('STEP stop confirm');
   await assertNoError(win, 'stop confirm');
-  await capture(win, '18-stop-confirm', shots);
-  await win.webContents.executeJavaScript("[...document.querySelectorAll('button')].find(b => b.textContent === '确认请求停止').click()");
+  await capture(win, '25-stop-confirm', shots);
+  await click(win, '确认请求停止');
   await waitFor(win, "document.querySelector('h1')?.textContent === '待我决定' && document.body.textContent.includes('当前范围没有等待决定的运行')", 'decisions after stop');
   console.log('STEP decisions after stop');
   await assertNoError(win, 'decisions after stop');
-  await capture(win, '19-decisions-after-stop', shots);
+  await capture(win, '26-decisions-after-stop', shots);
 
   // -- 交付：核对 → 接受 → 留下人的接受记录 ---------------------------------------
   await nav(win, '我的任务');
@@ -267,41 +435,40 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '交付与检查' && document.body.textContent.includes('criterion-1')", 'deliveries');
   console.log('STEP deliveries');
   await assertNoError(win, 'deliveries');
-  await capture(win, '20-deliveries', shots);
-  await win.webContents.executeJavaScript("[...document.querySelectorAll('button')].find(b => b.textContent === '核对并验收').click()");
+  await capture(win, '27-deliveries', shots);
+  await click(win, '核对并验收');
   await waitFor(win, "document.querySelector('h1')?.textContent === '交付验收' && document.body.textContent.includes('实际产物')", 'delivery review');
   console.log('STEP delivery review');
   await assertNoError(win, 'delivery review');
-  await capture(win, '21-delivery-review', shots);
-  await win.webContents.executeJavaScript(`(() => {
-    const row = [...document.querySelectorAll('label.formrow')].find(x => x.querySelector('span')?.textContent === '限制或理由');
-    row.querySelector('input').value = '本轮验收通过';
-    [...document.querySelectorAll('button')].find(b => b.textContent === '接受交付').click();
-  })()`);
-  await waitFor(win, "document.querySelector('h1')?.textContent === '交付验收' && document.body.textContent.includes('人的接受')", 'delivery accepted');
+  await capture(win, '28-delivery-review', shots);
+  await fill(win, '限制或理由', '本轮验收通过');
+  await click(win, '接受交付');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '交付验收'"
+    + " && [...document.querySelectorAll('.panel')].some(p => p.querySelector('h2')?.textContent === '人的接受'"
+    + " && p.textContent.includes('accepted'))", 'delivery accepted');
   console.log('STEP delivery accepted');
   await assertNoError(win, 'delivery accepted');
-  await capture(win, '22-delivery-accepted', shots);
+  await capture(win, '29-delivery-accepted', shots, '本轮验收通过');
 
   // -- 知识：候选可见、详情可读；客户身份没有批准发布的权限（按钮不出现）-----------
   await nav(win, '知识');
   await waitFor(win, "document.querySelector('h1')?.textContent === '知识与经验' && document.body.textContent.includes('验收任务先看差异再写回')", 'knowledge list');
   console.log('STEP knowledge list');
   await assertNoError(win, 'knowledge list');
-  await capture(win, '23-knowledge', shots);
+  await capture(win, '30-knowledge', shots);
   await rowAction(win, '验收任务先看差异再写回', '详情');
   await waitFor(win, "document.querySelector('h1')?.textContent === '验收任务先看差异再写回' && document.body.textContent.includes('先核对差异再写回')", 'knowledge detail');
   console.log('STEP knowledge detail');
   await assertNoError(win, 'knowledge detail');
   assert.doesNotMatch(await win.webContents.executeJavaScript("document.body.textContent"), /批准发布|撤回经验/);
-  await capture(win, '24-knowledge-detail', shots);
+  await capture(win, '31-knowledge-detail', shots);
 
   // -- 隔离：换一个项目，看不到上一个项目的任务 -----------------------------------
   await nav(win, '项目');
   await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'project list before switch');
   console.log('STEP project list before switch');
   await assertNoError(win, 'project list before switch');
-  await win.webContents.executeJavaScript("[...document.querySelectorAll('button')].find(b => b.textContent === '新建项目').click()");
+  await click(win, '新建项目');
   await waitFor(win, "document.querySelector('h1')?.textContent === '新建项目与目录'", 'second project setup');
   console.log('STEP second project setup');
   await assertNoError(win, 'second project setup');
@@ -317,32 +484,112 @@ async function run(win) {
   console.log('STEP isolated task list');
   await assertNoError(win, 'isolated task list');
   assert.doesNotMatch(await win.webContents.executeJavaScript("document.body.textContent"), /交付验收任务/);
-  await capture(win, '25-isolated-project', shots);
+  await capture(win, '32-isolated-project', shots);
+  // 换项目后会话也不混用：这里看不到上一个项目的会话。
+  await nav(win, '对话');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '对话'", 'isolated chat');
+  console.log('STEP isolated chat');
+  await assertNoError(win, 'isolated chat');
+  assert.doesNotMatch(await win.webContents.executeJavaScript("document.body.textContent"), /界面验收会话/);
+  await capture(win, '33-isolated-chat', shots);
 
-  await nav(win, '身份');
-  await waitFor(win, "document.querySelector('h1')?.textContent === '身份与连接'", 'identity switch');
+  // -- 换身份：清空旧数据，再用一个带"人批准"权限的身份继续 ----------------------
+  await switchIdentity(win);
   console.log('STEP identity switch');
   await assertNoError(win, 'identity switch');
-  await win.webContents.executeJavaScript("[...document.querySelectorAll('button')].find(b => b.textContent === '切换身份').click()");
-  await waitFor(win, "document.querySelector('h1')?.textContent === '身份与连接' && !document.body.textContent.includes('界面验收任务')", 'cleared identity');
-  console.log('STEP cleared identity');
-  await assertNoError(win, 'cleared identity');
-  await capture(win, '26-switched-identity', shots);
+  await capture(win, '34-switched-identity', shots);
 
-  // -- 人批准留档：发布与撤回都要人批准并留档（换一个带批准权限的身份）--------------
-  // 客户侧身份驱动不了发布与撤回（服务端直接拒），所以这段用一个带"人批准"权限的
-  // 本地身份来跑，验证"批准人／批准时间／依据"真的落到记录里并显示出来。
-  // 放在最后：带批准权限的身份能看到租户内全部东西，不能用它做跨项目隔离那��验证。
-  await win.webContents.executeJavaScript(`(() => {
-    const fields = document.querySelectorAll('input.field');
-    fields[0].value = 'smoke'; fields[1].value = 'one-agent-ui-smoke-approver';
-    [...document.querySelectorAll('button')].find(button => button.textContent === '验证并进入').click();
-  })()`);
+  await login(win, 'smoke', 'one-agent-ui-smoke-approver');
   await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'approver projects');
   console.log('STEP approver projects');
   await assertNoError(win, 'approver projects');
   assert.match(await win.webContents.executeJavaScript("document.body.textContent"), /smoke-admin/);
-  await capture(win, '27-approver-projects', shots);
+  await capture(win, '35-approver-projects', shots);
+
+  // -- 放行客户提出的推进请求：留档记着谁、何时、依据 ----------------------------
+  await nav(win, '我的任务');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '我的任务' && document.body.textContent.includes('界面验收任务')", 'approver tasks');
+  console.log('STEP approver tasks');
+  await assertNoError(win, 'approver tasks');
+  await rowAction(win, '界面验收任务', '详情');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收任务' && document.body.textContent.includes('推进状态')", 'approver task detail');
+  console.log('STEP approver task detail');
+  await assertNoError(win, 'approver task detail');
+  await waitFor(win, "document.body.textContent.includes('已请求推进，等有权的人放行')", 'approver sees waiting request');
+  console.log('STEP approver sees waiting request');
+  await fill(win, '放行依据', '范围已确认，人已放行');
+  await click(win, '放行这次推进');
+  await waitFor(win, "document.body.textContent.includes('放行留档') && document.body.textContent.includes('smoke-admin')", 'released and filed');
+  console.log('STEP released and filed');
+  await assertNoError(win, 'released and filed');
+  await capture(win, '36-approver-release', shots, '放行留档');
+
+  // -- 给出结论：结论落档（署名放行人），但不恢复旧运行 ---------------------------
+  await nav(win, '待我决定');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '待我决定' && document.body.textContent.includes('结论验证任务')", 'approver decisions');
+  console.log('STEP approver decisions');
+  await assertNoError(win, 'approver decisions');
+  await rowAction(win, '结论验证任务', '查看依据');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '决定详情' && document.body.textContent.includes('给出结论')", 'approver decision detail');
+  console.log('STEP approver decision detail');
+  await assertNoError(win, 'approver decision detail');
+  await fill(win, '结论', '按新价目核对');
+  await fill(win, '依据', '客户书面确认');
+  await click(win, '记录结论');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '结论验证任务' && document.body.textContent.includes('已有人给出结论')", 'decision filed');
+  console.log('STEP decision filed');
+  await assertNoError(win, 'decision filed');
+  await capture(win, '37-approver-decision', shots, '已有人给出结论');
+
+  // -- 按新要求重做：**由客户提出**，只是提出请求；任务版本仍是 1 ----------------
+  await switchIdentity(win);
+  await login(win, 'smoke', 'one-agent-ui-smoke-only');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'customer back');
+  console.log('STEP customer back');
+  await assertNoError(win, 'customer back');
+  await nav(win, '我的任务');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '我的任务' && document.body.textContent.includes('结论验证任务')", 'customer tasks');
+  console.log('STEP customer tasks');
+  await assertNoError(win, 'customer tasks');
+  await rowAction(win, '结论验证任务', '详情');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '结论验证任务' && document.body.textContent.includes('已有人给出结论')", 'customer task detail');
+  console.log('STEP customer task detail');
+  await assertNoError(win, 'customer task detail');
+  await click(win, '按新要求重做');
+  await waitFor(win, "document.body.textContent.includes('按新要求重做的请求') && document.body.textContent.includes('已请求推进，等有权的人放行')", 'redo requested');
+  console.log('STEP redo requested');
+  await assertNoError(win, 'redo requested');
+  assert.match(await win.webContents.executeJavaScript("document.body.textContent"), /版本 1/);
+  // 页首：提出重做请求之后，任务版本仍然是 1（请求本身不产生新版本）。
+  await capture(win, '38-redo-requested-version', shots);
+  // 面板：请求已经提出，等有权的人放行。
+  await capture(win, '39-redo-requested', shots, '按新要求重做的请求');
+
+  // -- 再放行：这才产生新版本（新要求里带上了人的结论）--------------------------
+  await switchIdentity(win);
+  await login(win, 'smoke', 'one-agent-ui-smoke-approver');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'approver back');
+  console.log('STEP approver back');
+  await assertNoError(win, 'approver back');
+  await nav(win, '我的任务');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '我的任务' && document.body.textContent.includes('结论验证任务')", 'approver tasks again');
+  console.log('STEP approver tasks again');
+  await assertNoError(win, 'approver tasks again');
+  await rowAction(win, '结论验证任务', '详情');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '结论验证任务' && document.body.textContent.includes('按新要求重做的请求')", 'approver redo detail');
+  console.log('STEP approver redo detail');
+  await assertNoError(win, 'approver redo detail');
+  await fill(win, '放行依据', '按人的结论重做');
+  await click(win, '放行这次推进');
+  await waitFor(win, "document.body.textContent.includes('放行留档') && document.body.textContent.includes('版本 2')", 'redo released');
+  console.log('STEP redo released');
+  await assertNoError(win, 'redo released');
+  // 页首：放行之后才产生版本 2，新要求里带上了人的结论。
+  await capture(win, '40-redo-released-version', shots);
+  // 面板：这次放行留了档（谁、何时、依据）。
+  await capture(win, '41-approver-redo-released', shots, '放行留档');
+
+  // -- 人批准留档：发布与撤回都要人批准并留档 ------------------------------------
   await nav(win, '知识');
   await waitFor(win, "document.querySelector('h1')?.textContent === '知识与经验' && document.body.textContent.includes('验收任务先看差异再写回')", 'approver knowledge list');
   console.log('STEP approver knowledge list');
@@ -351,30 +598,44 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '验收任务先看差异再写回' && document.body.textContent.includes('批准发布')", 'approver knowledge detail');
   console.log('STEP approver knowledge detail');
   await assertNoError(win, 'approver knowledge detail');
-  await capture(win, '28-approver-publish-review', shots);
-  await win.webContents.executeJavaScript(`(() => {
-    const field = (name) => { const row = [...document.querySelectorAll('label.formrow')].find(x => x.querySelector('span')?.textContent === name); return row.querySelector('input'); };
-    field('批准依据').value = '本轮复核通过，人已确认';
-    field('发布/撤回原因').value = '在另一任务上验证通过，批准发布';
-    [...document.querySelectorAll('button')].find(b => b.textContent === '批准发布').click();
-  })()`);
+  await capture(win, '42-approver-publish-review', shots);
+  await fill(win, '批准依据', '本轮复核通过，人已确认');
+  await fill(win, '发布/撤回原因', '在另一任务上验证通过，批准发布');
+  await click(win, '批准发布');
   await waitFor(win, "document.body.textContent.includes('已发布') && document.body.textContent.includes('人批准留档') && document.body.textContent.includes('smoke-admin')", 'published with approval record');
   console.log('STEP published with approval record');
   await assertNoError(win, 'published with approval record');
-  await capture(win, '29-knowledge-published', shots);
-  await win.webContents.executeJavaScript(`(() => {
-    const field = (name) => { const row = [...document.querySelectorAll('label.formrow')].find(x => x.querySelector('span')?.textContent === name); return row.querySelector('input'); };
-    field('批准依据').value = '发现反例，人已确认';
-    field('发布/撤回原因').value = '反例已确认，撤回该条经验';
-    [...document.querySelectorAll('button')].find(b => b.textContent === '撤回经验').click();
-  })()`);
+  await capture(win, '43-knowledge-published', shots, '人批准留档');
+  await fill(win, '批准依据', '发现反例，人已确认');
+  await fill(win, '发布/撤回原因', '反例已确认，撤回该条经验');
+  await click(win, '撤回经验');
   await waitFor(win, "document.body.textContent.includes('已撤回') && document.body.textContent.includes('人批准留档')", 'revoked with approval record');
   console.log('STEP revoked with approval record');
   await assertNoError(win, 'revoked with approval record');
   assert.match(await win.webContents.executeJavaScript("document.body.textContent"), /不能再发布或撤回/);
-  await capture(win, '30-knowledge-revoked', shots);
+  await capture(win, '44-knowledge-revoked', shots, '人批准留档');
+
+  // -- 令牌失效：失效前还能正常看项目；失效后回到身份页且旧数据不在屏幕上 --------
+  await switchIdentity(win);
+  await login(win, 'smoke', 'one-agent-ui-smoke-expiring');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '项目' && document.body.textContent.includes('带目录项目')", 'expiring projects');
+  console.log('STEP expiring projects');
+  await assertNoError(win, 'expiring projects');
+  await capture(win, '45-expiring-projects', shots);
+  // 吊销这一个本地令牌（一次性后台的仅本机入口；与管理员吊销走同一条服务端事实）。
+  const revoked = await fetch(new URL('/_smoke/revoke-token', backend), {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({env: 'ONE_AGENT_SMOKE_EXPIRING_TOKEN'}),
+  });
+  assert.equal(revoked.status, 200, await revoked.text());
+  await nav(win, '我的任务');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '身份与连接' && document.body.textContent.includes('身份已失效')", 'token expired');
+  console.log('STEP token expired');
+  assert.doesNotMatch(await win.webContents.executeJavaScript("document.body.textContent"), /带目录项目|界面验收任务/);
+  await capture(win, '46-token-expired', shots);
+
   // 相邻两屏必须互不相同：抓到旧帧时会出现连续两张相同。
-  // （首屏与末屏都是"身份与连接"页，本来就相同，不参与比较。）
   for (let index = 1; index < shots.length; index += 1) {
     assert.notEqual(shots[index].digest, shots[index - 1].digest,
       `consecutive screens look identical: ${shots[index - 1].name} / ${shots[index].name}`);
@@ -394,7 +655,7 @@ app.on('browser-window-created', (_event, win) => {
       console.error('Electron UI smoke timed out');
       process.exitCode = 1;
       app.quit();
-    }, 180000);
+    }, 600000);
     run(win).then(() => { clearTimeout(guard); app.quit(); },
       error => { clearTimeout(guard); console.error(error); process.exitCode = 1; app.quit(); });
   });

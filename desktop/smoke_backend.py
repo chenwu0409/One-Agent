@@ -1,18 +1,22 @@
 """Disposable loopback backend for Electron UI smoke checks; no model calls."""
 from __future__ import annotations
 
+import dataclasses
 import os
 import sys
 import tempfile
 from pathlib import Path
 
 import uvicorn
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse
+from starlette.routing import Mount, Route
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from apcore import contract, tenancy  # noqa: E402
+from apcore import contract, preauth, tenancy  # noqa: E402
 from apcore.api import app  # noqa: E402
-from apcore.tenancy import Tenant, TokenSpec  # noqa: E402
+from apcore.tenancy import DefaultAuthorization, Tenant, TokenSpec  # noqa: E402
 
 
 def seed_files(home: Path) -> Path:
@@ -141,6 +145,35 @@ def seed_candidate(identity, task_id: str, run_id: str,
             validation_task_id=validation_task_id, validation_run_id=validation_run_id)
 
 
+def seed_decision_task(identity) -> str:
+    """备好一条**不挂项目**的等待决定任务。
+
+    客户侧"待我决定"清单按当前项目过滤，这条任务因此不会混进客户那条
+    "停止后回到空态"的证据；它专供带"人批准"权限的身份走
+    "给出结论 → 按新要求重做 → 放行"这条链。
+    """
+    from apcore.tasks import service as tasks
+    from apcore.tasks.api_models import CreateRunRequest, CreateTaskRequest
+    from apcore.tasks.models import RevisionSpec, RunProblem, RunStatus
+
+    spec = RevisionSpec(request_text="请确认按哪个价目核对", objective="等有权的人给一个结论",
+                        criteria=("结论已给出",), constraints=())
+    task = tasks.create_task(
+        CreateTaskRequest(client_request_id="seed-task-conclusion", title="结论验证任务",
+                          spec=spec, project_id=None),
+        identity)
+    run = tasks.create_run(
+        task.task_id,
+        CreateRunRequest(client_request_id="seed-run-conclusion",
+                         revision_id=task.current_revision_id),
+        identity)
+    with tasks._store(identity, contract.SCOPE_RUN) as store:
+        lease = store.claim_run(run.run_id, "smoke-fixture", 120)
+        store.block_run(lease, RunStatus.WAITING_DECISION,
+                        RunProblem(code="business_decision_required"))
+    return task.task_id
+
+
 def seed(home: Path, scopes: tuple[str, ...]) -> None:
     """备好可见数据：一个绑了目录的项目、一份已登记资料、两条任务事实、一条经验候选。
 
@@ -158,6 +191,32 @@ def seed(home: Path, scopes: tuple[str, ...]) -> None:
         seed_upload(identity)
         task_id, run_id, check_task_id, check_run_id = seed_task_facts(identity, project.id)
         seed_candidate(identity, task_id, run_id, check_task_id, check_run_id)
+        seed_decision_task(identity)
+
+
+def build_control_app(tokens: tuple[TokenSpec, ...], revoked: set[str]) -> Starlette:
+    """给一次性后台加一个**仅本机**的吊销入口：把某个令牌从租户里摘掉。
+
+    这不是产品接口，只是让界面验收能在运行中真实地让一个令牌失效
+    （客户端随后必然收到 401），从而验证"令牌失效后界面清空旧数据"。
+    真正的产品路径是管理员吊销令牌；这里用同样的服务端事实（令牌匹配不上即 401）。
+    """
+    known = {token.env for token in tokens}
+
+    async def revoke_token(request):
+        body = await request.json()
+        env = str(body.get("env", ""))
+        if env not in known:
+            return JSONResponse({"error": "unknown token env"}, status_code=404)
+        revoked.add(env)
+        return JSONResponse({"revoked": env})
+
+    async def health(request):  # noqa: ARG001
+        return JSONResponse({"ok": True, "revoked": sorted(revoked)})
+
+    return Starlette(routes=[Route("/_smoke/revoke-token", revoke_token, methods=["POST"]),
+                             Route("/_smoke/health", health, methods=["GET"]),
+                             Mount("/", app=app)])
 
 
 def main() -> None:
@@ -165,19 +224,38 @@ def main() -> None:
     # 第二个本地身份：**带"人批准"权限**。知识发布与撤回按设计必须由人批准并留档，
     # 客户侧主体驱动不了（服务端直接拒），因此这条窗口证据要换一个身份来跑。
     os.environ["ONE_AGENT_SMOKE_APPROVER_TOKEN"] = "one-agent-ui-smoke-approver"
+    # 第三个本地身份：**会被吊销的那一个**。主体与 smoke-user 相同（因此看得到同样的数据），
+    # 但令牌一旦被摘掉，服务端就一定回 401——用来验证"令牌失效后界面清空旧数据"。
+    os.environ["ONE_AGENT_SMOKE_EXPIRING_TOKEN"] = "one-agent-ui-smoke-expiring"
+    revoked: set[str] = set()
     with tempfile.TemporaryDirectory(prefix="one-agent-workbench-smoke-") as temporary:
         home = Path(temporary)
         scopes = (contract.SCOPE_READ, contract.SCOPE_RUN)
         approver_scopes = tuple(contract.SCOPES)
-        tenant = Tenant(id="smoke", home=home / "tenant", scopes=scopes,
-                        tokens=(TokenSpec(env="ONE_AGENT_SMOKE_TOKEN", principal="smoke-user", scopes=scopes),
-                                TokenSpec(env="ONE_AGENT_SMOKE_APPROVER_TOKEN", principal="smoke-admin",
-                                          scopes=approver_scopes)),
-                        auth_required=True)
-        tenancy.load_tenants = lambda: {"smoke": tenant}
+        tokens = (TokenSpec(env="ONE_AGENT_SMOKE_TOKEN", principal="smoke-user", scopes=scopes),
+                  TokenSpec(env="ONE_AGENT_SMOKE_APPROVER_TOKEN", principal="smoke-admin",
+                            scopes=approver_scopes),
+                  TokenSpec(env="ONE_AGENT_SMOKE_EXPIRING_TOKEN", principal="smoke-user",
+                            scopes=scopes))
+        tenant = Tenant(id="smoke", home=home / "tenant", scopes=scopes, tokens=tokens,
+                        auth_required=True,
+                        default_authorization=DefaultAuthorization(
+                            preauth_id="PA-01", model_key="m27", dry=True))
+
+        def load_tenants() -> dict[str, Tenant]:
+            live = tuple(token for token in tokens if token.env not in revoked)
+            return {"smoke": dataclasses.replace(tenant, tokens=live)}
+
+        tenancy.load_tenants = load_tenants
         os.environ["AP_HOME"] = str(home / "ap")
+        # 租户默认执行授权：客户安全的"启动"入口只认这一份。
+        # 演练开关打开（dry=True）——放行后走离线演练计划，不发真实模型请求。
+        grant = preauth.register(scope=["model.*"], expires_at="2099-01-01",
+                                 source="一次性后台默认授权", max_calls=200,
+                                 granted_by="smoke-admin", tenant_id="smoke")
+        assert grant.id == "PA-01", grant.id
         seed(home, scopes)
-        uvicorn.run(app, host="127.0.0.1",
+        uvicorn.run(build_control_app(tokens, revoked), host="127.0.0.1",
                     port=int(os.environ.get("ONE_AGENT_SMOKE_PORT", "8765")), log_level="warning")
 
 

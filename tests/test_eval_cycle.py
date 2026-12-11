@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from apcore.eval import cycle as cycle_mod
@@ -15,6 +16,17 @@ from apcore.eval import cycle as cycle_mod
 
 def _policy(trigger: int = 10, days: int = 14) -> cycle_mod.CyclePolicy:
     return cycle_mod.CyclePolicy(trigger_new_samples=trigger, interval_days=days)
+
+
+def _ago(days: float) -> str:
+    """"上次跑过"的时间点。
+
+    这里用**相对现在**的时间，不用写死的日期：
+    写死的日期会随着日历往前走而慢慢变成"隔得太久"，把"还没到周期"的用例
+    变成永远失败——那不是业务变了，是测试自己过期了。
+    """
+    moment = datetime.now(timezone.utc) - timedelta(days=days)
+    return moment.isoformat(timespec="seconds")
 
 
 def test_阈值来自配置不写死() -> None:
@@ -65,7 +77,7 @@ def test_攒够够格真实样本就该跑() -> None:
 def test_没攒够就不该跑() -> None:
     # 已经跑过一轮：这时才轮到"攒够没有"说话
     state = cycle_mod.CycleState(
-        last_run_at="2026-11-27T00:00:00+00:00",
+        last_run_at=_ago(1),
         last_sample_count=11,
         last_real_count=9,
     )
@@ -76,7 +88,7 @@ def test_没攒够就不该跑() -> None:
 
 def test_刚跑完又没新攒就不该跑() -> None:
     state = cycle_mod.CycleState(
-        last_run_at="2026-11-27T00:00:00+00:00",
+        last_run_at=_ago(1),
         last_sample_count=11,
         last_real_count=10,
     )
@@ -86,7 +98,7 @@ def test_刚跑完又没新攒就不该跑() -> None:
 
 def test_又攒够一条就该再跑() -> None:
     state = cycle_mod.CycleState(
-        last_run_at="2026-11-27T00:00:00+00:00",
+        last_run_at=_ago(1),
         last_sample_count=11,
         last_real_count=10,
     )
@@ -97,7 +109,7 @@ def test_又攒够一条就该再跑() -> None:
 
 def test_隔太久没跑也该跑() -> None:
     state = cycle_mod.CycleState(
-        last_run_at="2026-01-01T00:00:00+00:00",
+        last_run_at=_ago(10),
         last_sample_count=11,
         last_real_count=10,
     )
