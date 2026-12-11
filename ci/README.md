@@ -28,12 +28,16 @@ python scripts/ci.py --list-stages
 
 命令行 `--mode` 优先于环境变量。
 
+托管侧还有一个仓库变量 `CI_RUNNER`（不设＝GitHub 官方机器，`self-hosted`＝
+仓库自己登记的机器），它决定的是"在哪台机器上跑"，跟上面的开关是两回事——
+详见[契约第 2.1 节](../docs/contracts/ci-pipeline.md)。
+
 ## 目录
 
 | 文件 | 是什么 |
 |---|---|
 | `config.py` | 开关的定义与解析 |
-| `runner.py` | 阶段执行、结论汇总、退出码 |
+| `runner.py` | 阶段执行、结论汇总、退出码、作业摘要 |
 | `stages/doc_registry.py` | 开发文档清单检查 |
 | `stages/secret_scan.py` | 密钥扫描（工作区 + 全部历史） |
 | `stages/privacy_scan.py` | 个人隐私扫描（工作区 + 全部历史） |
