@@ -22,10 +22,10 @@ jobs:
     #   self-hosted    自托管的运行器（仓库自己登记的机器，不消耗托管分钟数）
     # 不设这个变量就用 ubuntu-latest。切换只改这一个变量，不用动代码。
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       # 托管运行器口径：跑不了的阶段按失败算，"没跑"和"跑过"必须分得开。
-      CI_MODE: github
+      ONE_AGENT_CI_MODE: github
       PYTHONIOENCODING: utf-8
     steps:
       - name: 取代码
@@ -34,10 +34,28 @@ jobs:
           # 密钥与隐私扫描要扫全部历史，浅克隆只能看到最后一次提交。
           fetch-depth: 0
 
-      - name: 准备 Python
+      # 托管运行器：现场下载一份指定版本的 Python。
+      # 自托管运行器：机器上已经预装好环境，直接用，不下载——
+      # 自托管机器本来就该把环境准备好，跑一次装一次既慢又不稳。
+      - name: 准备 Python（托管运行器）
+        if: vars.CI_RUNNER != 'self-hosted'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: 准备 Python（自托管运行器）
+        if: vars.CI_RUNNER == 'self-hosted'
+        shell: cmd
+        env:
+          ONE_AGENT_PYTHON_HOME: ${{ vars.ONE_AGENT_PYTHON_HOME }}
+        run: |
+          if not exist "%ONE_AGENT_PYTHON_HOME%\Scripts\python.exe" (
+            echo ::error::自托管运行器上没有预装好的 Python 环境：%ONE_AGENT_PYTHON_HOME%
+            echo ::error::在机器上建好虚拟环境，并把仓库变量 ONE_AGENT_PYTHON_HOME 指向它。
+            exit /b 1
+          )
+          "%ONE_AGENT_PYTHON_HOME%\Scripts\python.exe" --version
+          echo %ONE_AGENT_PYTHON_HOME%\Scripts>>%GITHUB_PATH%
 
       - name: 装依赖
         run: |
