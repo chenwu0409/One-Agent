@@ -67,8 +67,11 @@ jobs:
         # -u：不缓冲输出。托管运行器把输出收进管道，不加它会长时间看不到进度。
         run: python -u scripts/ci.py --mode github --json-report ci-report.json
 
+      # 结论已经写进作业摘要（不受配额影响）。产物上传失败只说明账号的
+      # 存储配额用尽，那是配额问题不是门禁结论，所以不让它把作业判红。
       - name: 交结论
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: ci-report

@@ -121,6 +121,71 @@ def test_entrypoint_runs_under_gbk_stdout():
     assert "doc-registry" in proc.stdout
 
 
+def test_step_summary_written(tmp_path):
+    """结论写进作业摘要——这条通道不受账号存储配额影响。
+
+    产物（artifact）的存储额度用尽时上传会失败，那是配额问题；门禁结论
+    本身必须另有一条不受配额影响的通道，否则会出现"六项检查全过、
+    作业却红了"这种自相矛盾的局面。
+    """
+    sys.path.insert(0, str(ROOT))
+    from ci.config import CIConfig
+    from ci.runner import Runner
+
+    class _FakeStage:
+        name = "fake"
+        title = "假阶段"
+
+        def describe(self):
+            return self.title
+
+        def run(self, config):
+            from ci.runner import StageResult
+
+            return StageResult(name=self.name, status="pass", summary="过了")
+
+    summary = tmp_path / "summary.md"
+    env = dict(os.environ)
+    env["GITHUB_STEP_SUMMARY"] = str(summary)
+    old = os.environ.copy()
+    os.environ.clear()
+    os.environ.update(env)
+    try:
+        config = CIConfig(mode="github", repo_root=ROOT)
+        Runner(config, [_FakeStage()]).run()
+    finally:
+        os.environ.clear()
+        os.environ.update(old)
+
+    text = summary.read_text(encoding="utf-8")
+    assert "fake" in text
+    assert "过了" in text
+    assert "通过" in text
+
+
+def test_step_summary_absent_is_harmless(tmp_path, monkeypatch):
+    """本机跑没有这个环境变量，不能因此出错。"""
+    sys.path.insert(0, str(ROOT))
+    from ci.config import CIConfig
+    from ci.runner import Runner
+
+    class _FakeStage:
+        name = "fake"
+        title = "假阶段"
+
+        def describe(self):
+            return self.title
+
+        def run(self, config):
+            from ci.runner import StageResult
+
+            return StageResult(name=self.name, status="pass", summary="过了")
+
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    config = CIConfig(mode="local", repo_root=ROOT)
+    assert Runner(config, [_FakeStage()]).run() == 0
+
+
 def test_all_gate_stages_present():
     """门禁的六个阶段一个都不能少。"""
     sys.path.insert(0, str(ROOT))

@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -154,18 +155,21 @@ class Runner:
             )
             _print("=" * 72)
             self._write_report(failed + skipped)
+            self._write_step_summary()
             return 1
 
         if failed:
             _print(f"结论：不通过（{len(failed)} 个阶段失败）。")
             _print("=" * 72)
             self._write_report(failed)
+            self._write_step_summary()
             return 1
 
         note = f"，{len(skipped)} 个阶段跳过" if skipped else ""
         _print(f"结论：通过{note}。")
         _print("=" * 72)
         self._write_report([])
+        self._write_step_summary()
         return 0
 
     def _write_report(self, problems: list[StageResult]) -> None:
@@ -183,6 +187,47 @@ class Runner:
         path.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+
+    def _write_step_summary(self) -> None:
+        """把结论写进作业摘要（GitHub Actions 页面上的那一栏）。
+
+        为什么要有这条：作业产物（artifact）的存储额度是账号层面的配额，
+        额度用尽时上传会失败——那是配额问题，不是门禁结论。结论必须另有一条
+        不受配额影响的通道，否则会出现"六项检查全过、作业却红了"这种
+        自相矛盾的局面。本机跑时没有这个环境变量，什么都不做。
+        """
+        target = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+        if not target:
+            return
+        failed = {r.name for r in self.results if r.failed}
+        skipped = {r.name for r in self.results if r.skipped}
+        lines = [
+            "### 持续集成门禁结论",
+            "",
+            f"模式：{self.config.mode}｜阶段数：{len(self.results)}",
+            "",
+            "| 阶段 | 结论 | 耗时（秒） | 说明 |",
+            "|---|---|---|---|",
+        ]
+        for result in self.results:
+            mark = _STATUS_MARK.get(result.status, result.status)
+            lines.append(
+                f"| {result.name} | {mark} | {result.seconds:.1f} | {result.summary} |"
+            )
+        lines.append("")
+        if failed:
+            lines.append(f"**不通过**：{len(failed)} 个阶段失败。")
+        elif skipped:
+            lines.append(f"**通过**（{len(skipped)} 个阶段跳过）。")
+        else:
+            lines.append("**通过**：全部阶段通过。")
+        lines.append("")
+        try:
+            with open(target, "a", encoding="utf-8") as stream:
+                stream.write("\n".join(lines))
+        except OSError:
+            # 摘要写不进去不该让流水线崩——结论在日志和 JSON 报告里都有。
+            pass
 
 
 def build_stages() -> list[Stage]:

@@ -21,7 +21,7 @@ from ..config import CIConfig
 from ..runner import Stage, StageResult
 from . import _util
 
-# 门禁默认跑的这一组（实测：206 项，约 1.5 分钟）
+# 门禁默认跑的这一组（实测：208 项，约 1.5 分钟）
 SCOPED_TESTS: tuple[str, ...] = (
     "tests/test_api_tenancy.py",
     "tests/test_contract.py",
