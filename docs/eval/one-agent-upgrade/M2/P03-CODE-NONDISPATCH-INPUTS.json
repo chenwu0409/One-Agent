@@ -2,7 +2,7 @@
   "run_id": "P03-CODE-NONDISPATCH",
   "phase": "before_start",
   "captured_at": "2026-12-04T18:26:37.936953+00:00",
-  "head": "18d023310f1c204dd569a1d09828f6eb08b88a32",
+  "head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
   "dirty_state_sha256": "c45c86031238cebe01554e5e9e848c6faed94ae090559d8d8450862677819230",
   "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
   "executable": "F:\\projects\\oneagent\\.venv312\\Scripts\\python.exe",

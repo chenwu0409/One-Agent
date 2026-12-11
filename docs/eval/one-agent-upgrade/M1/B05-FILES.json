@@ -1,6 +1,6 @@
 {
   "purpose": "M1 next-batch: planning v8 projection,84 related checks and successful actual repair2 proposal/actions/original independent review; cumulative111116/500000; full M1 not accepted",
-  "head": "18d023310f1c204dd569a1d09828f6eb08b88a32",
+  "head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
   "files": {
     "scripts/probe_m1_live.py": "d298ddff71d504e7bb5884adff72b3f96b29ebba45f48ed5b8607649352bf8c6",
     "scripts/recheck_m1_review.py": "46c188aa9dc71d9416f8cfa808794bdfcc4fa9457a09237f44378ec3f277e6fa",

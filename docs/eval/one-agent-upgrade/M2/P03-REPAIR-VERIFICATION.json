@@ -57,7 +57,7 @@
       "seconds": 85.315
     }
   ],
-  "source_head": "18d023310f1c204dd569a1d09828f6eb08b88a32",
+  "source_head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
   "input_limitation": "Historical test-start source digests were not captured for these reports; current hashes must not be backdated. Repair report precedes later review_jobs/code_jobs/continuation guard changes; affected increment separately passed 74 checks.",
   "process_note": "Original exec sessions are no longer retained; final XML files inspected. Original command exit codes unavailable after recovery, not reconstructed.",
   "real_model_tokens_new": 0,

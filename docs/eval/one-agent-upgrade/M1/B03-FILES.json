@@ -1,6 +1,6 @@
 {
   "purpose": "Final B03 related source/test/config content identities; not a full-suite snapshot",
-  "head": "18d023310f1c204dd569a1d09828f6eb08b88a32",
+  "head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
   "files": {
     "src/apcore/sales_contracts.py": "c4a754221d279af175c5358f07dbdcc8451ccfd3d27f38bbf0d532f79c65c455",
     "src/apcore/execution/sales_csv.py": "da231d75a0f7deccbb705dcb93ac70f86c6821e09ee33633ff2271859fb5b0cd",

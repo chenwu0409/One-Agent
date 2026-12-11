@@ -125,7 +125,7 @@
 ## 四、全仓回归与文档检查
 
 - 全仓回归读数见本节末次运行的输出（命令：`.venv\Scripts\python.exe -m pytest -q`）。
-  输入身份：HEAD＝`d41004f` ＋ 本包未提交改动（新增 `src/apcore/workbench/`、
+  输入身份：HEAD＝`763b51c` ＋ 本包未提交改动（新增 `src/apcore/workbench/`、
   `tests/test_workbench_*.py`、`scripts/export_workbench_openapi.py`；
   改 `src/apcore/{api.py,tenancy.py,tasks/*,knowledge/workbench.py}`、
   `config/{tenants,budgets}.yaml`）。

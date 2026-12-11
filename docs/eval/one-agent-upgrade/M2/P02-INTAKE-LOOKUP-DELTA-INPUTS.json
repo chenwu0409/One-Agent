@@ -2,7 +2,7 @@
   "run_id": "P02-INTAKE-LOOKUP-DELTA",
   "phase": "before_start",
   "captured_at": "2026-12-04T19:06:39.202168+00:00",
-  "head": "18d023310f1c204dd569a1d09828f6eb08b88a32",
+  "head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
   "dirty_state_sha256": "82cd0b6e416c1090d40b944f389ba7700e3d4cc54bf2f85ce1cfc279a5d0dc60",
   "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
   "executable": "F:\\projects\\oneagent\\.venv312\\Scripts\\python.exe",

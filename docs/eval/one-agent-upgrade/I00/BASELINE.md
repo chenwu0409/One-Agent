@@ -1,6 +1,6 @@
 # I00 架构基线
 
-HEAD：18d023310f1c204dd569a1d09828f6eb08b88a32。已有未提交修改：HANDOFF、README、graph/runstate/service/webui、test_run_status/test_sdk；新增规约与历史证据目录。本包保留全部，未提交或部署。解释器为仓库 .venv。
+HEAD：cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c。已有未提交修改：HANDOFF、README、graph/runstate/service/webui、test_run_status/test_sdk；新增规约与历史证据目录。本包保留全部，未提交或部署。解释器为仓库 .venv。
 
 以下是静态入口核对，不表示所有路径已运行。现状与目标分开记录。
 

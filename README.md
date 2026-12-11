@@ -1179,7 +1179,7 @@ print(client.usage().cost_cny)
 
 ## 版本管理
 
-仓库用 Git，分支 `main`。骨架基线提交 `ec4e12b`（持久化 checkpointer + 子 Agent 委派 + Web 控制台），
+仓库用 Git，分支 `main`。骨架基线提交 `e1ed3b9`（持久化 checkpointer + 子 Agent 委派 + Web 控制台），
 最近一次交付是安全沙箱层与人工审批。
 
 ```powershell

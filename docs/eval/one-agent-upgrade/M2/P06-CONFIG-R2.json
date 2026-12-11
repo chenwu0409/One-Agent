@@ -49,30 +49,30 @@
         "config/tenants.yaml": {
           "sha256": "0fc32eb3e0b3d5130d29965cf389524ecb06011f4ae6ace294b6f1ecb550f85f",
           "phase_identical": true,
-          "baseline_provenance": "commit 18d0233 blob (absent from frozen copy)"
+          "baseline_provenance": "commit cd79955 blob (absent from frozen copy)"
         },
         "config/redact.yaml": {
           "sha256": "c0bb12167375a2f046d006fe636f3ea4714892bb97f3af1320887a707cc9d82a",
           "phase_identical": true,
-          "baseline_provenance": "commit 18d0233 blob (absent from frozen copy)"
+          "baseline_provenance": "commit cd79955 blob (absent from frozen copy)"
         },
         "config/eval.yaml": {
           "sha256": "a6d9b348fe7dad48e8199dd048ac6db30d2328fd01a30c1762b9c3c8ea60357a",
           "phase_identical": true,
-          "baseline_provenance": "commit 18d0233 blob (absent from frozen copy)"
+          "baseline_provenance": "commit cd79955 blob (absent from frozen copy)"
         },
         "config/scenarios.yaml": {
           "sha256": "b53ba30063a707ba1e27d413200fa00b3be7c6ad3c597205f25864a971052cdf",
           "phase_identical": true,
-          "baseline_provenance": "commit 18d0233 blob (absent from frozen copy)"
+          "baseline_provenance": "commit cd79955 blob (absent from frozen copy)"
         },
         "config/mcp.yaml": {
           "sha256": "2a037d36131d88e642425cf4e37d15d78cbcb35ea20b33c8364420ca7751661e",
           "phase_identical": true,
-          "baseline_provenance": "commit 18d0233 blob (absent from frozen copy)"
+          "baseline_provenance": "commit cd79955 blob (absent from frozen copy)"
         }
       },
-      "rule": "两阶段使用同一权限配置字节；基线冻结副本缺失的 6 份配置按 18d0233 blob 物化（与 HEAD 字节相同）。"
+      "rule": "两阶段使用同一权限配置字节；基线冻结副本缺失的 6 份配置按 cd79955 blob 物化（与 HEAD 字节相同）。"
     },
     "resources": {
       "files": {

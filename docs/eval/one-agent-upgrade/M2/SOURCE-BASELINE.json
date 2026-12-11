@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "created_at": "2026-12-04T06:04:11.957103+00:00",
-  "head": "18d023310f1c204dd569a1d09828f6eb08b88a32",
+  "head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
   "runtime_root": "C:\\Users\\<user>\\Documents\\Codex\\oneagent-eval\\m2-baseline-19eaf66375634aeab0a429b66dee8d1f",
   "purpose": "M2 pre-change source reference, not an executed behavioral or human-time baseline",
   "inputs": [

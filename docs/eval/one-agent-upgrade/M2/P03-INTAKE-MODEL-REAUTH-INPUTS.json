@@ -2,7 +2,7 @@
   "run_id": "P03-INTAKE-MODEL-REAUTH",
   "phase": "before_start",
   "captured_at": "2026-12-04T20:24:06.850699+00:00",
-  "head": "18d023310f1c204dd569a1d09828f6eb08b88a32",
+  "head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
   "dirty_state_sha256": "9a6df901f574058014bbd59e9acf6ac4a78ebfdba26a4bb02183c415eceb4ff3",
   "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
   "executable": "F:\\projects\\oneagent\\.venv312\\Scripts\\python.exe",

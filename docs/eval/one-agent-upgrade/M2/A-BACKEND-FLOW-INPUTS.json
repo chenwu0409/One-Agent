@@ -2,7 +2,7 @@
   "run_id": "A-BACKEND-FLOW",
   "phase": "before_start",
   "captured_at": "2026-12-04T20:00:15.701588+00:00",
-  "head": "18d023310f1c204dd569a1d09828f6eb08b88a32",
+  "head": "cd79955e1bf88e061e1ee6cf428a6cc8d537a487146a5a68c1d70f6a461a971c",
   "dirty_state_sha256": "2137e90a7911e3c33b7a8c208d5056ce6deea8e407c8ac0f7d96d2c79449cf92",
   "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
   "executable": "F:\\projects\\oneagent\\.venv312\\Scripts\\python.exe",
