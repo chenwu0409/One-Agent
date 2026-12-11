@@ -19,7 +19,14 @@ import p06_ledger
 
 REPO = Path(__file__).resolve().parents[1]
 PLAN_PATH = REPO / "docs/eval/one-agent-upgrade/M2/P06-CONFIG-R2.json"
-FROZEN = Path(r"C:\Users\<user>\Documents\Codex\oneagent-eval\m2-baseline-19eaf66375634aeab0a429b66dee8d1f\frozen")
+FROZEN = (
+    Path.home()
+    / "Documents"
+    / "Codex"
+    / "oneagent-eval"
+    / "m2-baseline-19eaf66375634aeab0a429b66dee8d1f"
+    / "frozen"
+)
 BASELINE_COMMIT = "18d0233"
 RECORDS_DIR = REPO / "docs/eval/one-agent-upgrade/M2/P06-RECORDS-R2"
 PYTHON = str(REPO / ".venv/Scripts/python.exe")

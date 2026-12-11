@@ -4,10 +4,11 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = Path(r"C:\Users\<user>\AppData\Local\Temp\opencode\p06check")
+BASE = Path(tempfile.gettempdir()) / "opencode" / "p06check"
 CONFIG = ROOT / "docs/eval/one-agent-upgrade/M2/P06-CONFIG-R2.json"
 
 GOOD_LOGIN = '<html><style>#login-button{background-color:#1877f2}</style><button id="login-button">Login</button></html>'

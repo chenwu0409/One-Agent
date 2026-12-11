@@ -51,7 +51,7 @@ src\apcore\tasks\continuation_resume.py:65: Conflict
 
 The above exception was the direct cause of the following exception:
 
-setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA1C0827E0&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA1C0F9...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-示例用户/pytest-683/test_resolved_manual_conflict_0/project'), ...)
+setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA1C0827E0&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA1C0F9...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-<user>/pytest-683/test_resolved_manual_conflict_0/project'), ...)
 
     def test_resolved_manual_conflict_resumes_same_controller_through_http_and_sdk(setup):
         store,local,task,body,grant,root,model,proposal=setup
@@ -124,7 +124,7 @@ src\apcore\tasks\continuation_resume.py:51: Conflict
 
 The above exception was the direct cause of the following exception:
 
-setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA18E1E120&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA1AF68...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-示例用户/pytest-683/test_stopped_and_active_contin0/project'), ...)
+setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA18E1E120&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA1AF68...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-<user>/pytest-683/test_stopped_and_active_contin0/project'), ...)
 
     def test_stopped_and_active_continuations_cannot_use_resume_as_enable(setup):
         store,local,task,body,grant,root,model,proposal=setup
@@ -205,7 +205,7 @@ src\apcore\tasks\continuation.py:196: Conflict
 
 The above exception was the direct cause of the following exception:
 
-setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA18E1F0E0&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA18E1C...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-示例用户/pytest-683/test_old_version_and_changed_r0/project'), ...)
+setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA18E1F0E0&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA18E1C...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-<user>/pytest-683/test_old_version_and_changed_r0/project'), ...)
 
     def test_old_version_and_changed_requirements_do_not_create_a_decision(setup):
         store,local,task,body,grant,root,model,proposal=setup
@@ -278,7 +278,7 @@ src\apcore\tasks\continuation_resume.py:51: Conflict
 
 The above exception was the direct cause of the following exception:
 
-setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA18D99910&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA1C182...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-示例用户/pytest-683/test_unknown_claimed_planning_0/project'), ...)
+setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA18D99910&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA1C182...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-<user>/pytest-683/test_unknown_claimed_planning_0/project'), ...)
 
     def test_unknown_claimed_planning_outcome_cannot_be_unlocked_by_new_grant(setup):
         from apcore.tasks.proposal_attempts import PlanningAdapter
@@ -369,7 +369,7 @@ src\apcore\tasks\continuation_resume.py:61: Conflict
 
 The above exception was the direct cause of the following exception:
 
-setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA18E65A30&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA1C182...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-示例用户/pytest-683/test_replacing_grants_of_exist0/project'), ...)
+setup = (&lt;apcore.tasks.store.TaskStore object at 0x000002AA18E65A30&gt;, &lt;apcore.sdk.client.LocalClient object at 0x000002AA1C182...]), WindowsPath('C:/Users/<user>/AppData/Local/Temp/pytest-of-<user>/pytest-683/test_replacing_grants_of_exist0/project'), ...)
 
     def test_replacing_grants_of_existing_job_stays_explicitly_unimplemented(setup):
         store,local,task,body,grant,root,model,proposal=setup
