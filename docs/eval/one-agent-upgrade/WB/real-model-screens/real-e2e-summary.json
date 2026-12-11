@@ -1,0 +1,15 @@
+{
+  "workspace": "C:\\Users\\<user>\\AppData\\Local\\Temp\\one-agent-real-e2e-pXvGgE",
+  "started_at": "2026-12-11T07:16:51.928Z",
+  "task_id": "548208a85a59438d9ac92ebdf698e0d7",
+  "plan_id": "7562d32995bd49f08000bf5651dd4dd2",
+  "tool_grant": "PA-13",
+  "capabilities": [
+    "write_file",
+    "read_file"
+  ],
+  "run_id": "6ea8319cb0d545d39ae49918906b2b08",
+  "delivery_id": "2c72f74c5ca449a18c0c92a9c9fb4da4",
+  "rate_limit": "上限 200.0 元 / 24 小时，已用 0.173355 元",
+  "finished_at": "2026-12-11T07:17:41.381Z"
+}

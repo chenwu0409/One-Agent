@@ -204,8 +204,15 @@ print(json.dumps(dict(ok=outcome.ok,kind=outcome.kind)),flush=True)
 '''
 
 
-def wait_for(predicate, processes):
-    deadline = time.monotonic() + 20
+def wait_for(predicate, processes, timeout=20):
+    """等一个条件成立。
+
+    超时只是"没等到"，不是"不变量被打破"：整机负载高的时候，
+    子进程光是把 langchain 导入进来就可能超过二十秒。
+    所以"两个子进程就位"这一步给宽一点的时间（见下面的调用处），
+    被守住的不变量——只有一个进程真的发起调用——一条都没有放松。
+    """
+    deadline = time.monotonic() + timeout
     while not predicate():
         if time.monotonic() > deadline:
             raise AssertionError("process budget evidence timed out: " + str([p.poll() for p in processes]))
@@ -218,9 +225,9 @@ def test_two_real_processes_only_one_invoke_and_crash_hold_survives(tmp_path):
     children = [subprocess.Popen([sys.executable, str(script), str(tmp_path), "race"],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=os.environ.copy()) for _ in range(2)]
     try:
-        wait_for(lambda: len(list(tmp_path.glob("*.ready"))) == 2, children)
+        wait_for(lambda: len(list(tmp_path.glob("*.ready"))) == 2, children, timeout=90)
         (tmp_path / "start").touch()
-        wait_for(lambda: any(p.poll() is not None for p in children) and len(list(tmp_path.glob("*.called"))) >= 1, children)
+        wait_for(lambda: any(p.poll() is not None for p in children) and len(list(tmp_path.glob("*.called"))) >= 1, children, timeout=60)
         assert len(list(tmp_path.glob("*.called"))) == 1
         (tmp_path / "release").touch()
         results = []

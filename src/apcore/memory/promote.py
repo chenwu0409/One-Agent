@@ -29,7 +29,7 @@ from typing import Any, Sequence
 
 from langchain_core.messages import BaseMessage, HumanMessage
 
-from ..textnorm import fingerprint, normalize
+from ..textnorm import fingerprint, normalize, owner_words
 from . import layers
 
 # --------------------------------------------------------------------------
@@ -195,6 +195,9 @@ def scan_messages(messages: Sequence[BaseMessage], since: int = 0) -> list[Candi
 
     since：只扫第几条之后的新消息。调用方记住"扫到哪儿了"，
     就不必每轮重扫全部历史——开销是常数级的，不是随对话变长。
+
+    只认用户亲口说的：产品自己拼在消息上的通道标记（"【原话（逐字，不得改写）】"）
+    和它补齐的那一段都不算——标记里的"不得"是产品写的，不是用户立的规矩。
     """
     out: list[Candidate] = []
     for i, m in enumerate(messages):
@@ -205,7 +208,7 @@ def scan_messages(messages: Sequence[BaseMessage], since: int = 0) -> list[Candi
         content = m.content if isinstance(m.content, str) else ""
         if not content:
             continue
-        out.extend(detect_in_text(content, origin=f"msg{i}"))
+        out.extend(detect_in_text(owner_words(content), origin=f"msg{i}"))
     return out
 
 

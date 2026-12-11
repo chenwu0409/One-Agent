@@ -47,6 +47,33 @@ def contains(haystack_norm: str, needle: str) -> bool:
     return n in haystack_norm
 
 
+#: 产品自己加在消息上的通道标记（`service._task_text` 拼的），不是用户说的话。
+PIPELINE_MARKERS: tuple[str, ...] = (
+    "【原话（逐字，不得改写）】",
+    "【补齐（事实性缺口，依据已标注）】",
+)
+
+
+def owner_words(text: str) -> str:
+    """只留用户自己说的话：去掉产品加的通道标记，以及它自己补齐的那一段。
+
+    约束提升（`memory/promote.py`）与对外视图（`workbench/views.py`）共用这一把尺子：
+    标记是产品写的，不是用户说的——既不能当约束入账，也不该出现在客户看到的正文里。
+    """
+    kept: list[str] = []
+    skipping = False
+    for line in str(text or "").splitlines():
+        stripped = line.strip()
+        if stripped in PIPELINE_MARKERS:
+            # 补齐块是产品补的事实，不是用户的话：从这里起整段都不要。
+            skipping = stripped.startswith("【补齐")
+            continue
+        if skipping:
+            continue
+        kept.append(line)
+    return "\n".join(kept).strip()
+
+
 def fingerprint(text: str, length: int = 12) -> str:
     """约束指纹：归一化后的 sha1 前若干位。
 

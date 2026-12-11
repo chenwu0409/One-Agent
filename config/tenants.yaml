@@ -32,6 +32,13 @@ tenants:
     auth:
       required: false
       tokens: []
+    # 真实模型全流程实测（所有者 2026-12-11 授权，预算 50M tokens）：
+    # 客户安全的"启动"入口只认这一份默认授权；dry=false 表示放行后真的派发模型。
+    # 实测结束后按所有者决定保留或撤掉。
+    default_authorization:
+      preauth_id: PA-07
+      model_key: m27
+      dry: false
 
   # 示例：一个带令牌的团队租户。
   # 令牌值放环境变量（TEAM_A_TOKEN），不写进本文件。

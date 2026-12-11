@@ -12,6 +12,10 @@ if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes
 
 let token = null;
 let tenant = null;
+
+// 放行会在服务端一直等到规划完成：租户默认授权不是演练时，这一步要真的调模型，
+// 二十秒不够。其余请求仍按二十秒算，免得界面卡住。
+const REQUEST_TIMEOUTS = {releaseStart: 300000};
 let generation = 0;
 let selectedFolder = null;
 let workbenchWindow = null;
@@ -92,7 +96,7 @@ async function call(name, params = {}, body = undefined) {
       ...(body === undefined ? {} : {'Content-Type': 'application/json'}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUTS[name] || 20000),
   });
   if (started !== generation) throw new Error('身份已切换，旧请求已丢弃');
   const result = await response.json().catch(() => ({}));

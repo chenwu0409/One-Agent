@@ -6,7 +6,7 @@
 [知识层对外 API 契约 v1](knowledge-api.md)（逐字段说明、错误行为、在线 `/docs` 与
 `/openapi.json`、离线快照 `knowledge-openapi.json` 三种查看方式）；
 语义口径以[知识与经验候选 v5](knowledge.md)的"对外接口"一节为准；
-多身份与归属的底座口径见[工作台与多身份（后台口径）v9](workbench-multi-identity.md)（第二包 Electron 窗口级验收 46 屏；客户安全启动与任务级决定两条写入口已按 v9 实现）
+多身份与归属的底座口径见[工作台与多身份（后台口径）v10](workbench-multi-identity.md)（第二包 Electron 窗口级验收 46 屏；客户安全启动与任务级决定两条写入口已按 v9 实现；对外正文裁剪口径见 v10 第十节）
 （谁看得见什么、两种视图怎么裁、客户材料上传必须带什么）。
 
 | 契约 | 定义／类型 | 实现 | 消费者／验证 | 目标 |
@@ -54,7 +54,7 @@
 | I00 目标评测协议 v1 | [I00 DESIGN](../eval/one-agent-upgrade/I00/DESIGN.md)；[cases.json](../eval/one-agent-upgrade/I00/cases.json) | 原12项冻结协议；M1另有5个实际控制适配器，其余7项未执行 | [M1报告契约](m1-readiness.md)；控制结果不等于目标验收 | G01–G08、W14 |
 | 知识与经验候选v5 | [四要素/状态流转/只追加/来源/隔离/验证/发布/撤回/采用/对外接口](knowledge.md)；knowledge/candidates唯一形状、knowledge/sources来源接入、knowledge/store只追加账本、knowledge/registry验证发布撤回、knowledge/workbench视图与可见性判定唯一入口 | src/apcore/knowledge/（M4段1–3）；落任务库records表新增kind（KnowledgeCandidate/KnowledgeValidation/KnowledgePublication/KnowledgeRevocation/KnowledgeAdoption），不改既有表结构；M4段5另加src/apcore/knowledge/workbench.py（视图形状／可见性判定／裁剪规则／发布与撤回入口）与knowledge/api_models.py，路由挂/api.py的/v3/knowledge/* | tests/test_knowledge_candidates、tests/test_knowledge_registry、tests/test_knowledge_revoke、tests/test_knowledge_workbench（13项）、tests/test_knowledge_api_contract；能力目录接入见下一行（M4段4已接入） | G07/G09、W12 |
 | 知识层对外 API 契约v1（工作台接入手册） | [鉴权/通用约定/逐字段/错误行为/三种查看方式](knowledge-api.md)；只增不改，语义以知识契约v5为准 | 快照docs/contracts/knowledge-openapi.json（由scripts/export_knowledge_openapi.py从实现导出） | 回归tests/test_knowledge_api_contract核对文档与快照不漂移；消费方＝工作台（Electron）接入方，在线看本机服务的/docs与/openapi.json | G07/G05、W13 |
-| 工作台与多身份（后台口径）v9（实施中） | [v1归属/裁剪/上传；v2身份边界；v3项目/会话/目录方向；v4–v9个人工作台API](workbench-multi-identity.md)；workbench/ownership.py唯一可见性判据 | 个人项目/会话/文件、任务来源/修订、交付核对及 Electron 页面已编码；客户安全启动（提出请求→放行→才产生规划作业）与任务级人的结论（落档→仍需一次显式启动）已按 v9 实现 | 启动与结论回归tests/test_workbench_task_start.py 8项通过、客户安全HTTP面6项通过、契约回归5项通过；快照workbench-openapi.json 31路径；Electron窗口级验收46屏/45张不同（对话回复页仍未取窗口证据） | G05/G06/G08、W13/W14 |
+| 工作台与多身份（后台口径）v10（实施中） | [v1归属/裁剪/上传；v2身份边界；v3项目/会话/目录方向；v4–v10个人工作台API](workbench-multi-identity.md)；workbench/ownership.py唯一可见性判据 | 个人项目/会话/文件、任务来源/修订、交付核对及 Electron 页面已编码；客户安全启动（提出请求→放行→才产生规划作业）与任务级人的结论（落档→仍需一次显式启动）已按 v9 实现；对外正文裁剪（模型思考过程、产品通道标记）已按 v10 第十节实现 | 启动与结论回归tests/test_workbench_task_start.py 8项通过、客户安全HTTP面6项通过、契约回归5项通过；快照workbench-openapi.json 31路径；Electron窗口级验收46屏/45张不同；真实模型端到端8屏/8张不同（对话回复页已取真实证据）；新增对外正文回归tests/test_workbench_message_projection.py 7项通过 | G05/G06/G08、W13/W14 |
 | 能力注册v2 | [可用性三态/选择记录/经验类能力](capabilities.md)；capabilities.RegisteredCapability、CapabilityChoice、experience_capability_id唯一类型 | src/apcore/capabilities.py（登记分支与三态探针）、tasks/planner.py（按任务范围建目录）、tasks/orchestrator.py（动手前复核并写采用记录） | tests/test_capability_selection、tests/test_knowledge_capability（17项）；M4正式批次读数（M4-K04复用侧采用experience_K-CAND-04、K-CAND-04:a0001；K02撤回后不再入选） | G03/G07、W04/W12 |
 
 Task/TaskRevision/Run 等在 I01 建立具体实体卡及类型定义后登记，不用本索引将设计标为现实。现有公共 HTTP 模型入口为 src/apcore/contract.py，与未来 v3 模型分开审查兼容。

@@ -20,10 +20,32 @@
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from ..records import Record
 from ..tenancy import Identity
+from ..textnorm import owner_words
+
+# --------------------------------------------------------------------- 对外正文
+
+#: 模型思考块（推理过程）。内部过程不进对外视图。
+_THINK_BLOCK = re.compile(r"<think>.*?</think>", re.S)
+
+
+def customer_message_text(content: str) -> str:
+    """对外视图的消息正文：只留用户自己的话与模型的正式回答。
+
+    两样东西不进对外视图：
+    - 模型的思考过程（`<think>…</think>`，没闭合就从标记起整段丢掉）；
+    - 产品自己拼在消息上的通道标记与补齐块（见 `textnorm.owner_words`）。
+    """
+    text = _THINK_BLOCK.sub("", str(content or ""))
+    cut = text.find("<think>")
+    if cut != -1:
+        text = text[:cut]
+    return owner_words(text).strip()
+
 
 # --------------------------------------------------------------------- 档位
 
@@ -323,6 +345,6 @@ __all__ = [
     "ArtifactView", "CheckView", "DeliveryClientView", "DraftClientView",
     "IntakeSessionClientPage", "IntakeSessionClientView", "RunClientPage", "RunClientView",
     "SourceExcerptView", "TaskClientPage", "TaskClientView", "TIER_LABELS", "VERDICT_LABELS",
-    "delivery_view", "draft_view", "run_view", "session_view", "task_view", "tier_for",
-    "tier_label", "verdict_label",
+    "customer_message_text", "delivery_view", "draft_view", "run_view", "session_view",
+    "task_view", "tier_for", "tier_label", "verdict_label",
 ]

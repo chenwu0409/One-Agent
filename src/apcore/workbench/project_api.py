@@ -12,7 +12,8 @@ from pydantic import Field
 from .. import contract, projects, service
 from ..records import Record
 from ..tenancy import Identity, require_scope
-from .ownership import require_visible, visible_to
+from .ownership import VIEW_INTERNAL, require_visible, resolve_view, visible_to
+from .views import customer_message_text
 
 
 class CreateWorkbenchProject(Record):
@@ -212,6 +213,17 @@ def send_message(conversation_id: str, body: SendMessage, identity: Identity) ->
     return MessageReceipt(conversation_id=conversation_id, status="running", replayed=False)
 
 
+def message_body(content: str, identity: Identity) -> str:
+    """会话正文按视图给：内部主体拿原文，客户拿裁剪后的正文。
+
+    裁剪掉的只有内部过程（模型思考过程）与产品自己拼的通道标记——
+    客户自己的话一个字不少。内部视图不变，审计侧也不受这条影响。
+    """
+    if resolve_view(None, identity) == VIEW_INTERNAL:
+        return content
+    return customer_message_text(content)
+
+
 def messages(conversation_id: str, identity: Identity) -> ConversationMessages:
     _visible_conversation(conversation_id, identity)
     try:
@@ -224,7 +236,8 @@ def messages(conversation_id: str, identity: Identity) -> ConversationMessages:
     items = tuple(
         ConversationMessage(
             role="user" if message["type"] == "human" else "assistant",
-            content=message["content"], truncated=bool(message.get("truncated")),
+            content=message_body(message["content"], identity),
+            truncated=bool(message.get("truncated")),
         )
         for message in raw if message.get("type") in ("human", "ai")
         and not message.get("tool_calls")
