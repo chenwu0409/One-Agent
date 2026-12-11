@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pipeline:
+    name: 门禁流水线
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # 托管运行器口径：跑不了的阶段按失败算，"没跑"和"跑过"必须分得开。
+      CI_MODE: github
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: 取代码
+        uses: actions/checkout@v4
+        with:
+          # 密钥与隐私扫描要扫全部历史，浅克隆只能看到最后一次提交。
+          fetch-depth: 0
+
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 装依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.lock.txt
+          python -m pip install -r requirements-ci.txt
+
+      - name: 跑流水线
+        run: python scripts/ci.py --mode github --json-report ci-report.json
+
+      - name: 交结论
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-report
+          path: ci-report.json
+          if-no-files-found: ignore
