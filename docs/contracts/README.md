@@ -58,4 +58,6 @@
 | 能力注册v2 | [可用性三态/选择记录/经验类能力](capabilities.md)；capabilities.RegisteredCapability、CapabilityChoice、experience_capability_id唯一类型 | src/apcore/capabilities.py（登记分支与三态探针）、tasks/planner.py（按任务范围建目录）、tasks/orchestrator.py（动手前复核并写采用记录） | tests/test_capability_selection、tests/test_knowledge_capability（17项）；M4正式批次读数（M4-K04复用侧采用experience_K-CAND-04、K-CAND-04:a0001；K02撤回后不再入选） | G03/G07、W04/W12 |
 | 持续集成流水线v1.3 | [阶段/判定口径/两个开关/谁触发/推送前门禁/远端审计/已知限制](ci-pipeline.md)；ci.config模式定义、ci.runner阶段接口为唯一结构 | ci/（六阶段：文档清单、密钥扫描、隐私扫描、静态扫描、回归测试、动态探针）、scripts/ci.py、ci/gate.py、scripts/gate.py、.github/workflows/ci.yml | 本机实跑：文档清单通过、密钥扫描0命中、静态扫描17处基线命中全部有理由、门禁组回归223项通过（含流水线自身11项与本地门禁15项回归）、动态探针7条全部符合期望；自托管运行器实跑（推main与提PR各一轮）同样六项全绿，且已验证门禁能挡住违规（故意放一个像密钥的字符串即变红，撤掉后重新变绿）；本地推送前门禁已实跑验证：违规内容推不出去（远端确认未收到），删文件仍挡（历史里还在），改写历史后放行；远端独立审计对真实远端克隆后扫描0命中；托管侧见契约第8节（私有库拿不到官方托管机器，改用仓库自登记的自托管机器跑；"必须通过检查才能合并"的规则在本账号不可用，结论需人工看）；托管侧已实跑验证一条命令带两个引用（main 与 pr/1）→ 两项各自跑完都六项全绿 | 不改变产品目标、契约与验收 |
 
+| 桌面发行与版本纪律v1.0 | [版本号规则/贯穿物/版本握手/数据目录/打包/发布门槛/更新口径](desktop-release.md)；发行版本、数据格式版本、契约版本三字段为唯一判据 | 未实现（阶段一至三均未开工）；第1–4节的纪律先定死，避免装到用户机器后再补 | 所有者已定：主进程当后台看门人、最终目标对外发布、数据目录放`~/.one-agent` | 不改产品目标、对外接口契约与验收口径 |
+
 Task/TaskRevision/Run 等在 I01 建立具体实体卡及类型定义后登记，不用本索引将设计标为现实。现有公共 HTTP 模型入口为 src/apcore/contract.py，与未来 v3 模型分开审查兼容。
