@@ -175,8 +175,11 @@ async function run(win) {
   win.show();
   win.focus();
   // 原生 confirm/alert 会弹出系统对话框并卡住自动化：这里固定为确认。
+  // prompt() 在 Electron 里根本不支持（调用即抛错），所以把它改成"一调用就报错"：
+  // 界面若再拿它取输入，这轮验收会当场失败，而不是偷偷点不出反应。
   await win.webContents.executeJavaScript(
-    '(() => { window.confirm = () => true; window.alert = () => undefined; return true; })()', true);
+    '(() => { window.confirm = () => true; window.alert = () => undefined;'
+    + ' window.prompt = () => { throw new Error("prompt() is not supported in Electron"); }; return true; })()', true);
   await waitFor(win, "document.querySelector('h1')?.textContent === '身份与连接'", 'identity page');
   console.log('STEP identity page');
   await assertNoError(win, 'identity page');
@@ -216,19 +219,18 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '对话'", 'chat');
   console.log('STEP chat');
   await assertNoError(win, 'chat');
-  await win.webContents.executeJavaScript(`(() => {
-    window.prompt = () => '界面验收会话';
-    [...document.querySelectorAll('button')].find(b => b.textContent === '新建会话').click();
-  })()`);
+  // 新建会话：走界面里真实的输入框（不靠任何脚本替用户填 prompt）。
+  await click(win, '新建会话');
+  await fill(win, '新会话标题', '界面验收会话');
+  await click(win, '创建会话');
   await waitFor(win, "document.body.textContent.includes('界面验收会话') && document.querySelector('textarea')", 'conversation');
   console.log('STEP conversation');
   await assertNoError(win, 'conversation');
   await capture(win, '05-chat', shots);
 
-  await win.webContents.executeJavaScript(`(() => {
-    window.prompt = () => '界面验收会话二';
-    [...document.querySelectorAll('button')].find(b => b.textContent === '新建会话').click();
-  })()`);
+  await click(win, '新建会话');
+  await fill(win, '新会话标题', '界面验收会话二');
+  await click(win, '创建会话');
   await waitFor(win, "document.body.textContent.includes('界面验收会话二')", 'second conversation');
   console.log('STEP second conversation');
   await assertNoError(win, 'second conversation');

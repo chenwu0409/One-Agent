@@ -1,7 +1,8 @@
 const root = document.getElementById('app');
 const state = {identity: null, page: 'identity', projects: [], projectsCursor: null,
   project: null, conversations: [], conversationsCursor: null, conversation: null,
-  detail: null, nextCursor: null, draft: null, uploadFile: null, error: '', epoch: 0};
+  detail: null, nextCursor: null, draft: null, uploadFile: null, error: '', epoch: 0,
+  newConversation: false};
 const bridge = window.workbench;
 const api = {
   ...bridge,
@@ -23,6 +24,7 @@ function clearIdentity() {
   state.conversations = []; state.detail = null; state.projects = [];
   state.projectsCursor = null; state.conversationsCursor = null; state.nextCursor = null;
   state.draft = null; state.uploadFile = null; state.page = 'identity';
+  state.newConversation = false;
 }
 
 function el(tag, className = '', text = '') {
@@ -69,7 +71,7 @@ async function work(job) {
   }
   if (stamp === state.epoch) render();
 }
-function switchPage(page) { state.epoch++; state.page = page; state.detail = null; state.nextCursor = null; state.error = ''; render(); if (['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge'].includes(page)) refresh(); }
+function switchPage(page) { state.epoch++; state.page = page; state.detail = null; state.nextCursor = null; state.error = ''; state.newConversation = false; render(); if (['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge'].includes(page)) refresh(); }
 async function refresh() {
   await work(async () => {
     const epoch = state.epoch; const page = state.page; const projectId = state.project?.project_id; const conversationId = state.conversation?.conversation_id;
@@ -105,7 +107,7 @@ function more(page, cursor, projectId) {
 function setProject(project) {
   state.epoch++; state.project = project; state.conversation = null; state.conversations = []; state.detail = null;
   state.conversationsCursor = null; state.nextCursor = null;
-  state.draft = null; state.uploadFile = null;
+  state.draft = null; state.uploadFile = null; state.newConversation = false;
   state.page = 'project-home'; render();
 }
 function identityPage(content) {
@@ -156,10 +158,23 @@ function chatPage(content) {
   add(content, section('对话', `当前项目：${state.project.name} · 会话不会跨项目混用`));
   const layout = el('div', 'chatlayout'); const sessions = panel('本项目会话'); const body = panel(state.conversation?.title || '选择一条会话');
   const info = panel('任务边界', '对话只是澄清入口；请核对目标与验收标准后，再创建独立任务。');
-  if (canRun()) add(sessions, button('新建会话', () => {
-    const title = prompt('新会话标题'); if (!title?.trim()) return;
-    work(async () => { state.conversation = await api.call('createConversation', {projectId: state.project.project_id}, {client_request_id: crypto.randomUUID(), title: title.trim()}); await refresh(); });
-  }, 'primary'));
+  if (canRun()) {
+    add(sessions, button('新建会话', () => { state.newConversation = true; state.error = ''; render(); }, 'primary'));
+    // 标题在界面里自己填：Electron 不支持浏览器的 prompt()（调用会抛错、界面毫无反应）。
+    if (state.newConversation) {
+      const [titleWrap, title] = input('新会话标题', '例如 访谈纪要整理');
+      add(sessions, titleWrap,
+        button('创建会话', () => work(async () => {
+          const name = title.value.trim();
+          if (!name) { state.error = '请先填写会话标题。'; return; }
+          state.newConversation = false;
+          state.conversation = await api.call('createConversation', {projectId: state.project.project_id},
+            {client_request_id: crypto.randomUUID(), title: name});
+          await refresh();
+        }), 'primary'),
+        button('取消', () => { state.newConversation = false; state.error = ''; render(); }));
+    }
+  }
   for (const item of state.conversations) {
     const choice = el('button', `listbtn ${state.conversation?.conversation_id === item.conversation_id ? 'on' : ''}`, item.title);
     choice.onclick = () => work(async () => { state.conversation = item; state.detail = await api.call('messages', {conversationId: item.conversation_id}); });

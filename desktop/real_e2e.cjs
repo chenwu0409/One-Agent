@@ -218,7 +218,7 @@ async function run(win) {
   win.focus();
   await win.webContents.executeJavaScript(
     `(() => { window.confirm = () => true; window.alert = () => undefined;`
-    + ` window.prompt = () => ${JSON.stringify(conversationTitle)}; return true; })()`, true);
+    + ` window.prompt = () => { throw new Error("prompt() is not supported in Electron"); }; return true; })()`, true);
   await waitFor(win, "document.querySelector('h1')?.textContent === '身份与连接'", 'identity page');
 
   // 1) 客户登录、建项目（绑一次性工作目录）
@@ -242,6 +242,8 @@ async function run(win) {
   await nav(win, '对话');
   await waitFor(win, "document.querySelector('h1')?.textContent === '对话'", 'chat');
   await click(win, '新建会话');
+  await fill(win, '新会话标题', conversationTitle);
+  await click(win, '创建会话');
   await waitFor(win, `document.body.textContent.includes('${conversationTitle}') && document.querySelector('textarea')`,
     'conversation');
   await win.webContents.executeJavaScript(`(() => {
