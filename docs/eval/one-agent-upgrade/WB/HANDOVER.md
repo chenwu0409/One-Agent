@@ -19,9 +19,9 @@ npm run publish:release -- --upload    # 阶段 C：真传到腾讯云 COS + 回
 （`build-release-report.json`）；`publish:release` 得到 `publish-report.json`。
 **打包脚本永远不上传；上传默认演练，真传必须显式发起。**
 
-**依据**：[桌面发行与版本纪律契约](../../contracts/desktop-release.md)（`DESKTOP-RELEASE` 1.3）、
-[发布流程手册](../../runbooks/desktop-release-publish.md)（`RELEASE-PUBLISH` 1.0，**踩过的坑全在里面**）。
-**源文件修订**：DEV-ROOT 1.90、WB-DESIGN 0.11、STATUS（顶部条目）。
+**依据**：[桌面发行与版本纪律契约](../../contracts/desktop-release.md)（`DESKTOP-RELEASE` 1.4）、
+[发布流程手册](../../runbooks/desktop-release-publish.md)（`RELEASE-PUBLISH` 1.1，**踩过的坑全在里面**）。
+**源文件修订**：DEV-ROOT 1.91、WB-DESIGN 0.12、STATUS（顶部条目）。
 
 **COS 凭证（所有者填，我去取）**：本地文件 `desktop/release/cos-credentials.local.json`
 （**已 `.gitignore`，绝不进版本库**，模板 `desktop/release/cos-credentials.example.json`）；
@@ -43,7 +43,14 @@ GitHub Actions 走仓库 Secrets `COS_SECRET_ID`／`COS_SECRET_KEY` 与 Vars
 **这一轮修掉的真缺陷**：本地 Ollama 带了个内置占位密钥，首启只看"有没有密钥"，
 于是新装的机器永远被当成"已经配好了"，用户从来看不到"接入信息"页。
 现在由后台算 `catalog.ready` 与每个来源的 `configured`（占位值不算配置好），
-并去掉 Ollama 的内置占位密钥；新增 6 项回归（`tests/test_desktop_release.py` 共 34 项）。
+并去掉 Ollama 的内置占位密钥；新增 6 项回归。
+
+**接续时补修的真缺陷（发布链路）**：发布脚本的公开地址拼接会把 `prefix` 无条件拼在 base 后面，
+而 `public_base_url` 的合法写法有两种（**桶根地址**／**已含前缀**）——按后者填写时回读会去取
+`.../releases/releases/xxx` 这个不存在的地址，于是"公开可下载"这条硬门槛永远过不去，
+发布传完了也会被判"这次发布不算数"。现已改成先看 base 里有没有前缀再决定拼不拼，
+并由回归锁住（`tests/test_desktop_release.py` 共 **38 项**；改回旧写法该回归立刻失败）。
+手册新增已知坑 **7.14**，契约 DESKTOP-RELEASE 升 1.4。全仓回归 **2107 passed / 0 failed**。
 
 **怎么再跑一次**：
 

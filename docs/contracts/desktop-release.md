@@ -1,6 +1,6 @@
 # 桌面发行与版本纪律契约
 
-文档 ID：DESKTOP-RELEASE｜规约版本：1.3｜更新日期：2026-12-12。
+文档 ID：DESKTOP-RELEASE｜规约版本：1.4｜更新日期：2026-12-12。
 
 本文件是 One Agent 桌面工作台**对外发行**的现行口径：版本号怎么定、一个版本号贯穿哪些东西、
 客户端与后台怎么互相认版本、用户数据放哪、装完怎么升级、升级出问题怎么退回去。
@@ -196,12 +196,17 @@ backend/requirements.lock.txt 锁文件（后台自己也要读）
   - 环境变量优先级最高；**密钥不写进任何文件、日志或报告**。
 - **公开可下载是硬门槛**：上传后脚本自动用公开地址 GET 一次并比对大小，
   **取不到即判本次发布不算数**（写进 `desktop/dist/publish-report.json`）。
+- **公开地址的拼法**：`public_base_url` 有两种合法写法——**桶根地址**
+  （`https://桶.cos.地域.myqcloud.com/`）与**已含前缀**
+  （`https://桶.cos.地域.myqcloud.com/releases/`）；**两种都支持**，脚本按 base 里有没有前缀
+  自动判断，**不得拼出重复前缀**（`.../releases/releases/xxx`）。自定义域名同理。
+  这条规则由回归锁住，改动发布脚本后必须跑过该回归。
 - **结论文件（机器可读）**：`desktop/dist/build-release-report.json` 与
   `desktop/dist/publish-report.json`——中文 Windows 控制台可能乱码，Agent 以这两个文件为准。
 - **桶里只放公开产物**：安装包、`.blockmap`、`latest.yml`、`SHA256SUMS.txt`、
   `release-metadata.json`、`index.html`。不放密钥、证书私钥、内部构建产物。
 
-**流程手册**：[桌面发行版发布流程](../runbooks/desktop-release-publish.md)（RELEASE-PUBLISH 1.0），
+**流程手册**：[桌面发行版发布流程](../runbooks/desktop-release-publish.md)（RELEASE-PUBLISH 1.1），
 含前置条件、验收清单与**已知坑（症状→原因→解法）**；换机器或换 Agent 照此执行即可。
 
 ### 6.2 代码签名：MVP 阶段先不花钱的两步走

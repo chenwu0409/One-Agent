@@ -1,4 +1,4 @@
-文档 ID：RELEASE-PUBLISH｜规约版本：1.0｜更新日期：2026-12-12。
+文档 ID：RELEASE-PUBLISH｜规约版本：1.1｜更新日期：2026-12-12。
 
 # 桌面发行版发布流程（本地 / GitHub Actions 通用）
 
@@ -218,6 +218,9 @@ cd <仓库根>
 - `prefix` 是桶内的目录，默认 `releases/`；
 - `public_base_url` 是**公开可下载**的地址前缀——发布脚本会用它回读校验；
   留空也行，脚本会按 `bucket` + `region` 拼一个。
+  两种写法都支持（脚本自动判断，见 7.14）：**桶根地址**
+  （`https://桶.cos.地域.myqcloud.com/`）与**已含前缀**
+  （`https://桶.cos.地域.myqcloud.com/releases/`）；自定义域名同理。
 
 > **桶要是公开读的**：回读校验走的是公开地址，桶不开公开读会直接取不到，
 > 脚本会判"这次发布不算数"。这正是契约里"更新源对未登录用户可达"那一条。
@@ -385,6 +388,19 @@ npm run publish:release -- --upload      # 真传：上传 + 回读校验公开�
 **原因**：`python313._pth` 没写对，或者依赖没装全。
 
 **解法**：`npm run backend:prepare` 会重写 `_pth` 并**真起一次后台探活**（这一步失败会直接报错）。
+
+### 7.14 回读时公开地址取不到（地址变成 `.../releases/releases/xxx`）
+
+**症状**：传完了，但脚本报"公开地址取不到"，打印出来的地址里 `releases` 出现了两次。
+
+**原因**：`public_base_url` 有两种合法写法——**桶根地址**（`https://桶.cos.地域.myqcloud.com/`）
+和**已含前缀**（`https://桶.cos.地域.myqcloud.com/releases/`）。若按同一种方式拼，
+已含前缀的写法就会多拼一次前缀。（2026-12-12 已修：脚本改成先看 base 里有没有前缀再决定拼不拼。）
+
+**解法**：两种写法**都行**（脚本会自动判断），但同一份配置里保持一种写法更省心；
+自定义域名同理（`https://dl.example.com/one-agent/` 后面照样会补 `releases/`）。
+这条规则由 `tests/test_desktop_release.py::test_publish_public_url_is_built_correctly` 锁住，
+改动脚本后请跑一遍该回归。
 
 ---
 

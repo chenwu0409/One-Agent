@@ -191,17 +191,31 @@ async function upload(credentials, artifacts) {
 }
 
 // 传完回读：公开可下载是硬门槛（未登录也要能下）。这里用公开地址 GET 一次头部。
-async function verifyPublic(credentials, results) {
+//
+// public_base_url 的两种写法都要支持：
+//   A. 桶根地址： https://bucket.cos.region.myqcloud.com/         → 拼 prefix + 文件名
+//   B. 已含前缀： https://bucket.cos.region.myqcloud.com/releases/ → 只拼文件名
+// 拼错会变成 ".../releases/releases/xxx" 取不到，所以这里先看 base 里有没有前缀。
+function publicUrl(credentials, key) {
+  const prefix = credentials.prefix || '';
+  const name = (prefix && key.startsWith(prefix) ? key.slice(prefix.length) : key)
+    .split('/').map(encodeURIComponent).join('/');
   const base = credentials.public_base_url
     || `https://${credentials.bucket}.cos.${credentials.region}.myqcloud.com/`;
   const baseTrim = base.endsWith('/') ? base : base + '/';
+  // base 已经含前缀就只补文件名，否则补 prefix + 文件名。
+  const tail = (prefix && baseTrim.endsWith(prefix)) ? name : prefix + name;
+  return baseTrim + tail;
+}
+
+async function verifyPublic(credentials, results) {
   const problems = [];
   for (const item of results) {
-    const url = baseTrim + item.key.split('/').map(encodeURIComponent).join('/');
+    const url = publicUrl(credentials, item.key);
     try {
       const response = await fetch(url, {method: 'GET', headers: {Range: 'bytes=0-0'}});
       if (!response.ok) {
-        problems.push(`${item.name}：公开地址取不到（HTTP ${response.status}）`);
+        problems.push(`${item.name}：公开地址取不到（HTTP ${response.status}）——${url}`);
         continue;
       }
       const range = response.headers.get('content-range') || '';

@@ -448,3 +448,187 @@ def test_desktop_gate_uses_backend_ready_flag():
     app_js = (REPO_ROOT / "desktop" / "renderer" / "app.js").read_text(encoding="utf-8")
     assert "catalog.ready" in app_js
 
+
+# --------------------------------------------------------------------------
+# 阶段三：发布流程（上传 + 回读公开地址）
+# --------------------------------------------------------------------------
+
+
+def _publish_script_text() -> str:
+    return (REPO_ROOT / "desktop" / "scripts" / "publish-release.cjs").read_text(encoding="utf-8")
+
+
+def test_publish_script_uploads_only_whitelisted_artifacts(tmp_path):
+    """上传只走白名单（桶里只放公开产物），解包目录与杂项一律不传。"""
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("没装 node，跳过上传白名单回归")
+
+    text = _publish_script_text()
+    assert "UPLOAD_RULES" in text
+
+    start = text.index("const UPLOAD_RULES = [")
+    end = text.index("];", start) + 2
+    rules_src = text[start:end]
+
+    harness = tmp_path / "upload-rules-check.cjs"
+    harness.write_text(
+        rules_src
+        + "\nconst names = [\n"
+        + "  'OneAgent-0.1.0-setup.exe',\n"
+        + "  'OneAgent-0.1.0-setup.exe.blockmap',\n"
+        + "  'SHA256SUMS.txt',\n"
+        + "  'release-metadata.json',\n"
+        + "  'latest.yml',\n"
+        + "  'index.html',\n"
+        + "  'build-release-report.json',\n"
+        + "  'publish-report.json',\n"
+        + "  'OneAgent-0.1.0-setup.exe.7z',\n"
+        + "  'notes.txt',\n"
+        + "];\n"
+        + "const picked = names.filter((n) => UPLOAD_RULES.some((r) => r.match.test(n)));\n"
+        + "process.stdout.write(JSON.stringify(picked));\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [node, str(harness)], capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
+    assert proc.returncode == 0, f"白名单脚本跑不起来：{proc.stderr}"
+    picked = json.loads(proc.stdout)
+    assert picked == [
+        "OneAgent-0.1.0-setup.exe",
+        "OneAgent-0.1.0-setup.exe.blockmap",
+        "SHA256SUMS.txt",
+        "release-metadata.json",
+        "latest.yml",
+        "index.html",
+    ], f"上传白名单不对：{picked}"
+
+
+def test_publish_script_defaults_to_dry_run():
+    """默认是演练；真传必须显式发起（--upload / --dry-run=false）。"""
+    text = _publish_script_text()
+    assert "--dry-run=false" in text
+    assert "--upload" in text
+    # 默认值必须是演练：参数一个都不给时返回 true。
+    parse_start = text.index("function parseDryRun(")
+    parse_end = text.index("const DRY_RUN = parseDryRun")
+    parse_src = text[parse_start:parse_end]
+    assert "return true;" in parse_src
+    # 演练分支必须真的不调用上传。
+    dry_branch = text[text.index("if (DRY_RUN) {"):text.index("assertCredentials(credentials);")]
+    assert "upload(" not in dry_branch
+
+
+def test_publish_script_never_writes_secrets():
+    """脚本不把密钥写进任何文件、日志或报告。"""
+    text = _publish_script_text()
+    assert "secret_key" in text
+    # 写报告的函数里只允许出现安全字段（桶名/前缀/地域），不能带上密钥。
+    report_start = text.index("function writeReport(")
+    report_src = text[report_start:]
+    for forbidden in ("secret_key", "secret_id"):
+        assert forbidden not in report_src, f"发布报告里不该出现 {forbidden}"
+    # 打印凭证来源时只能说是"文件"还是"环境变量"，不能打印密钥值。
+    assert "凭证来源：" in text
+    log_calls = [
+        line for line in text.splitlines()
+        if "log(" in line and ("secret" in line or "凭证" in line)
+    ]
+    for line in log_calls:
+        assert "credentials.secret" not in line, f"这行会把密钥打进日志：{line}"
+
+
+def test_publish_public_url_is_built_correctly(tmp_path):
+    """公开地址拼接规则：base 写桶根地址或已含前缀都要对，不能拼出 releases/releases。"""
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("没装 node，跳过发布脚本的地址拼接回归")
+
+    script = _publish_script_text()
+    start = script.index("function publicUrl(")
+    end = script.index("async function verifyPublic(")
+    function_src = script[start:end]
+
+    cases = [
+        # 桶根地址：补 prefix + 文件名。
+        (
+            {"prefix": "releases/", "bucket": "b-125", "region": "ap-shanghai", "public_base_url": ""},
+            "releases/OneAgent-0.1.0-setup.exe",
+            "https://b-125.cos.ap-shanghai.myqcloud.com/releases/OneAgent-0.1.0-setup.exe",
+        ),
+        # base 已含前缀：只补文件名。
+        (
+            {
+                "prefix": "releases/",
+                "bucket": "b-125",
+                "region": "ap-shanghai",
+                "public_base_url": "https://b-125.cos.ap-shanghai.myqcloud.com/releases/",
+            },
+            "releases/OneAgent-0.1.0-setup.exe",
+            "https://b-125.cos.ap-shanghai.myqcloud.com/releases/OneAgent-0.1.0-setup.exe",
+        ),
+        # base 已含前缀但没有末尾斜杠。
+        (
+            {
+                "prefix": "releases/",
+                "bucket": "b-125",
+                "region": "ap-shanghai",
+                "public_base_url": "https://b-125.cos.ap-shanghai.myqcloud.com/releases",
+            },
+            "releases/index.html",
+            "https://b-125.cos.ap-shanghai.myqcloud.com/releases/index.html",
+        ),
+        # 前缀为空：直接补文件名。
+        (
+            {"prefix": "", "bucket": "b-125", "region": "ap-shanghai", "public_base_url": ""},
+            "index.html",
+            "https://b-125.cos.ap-shanghai.myqcloud.com/index.html",
+        ),
+        # 自定义域名：域名后要照常补前缀。
+        (
+            {
+                "prefix": "releases/",
+                "bucket": "b-125",
+                "region": "ap-shanghai",
+                "public_base_url": "https://dl.example.com/one-agent/",
+            },
+            "releases/index.html",
+            "https://dl.example.com/one-agent/releases/index.html",
+        ),
+    ]
+
+    payload = [
+        {
+            "credentials": credentials,
+            "key": key,
+            "expect": expect,
+        }
+        for credentials, key, expect in cases
+    ]
+    harness = tmp_path / "public-url-check.cjs"
+    harness.write_text(
+        function_src
+        + "\nconst cases = "
+        + json.dumps(payload, ensure_ascii=False)
+        + ";\n"
+        + "const out = cases.map((c) => ({expect: c.expect, got: publicUrl(c.credentials, c.key)}));\n"
+        + "process.stdout.write(JSON.stringify(out));\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [node, str(harness)], capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
+    assert proc.returncode == 0, f"地址拼接脚本跑不起来：{proc.stderr}"
+    results = json.loads(proc.stdout)
+    for item in results:
+        assert item["got"] == item["expect"], f"公开地址拼错了：得到 {item['got']}，应为 {item['expect']}"
+    # 明确不许出现重复前缀。
+    assert all("releases/releases" not in item["got"] for item in results)
+
