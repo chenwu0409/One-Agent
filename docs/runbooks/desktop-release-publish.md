@@ -191,7 +191,7 @@ cd <仓库根>
 
 | 执行环境 | 凭证来源 | 怎么填 |
 |---|---|---|
-| 本机 | **本地文件** `desktop/release/cos-credentials.local.json`（已 `.gitignore`，**不会进版本库**） | 把 `desktop/release/cos-credentials.example.json` 复制成 `cos-credentials.local.json`，填上真实值 |
+| 本机 | **本地文件** `desktop/release/cos-credentials.local.json`（已 `.gitignore`，**不会进版本库**；仓库里已经放好一份占位版，直接把里面的值改成真实值即可） | 打开 `desktop/release/cos-credentials.local.json`，把 `secret_id`／`secret_key`／`region`／`bucket` 四项的占位文字换成真实值 |
 | GitHub Actions | 仓库 **Secrets**：`COS_SECRET_ID`、`COS_SECRET_KEY`；仓库 **Variables**：`COS_REGION`、`COS_BUCKET`、`COS_PREFIX`（可选 `COS_PUBLIC_BASE_URL`） | 在仓库 Settings 里加 |
 | 临时手工 | 环境变量 `COS_SECRET_ID` / `COS_SECRET_KEY` / `COS_REGION` / `COS_BUCKET` / `COS_PREFIX` | 临时设 |
 
@@ -216,7 +216,11 @@ cd <仓库根>
 - `region` 写地域（如 `ap-shanghai`）；**大陆地域的桶绑自定义域名要先做 ICP 备案**，
   所有者未定之前按"非大陆地域"规划；
 - `prefix` 是桶内的目录，默认 `releases/`；
-- `public_base_url` 是**公开可下载**的地址前缀——发布脚本会用它回读校验。
+- `public_base_url` 是**公开可下载**的地址前缀——发布脚本会用它回读校验；
+  留空也行，脚本会按 `bucket` + `region` 拼一个。
+
+> **桶要是公开读的**：回读校验走的是公开地址，桶不开公开读会直接取不到，
+> 脚本会判"这次发布不算数"。这正是契约里"更新源对未登录用户可达"那一条。
 
 > 建议给发布用的子账号单独授权（只允许对目标桶的 `PutObject`/`GetObject`），
 > 不要用主账号密钥。
