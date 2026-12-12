@@ -2,7 +2,22 @@
 
 ## 当前接续状态
 
-**2026-12-12 调研 Orca 这类 Electron 应用的打包与后台启动形态（当前，尚未开工实现）**：
+**2026-12-12 到 Orca 公开源码逐条复核上一版判断（当前，尚未开工实现）**：
+- **复核结论：全部成立**。源码证据：`config/electron-builder.config.cjs`（electron-builder + NSIS 安装包、
+  快捷方式、卸载、自动更新）、`src/main/runtime/rpc/transports/unix-socket-transport.ts`（主进程内
+  `createServer`，unix socket / Windows 命名管道，权限 0600）、
+  `src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts`（启动编排；发布不了发现文件就不服务）、
+  `src/shared/remote-runtime/bootstrap/runtime-bootstrap.ts`（发现文件字段定义，与本机文件逐字段一致）、
+  `src/main/runtime/rpc/server/runtime-metadata.ts`（删除需 pid+runtimeId 双匹配）、
+  `src/main/startup/profile-startup/single-instance-lock.ts`（单实例锁）、
+  `src/main/index.ts`（主进程入口与 preflight）、`src/cli/runtime/serve/serve-app-launcher.js`（CLI 可拉起后台）。
+- **修正一处**：上一版写"桌面没有快捷方式"，源码是 `createDesktopShortcut: 'always'`——安装器本应同时建
+  开始菜单与桌面快捷方式；本机桌面这一份可能被人手动删过。
+- **补到两处**：发布不了发现文件就不服务；删除发现文件必须 pid+runtimeId 双匹配。
+- **文档**：[调研全文](../../research/2026-12-12-Electron桌面应用打包与后台启动调研.md) 升 0.2，新增源码核对一节。
+- **未做与未验证**：路线 A 仍未开工实现；安装包体积、开机自启、杀进程后恢复、升级覆盖均未验证。
+
+**2026-12-12 调研 Orca 这类 Electron 应用的打包与后台启动形态（上一条）**：
 - **结论**：Orca 是"安装即有图标、双击就有"，而且**不是把后台塞进安装包——Electron 主进程自己就是后台**。
   本机逐条核对：安装目录里 `python*.exe` **零命中**；主进程内直接起 HTTP / WebSocket / Windows 命名管道，
   监听 127.0.0.1 临时端口；命令行靠 `%APPDATA%\Orca\orca-runtime.json`（pid + 命名管道 + WebSocket + 令牌）
