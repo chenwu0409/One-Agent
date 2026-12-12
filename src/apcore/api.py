@@ -26,9 +26,11 @@ from .contract import (
     ConstitutionProposalRequest,
     CredentialRequest,
     ErrorResponse,
+    ModelRegisterRequest,
     ModelTestRequest,
     PreAuthRequest,
     ProjectCreateRequest,
+    ProviderTestRequest,
     ProjectPickRequest,
     RestoreRequest,
     RunRequest,
@@ -1263,6 +1265,26 @@ def v1_clear_credential(provider: str, request: Request) -> dict[str, Any]:
     identity = current_identity(request)
     try:
         return service.clear_credential(provider, identity).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/providers/test")
+def v1_test_provider(req: ProviderTestRequest, request: Request) -> dict[str, Any]:
+    """服务来源级连通性测试：只验地址与密钥，不涉及具体模型。"""
+    identity = current_identity(request)
+    try:
+        return service.test_provider(req, identity)
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/models")
+def v1_register_model(req: ModelRegisterRequest, request: Request) -> dict[str, Any]:
+    """在已配置的服务来源下登记模型：只填模型名。"""
+    identity = current_identity(request)
+    try:
+        return service.register_model(req, identity)
     except service.ServiceError as exc:
         raise exc
 

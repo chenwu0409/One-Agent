@@ -42,6 +42,9 @@ EXPECTED_PATHS = {
     "/v3/workbench/start-requests/{request_id}/release",
     "/v3/workbench/tasks/{task_id}/decisions",
     "/v3/workbench/conversations/{conversation_id}/rename",
+    # 设置页两个配置位：服务来源（地址 + 密钥）与模型（只填模型名）。
+    "/v1/providers/test",
+    "/v1/models",
 }
 
 

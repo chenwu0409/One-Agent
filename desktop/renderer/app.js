@@ -2,7 +2,11 @@ const root = document.getElementById('app');
 const state = {identity: null, page: 'identity', projects: [], projectsCursor: null,
   project: null, conversations: [], conversationsCursor: null, conversation: null,
   detail: null, nextCursor: null, draft: null, uploadFile: null, error: '', epoch: 0,
-  newConversation: false, renaming: null, updateHint: '', modelTest: null,
+  newConversation: false, renaming: null, updateHint: '',
+  // 设置页的两个配置位：服务来源（地址+密钥）与模型（只填模型名）。
+  // 表单值存在这里，重绘时不会丢——测完连通性再保存，填过的东西还在。
+  settings: {providerKey: '', modelProviderKey: '', modelName: '', drafts: {},
+    providerTest: null, modelTest: null},
   // 左侧菜单收起状态、模型目录与当前选中的模型：都是界面自己的事，不进业务数据。
   sideCollapsed: readLocal('workbench.sideCollapsed') === '1',
   catalog: null, modelKey: readLocal('workbench.modelKey') || '',
@@ -34,6 +38,8 @@ function clearIdentity() {
   state.projectsCursor = null; state.conversationsCursor = null; state.nextCursor = null;
   state.draft = null; state.uploadFile = null; state.page = 'identity';
   state.newConversation = false; state.renaming = null; state.catalog = null;
+  state.settings = {providerKey: '', modelProviderKey: '', modelName: '', drafts: {},
+    providerTest: null, modelTest: null};
 }
 
 function el(tag, className = '', text = '') {
@@ -595,60 +601,149 @@ function chatPage(content) {
   }
   add(content, main);
 }
-function settingsPage(content) {
-  add(content, section('设置', '模型与接入信息。密钥只存在后台内存里，默认不落盘。'));
-  const dirCard = panel('可用模型', '对话输入框下方选的就是这里列出来的模型。');
-  const providers = state.catalog?.providers || [];
-  if (!providers.length) add(dirCard, empty('还没取到模型目录。'));
-  for (const provider of providers) {
-    const credential = provider.credential || {};
-    const row = el('div', 'cardrow');
-    const copy = add(el('div'), el('strong', '', provider.label || provider.key),
-      el('div', 'smalltext', `接入信息：${credential.has_key ? (credential.masked_key || '已配置') : '未配置'}`));
-    const models = (provider.models || []).map(item => `${item.name || item.model}（${item.key}）`).join('、');
-    add(row, copy, el('div', 'smalltext', models || '暂无模型'));
-    dirCard.append(row);
+// 设置页的两个配置位（参考 OpenCode 的做法：来源与模型分开配）。
+// 表单值一律存在 state 里：重绘（测完连通性、保存、切页回来）都不会把填过的东西抹掉。
+function settingsDraft(providerKey) {
+  const s = state.settings;
+  if (!s.drafts[providerKey]) {
+    const provider = (state.catalog?.providers || []).find(item => item.key === providerKey);
+    s.drafts[providerKey] = {
+      baseUrl: provider?.credential?.base_url || provider?.default_base_url || '',
+      apiKey: '',
+      persist: false,
+    };
   }
-  add(content, dirCard);
+  return s.drafts[providerKey];
+}
+// 受控输入框：值存在 state 里，改了写回去，重绘时按 state 还原。
+function boundInput(label, placeholder, type, draft, field) {
+  const [wrap, node] = input(label, placeholder, type);
+  node.value = draft[field] || '';
+  node.oninput = () => { draft[field] = node.value; };
+  return [wrap, node];
+}
+function settingsPage(content) {
+  const s = state.settings;
+  const providers = state.catalog?.providers || [];
+  add(content, section('设置', '两处分开配：先配好服务来源（地址 + 密钥），再在来源下面添加模型。密钥默认只存在后台内存里。'));
 
-  const card = panel('添加模型', '任何 OpenAI 兼容的服务都可以接上。保存后它会出现在模型列表里。');
+  // ------------------------------------------------------------ 服务来源位
+  const sourceCard = panel('服务来源', '一个来源 = 一个服务地址 + 一套密钥。配好之后，下面的模型位就只填模型名。');
   const options = providers.map(provider => ({key: provider.key, label: provider.label || provider.key}));
   if (!options.length) options.push({key: 'custom', label: '自定义（任意 OpenAI 兼容服务）'});
-  const [providerWrap, providerSelect] = selectField('服务来源', options, options[0].key, () => {
-    const provider = providers.find(item => item.key === providerSelect.value);
-    url.value = provider?.default_base_url || '';
+  if (!options.some(option => option.key === s.providerKey)) s.providerKey = options[0].key;
+  const provider = providers.find(item => item.key === s.providerKey);
+  const draft = settingsDraft(s.providerKey);
+  const [providerWrap, providerSelect] = selectField('服务来源', options, s.providerKey, () => {
+    s.providerKey = providerSelect.value;
+    s.providerTest = null;
+    render();
   });
-  const [urlWrap, url] = input('服务地址', '例如 https://api.example.com/v1');
-  const [keyWrap, key] = input('API Key', '留空表示沿用已配置的密钥', 'password');
-  const [modelWrap, model] = input('模型名', '例如 gpt-4o-mini');
-  const payload = () => ({
-    provider: providerSelect.value,
-    base_url: url.value.trim(),
-    api_key: key.value.trim() ? key.value.trim() : null,
-    model: model.value.trim(),
-  });
-  add(card, providerWrap, urlWrap, keyWrap, modelWrap,
-    button('测试连通性', () => work(async () => {
-      const body = payload();
-      if (!body.model) throw new Error('请先填模型名');
-      state.modelTest = await api.call('testModel', {}, body);
+  const [urlWrap, url] = boundInput('服务地址', '例如 https://api.example.com/v1', 'text', draft, 'baseUrl');
+  const [keyWrap, key] = boundInput('API Key', '留空表示沿用已配置的密钥', 'password', draft, 'apiKey');
+  const credential = provider?.credential || {};
+  const credentialLine = credential.has_key
+    ? `已配置接入信息（${credential.masked_key || '密钥已存'}）· 地址 ${credential.base_url || '未填'}`
+    : '还没配置接入信息';
+  add(sourceCard, providerWrap,
+    el('div', 'smalltext', credentialLine),
+    urlWrap, keyWrap,
+    button('测试连通性（不保存）', () => work(async () => {
+      const result = await api.call('testProvider', {}, {
+        provider: s.providerKey,
+        base_url: url.value.trim() || null,
+        api_key: key.value.trim() || null,
+      });
+      s.providerTest = result;
     })),
-    button('保存并加入模型列表', () => work(async () => {
-      const body = payload();
-      if (!body.model) throw new Error('请先填模型名');
-      const created = await api.call('addCustomModel', {}, body);
-      state.modelTest = {ok: true, reply: `已加入模型列表：${created.model || created.key}`, latency_ms: 0};
+    button('保存接入信息', () => work(async () => {
+      const saved = await api.call('setCredential', {}, {
+        provider: s.providerKey,
+        base_url: url.value.trim() || null,
+        api_key: key.value.trim() || null,
+        persist: false,
+      });
+      s.providerTest = {ok: true, models: [], error: '', latency_ms: 0};
+      s.providerTest.saved = saved;
+      draft.apiKey = '';
       key.value = '';
+      await loadModels();
+    }), 'primary'),
+    button('清除接入信息', () => work(async () => {
+      await api.call('clearCredential', {provider: s.providerKey});
+      s.providerTest = null;
+      const cleared = settingsDraft(s.providerKey);
+      cleared.apiKey = '';
+      await loadModels();
+    }), 'warn'));
+  if (s.providerTest) {
+    if (s.providerTest.saved) {
+      add(sourceCard, notice(`接入信息已保存：${s.providerTest.saved.masked_key || '密钥已存'}`));
+    } else if (s.providerTest.ok) {
+      const found = (s.providerTest.models || []).length;
+      add(sourceCard, notice(`连通正常（${s.providerTest.latency_ms || 0} 毫秒）`
+        + (found ? `· 这个来源下有 ${found} 个模型` : '')));
+    } else {
+      add(sourceCard, notice(s.providerTest.error || '不通', true));
+    }
+  }
+  add(content, sourceCard);
+
+  // ------------------------------------------------------------ 模型位
+  const modelCard = panel('添加模型', '在已经配好的来源下面添加模型。这里只填模型名，地址和密钥用上面配好的那份。');
+  const modelOptions = options.filter(option => {
+    const found = providers.find(item => item.key === option.key);
+    return found ? (found.credential?.has_key || found.local) : option.key === 'custom';
+  });
+  if (!modelOptions.length) modelOptions.push(...options);
+  if (!modelOptions.some(option => option.key === s.modelProviderKey)) s.modelProviderKey = modelOptions[0].key;
+  const [modelProviderWrap, modelProviderSelect] = selectField('挂在哪个来源下', modelOptions, s.modelProviderKey, () => {
+    s.modelProviderKey = modelProviderSelect.value;
+    s.modelTest = null;
+    render();
+  });
+  const [modelWrap, model] = input('模型名', '例如 gpt-4o-mini');
+  model.value = s.modelName || '';
+  model.oninput = () => { s.modelName = model.value; };
+  add(modelCard, modelProviderWrap, modelWrap,
+    button('测试这个模型', () => work(async () => {
+      if (!model.value.trim()) throw new Error('请先填模型名');
+      s.modelTest = await api.call('testModel', {}, {
+        provider: s.modelProviderKey,
+        model: model.value.trim(),
+      });
+    })),
+    button('加入模型列表', () => work(async () => {
+      if (!model.value.trim()) throw new Error('请先填模型名');
+      const created = await api.call('registerModel', {}, {
+        provider: s.modelProviderKey,
+        model: model.value.trim(),
+      });
+      s.modelTest = {ok: true, reply: `已加入模型列表：${created.model || created.key}`, latency_ms: 0};
       await loadModels();
       state.modelKey = created.key || '';
       writeLocal('workbench.modelKey', state.modelKey);
     }), 'primary'));
-  if (state.modelTest) {
-    add(card, state.modelTest.ok
-      ? notice(state.modelTest.reply ? `${state.modelTest.reply}（${state.modelTest.latency_ms || 0} 毫秒）` : '连通')
-      : notice(state.modelTest.error || '不通', true));
+  if (s.modelTest) {
+    add(modelCard, s.modelTest.ok
+      ? notice(s.modelTest.reply ? `${s.modelTest.reply}（${s.modelTest.latency_ms || 0} 毫秒）` : '连通')
+      : notice(s.modelTest.error || '不通', true));
   }
-  add(content, card, notice('密钥默认只留在后台内存里，后台一退出就没了；界面只显示掩码。'));
+  add(content, modelCard);
+
+  // ------------------------------------------------------------ 目录
+  const dirCard = panel('可用模型', '对话输入框下方选的就是这里列出来的模型。');
+  if (!providers.length) add(dirCard, empty('还没取到模型目录。'));
+  for (const item of providers) {
+    const itemCredential = item.credential || {};
+    const row = el('div', 'cardrow');
+    const copy = add(el('div'), el('strong', '', item.label || item.key),
+      el('div', 'smalltext', `接入信息：${itemCredential.has_key ? (itemCredential.masked_key || '已配置') : '未配置'}`));
+    const models = (item.models || []).map(modelItem => `${modelItem.name || modelItem.model}（${modelItem.key}）`).join('、');
+    add(row, copy, el('div', 'smalltext', models || '暂无模型'));
+    dirCard.append(row);
+  }
+  add(content, dirCard, notice('密钥默认只留在后台内存里，后台一退出就没了；界面只显示掩码。'));
 }
 function taskDraftPage(content) {
   const draft = state.draft;

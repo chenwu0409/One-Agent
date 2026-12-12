@@ -908,6 +908,48 @@
         "title": "CreateWorkbenchProject",
         "type": "object"
       },
+      "CredentialRequest": {
+        "description": "登记接入信息（API Key / base_url）。",
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "persist": {
+            "default": false,
+            "title": "Persist",
+            "type": "boolean"
+          },
+          "provider": {
+            "minLength": 1,
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "title": "CredentialRequest",
+        "type": "object"
+      },
       "CsvRows": {
         "additionalProperties": false,
         "description": "Deterministic CSV row count check; does not verify business totals or semantic correctness.",
@@ -2119,6 +2161,70 @@
         "title": "MessageReceipt",
         "type": "object"
       },
+      "ModelRegisterRequest": {
+        "description": "在已配置的服务来源下登记一个模型：只填模型名，不重复填地址与密钥。",
+        "properties": {
+          "model": {
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "minLength": 1,
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model"
+        ],
+        "title": "ModelRegisterRequest",
+        "type": "object"
+      },
+      "ModelTestRequest": {
+        "description": "连通性测试：验证\"地址 + 密钥 + 模型名\"三件事是否真的通。",
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "model": {
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "minLength": 1,
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model"
+        ],
+        "title": "ModelTestRequest",
+        "type": "object"
+      },
       "ProposeFileWrite": {
         "additionalProperties": false,
         "properties": {
@@ -2152,6 +2258,43 @@
           "expected_digest"
         ],
         "title": "ProposeFileWrite",
+        "type": "object"
+      },
+      "ProviderTestRequest": {
+        "description": "服务来源级连通性测试：只验\"地址 + 密钥\"，不涉及具体模型。\n\n与 `ModelTestRequest` 的分工：来源位管\"这个服务通不通\"，\n模型位管\"这个模型能不能用\"。",
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "provider": {
+            "minLength": 1,
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "title": "ProviderTestRequest",
         "type": "object"
       },
       "RecordHumanDecisionRequest": {
@@ -3749,6 +3892,87 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/credentials": {
+      "post": {
+        "operationId": "v1_set_credential_v1_credentials_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response V1 Set Credential V1 Credentials Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V1 Set Credential"
+      }
+    },
+    "/v1/credentials/{provider}": {
+      "delete": {
+        "operationId": "v1_clear_credential_v1_credentials__provider__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "title": "Provider",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response V1 Clear Credential V1 Credentials  Provider  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V1 Clear Credential"
+      }
+    },
     "/v1/me": {
       "get": {
         "description": "我是谁：我属于哪个租户、我有什么权限。\n\n页面据此决定「管理员」「开发与诊断」这类区域给不给我看——\n不能只靠前端猜（猜错就是越权露出去）。",
@@ -3768,6 +3992,186 @@
           }
         },
         "summary": "V1 Me"
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "operationId": "v1_models_v1_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response V1 Models V1 Models Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "V1 Models"
+      },
+      "post": {
+        "description": "在已配置的服务来源下登记模型：只填模型名。",
+        "operationId": "v1_register_model_v1_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response V1 Register Model V1 Models Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V1 Register Model"
+      }
+    },
+    "/v1/models/custom": {
+      "post": {
+        "operationId": "v1_register_custom_model_v1_models_custom_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response V1 Register Custom Model V1 Models Custom Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V1 Register Custom Model"
+      }
+    },
+    "/v1/models/test": {
+      "post": {
+        "operationId": "v1_test_model_v1_models_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response V1 Test Model V1 Models Test Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V1 Test Model"
+      }
+    },
+    "/v1/providers/test": {
+      "post": {
+        "description": "服务来源级连通性测试：只验地址与密钥，不涉及具体模型。",
+        "operationId": "v1_test_provider_v1_providers_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response V1 Test Provider V1 Providers Test Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V1 Test Provider"
       }
     },
     "/v3/deliveries/{delivery_id}": {

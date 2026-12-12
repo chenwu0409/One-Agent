@@ -45,8 +45,10 @@ from .contract import (
     ErrorResponse,
     Event,
     HealthView,
+    ModelRegisterRequest,
     ModelTestRequest,
     PreAuthRequest,
+    ProviderTestRequest,
     PreAuthView,
     ProjectCreateRequest,
     ProjectPickRequest,
@@ -1985,6 +1987,80 @@ def test_model(req: ModelTestRequest, identity: Identity) -> dict[str, Any]:
     result["base_url"] = base_url
     result["model"] = req.model
     return result
+
+
+def test_provider(req: ProviderTestRequest, identity: Identity) -> dict[str, Any]:
+    """服务来源级连通性测试：只验"地址 + 密钥"通不通，不涉及具体模型。
+
+    与 `test_model` 的分工：这一条回答"这个服务接上了吗"，
+    那一条回答"这个模型能用吗"。设置页上它们是两个独立的配置位。
+    """
+    require_scope(identity, contract.SCOPE_MANAGE_CREDENTIALS)
+    from .credentials import effective_credential
+    from .models import list_provider_models
+    from .settings import providers_config
+
+    provider_cfg = providers_config().get(req.provider, {})
+    cred = effective_credential(req.provider)
+    base_url = (req.base_url or cred.base_url or provider_cfg.get("default_base_url") or "").strip()
+    api_key = (req.api_key if req.api_key is not None else cred.api_key) or ""
+
+    if not base_url:
+        return {"ok": False, "latency_ms": 0, "base_url": "", "models": [],
+                "error": "缺少服务地址（base_url）"}
+    if provider_cfg.get("needs_key", True) and not api_key:
+        return {"ok": False, "latency_ms": 0, "base_url": base_url, "models": [],
+                "error": "缺少 API Key"}
+
+    result = list_provider_models(base_url=base_url, api_key=api_key)
+    result["base_url"] = base_url
+    return result
+
+
+def register_model(req: ModelRegisterRequest, identity: Identity) -> dict[str, Any]:
+    """在**已配置的服务来源**下登记一个模型：只填模型名。
+
+    地址与密钥一律复用该来源已经配好的接入信息——
+    模型位不重复填，也不覆盖来源位已经存好的东西。
+    """
+    require_scope(identity, contract.SCOPE_MANAGE_CREDENTIALS)
+    from .credentials import effective_credential
+    from .models import register_runtime_model
+    from .settings import providers_config
+
+    provider = req.provider
+    provider_cfg = providers_config().get(provider, {})
+    cred = effective_credential(provider)
+    base_url = (cred.base_url or provider_cfg.get("default_base_url") or "").strip()
+    api_key = cred.api_key or ""
+
+    if not base_url:
+        raise ServiceError(
+            contract.ERROR_INVALID,
+            "这个服务来源还没配好地址：请先在上面配好服务来源，再来添加模型",
+        )
+    if provider_cfg.get("needs_key", True) and not api_key:
+        raise ServiceError(
+            contract.ERROR_INVALID,
+            "这个服务来源还没有 API Key：请先在上面配好接入信息，再来添加模型",
+        )
+    if not req.model:
+        raise ServiceError(contract.ERROR_INVALID, "缺少模型名")
+
+    spec = register_runtime_model(
+        model=req.model,
+        base_url=base_url,
+        api_key=api_key,
+        provider_key=provider,
+    )
+    _audit("model.registered", identity, provider=provider, model=req.model, result="ok")
+    return {
+        "key": spec.key,
+        "model": spec.model,
+        "base_url": spec.base_url,
+        "provider": provider,
+        "runtime": True,
+    }
 
 
 def register_custom_model(req: ModelTestRequest, identity: Identity) -> dict[str, Any]:

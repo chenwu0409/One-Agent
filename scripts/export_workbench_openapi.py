@@ -23,6 +23,13 @@ DEFAULT_OUT = ROOT / "docs" / "contracts" / "workbench-openapi.json"
 #: 本包对外的路径（归属、可见性、双视图、上传）。
 PATHS = (
     "/v1/me",
+    # 设置页两个配置位：服务来源（地址 + 密钥）与模型（只填模型名）。
+    "/v1/providers/test",
+    "/v1/models",
+    "/v1/models/test",
+    "/v1/models/custom",
+    "/v1/credentials",
+    "/v1/credentials/{provider}",
     "/v3/workbench/projects",
     "/v3/workbench/projects/{project_id}",
     "/v3/workbench/projects/{project_id}/conversations",

@@ -58,7 +58,8 @@ let tenant = null;
 
 // 放行会在服务端一直等到规划完成：租户默认授权不是演练时，这一步要真的调模型，
 // 二十秒不够。其余请求仍按二十秒算，免得界面卡住。
-const REQUEST_TIMEOUTS = {releaseStart: 300000, resumeRun: 300000};
+const REQUEST_TIMEOUTS = {releaseStart: 300000, resumeRun: 300000,
+  testProvider: 60000, testModel: 60000};
 let generation = 0;
 let selectedFolder = null;
 let workbenchWindow = null;
@@ -129,6 +130,11 @@ function endpoint(name, params = {}) {
     models: ['GET', '/v1/models'],
     testModel: ['POST', '/v1/models/test'],
     addCustomModel: ['POST', '/v1/models/custom'],
+    // 设置页两个配置位：服务来源（地址+密钥）与模型（只填模型名）。
+    testProvider: ['POST', '/v1/providers/test'],
+    registerModel: ['POST', '/v1/models'],
+    setCredential: ['POST', '/v1/credentials'],
+    clearCredential: ['DELETE', `/v1/credentials/${id('provider')}`],
   };
   if (!Object.hasOwn(routes, name)) throw new Error('Operation is not available in this workbench');
   return routes[name];

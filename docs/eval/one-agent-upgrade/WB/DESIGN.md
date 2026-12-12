@@ -945,3 +945,70 @@ Agent Harness 只是需要规范 LLM 的流程，让他不跑偏。可以参考 
 - **未部署、未推送**；改完必须**重启后台**再测（旧进程不含本轮改动）。
 - 所有者尚未亲自复测界面显示；旧会话里留着旧状态汇报，建议另开会话复测。
 - 真实客户数据联调与人类第三方独立审核**至今未发生**。
+
+## 设置页两个配置位（服务来源 / 模型）（2026-12-12）
+
+> 仍在同一条分支 `feature/workbench-ui-layout`（工作区 `F:\projects\oneagent-ui`），**未推送**。
+
+### 目标与依据
+
+**目标（所有者原话，2026-12-12）**：「设置添加模型时，测试连通性后，模型信息就重置了，
+想保存又要重新添加一次。」并给出参照：OpenCode 把**供应商（连接/凭据）**与**模型**
+分成两个独立位置，模型挂在供应商下面。
+
+**依据**：[工作台与多身份（后台口径）v19](../../contracts/workbench-multi-identity.md) 第十九节。
+
+### 现状证据（开工前核过代码）
+
+- `desktop/renderer/app.js` 的 `settingsPage()` 原先把服务来源、服务地址、API Key、模型名
+  放在**同一张表单**里；
+- "测试连通性"走 `work()`，结尾整页 `render()` 重绘；表单值只存在局部 DOM 变量里，
+  重绘之后就没了——这就是所有者说的"重置了"；
+- 服务来源与模型混成一张表：加一个模型本来只要知道模型名，却要把地址与密钥再填一遍；
+- 后端 `POST /v1/models/test` 是"地址 + 密钥 + 模型名"三合一的检查，
+  **没有**"只验服务通不通"的那一层；
+- 运行时模型（`register_runtime_model`）把登记那一刻的地址与密钥抱死，来源改了它不跟着走。
+
+### 口径（已写进契约 v19 第十九节）
+
+1. **两个配置位**：服务来源位（地址 + 密钥）与模型位（只填模型名）。
+2. **两条独立的连通性检查**：来源级（`POST /v1/providers/test`，实现是列模型）
+   回答"这个服务接上了吗"；模型级（`POST /v1/models/test`）回答"这个模型能用吗"。
+3. **测完连通性不清空已填内容**：表单值存在界面状态里，重绘也还原。
+4. **模型位不重复填地址与密钥**：复用来源位已配好的那份；来源没配好就明确拒绝。
+5. **运行时模型跟随来源当前的接入信息**：来源改了就跟着走，来源清掉密钥模型也没密钥。
+6. 密钥仍然只存后台内存、界面只回显掩码（沿用既有口径，本轮不改）。
+
+### 改了什么
+
+| 位置 | 做了什么 |
+|---|---|
+| `src/apcore/contract.py` | 新增 `ProviderTestRequest`、`ProviderTestResult`、`ModelRegisterRequest` |
+| `src/apcore/models.py` | 新增 `list_provider_models()`（列模型＝来源级测试）；`_with_current_credential()` 让运行时模型跟随来源当前接入信息（按模型所属租户取） |
+| `src/apcore/service.py` | 新增 `test_provider()`、`register_model()`；两者都要"管理接入信息"权限 |
+| `src/apcore/api.py` | 新增 `POST /v1/providers/test`、`POST /v1/models` |
+| `desktop/renderer/app.js` | `settingsPage()` 重写为两块；新增 `settingsDraft()`、`boundInput()`；表单值进 `state.settings`（重绘不再清空） |
+| `desktop/main.cjs` | 路由白名单新增 `testProvider`／`registerModel`／`setCredential`／`clearCredential`；这两条测试的超时放宽到 60 秒 |
+| `scripts/export_workbench_openapi.py` | 离线快照补进设置页这批路径（32 → 38 条） |
+| `tests/test_workbench_settings_provider_model.py` | 新回归 13 项 |
+| `tests/test_workbench_api_contract.py` | 契约路径清单补进两个新入口 |
+| `docs/contracts/workbench-multi-identity.md` | 升 v19，新增第十九节 |
+
+### 验收读数（2026-12-12）
+
+- 新回归 `tests/test_workbench_settings_provider_model.py`：**13 passed**。
+- 契约回归 `tests/test_workbench_api_contract.py`：**5 passed**。
+- 全仓 `pytest tests -q`：**2154 passed、0 失败**（14 分 34 秒）。
+- `scripts/export_workbench_openapi.py --check`：**PASS**（快照已重导出，38 条路径）；
+  `scripts/check_development_docs.py`：**PASS**；`node --check`（`main.cjs`、`renderer/app.js`）通过。
+- **离线窗口级验收**（`desktop/smoke_ui.cjs`，真起 Electron、不发模型请求）：
+  **50 屏、49 张不同，全过**；设置页一屏里能看到两块——上面"服务来源"（地址、密钥、测试／保存／清除），
+  下面"添加模型"（只填模型名）。
+- **真实后台实测**：来源级测试打 MiniMax 返回 `ok`（10 个模型，约 0.6–1.1 秒）；
+  模型位登记只给"来源 + 模型名"，返回 `minimax:MiniMax-M2.7`、地址沿用来源位已配的那份。
+
+### 未做与待定
+
+- **未部署、未推送**；改完必须**重启后台**再测（旧进程不含本轮改动）。
+- 所有者尚未亲自复测设置页（"测完连通性表单不清空"要他在界面上点一次才算数）。
+- 真实客户数据联调与人类第三方独立审核**至今未发生**。

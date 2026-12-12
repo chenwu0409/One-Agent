@@ -422,6 +422,35 @@ class ModelTestRequest(BaseModel):
     base_url: str | None = None
 
 
+class ProviderTestRequest(BaseModel):
+    """服务来源级连通性测试：只验"地址 + 密钥"，不涉及具体模型。
+
+    与 `ModelTestRequest` 的分工：来源位管"这个服务通不通"，
+    模型位管"这个模型能不能用"。
+    """
+
+    provider: str = Field(min_length=1)
+    api_key: str | None = None
+    base_url: str | None = None
+
+
+class ProviderTestResult(BaseModel):
+    """来源级连通性测试的结果。"""
+
+    ok: bool = False
+    latency_ms: int = 0
+    base_url: str = ""
+    models: list[str] = []
+    error: str = ""
+
+
+class ModelRegisterRequest(BaseModel):
+    """在已配置的服务来源下登记一个模型：只填模型名，不重复填地址与密钥。"""
+
+    provider: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+
+
 class PreAuthRequest(BaseModel):
     """登记一条预授权。
 

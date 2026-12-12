@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from langchain_openai import ChatOpenAI
@@ -45,6 +45,7 @@ class ModelSpec:
     display_name: str = ""
     provider_key: str = ""
     runtime: bool = False  # True = 网页上临时加的模型
+    tenant_id: str = ""  # 运行时模型归哪个租户（接入信息按租户隔离）
 
 
 # ---------------------------------------------------------------- 运行时模型
@@ -85,6 +86,7 @@ def register_runtime_model(
         display_name=display_name or model,
         provider_key=provider_key,
         runtime=True,
+        tenant_id=_current_tenant(),
     )
     with _RUNTIME_LOCK:
         _RUNTIME[key] = spec
@@ -121,12 +123,43 @@ def _provider_of(cfg: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _current_tenant() -> str:
+    """当前租户（运行时模型跟着它走：接入信息按租户隔离）。"""
+    from .tenancy import current_tenant_id
+
+    return current_tenant_id()
+
+
+def _with_current_credential(spec: ModelSpec) -> ModelSpec:
+    """运行时模型取所属来源**当前**的接入信息。
+
+    设置页把"服务来源"与"模型"分成两个配置位之后，
+    改了来源的地址或密钥，已经挂在这个来源下的模型要跟着走，
+    不该还抱着登记那一刻的旧的一份。
+
+    取的是**这个模型所属租户**的那份接入信息——
+    别的租户登记的模型，不该拿到本租户的密钥（反之亦然）。
+    """
+    if not spec.provider_key:
+        return spec
+    from .tenancy import tenant_scope
+
+    with tenant_scope(spec.tenant_id):
+        cred = effective_credential(spec.provider_key)
+        base_url = cred.base_url or spec.base_url
+        # 密钥以**来源当前**那份为准：来源被清掉密钥，挂在它下面的模型也就不再有密钥。
+        api_key = cred.api_key
+    if base_url == spec.base_url and api_key == spec.api_key:
+        return spec
+    return replace(spec, base_url=base_url, api_key=api_key)
+
+
 def get_spec(key: str) -> ModelSpec:
     """取一个模型的接入规格。运行时模型优先。"""
     with _RUNTIME_LOCK:
         runtime = _RUNTIME.get(key)
     if runtime is not None:
-        return runtime
+        return _with_current_credential(runtime)
 
     models = load_models_config().get("models", {})
     if key not in models:
@@ -237,6 +270,60 @@ def make_model_factory(
 
 
 # ---------------------------------------------------------------- 连通性测试
+
+def list_provider_models(
+    *,
+    base_url: str,
+    api_key: str = "",
+    timeout: int = 20,
+) -> dict[str, Any]:
+    """列一个服务来源上能用的模型（`GET {base_url}/models`）。
+
+    这是**来源级**的连通性检查：只验"地址 + 密钥"通不通，
+    不涉及具体某个模型能不能用（那是模型级的事）。
+    任何 OpenAI 兼容协议的服务都提供这个入口。
+    """
+    import httpx
+
+    started = time.time()
+    url = f"{base_url.rstrip('/')}/models"
+    headers = {"Accept": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    try:
+        with httpx.Client(timeout=timeout) as client:
+            response = client.get(url, headers=headers)
+        if response.status_code >= 400:
+            return {
+                "ok": False,
+                "latency_ms": int((time.time() - started) * 1000),
+                "models": [],
+                "error": f"服务返回 {response.status_code}：{response.text[:200]}",
+            }
+        payload = response.json()
+        raw = payload.get("data") if isinstance(payload, dict) else payload
+        names: list[str] = []
+        for item in raw or []:
+            if isinstance(item, dict):
+                name = item.get("id") or item.get("name") or item.get("model")
+            else:
+                name = str(item)
+            if name:
+                names.append(str(name))
+        return {
+            "ok": True,
+            "latency_ms": int((time.time() - started) * 1000),
+            "models": names,
+            "error": "",
+        }
+    except Exception as exc:  # noqa: BLE001  连通性检查要把任何失败原样报给用户
+        return {
+            "ok": False,
+            "latency_ms": int((time.time() - started) * 1000),
+            "models": [],
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+
 
 def test_connection(
     *,
