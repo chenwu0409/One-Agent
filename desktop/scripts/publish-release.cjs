@@ -94,6 +94,15 @@ function assertCredentials(credentials) {
     ].join('\n'));
   }
   if (!credentials.prefix.endsWith('/')) credentials.prefix += '/';
+  // 桶名必须带 AppId 后缀：COS SDK 是拿 `桶名 + ".cos." + 地域 + ".myqcloud.com"`
+  // 拼地址的，漏掉 AppId 会变成 404 或签名不匹配。趁传之前就说清楚。
+  if (!/-\d+$/.test(credentials.bucket)) {
+    fail([
+      `桶名看起来不完整：${credentials.bucket}`,
+      'COS 的桶名必须带 AppId 后缀，例如 one-agent-releases-1250000000。',
+      '（控制台里显示的桶名就是带后缀那个；不带后缀会直接 404 或签名不匹配。）',
+    ].join('\n'));
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -189,7 +189,8 @@ backend/requirements.lock.txt 锁文件（后台自己也要读）
   （等价写法 `--dry-run=false`）。打包脚本则**永远不上传**——"只产出、不上传"是打包与发布分开的理由。
 - **凭证不入库**：
   - 本机：`desktop/release/cos-credentials.local.json`（已 `.gitignore`，模板见
-    `desktop/release/cos-credentials.example.json`）；
+    `desktop/release/cos-credentials.example.json`）；`bucket` 要填**带 AppId 后缀的完整桶名**
+    （如 `one-agent-releases-1250000000`），脚本会在传之前检查；
   - GitHub Actions：仓库 Secrets `COS_SECRET_ID`／`COS_SECRET_KEY`，仓库 Variables
     `COS_REGION`／`COS_BUCKET`／`COS_PREFIX`（可选 `COS_PUBLIC_BASE_URL`）；
   - 环境变量优先级最高；**密钥不写进任何文件、日志或报告**。

@@ -195,13 +195,15 @@ cd <仓库根>
   "secret_id": "腾讯云 SecretId",
   "secret_key": "腾讯云 SecretKey",
   "region": "ap-shanghai",
-  "bucket": "one-agent-releases",
+  "bucket": "one-agent-releases-1250000000",
   "prefix": "releases/",
-  "public_base_url": "https://one-agent-releases.cos.ap-shanghai.myqcloud.com/releases/"
+  "public_base_url": "https://one-agent-releases-1250000000.cos.ap-shanghai.myqcloud.com/releases/"
 }
 ```
 
-- `bucket` 只写**桶名**，不带 appid；
+- `bucket` 写**完整桶名，必须带 AppId 后缀**（如 `one-agent-releases-1250000000`）。
+  COS SDK 是拿 `桶名 + ".cos." + 地域 + ".myqcloud.com"` 去拼地址的，
+  **漏掉 AppId 会直接 404/签名不匹配**；
 - `region` 写地域（如 `ap-shanghai`）；**大陆地域的桶绑自定义域名要先做 ICP 备案**，
   所有者未定之前按"非大陆地域"规划；
 - `prefix` 是桶内的目录，默认 `releases/`；
@@ -340,9 +342,17 @@ npm run publish:release -- --upload      # 真传：上传 + 回读校验公开�
 ### 7.10 上传报"凭证不全"或 403
 
 - 凭证不全 → 按 4.1 填本地文件或环境变量；
-- 403 → 密钥没有该桶的写权限，或桶名带了 appid（只写桶名）；先确认地域对不对。
+- 403 → 密钥没有该桶的写权限，或地域填错；先确认地域对不对。
 
-### 7.11 打包出来的后台起不来
+### 7.11 上传报"桶名看起来不完整"
+
+**原因**：桶名漏了 **AppId 后缀**。COS SDK 拿 `桶名 + ".cos." + 地域 + ".myqcloud.com"`
+拼地址，桶名不带 AppId 就会 404 或签名不匹配。
+
+**解法**：`bucket` 填**完整桶名**（如 `one-agent-releases-1250000000`）——
+控制台里显示的桶名就是带后缀那个。发布脚本会在传之前检查这一条并直接报错。
+
+### 7.12 打包出来的后台起不来
 
 **原因**：`python313._pth` 没写对，或者依赖没装全。
 
