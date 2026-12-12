@@ -49,6 +49,11 @@ jobs:
     timeout-minutes: 90
     env:
       PYTHONIOENCODING: utf-8
+      # 自托管机器上预装好的虚拟环境（仓库里的 .venv 不会跟着 checkout 走）。
+      ONE_AGENT_PYTHON_HOME: ${{ vars.ONE_AGENT_PYTHON_HOME }}
+      # 构建工具集放在仓库外（工作区的 .runtime 每次 checkout 都会被清掉）。
+      ONE_AGENT_7ZIP_PATH: ${{ vars.ONE_AGENT_7ZIP_PATH }}
+      ONE_AGENT_ELECTRON_DIST: ${{ vars.ONE_AGENT_ELECTRON_DIST }}
       # COS 凭证来自仓库 Secrets（只在这个作业里可见，不写进任何文件）。
       COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
       COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
@@ -73,16 +78,30 @@ jobs:
 
       # 7za 工具集与本地 Electron 发行版要**预先放在机器上**：
       # 自动下载会卡住（实测），所以这里不下载，只检查，缺了就明确报错。
+      # 位置用仓库变量指到**仓库外**的固定路径——工作区的 .runtime 会被 checkout 清掉。
       - name: 检查构建工具集
         shell: cmd
         working-directory: desktop
         run: |
-          if not exist ".runtime\toolsets\7zip\bin\7za.exe" (
-            echo ::error::缺少 7za 工具集：desktop\.runtime\toolsets\7zip\bin\7za.exe
-            echo ::error::把 7-Zip 独立命令行版 7zr.exe 复制成这个文件名，放到这台机器上。
+          if "%ONE_AGENT_7ZIP_PATH%"=="" (
+            set "SEVENZIP=.runtime\toolsets\7zip\bin\7za.exe"
+          ) else (
+            set "SEVENZIP=%ONE_AGENT_7ZIP_PATH%"
+          )
+          if not exist "%SEVENZIP%" (
+            echo ::error::缺少 7za 工具集：%SEVENZIP%
+            echo ::error::把 7-Zip 独立命令行版 7zr.exe 复制成这个文件名，放到这台机器上；
+            echo ::error::并把仓库变量 ONE_AGENT_7ZIP_PATH 指向它（否则每次 checkout 都会被清掉）。
             exit /b 1
           )
-          if exist ".runtime\electron-dist\electron.exe" (
+          if not "%ONE_AGENT_ELECTRON_DIST%"=="" (
+            if exist "%ONE_AGENT_ELECTRON_DIST%\electron.exe" (
+              echo 使用本机已解好的 Electron，避免再下 150MB。
+            ) else (
+              echo ::error::ONE_AGENT_ELECTRON_DIST 指向的目录里没有 electron.exe。
+              exit /b 1
+            )
+          ) else if exist ".runtime\electron-dist\electron.exe" (
             echo 使用本机已解好的 Electron，避免再下 150MB。
           ) else (
             echo 没有本地 Electron 发行版，打包器会自己下载（约 150MB，请耐心等待）。

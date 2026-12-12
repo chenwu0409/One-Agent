@@ -84,8 +84,17 @@ electron-builder 需要一个 7-Zip 命令行工具来做 NSIS 压缩。本机�
 构建脚本用环境变量 `ELECTRON_BUILDER_7ZIP_PATH` 指过去，不会再去下载；
 开跑前会检查它在不在，不在就直接告诉你怎么放（而不是让它卡住）。
 
-> GitHub Actions 那条路：工具集要**预先放在自托管机器上**，
+> GitHub Actions 那条路：工具集要**预先放在自托管机器上**，并用仓库变量指到**仓库外**的固定位置——
+> 工作区的 `.runtime/` 每次 checkout 都会被清掉，放在那里等于没放：
+>
+> | 仓库变量 | 指什么 | 例 |
+> |---|---|---|
+> | `ONE_AGENT_7ZIP_PATH` | 7za 工具集里 `7za.exe` 的**完整文件路径** | `C:\tools\7zip\7za.exe` |
+> | `ONE_AGENT_ELECTRON_DIST` | 已解好的 Electron 目录（里面有 `electron.exe`） | `C:\tools\electron-dist` |
+> | `ONE_AGENT_PYTHON_HOME` | 机器上预装好的虚拟环境目录 | `C:\tools\one-agent-venv` |
+>
 > 工作流里的"检查构建工具集"这一步会在缺的时候直接报错并说明放法。
+> 本机开发时这三样可以不放仓库外，默认落在 `desktop/.runtime/` 下（见 2.3、2.4、2.5）。
 
 ### 2.4 随包后台的 Python
 
@@ -263,7 +272,7 @@ npm run publish:release -- --upload      # 真传：上传 + 回读校验公开�
 |---|---|---|
 | 触发 | 手工敲命令 | `gh workflow run release.yml -f dry_run=false`（默认演练） |
 | 跑在哪 | 你的机器 | 仓库自登记的**自托管 Windows 机器**（仓库变量 `CI_RUNNER`）；托管运行器在这个账号上因账务不可用 |
-| 7za / Electron 缓存 | 本地 `.runtime/` 下 | 机器上预先放好（工作流会检查，缺就报错） |
+| 7za / Electron 缓存 | 本地 `.runtime/` 下 | 机器上预先放好，仓库变量 `ONE_AGENT_7ZIP_PATH`／`ONE_AGENT_ELECTRON_DIST` 指向**仓库外**的路径（工作流会检查，缺就报错） |
 | Python | 仓库 `.venv` | 机器上预装，仓库变量 `ONE_AGENT_PYTHON_HOME` 指向它 |
 | 打包 | `npm run release:build` | **同一个脚本** |
 | 上传 | `npm run publish:release -- --upload` | **同一个脚本**，凭证走仓库 Secrets |
@@ -353,7 +362,16 @@ npm run publish:release -- --upload      # 真传：上传 + 回读校验公开�
 **解法**：`bucket` 填**完整桶名**（如 `one-agent-releases-1250000000`）——
 控制台里显示的桶名就是带后缀那个。发布脚本会在传之前检查这一条并直接报错。
 
-### 7.12 打包出来的后台起不来
+### 7.12 自托管机器上"工具集明明在机器上，却说找不到"
+
+**原因**：工具集放在了**工作区的 `.runtime/` 下**，而 `actions/checkout` 每次都会把工作区
+清干净（`.runtime/` 在 `.gitignore` 里）——等于每次跑都重新"没装"。
+
+**解法**：把工具集放在**仓库外**的固定位置，用仓库变量指过去：
+`ONE_AGENT_7ZIP_PATH`（指到 `7za.exe` 文件）、`ONE_AGENT_ELECTRON_DIST`（指到目录）、
+`ONE_AGENT_PYTHON_HOME`（指到虚拟环境）。本机开发不受影响，默认仍用 `desktop/.runtime/`。
+
+### 7.13 打包出来的后台起不来
 
 **原因**：`python313._pth` 没写对，或者依赖没装全。
 

@@ -34,8 +34,13 @@ const SKIP_BACKEND = has('--skip-backend');
 const VERIFY_ONLY = has('--verify-only');
 const ALLOW_DOWNLOAD = has('--allow-download-toolsets');
 
-const SEVENZIP = path.join(ROOT, '.runtime', 'toolsets', '7zip', 'bin', '7za.exe');
-const ELECTRON_DIST = path.join(ROOT, '.runtime', 'electron-dist');
+// 工具集位置：默认在仓库的 .runtime 下（开发机用法）。
+// 自托管机器上 .runtime 会被 checkout 清掉（它在 .gitignore 里），
+// 所以那里要用 ONE_AGENT_7ZIP_PATH / ONE_AGENT_ELECTRON_DIST 指到仓库外的固定位置。
+const SEVENZIP = process.env.ONE_AGENT_7ZIP_PATH
+  || path.join(ROOT, '.runtime', 'toolsets', '7zip', 'bin', '7za.exe');
+const ELECTRON_DIST = process.env.ONE_AGENT_ELECTRON_DIST
+  || path.join(ROOT, '.runtime', 'electron-dist');
 
 let stepNumber = 0;
 function log(...args) { console.log(...args); }
@@ -71,7 +76,8 @@ function checkPrerequisites() {
         '缺少 7za 工具集：' + SEVENZIP,
         '这一步**不要**让打包器自己去下载（实测会卡住整条流水线）。',
         '手工放法：下载 7-Zip 独立命令行版 7zr.exe，复制成上述路径的 7za.exe。',
-        '（已经在本机放好的话，确认路径对不对；或加 --allow-download-toolsets 强行联网下载。）',
+        '（自托管机器上 .runtime 会被 checkout 清掉，用 ONE_AGENT_7ZIP_PATH 指到仓库外的固定位置。）',
+        '（或加 --allow-download-toolsets 强行联网下载，会很慢。）',
       ].join('\n'));
     }
   } else {
@@ -80,7 +86,7 @@ function checkPrerequisites() {
 
   // Electron 发行版：本地有就用本地的（省一次 150MB 下载），没有就让它自己下。
   if (fs.existsSync(path.join(ELECTRON_DIST, 'electron.exe'))) {
-    log('  Electron 发行版  用本地已解好的 .runtime/electron-dist');
+    log('  Electron 发行版  用本地已解好的 ' + path.relative(ROOT, ELECTRON_DIST));
   } else {
     log('  Electron 发行版  本地没有，打包器会自己下载（约 150MB，网络慢时要等）');
   }

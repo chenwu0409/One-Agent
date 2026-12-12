@@ -77,12 +77,29 @@ async function fetchPython() {
 }
 
 function repoPython() {
-  const candidates = [
+  // 优先用 ONE_AGENT_PYTHON_HOME：GitHub Actions 的自托管机器上没有仓库里的 .venv
+  // （那是工作区的产物，不会跟着 checkout 走），要靠这个变量指到预装好的虚拟环境。
+  const fromEnv = process.env.ONE_AGENT_PYTHON_HOME;
+  const candidates = [];
+  if (fromEnv) {
+    candidates.push(
+      path.join(fromEnv, 'Scripts', 'python.exe'),
+      path.join(fromEnv, 'bin', 'python'),
+      path.join(fromEnv, 'python.exe'),
+    );
+  }
+  candidates.push(
     path.join(REPO, '.venv', 'Scripts', 'python.exe'),
     path.join(REPO, '.venv', 'bin', 'python'),
-  ];
+  );
   for (const candidate of candidates) if (fs.existsSync(candidate)) return candidate;
-  fail('找不到仓库的 .venv（装依赖用的解释器）。');
+  fail([
+    '找不到装依赖用的 Python 解释器。',
+    fromEnv
+      ? `  ONE_AGENT_PYTHON_HOME 指向的 ${fromEnv} 里没有 python.exe。`
+      : '  仓库里没有 .venv（开发期要按根 README 建一个）。',
+    '  自托管机器上还可以设 ONE_AGENT_PYTHON_HOME 指向机器上预装好的虚拟环境。',
+  ].join('\n'));
   return '';
 }
 
