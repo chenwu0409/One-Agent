@@ -419,6 +419,27 @@ def list_conversations(project_id: str, tenant_id: str | None = None, path: Path
     return [dict(c) for c in data.get("conversations", {}).values() if c.get("project_id") == project_id]
 
 
+def rename_conversation(
+    conversation_id: str, *, title: str, tenant_id: str | None = None, path: Path | None = None,
+) -> dict[str, str]:
+    """只改会话名：消息、归属、可见性一律不动。
+
+    名字是给主人看的标签，不是事实：改它不该动任何别的东西。
+    """
+    text = str(title or "").strip()
+    if not text:
+        raise ProjectError("会话名不能为空")
+    target = path or ledger_path(tenant_id)
+    with _LOCK, _FileLock(_lock_path(target)):
+        data = _read(target)
+        conversation = data.get("conversations", {}).get(conversation_id)
+        if conversation is None:
+            raise ProjectError("会话不存在")
+        conversation["title"] = text
+        _write(target, data)
+        return dict(conversation)
+
+
 def get_conversation(conversation_id: str, tenant_id: str | None = None, path: Path | None = None) -> dict[str, str] | None:
     target = path or ledger_path(tenant_id)
     with _LOCK, _FileLock(_lock_path(target)):

@@ -219,18 +219,30 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '对话'", 'chat');
   console.log('STEP chat');
   await assertNoError(win, 'chat');
-  // 新建会话：走界面里真实的输入框（不靠任何脚本替用户填 prompt）。
+  // 新建会话：点一下直接建（不用先填名字），显示占位名"新会话"。
   await click(win, '新建会话');
-  await fill(win, '新会话标题', '界面验收会话');
-  await click(win, '创建会话');
-  await waitFor(win, "document.body.textContent.includes('界面验收会话') && document.querySelector('textarea')", 'conversation');
-  console.log('STEP conversation');
-  await assertNoError(win, 'conversation');
+  await waitFor(win, "document.querySelector('textarea')"
+    + " && [...document.querySelectorAll('.listbtn')].some(b => b.textContent === '新会话')", 'conversation created');
+  console.log('STEP conversation created');
+  await assertNoError(win, 'conversation created');
+  // 改名：走界面里真实的输入框（不靠任何脚本替用户填 prompt）。
+  await click(win, '重命名');
+  await waitFor(win, "[...document.querySelectorAll('label.formrow')].some(x => x.querySelector('span')?.textContent === '会话名称')", 'rename form');
+  await fill(win, '会话名称', '界面验收会话');
+  await click(win, '保存名称');
+  await waitFor(win, "document.body.textContent.includes('界面验收会话')", 'conversation renamed');
+  console.log('STEP conversation renamed');
+  await assertNoError(win, 'conversation renamed');
   await capture(win, '05-chat', shots);
 
   await click(win, '新建会话');
-  await fill(win, '新会话标题', '界面验收会话二');
-  await click(win, '创建会话');
+  await waitFor(win, "[...document.querySelectorAll('.listbtn')].filter(b => b.textContent === '新会话').length === 1", 'second conversation created');
+  console.log('STEP second conversation created');
+  await assertNoError(win, 'second conversation created');
+  await click(win, '重命名');
+  await waitFor(win, "[...document.querySelectorAll('label.formrow')].some(x => x.querySelector('span')?.textContent === '会话名称')", 'rename form second');
+  await fill(win, '会话名称', '界面验收会话二');
+  await click(win, '保存名称');
   await waitFor(win, "document.body.textContent.includes('界面验收会话二')", 'second conversation');
   console.log('STEP second conversation');
   await assertNoError(win, 'second conversation');

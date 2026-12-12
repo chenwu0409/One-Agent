@@ -1,6 +1,12 @@
-# 工作台与多身份（后台口径）v10
+# 工作台与多身份（后台口径）v11
 
-> 2026-12-11 最新增量（v10）：**对外正文的裁剪口径**（见第十节）。真实模型实测暴露两处——
+> 2026-12-12 最新增量（v11）：**会话命名口径**（见第十一节）。所有者 2026-12-12 定的方向：
+> 新建会话**不必先命名**——点一下就建，标题先空着；用户发出第一条问题后，
+> 系统用**第一条问题的正文截取**作为会话名；之后用户可以随时自己改名。
+> 另有实测缺陷：Electron 不支持浏览器的 `prompt()`，界面原先靠它取会话名，
+> 结果"新建会话"点了没反应——已改为界面内自填（见第十一节末）。
+
+> 2026-12-11 增量（v10）：**对外正文的裁剪口径**（见第十节）。真实模型实测暴露两处——
 > 对话页把模型的思考过程原样显示给客户；产品自己拼在消息上的通道标记
 > （"【原话（逐字，不得改写）】"）被当成用户立的规矩写进约束台账。
 > 现在口径是：**对外视图的正文只留用户自己的话与模型的正式回答**——
@@ -21,7 +27,7 @@
 | 实体 | 字段与不变量 | 存储 |
 |---|---|---|
 | Project | `project_id/name/owner/root?`；root 空表示无目录，不能读写文件或开工具；对外只给 `folder_bound/folder_name`，不返回绝对根路径 | 既有租户项目 JSON 台账，兼容旧项目 |
-| Conversation | `conversation_id/project_id/owner/title/created_at`；创建后项目不可改绑；一项目可多会话 | 同项目 JSON 台账及 thread 绑定 |
+| Conversation | `conversation_id/project_id/owner/title/created_at`；创建后项目不可改绑；一项目可多会话；**title 可以为空**（＝"还没命名"，见第十一节）；第一条消息发出时系统按第十一节截取填入，用户可随时改名 | 同项目 JSON 台账及 thread 绑定 |
 | MessageReceipt | `conversation_id/status/replayed`；同一身份的 `client_request_id` 重试不重复派发；同键内容变化 409 | 会话派发请求台账 |
 | FileWriteProposal | `proposal_id/project_id/relative_path/expected_digest/new_digest/diff/status`；只有受限项目内相对路径、文本不超 256 KiB；`apply` 前重新核对原摘要 | 租户私有提案台账，文件落项目目录 |
 
@@ -29,7 +35,8 @@
 |---|---|---|---|
 | `GET/POST /v3/workbench/projects` | 列表 `limit/after`；创建 `client_request_id/name/root?/note` | `WorkbenchProjectPage`／`WorkbenchProject`；重复键幂等；目录非同机 403 | 已实现、定向测 |
 | `GET /v3/workbench/projects/{project_id}` | 项目 ID | 可见项目裁剪视图；403/404 | 已实现、定向测 |
-| `GET/POST /v3/workbench/projects/{project_id}/conversations` | 列表 `limit/after`；创建 `client_request_id/title` | `ConversationPage`／`Conversation`；跨项目或他人 403 | 已实现、定向测 |
+| `GET/POST /v3/workbench/projects/{project_id}/conversations` | 列表 `limit/after`；创建 `client_request_id/title?`（**title 可省**，省了就是"还没命名"） | `ConversationPage`／`Conversation`；跨项目或他人 403 | 已实现、定向测 |
+| `POST /v3/workbench/conversations/{conversation_id}/rename` | `title`（1..200 字） | 改后的 `Conversation`；**只改标题**（消息、归属、可见性一律不动）；只允许会话所有者本人改，他人 403；同名允许 | 已实现、定向测 |
 | `GET /v3/workbench/conversations/{conversation_id}` | 会话 ID | `Conversation`；绑定不一致 409 | 已实现、定向测 |
 | `GET/POST /v3/workbench/conversations/{conversation_id}/messages` | 读无参数；写 `client_request_id/content/use_project_files` | 只返回用户/助手文本与 `status`，不返回工具调用；**正文按对外口径裁剪**（见第十节：不含模型思考过程，也不含产品自己拼的通道标记与补齐块）；写返回 `MessageReceipt` 202；无目录启用文件 403 | 已实现；真实模型回复已在真实后台跑通并取窗口证据 |
 | `GET /v3/tasks?project_id=` | 可选项目过滤，兼容既有 `limit/after/view` | 先授权项目，再服务端筛任务；他人项目 403 | 已实现、定向测 |
@@ -372,3 +379,35 @@ G05/G06/G08→S02/S07/S08/S10→W13/W14（为 Electron 客户端提供后台底�
 
 **仍未验收**：真实客户数据联调与人类第三方独立审核至今未发生；
 本节只证明"客户看见的正文不含内部过程"，不证明客户用起来顺手。
+
+## 十一、会话命名（v11 新增）
+
+**为什么**：会话刚建出来时用户还没说话，逼着先起名只会挡路。更要紧的是实测发现：
+Electron **不支持浏览器的 `prompt()`**（调用即抛 `prompt() is not supported.`），
+界面原先正是靠它取会话名，结果"新建会话"点了没反应——这条入口的真实行为
+此前从未被验证过（两套界面验收脚本都用脚本把 `prompt` 顶掉了）。
+所以改成：**先建会话，名字等第一条问题；名字由用户自己改。**
+
+**口径（v11 已实现）**：
+
+1. **新建会话不需要命名**：客户点"新建会话"直接得到一条会话，标题为空，
+   界面显示占位名"新会话"。标题为空**不代表**用户给过名字，只表示"还没起名"。
+2. **自动命名只发生一次**：用户在这条会话里发出**第一条**消息时，系统用**这条消息的正文**取名——
+   去掉首尾空白、把换行折成空格，取**前 20 个字**，超出加省略号"…"；不足 20 字则原样使用。
+   截取只取**用户自己的话**，不取模型回复，也不取任何内部过程。
+3. **用户可以自己改名**：`POST /v3/workbench/conversations/{conversation_id}/rename`，输入 `title`（1..200 字）。
+   权限与"看得见这条会话"一致，但**只允许会话所有者本人改名**（他人会话 403）。
+   改名**只改标题**：消息、任务归属、可见性一律不动。
+4. **自动命名不覆盖用户的名字**：标题一旦非空（无论是自动命名还是用户改的），
+   后续消息不再改写它。
+5. **同名允许**：不限制不同会话同名；会话列表按会话 ID 排序，不按名字。
+6. **界面不依赖原生弹窗**：取名一律在界面里自填——浏览器原生弹窗在 Electron 里不可靠，
+   界面验收脚本把 `window.prompt` 设成"一调用就抛错"，防止这条路径再退回去。
+
+**自动回归**：`tests/test_workbench_conversation_naming.py`——
+①不命名也能建会话（标题为空）；②第一条消息发出后标题＝截取的第一条问题；
+③用户改名后标题被改且**不被自动命名覆盖**；④他人会话改名 403；
+⑤长问题按 20 字截断加省略号。
+
+**仍未验收**：真实客户数据联调与人类第三方独立审核至今未发生；
+本节只证明"会话能自己起名、也能按第一条问题自动起名"，不证明客户用起来顺手。

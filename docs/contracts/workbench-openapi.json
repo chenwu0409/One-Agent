@@ -542,15 +542,14 @@
             "type": "string"
           },
           "title": {
+            "default": "",
             "maxLength": 200,
-            "minLength": 1,
             "title": "Title",
             "type": "string"
           }
         },
         "required": [
-          "client_request_id",
-          "title"
+          "client_request_id"
         ],
         "title": "CreateConversation",
         "type": "object"
@@ -2257,6 +2256,22 @@
           "basis"
         ],
         "title": "ReleaseStartRequest",
+        "type": "object"
+      },
+      "RenameConversation": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "RenameConversation",
         "type": "object"
       },
       "ReviseWorkbenchTask": {
@@ -4879,6 +4894,55 @@
           }
         },
         "summary": "Send Workbench Conversation Message"
+      }
+    },
+    "/v3/workbench/conversations/{conversation_id}/rename": {
+      "post": {
+        "operationId": "renameWorkbenchConversation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameConversation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename Workbench Conversation"
       }
     },
     "/v3/workbench/decisions": {

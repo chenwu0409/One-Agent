@@ -48,6 +48,8 @@ def customer_route_allowed(method: str, path: str) -> bool:
         return method == "GET"
     if re.fullmatch(r"/v3/workbench/conversations/[^/]+/messages", path):
         return method in {"GET", "POST"}
+    if re.fullmatch(r"/v3/workbench/conversations/[^/]+/rename", path):
+        return method == "POST"
     if path.startswith("/v3/uploads"):
         return method in {"GET", "POST", "DELETE"}
     if path.startswith("/v3/knowledge/"):

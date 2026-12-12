@@ -40,6 +40,11 @@ class WorkbenchProjectPage(Record):
 
 class CreateConversation(Record):
     client_request_id: str = Field(min_length=1, max_length=200)
+    # 标题可以不给：会话刚建出来时用户还没说话，名字等第一条问题（见契约第十一节）。
+    title: str = Field(default="", max_length=200)
+
+
+class RenameConversation(Record):
     title: str = Field(min_length=1, max_length=200)
 
 
@@ -181,6 +186,43 @@ def get_conversation(conversation_id: str, identity: Identity) -> Conversation:
     return _conversation_view(_visible_conversation(conversation_id, identity))
 
 
+def rename_conversation(conversation_id: str, body: RenameConversation, identity: Identity) -> Conversation:
+    """改会话名。
+
+    名字是给主人看的标签，不是事实：改它只动标题，消息、归属、可见性一律不动。
+    **只有会话所有者本人能改**——别人（哪怕看得到这条会话）改了主人会莫名其妙。
+    """
+    require_scope(identity, contract.SCOPE_RUN)
+    item = _visible_conversation(conversation_id, identity)
+    if item["owner"] != identity.principal:
+        raise service.ServiceError(contract.ERROR_FORBIDDEN, "只有会话所有者可以改名")
+    try:
+        updated = projects.rename_conversation(
+            conversation_id, title=body.title, tenant_id=identity.tenant_id,
+        )
+    except projects.ProjectError as exc:
+        raise service.ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+    return _conversation_view(updated)
+
+
+#: 自动命名取几个字（超出加省略号）。
+AUTO_TITLE_LIMIT = 20
+
+
+def auto_title(content: str) -> str:
+    """按第一条问题的正文取会话名。
+
+    规则（契约第十一节）：去首尾空白 → 换行折成空格 → 取前 20 字 → 超出加"…"。
+    取的是**用户自己的话**，不是模型回复，也不是任何内部过程。
+    """
+    text = " ".join(str(content or "").split())
+    if not text:
+        return ""
+    if len(text) <= AUTO_TITLE_LIMIT:
+        return text
+    return text[:AUTO_TITLE_LIMIT] + "…"
+
+
 def send_message(conversation_id: str, body: SendMessage, identity: Identity) -> MessageReceipt:
     require_scope(identity, contract.SCOPE_RUN)
     item = _visible_conversation(conversation_id, identity)
@@ -196,6 +238,15 @@ def send_message(conversation_id: str, body: SendMessage, identity: Identity) ->
         raise service.ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
     if replayed:
         return MessageReceipt(conversation_id=conversation_id, status=record["status"], replayed=True)
+    # 会话刚建出来时标题是空的（"还没起名"）：这时用第一条问题正文给它取名。
+    # 只在标题为空时发生一次，且只由会话所有者触发——名字是主人的标签。
+    if not item["title"] and item["owner"] == identity.principal:
+        try:
+            projects.rename_conversation(
+                conversation_id, title=auto_title(body.content), tenant_id=identity.tenant_id,
+            )
+        except projects.ProjectError:
+            pass
     try:
         service.submit_run(
             contract.RunRequest(

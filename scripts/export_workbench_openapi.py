@@ -28,6 +28,7 @@ PATHS = (
     "/v3/workbench/projects/{project_id}/conversations",
     "/v3/workbench/conversations/{conversation_id}",
     "/v3/workbench/conversations/{conversation_id}/messages",
+    "/v3/workbench/conversations/{conversation_id}/rename",
     "/v3/workbench/projects/{project_id}/files",
     "/v3/workbench/projects/{project_id}/files/preview",
     "/v3/workbench/projects/{project_id}/file-proposals",

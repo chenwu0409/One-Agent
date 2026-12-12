@@ -2,7 +2,7 @@ const root = document.getElementById('app');
 const state = {identity: null, page: 'identity', projects: [], projectsCursor: null,
   project: null, conversations: [], conversationsCursor: null, conversation: null,
   detail: null, nextCursor: null, draft: null, uploadFile: null, error: '', epoch: 0,
-  newConversation: false, updateHint: ''};
+  newConversation: false, renaming: null, updateHint: ''};
 const bridge = window.workbench;
 const api = {
   ...bridge,
@@ -24,7 +24,7 @@ function clearIdentity() {
   state.conversations = []; state.detail = null; state.projects = [];
   state.projectsCursor = null; state.conversationsCursor = null; state.nextCursor = null;
   state.draft = null; state.uploadFile = null; state.page = 'identity';
-  state.newConversation = false;
+  state.newConversation = false; state.renaming = null;
 }
 
 function el(tag, className = '', text = '') {
@@ -71,7 +71,7 @@ async function work(job) {
   }
   if (stamp === state.epoch) render();
 }
-function switchPage(page) { state.epoch++; state.page = page; state.detail = null; state.nextCursor = null; state.error = ''; state.newConversation = false; render(); if (['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge'].includes(page)) refresh(); }
+function switchPage(page) { state.epoch++; state.page = page; state.detail = null; state.nextCursor = null; state.error = ''; state.newConversation = false; state.renaming = null; render(); if (['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge'].includes(page)) refresh(); }
 async function refresh() {
   await work(async () => {
     const epoch = state.epoch; const page = state.page; const projectId = state.project?.project_id; const conversationId = state.conversation?.conversation_id;
@@ -92,6 +92,17 @@ async function refresh() {
     }
   });
 }
+// 重新拉一次会话列表：新建、自动命名、改名之后列表都要跟上。
+async function reloadConversations() {
+  const projectId = state.project?.project_id;
+  if (!projectId) return;
+  const result = await api.call('conversations', {projectId});
+  state.conversations = result.items;
+  state.conversationsCursor = result.next_cursor;
+  // 当前会话的标题也会变（自动命名或改名），跟着列表一起更新。
+  const current = result.items.find(item => item.conversation_id === state.conversation?.conversation_id);
+  if (current) state.conversation = current;
+}
 function more(page, cursor, projectId) {
   if (!cursor) return;
   work(async () => {
@@ -107,7 +118,7 @@ function more(page, cursor, projectId) {
 function setProject(project) {
   state.epoch++; state.project = project; state.conversation = null; state.conversations = []; state.detail = null;
   state.conversationsCursor = null; state.nextCursor = null;
-  state.draft = null; state.uploadFile = null; state.newConversation = false;
+  state.draft = null; state.uploadFile = null; state.newConversation = false; state.renaming = null;
   state.page = 'project-home'; render();
 }
 function identityPage(content) {
@@ -156,27 +167,22 @@ function projectHome(content) {
 }
 function chatPage(content) {
   add(content, section('对话', `当前项目：${state.project.name} · 会话不会跨项目混用`));
-  const layout = el('div', 'chatlayout'); const sessions = panel('本项目会话'); const body = panel(state.conversation?.title || '选择一条会话');
+  const layout = el('div', 'chatlayout'); const sessions = panel('本项目会话');
+  const body = panel(state.conversation ? (state.conversation.title || '新会话') : '选择一条会话');
   const info = panel('任务边界', '对话只是澄清入口；请核对目标与验收标准后，再创建独立任务。');
   if (canRun()) {
-    add(sessions, button('新建会话', () => { state.newConversation = true; state.error = ''; render(); }, 'primary'));
-    // 标题在界面里自己填：Electron 不支持浏览器的 prompt()（调用会抛错、界面毫无反应）。
-    if (state.newConversation) {
-      const [titleWrap, title] = input('新会话标题', '例如 访谈纪要整理');
-      add(sessions, titleWrap,
-        button('创建会话', () => work(async () => {
-          const name = title.value.trim();
-          if (!name) { state.error = '请先填写会话标题。'; return; }
-          state.newConversation = false;
-          state.conversation = await api.call('createConversation', {projectId: state.project.project_id},
-            {client_request_id: crypto.randomUUID(), title: name});
-          await refresh();
-        }), 'primary'),
-        button('取消', () => { state.newConversation = false; state.error = ''; render(); }));
-    }
+    // 新建会话不必先命名：点一下就建，标题先空着，等第一条问题再由系统取名（也可随时自己改）。
+    add(sessions, button('新建会话', () => work(async () => {
+      const created = await api.call('createConversation', {projectId: state.project.project_id},
+        {client_request_id: crypto.randomUUID()});
+      state.conversation = created;
+      await reloadConversations();
+      state.detail = await api.call('messages', {conversationId: created.conversation_id});
+    }), 'primary'));
   }
   for (const item of state.conversations) {
-    const choice = el('button', `listbtn ${state.conversation?.conversation_id === item.conversation_id ? 'on' : ''}`, item.title);
+    const choice = el('button', `listbtn ${state.conversation?.conversation_id === item.conversation_id ? 'on' : ''}`,
+      item.title || '新会话');
     choice.onclick = () => work(async () => { state.conversation = item; state.detail = await api.call('messages', {conversationId: item.conversation_id}); });
     sessions.append(choice);
   }
@@ -189,13 +195,36 @@ function chatPage(content) {
     if (canRun()) add(body, draft, button('发送', () => work(async () => {
       await api.call('sendMessage', {conversationId: state.conversation.conversation_id},
         {client_request_id: crypto.randomUUID(), content: draft.value, use_project_files: false});
-      draft.value = ''; state.detail = await api.call('messages', {conversationId: state.conversation.conversation_id});
+      draft.value = '';
+      state.detail = await api.call('messages', {conversationId: state.conversation.conversation_id});
+      // 第一条问题发出后系统会按它给会话取名，列表要跟着刷新一次。
+      await reloadConversations();
     }), 'primary'));
     body.append(button('刷新回复', refresh));
+    // 改名在界面里自己填：Electron 不支持浏览器的 prompt()（调用即抛错、界面毫无反应）。
+    if (canRun()) {
+      if (state.renaming === state.conversation.conversation_id) {
+        const [nameWrap, name] = input('会话名称', '例如 访谈纪要整理');
+        name.value = state.conversation.title || '';
+        add(body, nameWrap,
+          button('保存名称', () => work(async () => {
+            const title = name.value.trim();
+            if (!title) throw new Error('会话名称不能为空');
+            const updated = await api.call('renameConversation', {conversationId: state.conversation.conversation_id}, {title});
+            state.conversation = updated;
+            state.renaming = null;
+            await reloadConversations();
+          }), 'primary'),
+          button('取消', () => { state.renaming = null; render(); }));
+      } else {
+        body.append(button('重命名', () => { state.renaming = state.conversation.conversation_id; render(); }));
+      }
+    }
     if (canRun()) info.append(button('核对任务草案', () => {
       const previous = [...(state.detail?.items || [])].reverse().find(item => item.role === 'user');
       state.draft = {conversationId: state.conversation.conversation_id, requestId: crypto.randomUUID(),
-        request_text: previous?.content || '', title: state.conversation.title,
+        request_text: previous?.content || '',
+        title: state.conversation.title || (previous?.content || '').slice(0, 40) || '新会话任务',
         objective: '', criteria: '', constraints: ''};
       state.page = 'task-draft'; render();
     }));
@@ -666,6 +695,7 @@ function render() {
   else placeholders(content);
   add(shell, side, content); add(app, top, shell); root.append(app);
 }
+
 // 启动时的自动连接：桌面应用自己拉起的后台会带一枚本次运行的一次性身份，
 // 界面直接用它连上——正常路径里用户不需要手抄令牌。
 // 连不上（没有一次性身份、后台是别人起的）就退回身份页，让用户自己填令牌。

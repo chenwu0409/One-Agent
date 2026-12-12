@@ -241,16 +241,22 @@ async function run(win) {
   // 2) 对话：真的发消息、等模型回复；客户看到的正文里不许有内部过程
   await nav(win, '对话');
   await waitFor(win, "document.querySelector('h1')?.textContent === '对话'", 'chat');
+  // 新建会话不用先命名：点一下就建，名字等第一条问题（也可以自己改名）。
   await click(win, '新建会话');
-  await fill(win, '新会话标题', conversationTitle);
-  await click(win, '创建会话');
-  await waitFor(win, `document.body.textContent.includes('${conversationTitle}') && document.querySelector('textarea')`,
-    'conversation');
+  await waitFor(win, "document.querySelector('textarea')"
+    + " && [...document.querySelectorAll('.listbtn')].some(b => b.textContent === '新会话')", 'conversation created');
   await win.webContents.executeJavaScript(`(() => {
     document.querySelector('textarea.field').value = ${JSON.stringify(chatMessage)};
   })()`);
   await click(win, '发送');
   await waitForReply(win);
+  // 第一条问题已经让系统按它取名；这里再由用户自己改成认得出来的名字。
+  await click(win, '重命名');
+  await waitFor(win, "[...document.querySelectorAll('label.formrow')].some(x => x.querySelector('span')?.textContent === '会话名称')",
+    'rename form');
+  await fill(win, '会话名称', conversationTitle);
+  await click(win, '保存名称');
+  await waitFor(win, `document.body.textContent.includes('${conversationTitle}')`, 'conversation renamed');
   const replyText = await win.webContents.executeJavaScript(
     "[...document.querySelectorAll('.msg.agent')].map(n => n.textContent).join('\\n')", true);
   assert.ok(replyText.trim().length > 0, 'model reply is empty');

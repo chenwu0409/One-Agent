@@ -106,6 +106,13 @@ def get_workbench_conversation(conversation_id: str, request: Request):
     return workbench_projects.get_conversation(conversation_id, current_identity(request))
 
 
+@app.post("/v3/workbench/conversations/{conversation_id}/rename",
+          response_model=workbench_projects.Conversation, operation_id="renameWorkbenchConversation")
+def rename_workbench_conversation(conversation_id: str, body: workbench_projects.RenameConversation,
+                                   request: Request):
+    return workbench_projects.rename_conversation(conversation_id, body, current_identity(request))
+
+
 @app.get("/v3/workbench/conversations/{conversation_id}/messages",
          response_model=workbench_projects.ConversationMessages, operation_id="listWorkbenchConversationMessages")
 def list_workbench_conversation_messages(conversation_id: str, request: Request):
