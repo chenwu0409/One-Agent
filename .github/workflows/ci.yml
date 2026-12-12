@@ -13,7 +13,7 @@ name: CI
 #   gh workflow run ci.yml -f refs="main"
 #
 # refs 里每项可以是：
-#   · pr/12      —— 提 PR 的那个分支（refs/pull/12/head）
+#   · pr/12      —— 提 PR 的那个分支（检出 refs/pull/12/head）
 #   · 分支名      —— 直接检查那个分支
 # 多项用逗号分隔，会**各自跑一遍**，互不影响（fail-fast 关掉）。
 #
@@ -44,8 +44,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # 先把所有者填的逗号分隔列表拆成"一项一个"的矩阵。
+  #
+  # 为什么单独一个作业：矩阵是作业**开工前**就要算好的，而列表是运行时
+  # 才知道的，所以拆分只能放在前一个作业里。这个作业不跑检查，只做拆分。
+  plan:
+    name: 算要跑哪几个引用
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: 拆成矩阵
+        id: plan
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const raw = (core.getInput('refs') || '').trim();
+            const names = raw.split(',').map(s => s.trim()).filter(Boolean);
+            if (names.length === 0) {
+              core.setFailed('refs 是空的：告诉门禁要检查哪个引用（例如 pr/12 或 main）。');
+              return;
+            }
+            const matrix = names.map(name => {
+              // pr/12 → refs/pull/12/head（提 PR 的那个分支）
+              const checkout = name.startsWith('pr/')
+                ? `refs/pull/${name.slice(3)}/head`
+                : name;
+              // 产物名不能带斜杠，转成能用的样子。
+              const slug = name.replace(/[^A-Za-z0-9._-]+/g, '-');
+              return { name, checkout, slug };
+            });
+            core.setOutput('matrix', JSON.stringify(matrix));
+
   pipeline:
-    name: 门禁流水线
+    name: 门禁流水线（${{ matrix.name }}）
+    needs: plan
     # 跑在哪台机器上，由仓库变量 CI_RUNNER 决定：
     #   ubuntu-latest  托管的运行器（GitHub 官方机器）
     #   self-hosted    自托管的运行器（仓库自己登记的机器，不消耗托管分钟数）
@@ -56,11 +90,9 @@ jobs:
       # 一批里有一项没过，不取消其余的——一次跑完，所有结论都摆出来。
       fail-fast: false
       matrix:
-        # 把所有者填的逗号分隔列表变成一个数组：
-        #   "pr/12,pr/13"  →  替换掉逗号 → 套上引号 → 解析成数组
-        ref: ${{ fromJSON(format('["{0}"]', replace(inputs.refs, ',', '","'))) }}
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
-      # 托管运行器口径：跑不了的阶段按失败算，"没跑"和"跑过"必须分得开。
+      # 托管运行器口径：跑不动的阶段按失败算，"没跑"和"跑过"必须分得开。
       ONE_AGENT_CI_MODE: ${{ inputs.mode }}
       PYTHONIOENCODING: utf-8
     steps:
@@ -69,8 +101,8 @@ jobs:
         with:
           # 密钥与隐私扫描要扫全部历史，浅克隆只能看到最后一次提交。
           fetch-depth: 0
-          # pr/12 要还原成 refs/pull/12/head；其它写法原样传下去。
-          ref: ${{ startsWith(matrix.ref, 'pr/') && format('{0}/head', replace(matrix.ref, 'pr/', 'refs/pull/')) || matrix.ref }}
+          # pr/12 已经在前一个作业里换成 refs/pull/12/head；其它写法原样传下去。
+          ref: ${{ matrix.checkout }}
 
       # 托管运行器：现场下载一份指定版本的 Python。
       # 自托管运行器：机器上已经预装好环境，直接用，不下载——
@@ -112,6 +144,6 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ci-report-${{ matrix.ref }}
+          name: ci-report-${{ matrix.slug }}
           path: ci-report.json
           if-no-files-found: ignore
