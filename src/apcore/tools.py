@@ -25,6 +25,10 @@ MAX_INLINE = 8000
 SHELL_PREVIEW = 1200
 _MAX_FETCH_BYTES = 1_000_000  # 单次联网取数最多读 1MB
 
+# 落盘文件名的样子：只有 `http-*`（联网取数）与 `read-*`（读项目文件）这两类
+# 是"自己落的盘"，`read_fetched` 只许读它们。
+_SPILL_NAME_RE = re.compile(r"^(http|read)-[0-9a-zA-Z]+\.txt$")
+
 # 工具层的最后一道网：这些命令名出现就拒（整词连续出现才算）。
 # 与 config/sandbox.yaml 的 shell.deny_commands 同口径，
 # 那份是配置（可按租户/场景改），这份是代码里的兜底（配置读不到时也拦得住）。
@@ -125,6 +129,29 @@ def _bash_isms(command: str) -> bool:
     return "$?" in command or "; " in command or " ;" in command
 
 
+def _html_to_text(html: str) -> str:
+    """把网页正文抽成纯文本（只读、不改原内容）。
+
+    为什么抽：一页新闻的原始 HTML 常常有几十万字符，八成是脚本、样式、
+    导航和埋点。模型要的是那几千字正文，不是一整页标签——
+    不抽的话，正文就被埋在"过长已落盘"的预览里，模型自己都读不到。
+
+    抽完仍然太长，就照旧落盘（这回模型有 `read_fetched` 能把正文读回来）。
+    """
+    import html as html_mod
+    import re
+
+    text = str(html or "")
+    text = re.sub(r"<!--.*?-->", " ", text, flags=re.S)
+    text = re.sub(r"(?is)<(script|style|noscript|svg)\b.*?</\1>", " ", text)
+    text = re.sub(r"(?i)<br\s*/?>|</(p|div|li|tr|h[1-6])\s*>", "\n", text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = html_mod.unescape(text)
+    text = re.sub(r"[ \t\u00a0]+", " ", text)
+    text = re.sub(r"\n\s*\n\s*\n+", "\n\n", text)
+    return text.strip()
+
+
 @tool
 def http_fetch(url: str, timeout_seconds: int = 20, max_chars: int = MAX_INLINE) -> str:
     """按网址取回内容（只读，不改任何东西，也不带任何身份信息）。
@@ -186,10 +213,17 @@ def http_fetch(url: str, timeout_seconds: int = 20, max_chars: int = MAX_INLINE)
 
     text = body.decode("utf-8", errors="replace")
     head = f"[HTTP {status} {content_type}]" if content_type else f"[HTTP {status}]"
+    if "html" in content_type.lower():
+        # 网页抽正文：模型要的是那几千字，不是整页标签。
+        text = _html_to_text(text)
     if len(text) > max_chars:
         spill = _spill(f"http-{hashlib.sha1(text.encode()).hexdigest()[:10]}.txt", text)
         return (
             f"{head} 内容过长已落盘: {spill}（共 {len(text)} 字符）\n"
+            "正文全文已经取回来了，用 read_fetched 工具按段读回来"
+            f"（start_char 从 0 开始，最多一次 {max(4000, max_chars)} 字符，"
+            "接着读就把 start_char 往后挪）；"
+            "**不要因为这一段没看全就换别的网址一遍遍重试**。\n"
             "注意：不能从预览推断内容完整或正确。\n"
             + _preview(text, max_chars)
         )
@@ -459,6 +493,72 @@ def _weather_text(code: Any) -> str:
 
 
 @tool
+def read_fetched(path: str, start_char: int = 0, max_chars: int = 4000) -> str:
+    """读回自己刚取回的长内容（只读，不改任何东西，也不带任何身份信息）。
+
+    什么时候用：`http_fetch` 遇到长页面会把它**落盘**（正文在 archive 目录里），
+    只回给你一段预览。这时候用这个工具把正文按段取回来——
+    **不要因为拿不到全文就去换别的代理一遍遍重试**，那只会空转。
+
+    参数：
+    - path：`http_fetch` 回给你的那个落盘路径（文件名也行）
+    - start_char：从第几个字符开始取（续读时改这个数）
+    - max_chars：这一段最多取多少字符（默认 4000）
+
+    返回：正文片段 + 说明还有多少字符没读。
+    """
+    from .settings import ensure_home
+
+    folder = (ensure_home() / "archive").resolve()
+    raw = str(path or "").strip()
+    if not raw:
+        return "要读的落盘路径不能空（用 http_fetch 回给你的那个路径）。"
+    candidate = Path(raw)
+    if not candidate.is_absolute():
+        # 相对路径只认"光杆文件名"（就是 http_fetch 回给的那个落盘文件名）。
+        # 带目录的相对路径一律拒：那是想读项目里的文件，不是读回落盘正文。
+        if len(candidate.parts) != 1:
+            return (
+                f"只许读取回时落盘的文件（{folder} 目录里的），"
+                f"这个路径不在里面：{raw}"
+            )
+        candidate = folder / candidate.name
+    if not _SPILL_NAME_RE.match(candidate.name):
+        # 只许读自己落盘的那两类文件（http-* / read-*）。
+        # 别人往 archive 里塞的东西不算——这个工具不是通用读文件器。
+        return (
+            f"只许读取回时落盘的文件（{folder} 目录里的 http-*.txt / read-*.txt），"
+            f"这个文件名不在里面：{candidate.name}"
+        )
+    try:
+        target = candidate.resolve()
+    except OSError as exc:
+        return f"读不到这个落盘文件：{exc}"
+    if folder != target.parent:
+        # 只许读 archive 目录里的落盘文件：别的路径（项目文件、配置、凭证）不归它。
+        return (
+            f"只许读取回时落盘的文件（{folder} 目录里的），"
+            f"这个路径不在里面：{target}"
+        )
+    if not target.exists():
+        return f"落盘文件不存在：{target}"
+    try:
+        text = target.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return f"读不到这个落盘文件：{exc}"
+    start = max(0, int(start_char or 0))
+    limit = max(200, min(int(max_chars or 4000), 20000))
+    chunk = text[start:start + limit]
+    remaining = max(0, len(text) - start - len(chunk))
+    head = f"[已取回 {len(chunk)} 字符"
+    head += f"，共 {len(text)} 字符"
+    if remaining:
+        head += f"，还有 {remaining} 字符没读"
+        head += f"（接着读用 start_char={start + len(chunk)}）"
+    return f"{head}]\n{chunk}"
+
+
+@tool
 def read_file(path: str, max_chars: int = MAX_INLINE) -> str:
     """读取项目内业务文本，禁止运行私有数据、凭证及硬链接；超长内容落盘回预览。"""
     target = _safe_path(path)
@@ -637,7 +737,9 @@ TOOL_SET_PROJECT = "project"
 
 #: 具名工具集 → 工具清单。名字是稳定契约，凭据里记的就是它。
 TOOL_SETS: dict[str, tuple[Any, ...]] = {
-    TOOL_SET_READONLY_NETWORK: (http_fetch, web_search, weather_forecast),
+    # "读回自己刚落盘的长内容"也在这一套里：没有它，模型拿到长页面就永远拿不到正文
+    # （实测：取到 8 万字符的页面，只回了预览，模型只能一轮轮换代理空转）。
+    TOOL_SET_READONLY_NETWORK: (http_fetch, web_search, weather_forecast, read_fetched),
     TOOL_SET_PROJECT: tuple(all_tools()),
 }
 

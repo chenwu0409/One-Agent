@@ -119,14 +119,28 @@ def thread_view(thread_id: str, store=None) -> dict[str, Any]:
         "payload_report": values.get("payload_report", {}),
         # 按节点的用量与成本（可观测：钱花在哪一段）
         "node_usage": values.get("node_usage", {}),
+        # 运行凭据：里面记着这一轮是「对话」还是「任务」。
+        # 判定文案要用它——同一句状态词，聊天与任务的说法不一样。
+        "run_credentials": values.get("run_credentials", {}) or {},
+        "conversation": _conversation_of(
+            {"run_credentials": values.get("run_credentials", {}) or {}}
+        ),
         "messages": [_message_view(m) for m in messages],
     }
     # 这一轮的处境：状态词 + 人话说明（页面直接显示，不用自己翻译）。
     status, detail = runstate.classify_view(view)
     view["status"] = status
-    view["status_label"] = contract.status_label(status)
+    view["status_label"] = contract.status_label(status, conversation=_conversation_of(view))
     view["detail"] = detail
     return view
+
+
+def _conversation_of(view: dict[str, Any]) -> bool:
+    """这条 thread 是不是对话（聊天）口径。"""
+    creds = view.get("run_credentials")
+    if isinstance(creds, dict):
+        return bool(creds.get("conversation"))
+    return False
 
 
 def _needs_human_flag(messages: list[Any]) -> bool:

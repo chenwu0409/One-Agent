@@ -53,6 +53,10 @@ tools:
     action: allow
     reason: "只读公开气象数据，不改任何状态，也不带任何身份信息"
 
+  read_fetched:
+    action: allow
+    reason: "只读读回自己刚落盘的取数内容（限 archive 目录），不改任何状态，也不带任何身份信息"
+
   delegate_task:
     action: approve
     reason: "委派子 Agent 会改动项目，需要人工确认"

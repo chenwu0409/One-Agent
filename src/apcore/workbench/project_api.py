@@ -283,6 +283,9 @@ def send_message(conversation_id: str, body: SendMessage, identity: Identity) ->
                 tools=True,
                 tool_set=(TOOL_SET_PROJECT if body.use_project_files else TOOL_SET_READONLY_NETWORK),
                 model=model_key or None,
+                # 对话口径：这是聊天，不是派下来的任务。
+                # 不套"目标达成才算做完"、不主动汇报任务账本、寒暄就简短回应。
+                conversation=True,
             ),
             identity,
         )

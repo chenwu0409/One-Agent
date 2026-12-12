@@ -317,6 +317,23 @@ def turn_round_cap() -> int:
     return max(1, cap)
 
 
+def conversation_turn_round_cap() -> int:
+    """对话轮里一条消息的工具调用上限（比任务轮窄得多）。
+
+    为什么对话轮要窄：任务是"做成一件事"，值得反复查；
+    对话是"回一句话"，实测里最容易出的毛病是查不到就一遍遍换网址重试——
+    一条消息烧掉二十来万 token，界面还一直转。
+    宁可早点把"查不到"如实说出来，也不要空转。
+
+    上限取配置值与任务轮硬闸门的较小者：对话轮永远不会比任务轮更宽。
+    """
+    try:
+        cap = int(limits().get("max_conversation_tool_rounds", 8) or 8)
+    except (TypeError, ValueError):
+        cap = 8
+    return max(1, min(cap, turn_round_cap()))
+
+
 def auto_continue_cap() -> int:
     """主人一条指令内，最多自动续跑几次。
 

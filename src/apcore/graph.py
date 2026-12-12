@@ -56,6 +56,7 @@ from .settings import (
     auto_continue_cap,
     budget_for,
     checkpoint_keep,
+    conversation_turn_round_cap,
     limits,
     recursion_budget,
     snapshot_mode,
@@ -137,14 +138,15 @@ def _ai_text(message: Any) -> str:
     return str(content)
 
 
-def _budget_note(turn_rounds: int, turn_total: int) -> str:
+def _budget_note(turn_rounds: int, turn_total: int, total_cap: int | None = None) -> str:
     """这一条指令的工具额度实况，说给模型听。
 
     为什么要有它：模型看不见计数器，只会凭感觉猜"我是不是没额度了"。
     猜错了就提前收工——实测里出现过"额度还剩一大截，它却写「需要更多额度」就停下"。
     把真实数字给它，它自己就能判断还能不能接着做。
     """
-    total_cap = turn_round_cap()
+    if total_cap is None:
+        total_cap = turn_round_cap()
     seg_cap = tool_cap()
     return (
         f"【额度实况】这一条指令还可以再调 {max(0, total_cap - turn_total)} 次工具"
@@ -367,6 +369,7 @@ def make_nodes(
     model_preflight=None,
     budget_task_id: str = "",
     constraint_scope: Literal["tenant", "task"] = "tenant",
+    conversation: bool = False,
 ) -> dict[str, Any]:
     if constraint_scope not in ("tenant", "task"):
         raise ValueError("constraint scope must be tenant or task")
@@ -410,6 +413,15 @@ def make_nodes(
     model_cache: dict[str, Any] = {}
     # 工具签名的成本：每次带工具的调用都要发出去、都要计费。
     tools_tokens, raw_tools_tokens = _tools_cost(tools)
+
+    def total_round_cap() -> int:
+        """一条指令内工具调用的硬闸门。
+
+        对话轮用更窄的上限：聊天是"回一句话"，不是"做成一件事"。
+        任务轮 100 次是为了长活不半途而废；对话轮留着 100 次，实测里就出现了
+        "查不到就一遍遍换网址重试"——一条消息烧掉二十来万 token 还交不出答案。
+        """
+        return conversation_turn_round_cap() if conversation else turn_round_cap()
 
     def model_for(key: str, *, with_tools: bool):
         ck = f"{key}:{with_tools}"
@@ -676,8 +688,10 @@ def make_nodes(
             continuation=continuation,
             # 额度实况带上：模型看不见计数器，只会凭感觉猜"我是不是没额度了"，
             # 猜错了就提前收工。把真实数字给它，它才知道还能不能接着做。
-            budget_note=_budget_note(turn_rounds, turn_total),
+            budget_note=_budget_note(turn_rounds, turn_total, total_round_cap()),
             include_task_ledger=constraint_scope == "tenant",
+            # 对话轮：口径不同（不套任务完成口径、不主动汇报账本）。
+            conversation=conversation,
         )
         key = force_model or route(report.total_tokens, history_depth=len(messages))
         try:
@@ -770,6 +784,11 @@ def make_nodes(
         # 没做完就自己接着跑（不用人推）。
         if _asks_continue(ai):
             return "continue"
+        if conversation:
+            # 对话轮：交付物就是这段答复本身。
+            # 任务那套"目标达成没有"的自检不套在对话上——对方问的是一句话，
+            # 不是派下来的活，自检只会把一句寒暄逼成一份带验收数字的作业。
+            return END
         if int(state.get("turn_total_rounds", 0) or 0) > 0 and _auto_continue_allowed(state):
             return "verify"
         return END
@@ -778,7 +797,7 @@ def make_nodes(
         """还允许自动续跑吗（续跑次数与工具总量都没到线）。"""
         if int(state.get("auto_continues", 0) or 0) >= auto_continue_cap():
             return False
-        if int(state.get("turn_total_rounds", 0) or 0) >= turn_round_cap():
+        if int(state.get("turn_total_rounds", 0) or 0) >= total_round_cap():
             return False
         return True
 
@@ -1002,7 +1021,7 @@ def make_nodes(
         段上限不按整段对话累计：累计的口径会让第一轮用完额度后，
         后面每一轮都只剩一次机会，表现出来就是"每做一步都得人推一下"。
         """
-        total_cap = turn_round_cap()
+        total_cap = total_round_cap()
         total = int(state.get("turn_total_rounds", 0) or 0)
         if cancel_mod.stop_requested(thread_id):
             # 主人叫停：不再开下一段，也不再调模型。
@@ -1160,21 +1179,32 @@ def make_nodes(
             # 不然就变成一堆跟目标无关的流水账。
             goal=str(state.get("task", "") or ""),
             include_task_ledger=constraint_scope == "tenant",
+            conversation=conversation,
         )
         key = force_model or route(
             report.total_tokens, history_depth=len(state.get("messages", []))
         )
-        final_payload = list(payload) + [
-            HumanMessage(
-                content=(
-                    f"这一条指令的工具调用总量已经到线"
-                    f"（{int(state.get('turn_total_rounds', 0) or 0)}/{turn_round_cap()}）。"
-                    "请基于现有信息给出阶段性结论："
-                    "已完成什么、证据指针在哪、未完成什么、下一步做什么。不要再调用工具。"
-                    "并说明主人怎样一句话就能让你接着做（主人回一句话即可，本轮额度会重新计算）。"
-                )
+        if conversation:
+            # 对话轮到线：这是聊天，不是派下来的活。
+            # 收尾的话术不能是"阶段性结论／已完成什么／未完成什么"——
+            # 那是任务口径；聊天到线就如实说"我查到这儿、这条没查到"，
+            # 然后让主人决定要不要接着查。
+            final_hint = (
+                f"这一条消息的工具调用次数已经到上限"
+                f"（{int(state.get('turn_total_rounds', 0) or 0)}/{total_round_cap()}）。"
+                "请直接回答对方这一句：把已经查到的事实讲清楚，"
+                "查不到的部分就如实说查不到（不要编、不要反复重试），"
+                "一句话说明对方可以怎么做，然后停下。不要再调用工具。"
             )
-        ]
+        else:
+            final_hint = (
+                f"这一条指令的工具调用总量已经到线"
+                f"（{int(state.get('turn_total_rounds', 0) or 0)}/{total_round_cap()}）。"
+                "请基于现有信息给出阶段性结论："
+                "已完成什么、证据指针在哪、未完成什么、下一步做什么。不要再调用工具。"
+                "并说明主人怎样一句话就能让你接着做（主人回一句话即可，本轮额度会重新计算）。"
+            )
+        final_payload = list(payload) + [HumanMessage(content=final_hint)]
         model = model_for(key, with_tools=False)
         # 收尾也走统一入口：预算到线之后**不再调用**（闸门在入口这一层）。
         outcome = modelcall.call_model(
@@ -1264,6 +1294,7 @@ def build_graph(
     model_preflight=None,
     budget_task_id: str = "",
     constraint_scope: Literal["tenant", "task"] = "tenant",
+    conversation: bool = False,
 ):
     """编译主图。
 
@@ -1278,6 +1309,8 @@ def build_graph(
     scenario：场景（作用域）名——一份配置决定这一轮能用哪些能力。
     workspace：工作根目录（项目目录）。工具的读写与命令都落在它里面；
     不给就用默认根（仓库本身）。
+    conversation：这一轮是**对话**（客户侧聊天），口径与任务不同：
+    不套任务完成口径、不主动汇报账本、寒暄就简短回应。
     """
     nodes = make_nodes(
         TraceWriter(thread_id),
@@ -1294,6 +1327,7 @@ def build_graph(
         model_preflight=model_preflight,
         budget_task_id=budget_task_id,
         constraint_scope=constraint_scope,
+        conversation=conversation,
     )
     graph = StateGraph(AgentState)
 
@@ -1315,18 +1349,21 @@ def build_graph(
     graph.add_conditional_edges(
         "tools",
         nodes["after_tools"],
-        {"compress": "compress", "segment": "segment", "finalize": "finalize"},
+        # END 也要登记：主人叫停时 after_tools 返回 END，
+        # 映射表里没有这一项，LangGraph 就会在查表时抛 KeyError('__end__')，
+        # 于是"叫停"被记成"执行失败"，答复还变成一句 '__end__'。
+        {"compress": "compress", "segment": "segment", "finalize": "finalize", END: END},
     )
     # 自动续跑的两条路都回到 compress → agent：接着往下做，不等人推。
     graph.add_conditional_edges(
         "continue",
         nodes["after_continue"],
-        {"compress": "compress", "finalize": "finalize"},
+        {"compress": "compress", "finalize": "finalize", END: END},
     )
     graph.add_conditional_edges(
         "segment",
         nodes["after_continue"],
-        {"compress": "compress", "finalize": "finalize"},
+        {"compress": "compress", "finalize": "finalize", END: END},
     )
     # 自检说"还没做完" → 接着做；说"做完了" → 这一轮收工。
     graph.add_conditional_edges(
@@ -1361,6 +1398,7 @@ def run_task(
     scenario: str = "",
     workspace: str = "",
     tool_set: str = "",
+    conversation: bool = False,
 ):
     """跑一个任务。
 
@@ -1391,6 +1429,7 @@ def run_task(
         tools_extra=[getattr(t, "name", "") for t in (extra_tools or [])],
         scenario=scenario or "",
         tool_set=tool_set or "",
+        conversation=conversation,
     )
     if resume:
         existing = runcfg.from_state(_state_values(saver, config))
@@ -1403,12 +1442,16 @@ def run_task(
                 tools=tools_enabled if tools_enabled is not True else None,
                 scenario=scenario or None,
                 tool_set=tool_set or None,
+                # 对话口径以凭据为准：调用方没明确说"这一轮是对话"，
+                # 就按凭据还原（不能续着续着把对话续成任务）。
+                conversation=True if conversation else None,
             )
             profile = creds[runcfg.FIELD_PROFILE] or None
             force_model = creds[runcfg.FIELD_MODEL] or None
             tools_enabled = bool(creds[runcfg.FIELD_TOOLS])
             scenario = str(creds[runcfg.FIELD_SCENARIO] or "")
             tool_set = str(creds[runcfg.FIELD_TOOL_SET] or "")
+            conversation = bool(creds[runcfg.FIELD_CONVERSATION])
 
     app = build_graph(
         thread_id=thread_id,
@@ -1421,6 +1464,7 @@ def run_task(
         scenario=scenario,
         workspace=workspace,
         tool_set=tool_set,
+        conversation=conversation,
     )
 
     if resume:
@@ -1478,6 +1522,7 @@ def resume_task(
     scenario: str | None = None,
     workspace: str = "",
     tool_set: str | None = None,
+    conversation: bool | None = None,
 ):
     """从断点继续跑。
 
@@ -1510,12 +1555,15 @@ def resume_task(
         tools=tools_enabled,
         scenario=scenario,
         tool_set=tool_set,
+        conversation=conversation,
     )
     profile = resolved[runcfg.FIELD_PROFILE] or None
     force_model = resolved[runcfg.FIELD_MODEL] or None
     tools_enabled = bool(resolved[runcfg.FIELD_TOOLS])
     scenario = str(resolved[runcfg.FIELD_SCENARIO] or "")
     tool_set = str(resolved[runcfg.FIELD_TOOL_SET] or "")
+    # 对话口径按凭据还原：续跑的是同一轮，口径不能换。
+    conversation = bool(resolved[runcfg.FIELD_CONVERSATION])
     # 步数预算：按凭据走，但不能低于当前上限算出来的预算——
     # 凭据是老的（上限调大过），照老数字走会先撞图步数上限而不是工具轮次上限。
     recursion_limit = max(int(resolved[runcfg.FIELD_RECURSION_LIMIT] or 0), recursion_budget())
@@ -1532,6 +1580,7 @@ def resume_task(
         scenario=scenario,
         workspace=workspace,
         tool_set=tool_set,
+        conversation=conversation,
     )
 
     state = app.get_state(config)

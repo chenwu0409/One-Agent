@@ -32,6 +32,9 @@ FIELD_SCENARIO = "scenario"
 FIELD_TOOL_SET = "tool_set"
 FIELD_RECURSION_LIMIT = "recursion_limit"
 FIELD_CREATED_AT = "created_at"
+# 这一轮是"对话"还是"任务"。口径不同（对话不套任务完成口径），
+# 记进凭据：续跑必须还原同一套口径，不能续着续着变成另一种。
+FIELD_CONVERSATION = "conversation"
 
 DEFAULT_RECURSION_LIMIT = 60
 
@@ -53,6 +56,7 @@ def build(
     scenario: str = "",
     tool_set: str = "",
     recursion_limit: int = DEFAULT_RECURSION_LIMIT,
+    conversation: bool = False,
 ) -> dict[str, Any]:
     """记一份运行凭据。"""
     return {
@@ -63,6 +67,7 @@ def build(
         FIELD_SCENARIO: scenario or "",
         FIELD_TOOL_SET: tool_set or "",
         FIELD_RECURSION_LIMIT: int(recursion_limit or DEFAULT_RECURSION_LIMIT),
+        FIELD_CONVERSATION: bool(conversation),
         FIELD_CREATED_AT: datetime.now().isoformat(timespec="seconds"),
     }
 
@@ -87,6 +92,8 @@ def describe(creds: dict[str, Any] | None) -> str:
     ]
     if creds.get(FIELD_TOOL_SET):
         parts.append("工具集 " + str(creds.get(FIELD_TOOL_SET)))
+    if creds.get(FIELD_CONVERSATION):
+        parts.append("对话口径")
     if creds.get(FIELD_SCENARIO):
         from .scenario import describe as scenario_describe
 
@@ -110,6 +117,7 @@ def reconcile(
     tools: bool | None = None,
     scenario: str | None = None,
     tool_set: str | None = None,
+    conversation: bool | None = None,
 ) -> dict[str, Any]:
     """把凭据与调用方的要求对一遍，得出这一轮该怎么跑。
 
@@ -123,6 +131,7 @@ def reconcile(
             tools=bool(tools),
             scenario=scenario or "",
             tool_set=tool_set or "",
+            conversation=bool(conversation),
         )
         return out
 
@@ -131,6 +140,7 @@ def reconcile(
     cred_tools = bool(creds.get(FIELD_TOOLS))
     cred_scenario = str(creds.get(FIELD_SCENARIO) or "")
     cred_tool_set = str(creds.get(FIELD_TOOL_SET) or "")
+    cred_conversation = bool(creds.get(FIELD_CONVERSATION))
 
     if profile is not None and cred_profile and profile != cred_profile:
         raise ResumeCredentialsConflict(
@@ -158,6 +168,12 @@ def reconcile(
             f"这一轮原来用的是工具集「{cred_tool_set}」，"
             f"不能改成「{tool_set}」：同一轮次不换条件，请开新一轮。"
         )
+    if conversation is not None and bool(conversation) != cred_conversation:
+        raise ResumeCredentialsConflict(
+            "这一轮原来是"
+            + ("对话口径" if cred_conversation else "任务口径")
+            + "，不能改：同一轮次不换条件，请开新一轮。"
+        )
 
     return {
         FIELD_PROFILE: cred_profile or (profile or ""),
@@ -169,5 +185,6 @@ def reconcile(
         FIELD_RECURSION_LIMIT: int(
             creds.get(FIELD_RECURSION_LIMIT) or DEFAULT_RECURSION_LIMIT
         ),
+        FIELD_CONVERSATION: cred_conversation or bool(conversation),
         FIELD_CREATED_AT: str(creds.get(FIELD_CREATED_AT) or ""),
     }

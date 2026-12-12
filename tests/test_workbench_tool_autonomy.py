@@ -74,7 +74,9 @@ def test_readonly_network_tool_set_only_covers_readonly_network_tools():
     from apcore import tools
 
     names = {tool.name for tool in tools.tool_set(tools.TOOL_SET_READONLY_NETWORK)}
-    assert names == {"http_fetch", "web_search", "weather_forecast"}
+    # read_fetched 是"读回自己刚落的盘"：只读，且只许读 archive 目录里的落盘文件。
+    # 没有它，模型拿到长页面就永远拿不到正文（实测：一条消息空转到二十来万 token）。
+    assert names == {"http_fetch", "web_search", "weather_forecast", "read_fetched"}
     assert "write_file" not in names
     assert "run_shell" not in names
     assert "delegate_task" not in names
@@ -86,7 +88,7 @@ def test_readonly_network_tools_do_not_need_approval():
     """只读联网工具免审：不然每查一次天气都要人批一次，就没自主可言。"""
     from apcore import sandbox
 
-    for name in ("http_fetch", "web_search", "weather_forecast"):
+    for name in ("http_fetch", "web_search", "weather_forecast", "read_fetched"):
         assert sandbox.classify(name).action == sandbox.ALLOW
     # 改动类的仍然是"改动必审"。
     assert sandbox.classify("write_file").action == sandbox.APPROVE

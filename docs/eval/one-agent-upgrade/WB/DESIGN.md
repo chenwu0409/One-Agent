@@ -794,3 +794,154 @@ Agent Harness 只是需要规范 LLM 的流程，让他不跑偏。可以参考 
 - 真实客户数据联调与人类第三方独立审核**至今未发生**。
 - 真实模型跑一遍"客户问天气"还没做（本轮是链路与界面口径落地，不是模型效果评测）。
 - 仍待所有者定：上游 429 被报成"本租户额度已上限"；PA-07 新期限是否要改（当前 2026-12-31）。
+
+## 对话口径（聊天不是任务）（2026-12-12）
+
+> 仍在同一条分支 `feature/workbench-ui-layout`（工作区 `F:\projects\oneagent-ui`），**未推送**。
+
+### 目标与依据
+
+**目标（所有者实测，2026-12-12）**：工作台里发一句"hello"，回来的却是一整份 apcore 的
+项目状态汇报（带 P0/P1/P2/P3 与一串验收数字），末尾还缀着【待批】，
+界面因此凭空弹出一张"等你拍板"的卡片。
+
+**依据**：[工作台与多身份（后台口径）v16](../../contracts/workbench-multi-identity.md) 第十六节。
+
+### 现状证据（开工前核过代码）
+
+- `memory/assemble.py::build_payload` 每轮都把对方这句话当"派下来的目标"，
+  套"完成口径：目标达成、并且有验证证据，才算做完"；
+- 任务账本每轮灌进系统层载荷（实测 `ledger_tokens≈4903`），没有"这只是背景"的交代；
+- 【待批】只有"模型说【待批】→ 停下问人"这层实现，没有"什么时候才该写它"的纪律；
+- `workbench/project_api.py::send_message` 没有"这是对话"的标记，任务与聊天同一条路。
+
+### 口径（已写进契约 v16 第十六节）
+
+1. **两套口径**：任务轮套完成口径；对话轮不套、不做目标自检、账本只当背景、寒暄就寒暄。
+2. **对话口径进凭据**：`contract.RunRequest.conversation` → `runcfg.FIELD_CONVERSATION`
+   （同一轮次不换口径，续跑按凭据还原）。
+3. **【待批】的纪律**：只表示"我要人拍板"；寒暄、闲聊、回答提问、汇报进展都不写。
+4. **对话链路开启**：`workbench/project_api.py::send_message` 置 `conversation=True`。
+
+### 验收读数（2026-12-12）
+
+- 新回归 `tests/test_workbench_conversation_framing.py`（本轮 7 项，后续增至 11 项）：**通过**。
+- **真实模型实测**（本机后台、数据目录为所有者真实那份）：
+  "hello" → `Hello！有什么我可以帮你的？`（无状态汇报、无【待批】）；
+  "广州今天天气怎么样？" → 模型自查工具给出实况 19℃/湿度 89%/三天预报；
+  追问"那明天呢？" → 仍自查，答明日阵雨 16.9~24.0℃、降水约 6.4mm。
+
+## 取数收敛（把正文拿回来、别再空转）（2026-12-12）
+
+> 仍在同一条分支 `feature/workbench-ui-layout`（工作区 `F:\projects\oneagent-ui`），**未推送**。
+
+### 目标与依据
+
+**目标（所有者实测，2026-12-12）**：在工作台问"广州马拉松的路线图"，界面一直转、就是不出结果。
+
+**依据**：[工作台与多身份（后台口径）v17](../../contracts/workbench-multi-identity.md) 第十七节。
+
+### 现状证据（开工前核过代码与 trace）
+
+- `tools.py::http_fetch` 取回 8.4 万字符的页面后，只回预览，正文落盘在
+  `F:\projects\oneagent\.agent\archive\http-*.txt`；
+- 只读联网工具集 `TOOL_SETS[readonly_network]` 只有 `http_fetch`／`web_search`／`weather_forecast`
+  ——**没有读回落盘文件的手段**，模型拿不到正文；
+- 于是模型一轮轮换代理重试（`conv-1e5d808c20ca49ba8e7235265354a7d7` 的 trace：
+  23 次 model_call、输入累计约 21 万 token）；
+- 答案其实早就取到了：archive 的 `http-d6befcc2dd.txt` 里就有
+  "起点天河体育中心、终点海心沙星光大道、一江两岸路线、12 月 20 日、四枪起跑、3 万人"；
+- 叫停那一轮 run 变成 `failed`、答复 `answer="'__end__'"`——
+  根因是 `graph.build_graph` 的条件边映射（tools/continue/segment）**没登记 END**，
+  LangGraph 查表抛 `KeyError('__end__')`。
+
+### 口径（已写进契约 v17 第十七节）
+
+1. **读回落盘正文**：只读联网工具集补 `read_fetched`——只读 `archive/` 目录里的
+   `http-*.txt`／`read-*.txt`，按段取回（`start_char`／`max_chars`），限长 200–20000。
+2. **网页抽正文**：`http_fetch` 对 `text/html` 抽正文（去脚本/样式/标签）。
+3. **落盘提示指向正路**：明说"正文已经取回来了，用 `read_fetched` 按段读回来"，
+   并**禁止**"因为没看全就换网址一遍遍重试"。
+4. **查不到就如实说并停下**：写进对话口径（每轮都带）。
+5. **对话轮额度收窄**：`max_conversation_tool_rounds`（默认 8），永远窄于任务轮的 100；
+   到线的话术是"讲清查到的事实、查不到的如实说"，不是"阶段性结论"。
+6. **叫停不是失败**：条件边三处映射补上 END。
+
+### 改了什么
+
+| 位置 | 做了什么 |
+|---|---|
+| `src/apcore/tools.py` | 新增 `read_fetched`（只读 archive 落盘文件、按段取回）；`_html_to_text`（网页抽正文）；`http_fetch` 抽正文 + 落盘提示指向 `read_fetched`；`TOOL_SETS[readonly_network]` 纳入 `read_fetched`；`_SPILL_NAME_RE` 限死可读的文件名 |
+| `config/sandbox.yaml` | `read_fetched` 登记为 `action: allow`（只读免审） |
+| `src/apcore/settings.py` | 新增 `conversation_turn_round_cap()`（对话轮闸门，永远窄于任务轮） |
+| `src/apcore/graph.py` | `make_nodes` 内 `total_round_cap()` 按对话口径取值；`_budget_note` 带真实上限；收尾话术分对话/任务两套；条件边三处映射补 `END` |
+| `src/apcore/memory/assemble.py` | 对话目标块补"查不到就如实说查不到、然后停下，不要换个网址一遍遍重试" |
+| `config/budgets.yaml` | 新增 `max_conversation_tool_rounds: 8` |
+| `tests/test_workbench_fetch_readback.py` | 新回归 10 项 |
+| `tests/test_workbench_conversation_framing.py` | 增至 11 项（对话轮额度更窄、收敛纪律在载荷里） |
+| `tests/test_workbench_tool_autonomy.py` | 工具集断言纳入 `read_fetched` |
+| `docs/contracts/workbench-multi-identity.md` | 升 v17，新增第十七节 |
+
+### 验收读数（2026-12-12）
+
+- 新回归 `tests/test_workbench_fetch_readback.py`：**10 passed**。
+- `tests/test_workbench_conversation_framing.py`：**11 passed**。
+- 定向合跑（对话口径／读回落盘／工具自主／工具轮次／http_fetch／沙箱）：**74 passed**。
+- `scripts/export_workbench_openapi.py --check`：**PASS**（未漂移）。
+
+### 未做与待定
+
+- **未部署、未推送**；改完必须**重启后台**再测（旧进程不含本轮改动）。
+- 真实客户数据联调与人类第三方独立审核**至今未发生**。
+- 仍待所有者定：上游 429 被报成"本租户额度已上限"；PA-07 新期限是否要改（当前 2026-12-31）。
+
+## 状态文案按口径说话（2026-12-12）
+
+### 目标与依据
+
+**目标（所有者实测，2026-12-12）**：在工作台问"广州马拉松的路线图"，答复内容是对的，
+但界面状态写「结果待核实」、说明里还有「任务尚未验证完成」——那是**任务**的说法。
+聊天里没有交付物、也没有验收。
+
+**依据**：[工作台与多身份（后台口径）v18](../../contracts/workbench-multi-identity.md) 第十八节。
+
+### 现状证据（开工前核过代码）
+
+- `contract.status_label(status)` 只有一套标签：`unverified → "结果待核实"`；
+- `runstate.classify` 的说明写着"实际交付物尚未经过独立检查，结果待核实"——
+  聊天轮走到同一个函数，就带着任务口径的话术；
+- 聊天轮的身份信息其实**已经落盘**：`run_credentials.conversation` 记着这一轮是聊天
+  （v16 起就有），只是判定文案时没人用它。
+
+### 口径（已写进契约 v18 第十八节）
+
+1. **状态码一套，人话两套**：聊天用「已回复／等你回话／等你批一下／没答完」，
+   任务那套（结果待核实／等待你处理…）**一个字不动**。
+2. **停止原因说明也分两套**：对话那套表盖住任务那套的每一个停止原因（漏一个就退回任务口径）。
+3. **判据是运行凭据**：`run_credentials.conversation` 跟着状态落盘，重启后也准。
+
+### 改了什么
+
+| 位置 | 做了什么 |
+|---|---|
+| `src/apcore/contract.py` | 新增 `CONVERSATION_STATUS_LABELS`；`status_label(status, conversation=False)` 按口径取标签 |
+| `src/apcore/runstate.py` | 新增 `_CONVERSATION_STOP_REASONS`、`_is_conversation`；`classify` 按对话/任务两套话术 |
+| `src/apcore/webui.py` | `thread_view` 带出 `run_credentials` 与 `conversation`；标签按口径取 |
+| `src/apcore/service.py` | `_set_run` 记 `conversation`；`_run_response`／`list_threads`／`thread_state` 按口径取标签；新增 `_view_is_conversation` |
+| `tests/test_workbench_conversation_status_wording.py` | 新回归 8 项 |
+| `docs/contracts/workbench-multi-identity.md` | 升 v18，新增第十八节 |
+
+### 验收读数（2026-12-12）
+
+- 新回归 `tests/test_workbench_conversation_status_wording.py`：**8 passed**。
+- 定向合跑（`test_run_status`／`test_contract`／`test_sdk`／`test_workbench_conversation_framing`／
+  `test_workbench_tool_autonomy`／`test_workbench_fetch_readback`）：**89 passed**。
+- 全仓 `pytest tests -q`：**2132 passed, 1 failed**——
+  失败项 `tests/test_task_budget_reservations.py::test_two_real_processes_only_one_invoke_and_crash_hold_survives`
+  是两进程预算竞态断言，单独重跑该文件 **29 passed**（偶发，与本轮改动无关）。
+
+### 未做与待定
+
+- **未部署、未推送**；改完必须**重启后台**再测（旧进程不含本轮改动）。
+- 所有者尚未亲自复测界面显示；旧会话里留着旧状态汇报，建议另开会话复测。
+- 真实客户数据联调与人类第三方独立审核**至今未发生**。

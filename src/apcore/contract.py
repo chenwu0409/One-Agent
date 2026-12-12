@@ -102,8 +102,32 @@ STATUS_LABELS = {
 }
 
 
-def status_label(status: str) -> str:
-    """状态的人话标签。认不出来的状态原样返回（不猜）。"""
+# 对话轮（聊天）的状态标签：状态码还是同一套，但说的是聊天里的话。
+#
+# 为什么单独一套：聊天里没有"交付物""验收"这回事——
+# 对方问的是一句话，回一句就是回完了；用任务那套"结果待核实"会让人以为
+# 还要去验收什么。
+CONVERSATION_STATUS_LABELS = {
+    STATUS_RUNNING: "回复中",
+    STATUS_STOPPING: "正在停止",
+    STATUS_WAITING_APPROVAL: "等你批一下",
+    STATUS_AWAITING_USER: "等你回话",
+    STATUS_PAUSED_BUDGET: "已暂停：额度不足",
+    STATUS_UNVERIFIED: "已回复",
+    STATUS_AWAITING_ACCEPTANCE: "已回复",
+    STATUS_ACCEPTED: "已回复",
+    STATUS_FAILED: "没答完",
+    STATUS_STOPPED: "已停止",
+}
+
+
+def status_label(status: str, conversation: bool = False) -> str:
+    """状态的人话标签。认不出来的状态原样返回（不猜）。
+
+    `conversation=True` 时用聊天那套说法（"已回复"而不是"结果待核实"）。
+    """
+    if conversation:
+        return CONVERSATION_STATUS_LABELS.get(str(status), str(status))
     return STATUS_LABELS.get(str(status), str(status))
 
 
@@ -231,6 +255,10 @@ class RunRequest(BaseModel):
     # 项目编号：这个任务在哪个项目目录里干活。
     # 给了就把这条对话绑到这个项目上（首次绑定后不再改）。
     project_id: str = ""
+    # 这一轮是**对话**（工作台/客户侧聊天），不是派下来的任务。
+    # 口径不同：不套用"目标达成才算做完"，不主动汇报任务账本，寒暄就简短回应。
+    # 缺了它，一句"hello"会被答成一份带验收数字的项目状态汇报。
+    conversation: bool = False
 
 
 class RunResponse(BaseModel):

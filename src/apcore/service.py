@@ -168,6 +168,14 @@ def _reject_managed_checkpoint(thread_id: str) -> None:
         raise ServiceError(contract.ERROR_CONFLICT, "这是受控任务的内部执行记录，请从任务入口操作。")
 
 
+def _view_is_conversation(view: dict[str, Any]) -> bool:
+    """这条 thread 是不是对话（聊天）口径——决定对外用哪套说法。"""
+    creds = (view or {}).get("run_credentials")
+    if isinstance(creds, dict):
+        return bool(creds.get("conversation"))
+    return False
+
+
 def _status_from_view(
     run_id: str,
     view: dict[str, Any],
@@ -203,12 +211,17 @@ def _status_from_view(
 # --------------------------------------------------------------------------
 
 
-def _task_text(req: RunRequest) -> str:
+def _task_text(req: RunRequest, conversation: bool = False) -> str:
     """这一轮给 Agent 看的任务描述。
 
     给了原话就走**两条通道**：原话逐字一块、补齐一块，标注清楚，
     Agent 随时能分辨"哪句是主人说的、哪句是我补的"。
+
+    对话轮（工作台/客户侧聊天）不走这两条通道：对方说的是一句话，
+    不是派下来的任务，原样送到模型面前就够了。
     """
+    if conversation:
+        return req.task
     if not str(req.request_text or "").strip():
         return req.task
     lines = ["【原话（逐字，不得改写）】", req.request_text]
@@ -246,6 +259,7 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -
             scenario=req.scenario or "",
             workspace=workspace,
             tool_set=req.tool_set or "",
+            conversation=bool(req.conversation),
         )
         cfg = {
             "configurable": {"thread_id": run_id},
@@ -253,7 +267,7 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -
         }
         from . import runcfg
 
-        task_text = _task_text(req)
+        task_text = _task_text(req, conversation=bool(req.conversation))
         state = graph.invoke(
             {
                 "messages": [HumanMessage(content=task_text)],
@@ -268,6 +282,7 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -
                     scenario=req.scenario or "",
                     tool_set=req.tool_set or "",
                     recursion_limit=recursion_budget(),
+                    conversation=bool(req.conversation),
                 ),
             },
             config=cfg,
@@ -312,6 +327,7 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -
             status=status,
             detail=detail,
             answer=text[-1] if text else None,
+            conversation=bool(req.conversation),
         )
     except Exception as exc:  # noqa: BLE001
         _set_run(run_id, status=contract.STATUS_FAILED, detail=str(exc), answer=str(exc))
@@ -458,6 +474,8 @@ def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
         answer=None,
         materials=materials,
         project_id=workspace[1],
+        # 这一轮是聊天还是任务：决定对外用哪套说法（"已回复"还是"结果待核实"）。
+        conversation=bool(req.conversation),
     )
 
     # 后台线程不会自动继承上下文（租户作用域在里面），所以显式复制一份
@@ -492,7 +510,12 @@ def get_run(run_id: str, identity: Identity) -> RunResponse:
         if not view.get("exists"):
             raise ServiceError(contract.ERROR_NOT_FOUND, f"run 不存在：{run_id}")
         status, detail = _status_from_view(run_id, view)
-        rec = {"status": status, "answer": None, "detail": detail}
+        rec = {
+            "status": status,
+            "answer": None,
+            "detail": detail,
+            "conversation": _view_is_conversation(view),
+        }
     return _run_response(run_id, rec)
 
 
@@ -501,11 +524,12 @@ def _run_response(run_id: str, rec: dict[str, Any]) -> RunResponse:
     status = str(rec.get("status") or contract.STATUS_RUNNING)
     detail = str(rec.get("detail") or "")
     answer = rec.get("answer")
+    conversation = bool(rec.get("conversation"))
     return RunResponse(
         run_id=run_id,
         thread_id=run_id,
         status=status,
-        status_label=contract.status_label(status),
+        status_label=contract.status_label(status, conversation=conversation),
         detail=detail,
         answer=answer,
         error=answer if status == contract.STATUS_FAILED else None,
@@ -759,7 +783,9 @@ def list_threads(identity: Identity) -> list[ThreadSummary]:
                 has_accepted=t["thread_id"] in accepted_threads,
             )
             summary.status = status
-            summary.status_label = contract.status_label(status)
+            summary.status_label = contract.status_label(
+                status, conversation=_view_is_conversation(view)
+            )
             summary.detail = detail
             summary.task = str(view.get("task", "") or "")
         except Exception:  # noqa: BLE001 状态查不到不影响列表本身
@@ -798,7 +824,9 @@ def thread_state(thread_id: str, identity: Identity) -> ThreadState:
         needs_human=bool(view.get("needs_human", False)),
         done=bool(view.get("done", False)),
         status=status,
-        status_label=contract.status_label(status),
+        status_label=contract.status_label(
+            status, conversation=_view_is_conversation(view)
+        ),
         detail=detail,
         checkpoint_id=str(view.get("checkpoint_id", "")),
         updated_at=str(view.get("updated_at", "")),
