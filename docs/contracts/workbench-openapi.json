@@ -693,7 +693,7 @@
       },
       "CreateStartRequest": {
         "additionalProperties": false,
-        "description": "客户提出启动请求。\n\n只带\"这次请求\"与\"要做什么\"两件事：**授权、模型、预算档、工具名、演练开关\n一律不由客户端给**，服务端从租户默认策略取。",
+        "description": "客户提出启动请求。\n\n只带\"这次请求\"与\"要做什么\"两件事：**授权、预算档、工具名、演练开关\n一律不由客户端给**，服务端从租户默认策略取。\n模型是例外：客户可以在模型目录里指定这次用哪个模型\n（**授权标识仍然不给**；见契约第十三节）。",
         "properties": {
           "client_request_id": {
             "maxLength": 200,
@@ -723,6 +723,19 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "model_key": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Key"
           }
         },
         "required": [
@@ -746,6 +759,19 @@
             "maxLength": 200,
             "title": "Group Id",
             "type": "string"
+          },
+          "model_key": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Key"
           },
           "origin_conversation_id": {
             "anyOf": [
@@ -2898,6 +2924,11 @@
             "title": "Requested At",
             "type": "string"
           },
+          "selected_model": {
+            "default": "",
+            "title": "Selected Model",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -2942,6 +2973,11 @@
           "group_id": {
             "default": "",
             "title": "Group Id",
+            "type": "string"
+          },
+          "model_key": {
+            "default": "",
+            "title": "Model Key",
             "type": "string"
           },
           "origin_conversation_id": {
@@ -3071,6 +3107,11 @@
               }
             ],
             "title": "Project Id"
+          },
+          "selected_model": {
+            "default": "",
+            "title": "Selected Model",
+            "type": "string"
           },
           "task_id": {
             "title": "Task Id",

@@ -68,14 +68,14 @@ def _context(store, run_id):
 
 def execute_plan(store: TaskStore, run_id: str, *, owner: str, lease_seconds: float,
                  workspace: Path, preauth_id: str, dry: bool = False,
-                 execution_mode: str = "parallel") -> Run:
+                 execution_mode: str = "parallel", model_key: str = "none") -> Run:
     _, plan, _, _ = _context(store, run_id)
     workspace = workspace.resolve()
     if not workspace.is_dir():
         raise ValueError("workspace must exist")
     if execution_mode not in {"parallel", "serial"}:
         raise ValueError("execution mode must be parallel or serial")
-    store.configure_run(run_id, ExecutionConfig(model_key="none", preauth_id=preauth_id,
+    store.configure_run(run_id, ExecutionConfig(model_key=model_key or "none", preauth_id=preauth_id,
         workspace=str(workspace), dry=dry, tool_names=tuple(sorted({s.capability for s in plan.steps}))))
     lease = store.claim_run(run_id, owner, lease_seconds)
     return continue_plan(store, lease, lease_seconds=lease_seconds, preauth_id=preauth_id,

@@ -53,6 +53,8 @@ class StartRequest(Record):
     released_at: datetime | None = None
     release_basis: str = ""
     planning_job_id: str | None = None
+    #: 这次启动钉住的模型（模型键）。空＝没钉，沿用任务上钉的／默认策略。
+    model_key: str = ""
     declined_reason: str = ""
 
 
@@ -98,9 +100,10 @@ def list_human_decisions(store: TaskStore, task_id: str) -> tuple[HumanDecision,
         return tuple(HumanDecision.model_validate_json(row[0]) for row in rows)
 
 
-def _start_payload(kind: str, revision_id: str, decision_id: str | None) -> str:
+def _start_payload(kind: str, revision_id: str, decision_id: str | None, model_key: str) -> str:
     return json.dumps(
-        {"kind": kind, "revision_id": revision_id, "decision_id": decision_id or ""},
+        {"kind": kind, "revision_id": revision_id, "decision_id": decision_id or "",
+         "model_key": model_key or ""},
         sort_keys=True, ensure_ascii=False)
 
 
@@ -113,6 +116,7 @@ def create_start_request(
     requested_by: str,
     kind: Literal["start", "redo"] = "start",
     decision_id: str | None = None,
+    model_key: str = "",
 ) -> StartRequest:
     """Record one request to push a task forward.
 
@@ -121,7 +125,7 @@ def create_start_request(
     otherwise queue a second plan for the same requirements.
     """
     operation = "start_request:" + task_id
-    payload = _start_payload(kind, revision_id, decision_id)
+    payload = _start_payload(kind, revision_id, decision_id, model_key)
     with store._connection() as conn:
         replay = store._replay(conn, operation, client_request_id, payload, StartRequest)
     if replay is not None:
@@ -138,12 +142,21 @@ def create_start_request(
                          if item.revision_id == revision_id and item.kind == kind
                          and item.status == "waiting_release"), None)
         if existing is not None:
+            # 同一条待放行的请求又提了一次，而且这次**明确指定了模型**：
+            # 以最新一次的选择为准（客户改主意了就该改），不静默沿用旧的。
+            if model_key and existing.model_key != model_key:
+                existing = existing.model_copy(update={"model_key": model_key})
+                conn.execute("UPDATE start_requests SET data=? WHERE request_id=?",
+                             (existing.model_dump_json(), existing.request_id))
+                conn.execute("INSERT INTO events(task_id,object_id,kind,created_at) VALUES (?,?,?,?)",
+                             (task_id, existing.request_id, "task.start_requested",
+                              store._now().isoformat()))
             store._remember(conn, operation, client_request_id, payload, existing)
             return existing
         request = StartRequest(
             request_id=uuid4().hex, task_id=task_id, revision_id=revision_id, kind=kind,
             requested_by=requested_by, requested_at=store._now(), decision_id=decision_id,
-            status="waiting_release")
+            status="waiting_release", model_key=model_key or "")
         conn.execute("INSERT INTO start_requests VALUES (?,?,?)",
                      (request.request_id, task_id, request.model_dump_json()))
         conn.execute("INSERT INTO events(task_id,object_id,kind,created_at) VALUES (?,?,?,?)",

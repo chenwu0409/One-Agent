@@ -4,8 +4,12 @@ The product rule this module implements (owner decision, 2026-12-11):
 
 * a customer pressing "start" only **asks**; a human with approval rights releases it;
 * the authorization used at release time comes from the tenant's configured default
-  authorization — the client never picks a model, a grant, a budget tier, a tool or
-  the dry-run switch;
+  authorization — the client never picks a grant, a budget tier, a tool or the dry-run
+  switch;
+* the client **may** pick a model that is already registered in the tenant's model
+  catalog; the choice is pinned on the task (or on this start request) and is honoured
+  at release time — but it still has to be covered by the authorization, otherwise the
+  release is **refused** (never silently swapped for another model);
 * a human's conclusion is filed as a fact; it never resumes an old run. Turning it
   into work needs an explicit "redo" request **and** a second release.
 """
@@ -45,6 +49,8 @@ class StartRequestView(Record):
     planning_job_id: str | None = None
     decision_available: bool = False
     message: str = ""
+    #: 这次启动钉住的模型（模型键）。空＝没钉（沿用任务上钉的／默认策略）。
+    selected_model: str = ""
 
 
 class ReleaseOutcome(Record):
@@ -88,7 +94,8 @@ def _view(request: StartRequest, *, decision_available: bool = False) -> StartRe
         status=request.status, requested_at=request.requested_at,
         waiting_for_release=request.status == "waiting_release",
         released_at=request.released_at, planning_job_id=request.planning_job_id,
-        decision_available=decision_available, message=_message(request))
+        decision_available=decision_available, message=_message(request),
+        selected_model=getattr(request, "model_key", "") or "")
 
 
 def _default_authorization(identity: Identity):
@@ -118,6 +125,10 @@ def request_start(task_id: str, body: CreateStartRequest, identity: Identity) ->
     if body.kind == "redo" and not (body.decision_id or "").strip():
         raise service.ServiceError(
             contract.ERROR_INVALID, "按新要求重做需要指明所依据的人的结论")
+    # 客户可以指定这次用哪个模型，但只能是目录里已登记的模型（契约第十三节）。
+    from .project_api import check_model_choice
+
+    model_key = check_model_choice(getattr(body, "model_key", "") or "")
     with tasks._store(identity, contract.SCOPE_RUN) as store:
         if body.kind == "redo":
             decision = get_human_decision(store, body.decision_id)
@@ -126,7 +137,7 @@ def request_start(task_id: str, body: CreateStartRequest, identity: Identity) ->
         request = create_start_request(
             store, task_id, task.current_revision_id,
             client_request_id=body.client_request_id, requested_by=identity.principal,
-            kind=body.kind, decision_id=body.decision_id)
+            kind=body.kind, decision_id=body.decision_id, model_key=model_key)
         available = _decision_ids(store, task_id)
     return _view(request, decision_available=bool(request.decision_id) or bool(available))
 
@@ -164,7 +175,6 @@ def release_start(request_id: str, body: ReleaseStartRequest, identity: Identity
     from ..tasks.api_models import CreatePlanningJobRequest
     from ..tasks.planning_jobs import create_job, get_job, run_job
 
-    model_key = authorization.model_key or get_settings().ap_default_model
     with tasks._store(identity, contract.SCOPE_RUN) as store:
         request = get_start_request(store, request_id)
         tasks._require_task_visible_by_id(store, request.task_id, identity)
@@ -174,6 +184,15 @@ def release_start(request_id: str, body: ReleaseStartRequest, identity: Identity
                             released_at=request.released_at, basis=request.release_basis)
         if request.status != "waiting_release":
             raise service.ServiceError(contract.ERROR_CONFLICT, "这条请求不在等待放行")
+        # 模型来源：这次请求钉的 → 任务上钉的 → 租户默认授权写的 → 服务端默认。
+        # 取到之后仍然要过授权校验：覆盖不到就明确拒绝，不静默换模型（契约第十三节）。
+        task = store.get_task(request.task_id)
+        model_key = (getattr(request, "model_key", "") or ""
+                     or getattr(task, "model_key", "") or ""
+                     or authorization.model_key or get_settings().ap_default_model)
+        from .project_api import check_model_choice
+
+        model_key = check_model_choice(model_key)
         decision = preauth.check("model." + model_key, preauth_id=authorization.preauth_id,
                                  tenant_id=identity.tenant_id)
         if not decision.allowed:

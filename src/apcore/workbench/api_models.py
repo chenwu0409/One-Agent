@@ -91,8 +91,10 @@ class UploadDeletionView(Record):
 class CreateStartRequest(Record):
     """客户提出启动请求。
 
-    只带"这次请求"与"要做什么"两件事：**授权、模型、预算档、工具名、演练开关
+    只带"这次请求"与"要做什么"两件事：**授权、预算档、工具名、演练开关
     一律不由客户端给**，服务端从租户默认策略取。
+    模型是例外：客户可以在模型目录里指定这次用哪个模型
+    （**授权标识仍然不给**；见契约第十三节）。
     """
 
     client_request_id: str = Field(min_length=1, max_length=200, pattern=r".*\S.*")
@@ -100,6 +102,9 @@ class CreateStartRequest(Record):
     kind: Literal["start", "redo"] = "start"
     #: `redo` 时必须指明所依据的人的结论。
     decision_id: str | None = Field(default=None, min_length=1, max_length=64)
+    #: 这次启动要用哪个模型（模型键）。留空＝沿用任务上钉住的模型；
+    #: 给了就以它为准。必须是本租户模型目录里的模型。
+    model_key: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class ReleaseStartRequest(Record):

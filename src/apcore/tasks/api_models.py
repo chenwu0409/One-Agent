@@ -15,6 +15,9 @@ class CreateTaskRequest(Record):
     origin_conversation_id: str | None = Field(default=None, min_length=1)
     #: 群（租户内的群）。归属的人与企业由服务端从身份推导，客户端不能指定。
     group_id: str = Field(default="", max_length=200)
+    #: 客户钉在任务上的模型（模型键）。留空＝不钉，按服务端既定策略取。
+    #: 服务端会校验它在本租户模型目录里；目录里没有就明确拒绝（见契约第十三节）。
+    model_key: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class ReviseTaskRequest(Record):

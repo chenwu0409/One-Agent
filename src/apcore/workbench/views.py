@@ -121,6 +121,9 @@ class TaskClientView(Record):
     ownership_marked: bool = True
     created_at: datetime
     version: int
+    #: 客户自己钉在任务上的模型（模型键）。这是**客户的选择**，不是内部旋钮；
+    #: 没钉＝空（按服务端既定策略取）。
+    selected_model: str = ""
 
 
 class RunClientView(Record):
@@ -247,6 +250,7 @@ def task_view(task, identity: Identity, view: str) -> TaskClientView:
         ownership_marked=bool(task.owner),
         created_at=task.created_at,
         version=task.version,
+        selected_model=getattr(task, "model_key", "") or "",
     )
 
 

@@ -315,12 +315,18 @@ def create_task(request: CreateTaskRequest, identity: Identity) -> Task:
             if conversation["project_id"] != request.project_id:
                 raise ServiceError(contract.ERROR_CONFLICT, "会话与任务不属于同一项目")
         from ..workbench.ownership import company_of
+        # 客户钉的模型必须是本租户模型目录里的；目录里没有就明确拒绝，不静默换模型。
+        model_key = ""
+        if getattr(request, "model_key", None):
+            from ..workbench.project_api import check_model_choice
+            model_key = check_model_choice(request.model_key)
         return store.create_task(request.title, request.spec, project_id=request.project_id,
                                  client_request_id=request.client_request_id,
                                  owner=identity.principal,
                                  group_id=getattr(request, "group_id", "") or "",
                                  company_id=company_of(identity.tenant_id),
-                                 origin_conversation_id=request.origin_conversation_id)
+                                 origin_conversation_id=request.origin_conversation_id,
+                                 model_key=model_key)
 
 
 def get_task(task_id: str, identity: Identity) -> Task:
@@ -739,6 +745,16 @@ def accept_delivery(delivery_id: str, request: AcceptDeliveryRequest, identity: 
             accept_with_limits=request.accept_with_limits, note=request.note)
 
 
+def resolve_run_model(task, explicit: str = "", default: str = "") -> str:
+    """执行时用哪个模型：调用方显式指定 → 客户钉在任务上的模型 → 服务端默认。
+
+    客户钉在任务上的模型（`Task.model_key`）是**任务级的事实**：
+    规划用它、放行用它、执行也用它（见契约第十三节）。
+    """
+    return str(explicit or "").strip() or str(getattr(task, "model_key", "") or "").strip() \
+        or str(default or "").strip()
+
+
 def execute_run(run_id: str, request: ExecuteRunRequest, identity: Identity) -> Run:
     from ..execution.legacy import run_legacy
     from ..execution.langchain_agent import run_langchain
@@ -749,19 +765,24 @@ def execute_run(run_id: str, request: ExecuteRunRequest, identity: Identity) -> 
     with _store(identity, contract.SCOPE_RUN) as store:
         run = store.get_run(run_id)
         _require_task_visible_by_id(store, run.task_id, identity)
+        # 模型来源：调用方显式指定 → 客户钉在任务上的模型 → 服务端默认。
+        pinned = getattr(store.get_task(run.task_id), "model_key", "") or ""
         if run.executor_version == "plan-v1":
             from .orchestrator import execute_plan
             try:
+                # plan-v1 的步骤是能力驱动、不直接调模型：这里只把"这次运行用哪个模型"
+                # 如实记进运行配置（客户钉了就记客户钉的；没钉仍是 `none`）。
                 return execute_plan(store, run_id, owner="api:" + identity.principal,
                     lease_seconds=float(limits().get("run_lease_seconds", 300)),
                     workspace=_workspace(store, run.task_id, identity), preauth_id=request.preauth_id, dry=request.dry,
-                    execution_mode=request.execution_mode)
+                    execution_mode=request.execution_mode, model_key=request.model_key or pinned)
             except ExecutionBlocked as exc:
                 raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
         if run.executor_version not in {"legacy-v1", "langchain-v1"}:
             raise Conflict("executor version is not available")
         runner = run_langchain if run.executor_version == "langchain-v1" else run_legacy
-        model_key = request.model_key or get_settings().ap_default_model
+        model_key = resolve_run_model(store.get_task(run.task_id), request.model_key,
+                                     get_settings().ap_default_model)
         try:
             get_spec(model_key)
         except KeyError as exc:

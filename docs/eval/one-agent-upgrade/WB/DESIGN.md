@@ -534,7 +534,7 @@ CI-PIPELINE 1.3、DOMAIN-TERMS 1.1。工作台功能口径仍以 `workbench-mult
 权限是读／跑／批准，不含租户管理类）；`src/apcore/api.py` 的 `/v1/meta` 增加发行版本与数据格式版本两个字段；
 `src/apcore/settings.py` 增加发行版标志，发行模式下数据目录落到 `~/.one-agent`。
 
-**桌面侧**（`desktop/main.cjs` 重写）：主进程当后台的看门人——复用已健康的��台、否则自己拉起、
+**桌面侧**（`desktop/main.cjs` 重写）：主进程当后台的看门人——复用已健康的后台、否则自己拉起、
 等 `/v1/meta` 通过再开窗口；后台起不来就弹明确的错误框、**不开空窗口**；
 单实例（第二个实例把已有窗口叫到前面、自己退出）；谁起谁关；
 版本握手（界面比后台新 → 明确拒绝并提示更新；界面比后台旧 → 允许进入并显示"建议更新"）。
@@ -636,3 +636,85 @@ CI-PIPELINE 1.3、DOMAIN-TERMS 1.1。工作台功能口径仍以 `workbench-mult
   界面不提供"写进 .env"这个勾选——要长期用要走后台既有入口。
 - **未部署、未推送**；窗口级证据只覆盖离线后台，未用真实模型重跑对话回复页。
 - 仍待所有者定的口径：上游 429 被报成"本租户额度已上限"；默认执行授权 PA-07 今天 23:59 到期是否延期。
+
+## 模型选择也管任务执行 + PA-07 延期（2026-12-12）
+
+> 仍在同一条分支 `feature/workbench-ui-layout`（工作区 `F:\projects\oneagent-ui`），**未推送**。
+
+### 目标与依据
+
+**目标（所有者原话，2026-12-12）**：模型选择**也管任务执行**——规划与执行阶段用哪个模型，
+由客户在**目录里已登记的模型**中选；并且 **PA-07 延期**。
+
+**依据**：[工作台与多身份（后台口径）v13](../../contracts/workbench-multi-identity.md) 第十三节
+（本轮先立口径再改码）；所有者已答两问：模型选择"也管任务执行"、PA-07 延期。
+
+### 口径（已写进契约 v13 第十三节）
+
+1. **能选**：目录里已登记的模型。两个入口——建立任务时（`POST /v3/tasks` 带 `model_key`）
+   钉在任务上；提出启动请求时（`POST /v3/workbench/tasks/{id}/start-requests` 带 `model_key`）
+   覆盖任务上的钉住。目录外一律**明确拒绝**。
+2. **不能选**：授权标识、预算档、工具名、演练开关——仍由服务端既定策略取
+   （契约第九节 9.1 不变量第 1 条据此改写）。
+3. **模型钉在任务上**（`Task.model_key`，落盘、可追），任务修订与再次推进默认沿用。
+4. **放行时以钉住的模型为准**，并且仍然要过 `preauth.check("model.<key>")`：
+   **授权不覆盖就明确拒绝**，不静默换模型、不临时挑别的授权顶上。
+5. **执行时同一来源**：调用方显式指定 → 任务上钉的 → 服务端默认（`resolve_run_model`）。
+6. **不选时行为不变**：既有回归全部照旧通过。
+
+### 改了什么
+
+| 位置 | 做了什么 |
+|---|---|
+| `docs/contracts/workbench-multi-identity.md` | 升 v13：改写 9.1 不变量第 1 条、12.2 第 2 条，新增第十三节；补"授权到期走受支持的延期入口" |
+| `src/apcore/tasks/models.py` | `Task.model_key`：客户钉在任务上的模型 |
+| `src/apcore/tasks/store.py` | `create_task` 落盘钉住（含幂等指纹） |
+| `src/apcore/tasks/api_models.py` | `CreateTaskRequest.model_key`（可选） |
+| `src/apcore/tasks/service.py` | `create_task` 按目录校验后落盘；`execute_run` 用 `resolve_run_model`（新增） |
+| `src/apcore/tasks/orchestrator.py` | `execute_plan` 接受 `model_key`，运行配置记下钉住的模型（没钉仍记 `none`） |
+| `src/apcore/tasks/start_requests.py` | `StartRequest.model_key`；同一条待放行请求再提一次且指定了模型 → 以最新一次为准 |
+| `src/apcore/workbench/api_models.py` | `CreateStartRequest.model_key`（可选） |
+| `src/apcore/workbench/task_start.py` | `request_start` 按目录校验；`release_start` 取「请求钉的 → 任务钉的 → 默认授权 → 服务端默认」，并仍做 `preauth` 覆盖校验 |
+| `src/apcore/workbench/views.py` | `TaskClientView.selected_model`（客户看得见自己钉的模型） |
+| `src/apcore/preauth.py` | 新增 `extend()`：**受支持的改期入口**（只往后、用量不清零、留理由与授权人） |
+| `src/apcore/service.py`、`src/apcore/api.py`、`src/apcore/cli.py` | 改期的服务层、HTTP 入口（`POST /v1/preauths/{id}/extend`）与命令行（`preauth extend`） |
+| `desktop/renderer/app.js` | 建立任务与提出启动请求各加一个模型选择器；任务详情显示钉住的模型 |
+| `config/tenants.yaml` | 默认授权注释：期限改为 2026-12-31；口径注释改为"客户端可选模型、不可选授权" |
+| `tests/test_workbench_task_model.py` | 新回归 7 项（见下） |
+| `tests/test_preauth.py` | 新增 3 项：延期只往后、用量不清零、撤销的不给延、期限看不懂就拒 |
+| `docs/contracts/workbench-openapi.json` | 重新导出（`CreateTaskRequest`／`CreateStartRequest` 多了 `model_key`） |
+
+### PA-07 延期（走的受支持的入口）
+
+- 台账原本**没有**改期接口，只能手改 `.agent/state/preauth.json`——那是绕过留痕与并发写保护的做法，不做。
+- 本轮先在代码里补出**受支持的改期入口**（`preauth extend`／`POST /v1/preauths/{id}/extend`），
+  再用它改真实台账（`AP_HOME=F:\projects\oneagent\.agent`）：
+  `preauth extend PA-07 --expires-at 2026-12-31 --reason "所有者 2026-12-12 指示延期" --granted-by local`。
+- 改后读数：`PA-07` 范围 `model.*`、期限 **2026-12-31**、**已用 15 次（不清零）**、
+  token 上限 50M；`preauth.check("model.m3", preauth_id="PA-07")` → 在授权范围内。
+- 期限日（2026-12-31）是按"延到本月底"定的默认值，要改再走同一条命令即可。
+
+### 验收读数（2026-12-12）
+
+- 新回归 `tests/test_workbench_task_model.py`：**7 passed**；`tests/test_preauth.py`：**53 passed**。
+- 契约回归 `tests/test_workbench_api_contract.py`：**5 passed**（离线 OpenAPI 快照已重导出，32 条路径）。
+- 会话命名／多身份／模型选择既有回归：`tests/test_workbench_task_start.py`、
+  `tests/test_workbench_multi_identity.py`、`tests/test_workbench_model_selection.py` 全过。
+- **全仓回归：`pytest tests -q` → 2100 passed、0 失败**（1219.46 秒／20 分 19 秒）。
+  该次运行早于最后两处改动（`tasks/service.py` 的 plan-v1 记模型、`desktop/renderer/app.js` 的目录加载），
+  故另做定向复跑：`tests/test_workbench_task_model.py`、`tests/test_preauth.py`、
+  `tests/test_workbench_task_start.py`、`tests/test_workbench_api_contract.py`、
+  `tests/test_desktop_release.py` 合计 **90 passed**。
+- **离线窗口级验收（界面改动后重跑，`desktop/smoke_ui.cjs`，真起 Electron、不发模型请求）：
+  48 屏、47 张不同，全过**（一次性后台，临时 `AP_HOME`，跑完即销毁）。
+- `npm run check` 通过；`scripts/check_development_docs.py` PASS、`tests/test_development_docs.py` 9 passed。
+
+### 未做与待定
+
+- **执行阶段的覆盖面要说清**：`plan-v1` 的计划步骤本身是能力驱动、不直接调模型；
+  客户钉的模型在 `plan-v1` 里记在运行配置（档位显示得出来），
+  真正由模型驱动的执行（`legacy-v1`／`langchain-v1`）用钉住的模型；
+  规划阶段的模型由放行时的钉住决定——这条链是通的，但"每一步能力背后的模型"仍由计划本身决定。
+- 改期入口**没有**做成界面按钮（桌面里也没有预授权面板），命令行与 HTTP 入口先行。
+- **未部署、未推送**；窗口级验收已在界面改动后重跑（48 屏／47 张不同，全过）。
+- 仍待所有者定的口径：上游 429 被报成"本租户额度已上限"。

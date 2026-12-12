@@ -2432,6 +2432,23 @@ def cmd_preauth(args: argparse.Namespace) -> int:
         print(f"已撤销：{item.id}（立刻生效）")
         return 0
 
+    if sub == "extend":
+        try:
+            item = preauth_mod.extend(
+                getattr(args, "preauth_id", ""),
+                getattr(args, "expires_at", ""),
+                reason=getattr(args, "reason", "") or "",
+                granted_by=getattr(args, "granted_by", "") or "",
+            )
+        except preauth_mod.PreAuthError as exc:
+            print(f"延期失败：{exc}")
+            return 2
+        print(f"已延期：{item.id}")
+        print(f"  期限：{item.expires_at}")
+        if item.note:
+            print(f"  备注：{item.note}")
+        return 0
+
     if sub == "check":
         decision = preauth_mod.check(
             getattr(args, "action", ""),
@@ -6239,6 +6256,14 @@ def main(argv: list[str] | None = None) -> int:
     p_par.add_argument("preauth_id", help="预授权号")
     p_par.add_argument("--reason", default="", help="撤销原因")
     p_par.set_defaults(func=cmd_preauth)
+
+    p_pae = p_pa_sub.add_parser("extend", help="给一条预授权延期（只往后，用量不清零）")
+    p_pae.add_argument("preauth_id", help="预授权号")
+    p_pae.add_argument("--expires-at", default="", required=True,
+                       help="新期限：YYYY-MM-DD 或完整时间（必须晚于旧期限）")
+    p_pae.add_argument("--reason", default="", help="为什么延期（写进台账备注）")
+    p_pae.add_argument("--granted-by", default="", help="谁同意延期")
+    p_pae.set_defaults(func=cmd_preauth)
 
     p_pac = p_pa_sub.add_parser("check", help="问一句这个动作在不在授权范围内")
     p_pac.add_argument("action", help="动作名（如 maef.submit）")

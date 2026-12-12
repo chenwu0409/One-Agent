@@ -1320,6 +1320,18 @@ def v1_revoke_preauth(
         raise exc
 
 
+@app.post("/v1/preauths/{preauth_id}/extend")
+def v1_extend_preauth(
+    preauth_id: str, request: Request, expires_at: str, reason: str = ""
+) -> dict[str, Any]:
+    """给一条预授权**延期**（只往后；用量与额度不清零）。"""
+    identity = current_identity(request)
+    try:
+        return service.extend_preauth(preauth_id, expires_at, identity, reason=reason).model_dump()
+    except service.ServiceError as exc:
+        raise exc
+
+
 @app.post("/v1/preauths/check")
 def v1_check_preauth(
     request: Request, action: str, preauth_id: str = "", cost_cny: float = 0.0

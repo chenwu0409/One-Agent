@@ -27,7 +27,7 @@ function clearIdentity() {
   state.conversations = []; state.detail = null; state.projects = [];
   state.projectsCursor = null; state.conversationsCursor = null; state.nextCursor = null;
   state.draft = null; state.uploadFile = null; state.page = 'identity';
-  state.newConversation = false; state.renaming = null;
+  state.newConversation = false; state.renaming = null; state.catalog = null;
 }
 
 function el(tag, className = '', text = '') {
@@ -89,6 +89,19 @@ async function loadModels() {
     state.modelKey = (options.find(option => option.key === result.default_model) || options[0]).key;
     writeLocal('workbench.modelKey', state.modelKey);
   }
+}
+// 任务侧用的模型选择器：选了哪个模型，这件事的规划与执行就用哪个模型。
+// 范围与对话侧一致——只能是目录里已登记的模型。
+function taskModelPicker(label = '用哪个模型') {
+  const options = modelOptions();
+  if (!options.length) {
+    return [el('div', 'smalltext', '模型目录还没取到，可在设置里添加模型。'), null];
+  }
+  const [wrap, node] = selectField(label, options, state.modelKey || options[0].key, () => {
+    state.modelKey = node.value;
+    writeLocal('workbench.modelKey', state.modelKey);
+  });
+  return [wrap, node];
 }
 function listRow(title, note, action, badge = '') {
   const row = el('div', 'cardrow'); const copy = add(el('div'), el('strong', '', title), el('div', 'smalltext', note));
@@ -182,6 +195,8 @@ function identityPage(content) {
     state.identity = profile;
     token.value = ''; state.page = 'projects';
     const result = await api.call('projects'); state.projects = result.items; state.projectsCursor = result.next_cursor;
+    // 模型目录先取回来：任务侧的模型选择器也要用它（建任务、提启动请求）。
+    await loadModels();
   }), 'primary')); add(content, card);
 }
 function projectsPage(content) {
@@ -381,7 +396,9 @@ function taskDraftPage(content) {
   const criteriaArea = el('textarea', 'field'); criteriaArea.value = draft.criteria; criteriaWrap.replaceChild(criteriaArea, criteria);
   const [constraintsWrap, constraints] = input('限制（每行一项，可空）');
   const constraintsArea = el('textarea', 'field'); constraintsArea.value = draft.constraints; constraintsWrap.replaceChild(constraintsArea, constraints);
-  add(card, titleWrap, requestWrap, objectiveWrap, criteriaWrap, constraintsWrap,
+  // 这件事用哪个模型：由客户在目录里已登记的模型中选，选了就钉在任务上。
+  const [modelWrap, modelSelect] = taskModelPicker('这件事用哪个模型');
+  add(card, titleWrap, requestWrap, objectiveWrap, criteriaWrap, constraintsWrap, modelWrap,
     button('确认建立任务', () => work(async () => {
       const specs = criteriaArea.value.split('\n').map(x => x.trim()).filter(Boolean);
       if (!title.value.trim() || !request.value.trim() || !objective.value.trim() || !specs.length) {
@@ -390,6 +407,7 @@ function taskDraftPage(content) {
       const created = await api.call('createTask', {}, {
         client_request_id: draft.requestId, title: title.value.trim(),
         project_id: state.project.project_id, origin_conversation_id: draft.conversationId,
+        model_key: modelSelect ? modelSelect.value : '',
         spec: {request_text: request.value.trim(), objective: objective.value.trim(),
           criteria: specs, constraints: constraintsArea.value.split('\n').map(x => x.trim()).filter(Boolean)},
       });
@@ -426,6 +444,7 @@ function pushPanel(detail) {
     const row = el('div', 'cardrow');
     add(row, el('strong', '', item.kind === 'redo' ? '按新要求重做的请求' : '启动请求'),
       el('div', 'smalltext', `${item.message || ''}　请求时间 ${item.requested_at || ''}`));
+    if (item.selected_model) row.append(el('div', 'smalltext', `这次用模型：${item.selected_model}`));
     if (item.released_at) row.append(el('div', 'smalltext', `已放行：${item.released_at}`));
     card.append(row);
   }
@@ -433,14 +452,19 @@ function pushPanel(detail) {
     card.append(el('div', 'smalltext', `已有人给出结论：${decisions.length} 条。结论落档后仍要再点一次"按新要求重做"，并由有权的人放行。`));
   }
   if (canRun()) {
+    // 这次推进用哪个模型：客户选了就以它为准（会覆盖任务上原来钉的）。
+    const [modelWrap, modelSelect] = taskModelPicker('这次推进用哪个模型');
+    add(card, modelWrap);
     card.append(button('提出启动请求', () => work(async () => {
-      await api.call('requestStart', {taskId}, {client_request_id: crypto.randomUUID(), kind: 'start'});
+      await api.call('requestStart', {taskId}, {client_request_id: crypto.randomUUID(), kind: 'start',
+        model_key: modelSelect ? modelSelect.value : ''});
       state.detail = await loadTaskDetail(taskId);
     }), 'primary'));
     if (decisions.length) {
       card.append(button('按新要求重做', () => work(async () => {
         await api.call('requestStart', {taskId}, {client_request_id: crypto.randomUUID(),
-          kind: 'redo', decision_id: decisions[0].decision_id});
+          kind: 'redo', decision_id: decisions[0].decision_id,
+          model_key: modelSelect ? modelSelect.value : ''});
         state.detail = await loadTaskDetail(taskId);
       })));
     }
@@ -470,6 +494,10 @@ function taskDetail(content) {
   add(content, panel('任务', `编号 ${detail.task.task_id} · 版本 ${detail.task.version}`),
     panel('原要求', detail.progress?.request_text || '未取得原要求'),
     panel('目标', detail.progress?.objective || '未取得目标'));
+  // 客户钉在任务上的模型：规划与执行都用它（没钉＝按服务端既定策略取）。
+  if (detail.task.selected_model) {
+    add(content, panel('这件事用哪个模型', detail.task.selected_model));
+  }
   const criteria = panel('验收要求');
   for (const item of detail.progress?.criteria || []) criteria.append(el('div', 'cardrow', item));
   add(content, criteria);
@@ -856,6 +884,8 @@ async function bootstrap() {
       state.page = 'projects';
       const result = await api.call('projects');
       state.projects = result.items; state.projectsCursor = result.next_cursor;
+      // 模型目录先取回来：任务侧的模型选择器也要用它（建任务、提启动请求）。
+      await loadModels();
       render();
       return;
     }

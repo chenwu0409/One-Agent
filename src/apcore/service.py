@@ -1078,6 +1078,36 @@ def revoke_preauth(
     return _preauth_view(item)
 
 
+def extend_preauth(
+    preauth_id: str, expires_at: str, identity: Identity, *, reason: str = ""
+) -> PreAuthView:
+    """给一条预授权**延期**（只往后；用量与额度不清零）。
+
+    这是授权到期的正经去处：走这里有留痕（谁、何时、为什么），
+    不必手改台账文件。
+    """
+    require_scope(identity, contract.SCOPE_APPROVE)
+    from . import preauth as preauth_mod
+
+    try:
+        item = preauth_mod.extend(
+            preauth_id, expires_at, reason=reason,
+            granted_by=identity.principal, tenant_id=identity.tenant_id,
+        )
+    except preauth_mod.PreAuthError as exc:
+        raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+
+    _audit(
+        "preauth.extended",
+        identity,
+        preauth_id=item.id,
+        expires_at=item.expires_at,
+        reason=reason,
+        result="ok",
+    )
+    return _preauth_view(item)
+
+
 def check_preauth(
     action: str,
     identity: Identity,

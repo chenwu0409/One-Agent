@@ -253,6 +253,54 @@ def test_revoked_items_are_hidden_by_default(preauth_env):
     assert len(preauth.list_preauths(include_revoked=True)) == 1
 
 
+# -- 延期（改期）：授权到期时的正经去处 ---------------------------------------
+
+
+def test_extend_pushes_the_deadline_out_and_keeps_the_usage(preauth_env):
+    """延期只往后挪期限；已用次数与额度不清零（不是重新给一份）。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["model.*"], expires_at=TOMORROW, source="主人原话", max_calls=10
+    )
+    preauth.record_use(item.id, calls=3)
+    later = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")
+    extended = preauth.extend(item.id, later, reason="事情还没做完", granted_by="owner")
+    assert extended.expires_at == later
+    assert extended.calls_used == 3
+    assert extended.max_calls == 10
+    assert "事情还没做完" in extended.note
+    assert preauth.get(item.id).active is True
+
+
+def test_extend_never_shortens_and_never_resurrects(preauth_env):
+    """只准往后；已撤销的不给延——撤销的意思是到此为止。"""
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["model.*"], expires_at=TOMORROW, source="主人原话", max_calls=10
+    )
+    with pytest.raises(preauth.PreAuthError) as exc:
+        preauth.extend(item.id, YESTERDAY)
+    assert "不是延期" in str(exc.value)
+
+    preauth.revoke(item.id)
+    with pytest.raises(preauth.PreAuthError) as exc:
+        preauth.extend(item.id, (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d"))
+    assert "已撤销" in str(exc.value)
+
+
+def test_extend_refuses_an_unreadable_deadline(preauth_env):
+    from apcore import preauth
+
+    item = preauth.register(
+        scope=["model.*"], expires_at=TOMORROW, source="主人原话", max_calls=10
+    )
+    with pytest.raises(preauth.PreAuthError) as exc:
+        preauth.extend(item.id, "下个月吧")
+    assert "期限看不懂" in str(exc.value)
+
+
 # -- 预算 -----------------------------------------------------------------
 
 

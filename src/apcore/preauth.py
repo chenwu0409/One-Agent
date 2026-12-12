@@ -602,6 +602,59 @@ def revoke(
     raise PreAuthError(f"没有这条预授权：{preauth_id}")
 
 
+def extend(
+    preauth_id: str,
+    expires_at: str,
+    *,
+    reason: str = "",
+    granted_by: str = "",
+    tenant_id: str | None = None,
+) -> PreAuth:
+    """给一条预授权**延期**（只延后，不提前，也不改范围与预算）。
+
+    为什么要有这条路：授权到期后想继续用，正经做法是**改期**，
+    而不是手改台账文件——手改就绕过了"谁给的、什么时候给的、为什么给"的留痕，
+    也绕过了并发写保护。这里保留用量与额度（已经用掉的次数与 token 不清零），
+    只把期限往后挪，并把理由与授权人写进备注。
+
+    规则：
+    - **只准往后**。新期限早于旧期限就拒（那是缩短，不是延期）。
+    - **已撤销的不给延**（撤销的意思就是这件事到此为止）。
+    - 期限看不懂就拒（不猜）。
+    """
+    target = str(preauth_id or "").strip()
+    if not target:
+        raise PreAuthError("没说要延哪一条预授权")
+    new_deadline = _parse_deadline(expires_at)
+    if new_deadline is None:
+        raise PreAuthError(f"期限看不懂：{expires_at}（用 YYYY-MM-DD 或带时区的完整时间）")
+    path = ledger_path(tenant_id)
+    with _LOCK, _FileLock(_lock_path(path)):
+        data = _read(path)
+        entries = data.setdefault("entries", [])
+        for index, raw in enumerate(entries):
+            if not isinstance(raw, dict):
+                continue
+            if str(raw.get("id", "")) != target:
+                continue
+            item = PreAuth.from_dict(raw)
+            if item.revoked:
+                raise PreAuthError(f"这条预授权已撤销，不再延期：{target}")
+            old_deadline = _parse_deadline(item.expires_at)
+            if old_deadline is not None and new_deadline <= old_deadline:
+                raise PreAuthError(
+                    f"新期限不晚于旧期限（{item.expires_at}）：这是缩短，不是延期")
+            item.expires_at = str(expires_at).strip()
+            mark = "延期理由：" + str(reason or "").strip()
+            if granted_by:
+                mark += "（授权人：" + str(granted_by).strip() + "）"
+            item.note = (item.note + "；" + mark) if item.note else mark
+            entries[index] = item.as_dict()
+            _write(path, data)
+            return item
+    raise PreAuthError(f"没有这条预授权：{target}")
+
+
 # --------------------------------------------------------------------------
 # 校验与预留
 # --------------------------------------------------------------------------

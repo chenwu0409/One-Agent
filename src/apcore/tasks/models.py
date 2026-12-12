@@ -95,6 +95,9 @@ class Task(Record):
     owner: str = ""
     group_id: str = ""
     company_id: str = ""
+    #: 客户钉在任务上的模型（模型键）。空＝没钉，按服务端既定策略取。
+    #: 钉住以后，任务的规划与执行都用它（见契约第十三节）。
+    model_key: str = ""
 
 
 class Revision(RevisionSpec):
