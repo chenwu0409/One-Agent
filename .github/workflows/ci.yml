@@ -58,9 +58,13 @@ jobs:
       - name: 拆成矩阵
         id: plan
         uses: actions/github-script@v7
+        env:
+          # 引用列表通过环境变量交进去，不写进脚本文本——
+          # 免得列表里的字符被当成脚本的一部分。
+          REFS: ${{ inputs.refs }}
         with:
           script: |
-            const raw = (core.getInput('refs') || '').trim();
+            const raw = (process.env.REFS || '').trim();
             const names = raw.split(',').map(s => s.trim()).filter(Boolean);
             if (names.length === 0) {
               core.setFailed('refs 是空的：告诉门禁要检查哪个引用（例如 pr/12 或 main）。');
