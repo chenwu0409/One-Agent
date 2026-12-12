@@ -302,6 +302,11 @@ npm run publish:release -- --upload      # 真传：上传 + 回读校验公开�
 **解法**：把解好的 Electron 放到 `desktop/.runtime/electron-dist/`（见 2.5），或设
 `ONE_AGENT_ELECTRON_DIST`。
 
+> **另有一处同样的下载**：`npm ci` 装 `electron` 这个包时，它的 postinstall 会另外下一份
+> Electron 二进制（约 150MB）。装过一次的机器会命中 `%LOCALAPPDATA%\electron\Cache`，
+> 不会重复下；**第一次在新机器上跑 `npm ci` 要等这一段**。
+> 打包本身用的是 `electronDist` 指向的那份，两者不是同一件事。
+
 ### 7.3 NSIS 报 `can't define a macro inside a macro!`
 
 **原因**：自定义宏的结束符写成了 `!endmacro`。NSIS 的正确写法是 **`!macroend`**。
