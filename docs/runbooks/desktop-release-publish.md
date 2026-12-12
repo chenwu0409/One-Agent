@@ -25,7 +25,7 @@
 | 阶段 | 做什么 | 本机命令 | GitHub Actions |
 |---|---|---|---|
 | A 打包 | 装配随包后台 → 打 NSIS 安装包 → 产出校验值与下载页 | `npm run release:build` | 同左（同一个脚本） |
-| B 验收与门禁 | 装一遍、按清单验收、跑回归与文档清单检查 | 见第 4 节 | `发布前门禁` 那一步 |
+| B 验收与门禁 | 装一遍、按清单验收、跑回归与文档清单检查 | 见第 3 节 | `发布前门禁` 那一步 |
 | C 上传 | 把产物传到 COS，并回读确认**公开可下载** | `npm run publish:release`（真传加 `--upload`） | 同左（同一个脚本） |
 | D 公告 | 下载页写清版本、大小、SHA-256、**未签名**提示 | 人工 | 人工 |
 
@@ -140,7 +140,7 @@ npm run backend:prepare            # 只装配随包后台（会真起一次后�
 npm run release:verify             # 只对已有产物做体检（不重新打包）
 npm run release:metadata           # 只产出校验值与下载页
 
-# 手工调打包器（注意 --config 必须显式给，理由见第 8 节）
+# 手工调打包器（注意 --config 必须显式给，理由见第 7 节）
 $env:ELECTRON_BUILDER_7ZIP_PATH="<仓库绝对路径>\desktop\.runtime\toolsets\7zip\bin\7za.exe"
 npx electron-builder --win nsis --publish never --config electron-builder.config.cjs
 ```
