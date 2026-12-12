@@ -12,7 +12,7 @@
 
 纪律先摆在这里（与 [桌面发行与版本纪律契约](../contracts/desktop-release.md) 一致）：
 
-1. **上传是唯一会写到外部的动作**，所以默认演练（`--dry-run`），要真传必须显式发起。
+1. **上传是唯一会写到外部的动作**，所以**默认演练**（`--dry-run`），要真传必须显式加 `--upload`。
 2. **不签名**（MVP 阶段所有者定的口径：无签名安装包，下载页写明 Windows 会提示"未知发布者"）。
 3. **安装包不含用户数据与密钥**。用户数据在 `%USERPROFILE%\.one-agent`，由后台运行时创建。
 4. **桶里只放公开产物**：安装包、校验文件、下载页、更新清单。不放密钥、证书私钥、内部构建产物。
@@ -69,8 +69,8 @@ npm run release:build
 | 东西 | 要求 | 没有怎么办 |
 |---|---|---|
 | Node.js | **20 以上**（实测 24.13.0 / npm 11.6.2） | 装 LTS |
-| 仓库虚拟环境 | 仓库根目录的 `.venv`（装配依赖要用它的 pip） | 见根 README 的安装步骤 |
-| 7za 工具集 | `desktop/.runtime/toolsets/7zip/bin/7za.exe` | 见 2.3 |
+| 仓库虚拟环境 | 仓库根目录的 `.venv`（装配依赖要用它的 pip）；或设 `ONE_AGENT_PYTHON_HOME` | 见根 README 的安装步骤 |
+| 7za 工具集 | `desktop/.runtime/toolsets/7zip/bin/7za.exe`（或设 `ONE_AGENT_7ZIP_PATH`） | 见 2.3 |
 | 网络 | 能下 Python 嵌入包（约 10MB）与 PyPI 依赖 | 见 2.4 |
 
 ### 2.3 7za 工具集（**必须手工放，不要让打包器自己下**）
