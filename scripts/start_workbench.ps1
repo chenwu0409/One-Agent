@@ -1,41 +1,31 @@
 ﻿<#
-    启动 One Agent 工作台：先把后台拉起来（带真实模型的密钥），再打开桌面工作台窗口。
+    启动 One Agent 工作台：把真实模型的密钥准备好，然后打开桌面工作台窗口。
 
     用法（一般不用直接跑，桌面上的"启动 One Agent 工作台.cmd"会调它）：
         powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start_workbench.ps1
 
     参数：
-        -Port 8000      后台端口（默认 8000）
-        -NoBackend      只开界面，不动后台（后台已在跑时用）
-        -KeepBackend    关掉界面后不关后台（默认关掉：谁起的后台谁负责收）
+        -ExternalBackend <地址>  连到已经在跑的后台（比如别人起的），本脚本不碰它的生死
+        -KeepBackend            兼容旧参数：现在由桌面应用自己管后台生死，这个开关不再有作用
 
     规矩：
         - 密钥只从环境变量读，不写进任何文件、不打印；
-        - 端口已经有健康的后台就直接复用，不再起第二个；
-        - 谁起的后台，界面关掉时谁关掉。
+        - **后台由桌面应用的主进程管**：它自己拉起后台、等后台健康了再开窗口，
+          关掉窗口时把它自己起的后台一起带走（谁起谁关）；
+          所以这个脚本**不再**自己起后台——两个后台会互相抢数据目录；
+        - 要连已经在跑的后台，用 -ExternalBackend <地址>，那条路不接管后台的生死。
 #>
 param(
-    [int]$Port = 8000,
-    [switch]$NoBackend,
+    [string]$ExternalBackend = '',
     [switch]$KeepBackend
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $desktop = Join-Path $repo 'desktop'
-$health = "http://127.0.0.1:$Port/health"
 
 function Write-Step([string]$text) {
     Write-Host $text -ForegroundColor Cyan
-}
-
-function Test-Backend {
-    try {
-        $response = Invoke-WebRequest -Uri $health -TimeoutSec 2 -UseBasicParsing
-        return ($response.StatusCode -eq 200)
-    } catch {
-        return $false
-    }
 }
 
 # ---------------------------------------------------------------- 密钥
@@ -50,56 +40,27 @@ if (-not $env:MINIMAX_API_KEY) {
     }
 }
 
-# ---------------------------------------------------------------- 后台
-$backend = $null
-if ($NoBackend) {
-    Write-Step '按要求只开界面，不动后台。'
-} elseif (Test-Backend) {
-    Write-Step "端口 $Port 上已经有健康的后台，直接复用。"
-} else {
-    Write-Step "启动后台（127.0.0.1:$Port）……"
-    $python = Join-Path $repo '.venv\Scripts\python.exe'
-    if (-not (Test-Path $python)) {
-        Write-Host "找不到虚拟环境里的 Python：$python" -ForegroundColor Red
-        exit 1
-    }
-    $logDir = Join-Path $env:TEMP 'oneagent-workbench'
-    New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-    $backend = Start-Process -FilePath $python `
-        -ArgumentList '-m', 'uvicorn', 'apcore.api:app', '--host', '127.0.0.1', '--port', "$Port" `
-        -WorkingDirectory $repo -WindowStyle Hidden -PassThru `
-        -RedirectStandardOutput (Join-Path $logDir 'api.out') `
-        -RedirectStandardError (Join-Path $logDir 'api.err')
-    $ready = $false
-    for ($i = 0; $i -lt 60; $i++) {
-        Start-Sleep -Seconds 1
-        if (Test-Backend) { $ready = $true; break }
-        if ($backend.HasExited) { break }
-    }
-    if (-not $ready) {
-        Write-Host "后台没能在 60 秒内就绪，日志在 $logDir\api.err" -ForegroundColor Red
-        Get-Content (Join-Path $logDir 'api.err') -Tail 20 -ErrorAction SilentlyContinue
-        exit 1
-    }
-    Write-Step '后台已就绪。'
-}
-
 # ---------------------------------------------------------------- 界面
-Write-Step '打开工作台窗口……'
+# 后台的生死由桌面应用自己管：它拉起后台、等后台健康了再开窗口、关窗口时带走后台。
+# 这里只负责把界面拉起来。
+Write-Step '打开工作台窗口（后台由桌面应用自己拉起并管理）……'
 $npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue)
 if (-not $npm) {
     Write-Host '找不到 npm.cmd：工作台界面起不来。' -ForegroundColor Red
-    if ($backend) { Stop-Process -Id $backend.Id -Force -ErrorAction SilentlyContinue }
     exit 1
+}
+
+$env:ONE_AGENT_WORKBENCH_URL = ''
+if ($ExternalBackend) {
+    # 明确连到外部后台：桌面应用不接管它的生死。
+    $env:ONE_AGENT_WORKBENCH_URL = $ExternalBackend
+    Write-Step "连到已在跑的后台 $ExternalBackend（不接管它的生死）。"
 }
 
 try {
     $process = Start-Process -FilePath $npm.Source -ArgumentList 'start' -WorkingDirectory $desktop -PassThru
     $process.WaitForExit()
 } finally {
-    if ($backend -and -not $KeepBackend) {
-        Write-Step '关掉这次启动的后台。'
-        Stop-Process -Id $backend.Id -Force -ErrorAction SilentlyContinue
-    }
+    Remove-Item Env:\ONE_AGENT_WORKBENCH_URL -ErrorAction SilentlyContinue
 }
 Write-Step '工作台已退出。'

@@ -14,7 +14,17 @@ const os = require('node:os');
 const REPO_ROOT = path.resolve(__dirname, '..');
 const PACKAGED = app.isPackaged;
 
-let backend = process.env.ONE_AGENT_WORKBENCH_URL || '';
+// 验收脚本（界面冒烟、真机端到端）是用 `electron <脚本>.cjs` 起的，
+// 它们 require 本文件来借用窗口与接口，但它们**不是**桌面应用本身：
+// 不该抢单实例锁（会把真的应用挡在门外），也不该管后台的生死
+// （后台是验收脚本自己准备好的）。
+// 判据：Electron 启动时 argv[1] 是入口脚本；真的应用是 main.cjs 或打包后的可执行文件。
+const ENTRY = process.argv[1] || '';
+const HARNESS = !PACKAGED && /\.cjs$/i.test(ENTRY) && path.basename(ENTRY) !== 'main.cjs';
+
+// 后台地址：验收脚本模式下用脚本给的后台（默认 8000，与旧行为一致）；
+// 桌面应用模式下先空着，由看门人（复用或拉起）填上。
+let backend = process.env.ONE_AGENT_WORKBENCH_URL || (HARNESS ? 'http://127.0.0.1:8000' : '');
 let launchSession = null;   // 本次运行的一次性令牌（自己起的后台才有）
 let backendChild = null;    // 自己拉起的后台进程
 let backendRuntime = null;  // 运行时发现信息（端口、进程号、运行标识）
@@ -376,32 +386,37 @@ function createWindow() {
 // 生命周期：单实例、谁起谁关
 // --------------------------------------------------------------------------
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-  // 已经有实例在跑：把它的窗口叫到前面来，然后自己退出。
-  app.quit();
+if (HARNESS) {
+  // 验收脚本模式：后台是脚本自己准备的，这里只开窗口。
+  app.whenReady().then(() => { createWindow(); });
 } else {
-  app.on('second-instance', () => {
-    if (!workbenchWindow) return;
-    if (workbenchWindow.isMinimized()) workbenchWindow.restore();
-    workbenchWindow.show();
-    workbenchWindow.focus();
-  });
+  const gotLock = app.requestSingleInstanceLock();
+  if (!gotLock) {
+    // 已经有实例在跑：把它的窗口叫到前面来，然后自己退出。
+    app.quit();
+  } else {
+    app.on('second-instance', () => {
+      if (!workbenchWindow) return;
+      if (workbenchWindow.isMinimized()) workbenchWindow.restore();
+      workbenchWindow.show();
+      workbenchWindow.focus();
+    });
 
-  app.whenReady().then(async () => {
-    try {
-      const started = await ensureBackend();
-      const handshake = checkVersionHandshake(started.meta);
-      if (handshake.updateAvailable) {
-        win_updateHint = `后台版本 ${handshake.backendVersion} 比界面新，建议更新桌面应用。`;
+    app.whenReady().then(async () => {
+      try {
+        const started = await ensureBackend();
+        const handshake = checkVersionHandshake(started.meta);
+        if (handshake.updateAvailable) {
+          win_updateHint = `后台版本 ${handshake.backendVersion} 比界面新，建议更新桌面应用。`;
+        }
+        createWindow();
+      } catch (error) {
+        startupError = error;
+        dialog.showErrorBox('One Agent 工作台没能启动', String(error?.message || error));
+        app.quit();
       }
-      createWindow();
-    } catch (error) {
-      startupError = error;
-      dialog.showErrorBox('One Agent 工作台没能启动', String(error?.message || error));
-      app.quit();
-    }
-  });
+    });
+  }
 }
 
 ipcMain.handle('workbench:runtime-info', (event) => {

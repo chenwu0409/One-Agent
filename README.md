@@ -119,7 +119,10 @@ cd ..
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start_workbench.ps1
 ```
 
-这个脚本会先起后台（自动复用已经健康的后台），再开桌面窗口；关掉窗口时，它自己起的后台也会被关掉。
+这个脚本只负责把桌面窗口拉起来：**后台由桌面应用自己管**——它拉起后台、等后台真的可用再开窗口，
+关掉窗口时把自己起的后台一起带走（谁起谁关）；后台起不来会明确报错，不会开一个连不上的空窗口。
+要连已经在跑的后台（例如别人起的），用 `scripts\start_workbench.ps1 -ExternalBackend http://127.0.0.1:8000`，
+那条路不接管后台的生死。
 
 ### 常用命令速查
 
