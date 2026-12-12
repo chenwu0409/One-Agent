@@ -79,6 +79,14 @@ function endpoint(name, params = {}) {
     const encoded = values.toString();
     return encoded ? `?${encoded}` : '';
   };
+  // 工作台是客户侧界面：任务列表与任务详情一律取对外视图
+  // （对外视图里有"有没有启动、有没有结束"这些状态字段）。
+  const clientQuery = (...keys) => {
+    const values = new URLSearchParams();
+    values.set('view', 'client');
+    for (const key of keys) if (params[key]) values.set(key, String(params[key]));
+    return `?${values.toString()}`;
+  };
   const routes = {
     me: ['GET', '/v1/me'],
     projects: ['GET', `/v3/workbench/projects${query('after')}`],
@@ -94,9 +102,9 @@ function endpoint(name, params = {}) {
     decideApproval: ['POST', `/v1/approvals/${id('approvalId')}`],
     // 批完从断点继续跑（这一轮接着往下做，不重开一轮）。
     resumeRun: ['POST', `/v1/runs/${id('runId')}/resume`],
-    tasks: ['GET', `/v3/tasks${query('project_id', 'after')}`],
+    tasks: ['GET', `/v3/tasks${clientQuery('project_id', 'after')}`],
     createTask: ['POST', '/v3/tasks'],
-    task: ['GET', `/v3/tasks/${id('taskId')}`],
+    task: ['GET', `/v3/tasks/${id('taskId')}?view=client`],
     progress: ['GET', `/v3/workbench/tasks/${id('taskId')}/progress`],
     reviseTask: ['POST', `/v3/workbench/tasks/${id('taskId')}/revisions`],
     startRequests: ['GET', `/v3/workbench/tasks/${id('taskId')}/start-requests`],

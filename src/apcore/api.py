@@ -798,7 +798,13 @@ def list_tasks_v3(request: Request, view: str | None = Query(None),
     page = task_service.list_tasks(identity, limit=limit, after=after, project_id=project_id)
     if is_internal(resolve_view(view, identity)):
         return page
-    return TaskClientPage(items=tuple(task_view(task, identity, view) for task in page.items),
+    # 状态按任务库里已有的事实算（有没有启动、有没有结束）——一次开库批量算完。
+    from .workbench.task_status import statuses_for_tasks
+
+    statuses = statuses_for_tasks(page.items, identity)
+    return TaskClientPage(items=tuple(task_view(task, identity, view,
+                                               status=statuses.get(task.task_id))
+                                      for task in page.items),
                           next_cursor=page.next_cursor)
 
 

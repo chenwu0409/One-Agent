@@ -3215,6 +3215,11 @@
             "title": "Created At",
             "type": "string"
           },
+          "finished": {
+            "default": false,
+            "title": "Finished",
+            "type": "boolean"
+          },
           "group_id": {
             "default": "",
             "title": "Group Id",
@@ -3256,6 +3261,21 @@
             "title": "Selected Model",
             "type": "string"
           },
+          "started": {
+            "default": false,
+            "title": "Started",
+            "type": "boolean"
+          },
+          "status": {
+            "default": "not_started",
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "default": "已建立，尚未启动",
+            "title": "Status Label",
+            "type": "string"
+          },
           "task_id": {
             "title": "Task Id",
             "type": "string"
@@ -3267,6 +3287,18 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           },
           "version": {
             "title": "Version",

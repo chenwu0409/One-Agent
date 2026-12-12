@@ -309,6 +309,20 @@ def message_body(content: str, identity: Identity) -> str:
     return customer_message_text(content)
 
 
+def _shows_on_screen(message: dict[str, Any]) -> bool:
+    """这条消息在界面上要不要出现。
+
+    工具调用那一条本身没有正文（工具结果另有消息），出现也只是一条空壳——
+    但如果模型"边说话边调工具"，那半句话是有正文的，必须留住：
+    丢掉它就等于界面少显示了一部分回复。
+    """
+    if message.get("type") not in ("human", "ai"):
+        return False
+    if message.get("tool_calls"):
+        return bool(str(message.get("content") or "").strip())
+    return True
+
+
 def _conversation_items(
     conversation_id: str,
     identity: Identity,
@@ -327,17 +341,21 @@ def _conversation_items(
         if exc.code != contract.ERROR_NOT_FOUND:
             raise
         raw, status = [], "new"
-    items = tuple(
-        ConversationMessage(
+    items = []
+    for message in raw:
+        if not _shows_on_screen(message):
+            continue
+        content = (customer_message_text(message["content"]) if customer
+                   else message_body(message["content"], identity))
+        # 对外正文裁剪后可能什么都不剩（例如只有模型思考过程）——那就不占一条气泡。
+        if not str(content or "").strip():
+            continue
+        items.append(ConversationMessage(
             role="user" if message["type"] == "human" else "assistant",
-            content=(customer_message_text(message["content"]) if customer
-                     else message_body(message["content"], identity)),
+            content=content,
             truncated=bool(message.get("truncated")),
-        )
-        for message in raw if message.get("type") in ("human", "ai")
-        and not message.get("tool_calls")
-    )
-    return status, items
+        ))
+    return status, tuple(items)
 
 
 def messages(conversation_id: str, identity: Identity, *, view: str = "") -> ConversationMessages:

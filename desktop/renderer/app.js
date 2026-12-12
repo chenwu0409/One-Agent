@@ -176,17 +176,49 @@ function isBusy(status) { return BUSY_STATUSES.includes(String(status || '').toL
 // 最后一条模型回复要不要"逐段揭示"：整段文字到齐后按节奏铺开，看着像在写。
 // 揭示过的内容不重复揭示。
 let revealedKeys = new Set();
+// --------------------------------------------------------------------------
+// 消息区的滚动位置：内容变多时贴着底部；用户自己往上翻时不抢他的位置。
+//
+// 为什么会"每次提交信息都刷新到第一行"：
+// ① 整页重绘（render）会把消息区整个换掉，旧位置就丢了；
+// ② 换新的时候容器还没进文档，量不出高度，"到底了没有"根本判不出来。
+// 这里把位置先记下来，等新容器进了文档再贴回去。
+// --------------------------------------------------------------------------
+const chatScroll = {atBottom: true, top: 0};
+function captureChatScroll() {
+  const box = state.messagesBox;
+  if (!box || !box.isConnected) return;
+  chatScroll.top = box.scrollTop;
+  chatScroll.atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+}
+function applyChatScroll() {
+  const box = state.messagesBox;
+  if (!box || !box.isConnected) return;
+  // 贴着底部就继续贴底；用户自己翻上去的，就还给他原来的位置。
+  if (chatScroll.atBottom) box.scrollTop = box.scrollHeight;
+  else box.scrollTop = chatScroll.top;
+}
+// 换了一条会话（或换了项目）：回到底部，从头看。
+function resetChatScroll() {
+  chatScroll.atBottom = true;
+  chatScroll.top = 0;
+}
 function paintMessages() {
   const box = state.messagesBox;
   if (!box) return;
   const items = state.detail?.items || [];
-  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const connected = box.isConnected;
+  // 容器还没进文档时量不出高度：这时按上一次记下的位置判断。
+  const atBottom = connected
+    ? box.scrollHeight - box.scrollTop - box.clientHeight < 60
+    : chatScroll.atBottom;
   box.replaceChildren();
   items.forEach((item, index) => {
     const bubble = el('div', `msg ${item.role === 'user' ? 'user' : 'agent'}`);
     add(bubble, el('div', 'who', item.role === 'user' ? '我' : 'One Agent'));
     const body = el('div', 'body');
-    const key = `${items.length}:${index}`;
+    // 键里带会话：同一条消息不重复揭示，换一条会话重新揭示。
+    const key = `${state.conversation?.conversation_id || ''}:${index}`;
     const last = index === items.length - 1 && item.role === 'assistant';
     if (last && item.content.length > 24 && !revealedKeys.has(key)) {
       revealedKeys.add(key);
@@ -194,19 +226,26 @@ function paintMessages() {
     } else {
       body.textContent = item.content;
     }
+    // 上游明说没写完时，如实告诉用户"这段没写完"，不装作完整。
+    if (item.truncated) bubble.append(el('div', 'smalltext', '（这段回复没有生成完）'));
     bubble.append(body);
     box.append(bubble);
   });
   if (state.busy) box.append(el('div', 'working', '正在生成…'));
-  if (atBottom) box.scrollTop = box.scrollHeight;
+  if (connected && atBottom) box.scrollTop = box.scrollHeight;
 }
 // 按节奏把文字铺出来（OpenCode 的做法：服务端推整段快照，客户端自己揭示）。
 function revealText(node, text) {
+  const box = state.messagesBox;
+  // 揭示期间内容会一直变长：原来贴着底部的，继续贴着，别让最新一段沉下去。
+  const stick = Boolean(box && box.isConnected &&
+    box.scrollHeight - box.scrollTop - box.clientHeight < 60);
   const step = Math.max(24, Math.ceil(text.length / 60));
   let shown = 0;
   const tick = () => {
     shown = Math.min(text.length, shown + step);
     node.textContent = text.slice(0, shown);
+    if (stick && box && box.isConnected) box.scrollTop = box.scrollHeight;
     if (shown < text.length) setTimeout(tick, 16);
   };
   tick();
@@ -390,7 +429,7 @@ async function work(job) {
   }
   if (stamp === state.epoch) render();
 }
-function switchPage(page) { state.epoch++; state.page = page; state.detail = null; state.nextCursor = null; state.error = ''; state.newConversation = false; state.renaming = null; render(); if (['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge', 'settings'].includes(page)) refresh(); }
+function switchPage(page) { state.epoch++; state.page = page; state.detail = null; state.nextCursor = null; state.error = ''; state.newConversation = false; state.renaming = null; if (page !== 'chat') state.messagesBox = null; render(); if (['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge', 'settings'].includes(page)) refresh(); }
 async function refresh() {
   await work(async () => {
     const epoch = state.epoch; const page = state.page; const projectId = state.project?.project_id; const conversationId = state.conversation?.conversation_id;
@@ -442,6 +481,7 @@ function more(page, cursor, projectId) {
 }
 function setProject(project) {
   state.epoch++; state.project = project; state.conversation = null; state.conversations = []; state.detail = null;
+  resetChatScroll();
   state.conversationsCursor = null; state.nextCursor = null;
   state.draft = null; state.uploadFile = null; state.newConversation = false; state.renaming = null;
   state.page = 'project-home'; render();
@@ -775,14 +815,24 @@ function taskDraftPage(content) {
           criteria: specs, constraints: constraintsArea.value.split('\n').map(x => x.trim()).filter(Boolean)},
       });
       state.draft = null; state.page = 'task-detail';
-      state.detail = {task: created, runs: [], progress: await api.call('progress', {taskId: created.task_id})};
+      // 任务刚建好，界面要能立刻看到"它现在什么状态"——所以取一次完整详情。
+      state.detail = await loadTaskDetail(created.task_id);
     }), 'primary'), button('返回继续澄清', () => switchPage('chat')));
   add(content, card);
+}
+// 任务现在什么状态：界面只问两件事——有没有启动、结束了没有。
+// 状态词是后台给的，界面不自己翻译。
+function taskStatusText(item) {
+  const label = item.status_label || '状态未知';
+  const started = item.started ? '已启动' : '未启动';
+  const finished = item.finished ? '已结束' : '未结束';
+  return `状态：${label}　是否启动：${started}　是否结束：${finished}`;
 }
 function tasksPage(content) {
   add(content, section('我的任务', state.project ? `当前项目：${state.project.name}` : '全部可见项目'));
   if (!state.detail?.length) add(content, empty('当前范围没有任务。'));
-  for (const item of state.detail || []) add(content, listRow(item.title, `创建于 ${item.created_at || ''}`, () => work(async () => {
+  for (const item of state.detail || []) add(content, listRow(item.title,
+    `创建于 ${item.created_at || ''}　${taskStatusText(item)}`, () => work(async () => {
     state.page = 'task-detail'; state.detail = await loadTaskDetail(item.task_id);
   }), '详情'));
   if (state.nextCursor) add(content, button('加载更多任务', () => more('tasks', state.nextCursor, state.project?.project_id)));
@@ -855,6 +905,7 @@ function taskDetail(content) {
   const detail = state.detail; add(content, section(detail?.task?.title || '任务详情', '任务状态来自后端记录'));
   if (!detail?.task) return;
   add(content, panel('任务', `编号 ${detail.task.task_id} · 版本 ${detail.task.version}`),
+    panel('任务状态', `${taskStatusText(detail.task)}　最近变化：${detail.task.updated_at || '暂无'}`),
     panel('原要求', detail.progress?.request_text || '未取得原要求'),
     panel('目标', detail.progress?.objective || '未取得目标'));
   // 客户钉在任务上的模型：规划与执行都用它（没钉＝按服务端既定策略取）。
@@ -1181,6 +1232,8 @@ function placeholders(content) {
   add(content, section(labels[state.page] || state.page), notice('此页面的任务级接口尚未完成。界面不会从内部流程接口拼凑可操作事项。'));
 }
 function render() {
+  // 重绘前先把消息区的位置记下来（重绘不该把用户翻到的位置弄丢）。
+  captureChatScroll();
   root.replaceChildren(); const app = el('div', 'app'); const top = add(el('header', 'top'));
   // 左侧菜单可收起：收起后整条让位，会话区拿到全部宽度（契约 v12 第 12.1 节）。
   const toggle = el('button', 'sideToggle', state.sideCollapsed ? '展开菜单' : '收起菜单');
@@ -1206,6 +1259,7 @@ function render() {
       state.detail = await api.call('messages', {conversationId: created.conversation_id});
       await loadApprovals(created.conversation_id);
       await reloadConversations();
+      resetChatScroll();
       subscribeConversation(created.conversation_id);
     }), 'sideNew'));
     for (const item of state.conversations) {
@@ -1217,6 +1271,7 @@ function render() {
         state.detail = await api.call('messages', {conversationId: item.conversation_id});
         await loadApprovals(item.conversation_id);
         state.busy = isBusy(state.detail?.status);
+        resetChatScroll();
         paintMessages();
         subscribeConversation(item.conversation_id);
       });
@@ -1255,6 +1310,8 @@ function render() {
   else if (state.page === 'write-receipt') writeReceiptPage(content);
   else placeholders(content);
   add(shell, side, content); add(app, top, shell); root.append(app);
+  // 新页面进了文档之后才量得出高度：这时把滚动位置贴回去（贴底或原位）。
+  requestAnimationFrame(applyChatScroll);
 }
 
 // 启动时的自动连接：桌面应用自己拉起的后台会带一枚本次运行的一次性身份，

@@ -124,6 +124,15 @@ class TaskClientView(Record):
     #: 客户自己钉在任务上的模型（模型键）。这是**客户的选择**，不是内部旋钮；
     #: 没钉＝空（按服务端既定策略取）。
     selected_model: str = ""
+    #: 任务现在的处境：状态档位（机器读）与人话标签（界面直接显示）。
+    status: str = "not_started"
+    status_label: str = "已建立，尚未启动"
+    #: 有没有启动过（跑起来过没有）。
+    started: bool = False
+    #: 有没有结束（这件事有结论了没有）。
+    finished: bool = False
+    #: 最近一次变化的时间。
+    updated_at: datetime | None = None
 
 
 class RunClientView(Record):
@@ -235,9 +244,18 @@ def _artifact_name(path: str) -> str:
     return str(path).replace("\\", "/").rsplit("/", 1)[-1]
 
 
-def task_view(task, identity: Identity, view: str) -> TaskClientView:
+def task_view(task, identity: Identity, view: str, *, status=None) -> TaskClientView:
+    """任务（对外视图）。
+
+    状态（有没有启动、有没有结束）按任务库里已有的事实算，不猜——口径见
+    `workbench.task_status` 与契约 v20 第二十节。
+    """
     from .ownership import company_of
 
+    if status is None:
+        from .task_status import status_for_task
+
+        status = status_for_task(task, identity)
     return TaskClientView(
         task_id=task.task_id,
         title=task.title,
@@ -251,6 +269,11 @@ def task_view(task, identity: Identity, view: str) -> TaskClientView:
         created_at=task.created_at,
         version=task.version,
         selected_model=getattr(task, "model_key", "") or "",
+        status=status.status,
+        status_label=status.status_label,
+        started=status.started,
+        finished=status.finished,
+        updated_at=status.updated_at,
     )
 
 

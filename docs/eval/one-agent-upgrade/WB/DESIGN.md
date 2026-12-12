@@ -1012,3 +1012,70 @@ Agent Harness 只是需要规范 LLM 的流程，让他不跑偏。可以参考 
 - **未部署、未推送**；改完必须**重启后台**再测（旧进程不含本轮改动）。
 - 所有者尚未亲自复测设置页（"测完连通性表单不清空"要他在界面上点一次才算数）。
 - 真实客户数据联调与人类第三方独立审核**至今未发生**。
+
+## 聊天贴底、长回复完整送达、任务状态看得见（2026-12-13）
+
+> 仍在同一条分支 `feature/workbench-ui-layout`（工作区 `F:\projects\oneagent-ui`），**未推送**。
+
+### 目标与依据
+
+**目标（所有者 2026-12-12 实测原话，三条）**：
+
+1. 「每次提交信息，都会刷新到第一行，需要拉到最后才能显示最新的信息。」
+2. 「刚有一次Agent的回复还未显示全。」
+3. 「我刚建立了一个任务，但不知道任务的状态，是否启动，是否结束等」
+
+**依据**：[工作台与多身份（后台口径）v20](../../contracts/workbench-multi-identity.md) 第二十节。
+
+### 现状证据（开工前核过代码与真实数据）
+
+- **滚动**：`desktop/renderer/app.js` 的 `render()` 用 `root.replaceChildren()` 把整页换掉，
+  消息区随之重建，旧的滚动位置就没了；`chatPage()` 里 `paintMessages()` 是在消息容器
+  **进文档之前**调的，那时 `scrollHeight`／`clientHeight` 都是 0，
+  "到底了没有"判不出来，`box.scrollTop = box.scrollHeight` 等于没做。
+- **正文**：真实会话 `conv-04e293c5a8344dca80aec9bea97b8e0f` 里有一条 5103 字符的模型回复，
+  而 `src/apcore/webui.py` 的 `MAX_CONTENT_CHARS = 4000` 会从中间切断它；
+  该会话里"带 tool_calls 且有可见正文"的消息为 0 条，所以正文缺失的根子就是这处硬截断。
+- **任务状态**：`src/apcore/workbench/views.py` 的 `TaskClientView` 里**没有状态字段**，
+  `task_view()` 也不给状态；桌面那枚一次性身份带"放行"权限，按身份判定拿的是完整视图，
+  所以界面上能显示的只有创建时间。
+
+### 口径（已写进契约 v20 第二十节）
+
+1. **聊天贴底，但不抢用户的位置**：用户原本贴底就继续贴底；用户自己上滑就保留他的位置；
+   整页重绘不丢位置（位置记在界面状态里，新容器进了文档再贴回去）。
+2. **长回复完整送达**：正文不再从中间切断（4000 字符上限作废，改为 20 万字符安全阀）；
+   模型那边明说没写完时，如实标成"这段回复没有生成完"；模型"边说话边调工具"时那半句话留住。
+3. **任务状态只问两件事**：有没有启动、结束了没有。事实来源只有运行记录、推进请求、规划作业；
+   建立任务不等于任务开始跑——刚建好的任务说"已建立，尚未启动"。
+   状态字段进对外视图：`status`／`status_label`／`started`／`finished`／`updated_at`。
+
+### 改了些什么
+
+| 位置 | 做了什么 |
+|---|---|
+| `desktop/renderer/app.js` | 新增 `captureChatScroll()`／`applyChatScroll()`；`paintMessages()` 改为按"容器进没进文档"分别处理；`revealText()` 揭示期间也贴底；`render()` 重绘前后记位置、贴回位置；新增 `taskStatusText()`，`tasksPage()`／`taskDetail()` 显示"是否启动／是否结束"；建完任务立刻取一次详情 |
+| `desktop/main.cjs` | 新增 `clientQuery()`：任务列表与任务详情取对外视图（状态字段在对外视图里） |
+| `src/apcore/webui.py` | `MAX_CONTENT_CHARS` 4000 → 20 万（安全阀）；新增 `_upstream_truncated()`；`_message_view()` 的 `truncated` 如实反映 |
+| `src/apcore/workbench/project_api.py` | 新增 `_shows_on_screen()`：带工具调用的消息只要有正文就显示；对外正文裁剪后为空的条目不占气泡 |
+| `src/apcore/workbench/task_status.py`（新增） | 任务状态口径：`status_from_facts()`（纯事实推导）、`status_in_store()`、`status_for_task()`、`statuses_for_tasks()` |
+| `src/apcore/workbench/views.py` | `TaskClientView` 补 `status`／`status_label`／`started`／`finished`／`updated_at`；`task_view()` 带上状态 |
+| `src/apcore/api.py` | `GET /v3/tasks`（对外视图）一次开库批量算状态 |
+| `tests/test_workbench_chat_scroll_and_task_status.py`（新增） | 新回归 13 项 |
+| `docs/contracts/workbench-multi-identity.md` | 升 v20，新增第二十节 |
+
+### 验收读数（2026-12-13）
+
+- 新回归 `tests/test_workbench_chat_scroll_and_task_status.py`：**13 passed**。
+- 定向合跑（workbench／task_model／task_start／planning／view／api_contract）：**434 passed**、1 failed
+  （失败项是离线 OpenAPI 快照与实现漂移——改了对外视图字段后快照要重导出，重导出后 `--check` PASS）。
+- 全仓 `pytest tests -q`：**见下方接续记录**。
+- `scripts/export_workbench_openapi.py --check`：**PASS**（快照已重导出，38 条路径）；
+  `scripts/check_development_docs.py`：**PASS**；`node --check`（`main.cjs`、`renderer/app.js`）通过。
+
+### 未做与待定
+
+- **未部署、未推送**；改完必须**重启后台**再测（旧进程不含本轮改动）。
+- 所有者尚未亲自复测这三件（贴底、完整送达、任务状态都要他在界面上点一次才算数）。
+- 真实客户数据联调与人类第三方独立审核**至今未发生**。
+

@@ -24,7 +24,12 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 CONSOLE_FILE = STATIC_DIR / "console.html"
 CLIENT_JS = STATIC_DIR / "ap-client.js"
 
-MAX_CONTENT_CHARS = 4000
+#: 单条消息正文的**保底上限**（安全阀，不是业务口径）。
+#:
+#: 旧值 4000 会在一条正常的长回复中间把它切断——所有者 2026-12-12 实测报过
+#: 「刚有一次Agent的回复还未显示全」。现在上限放宽到 20 万字符：
+#: 正常回复远远达不到；真到这个量级才算「装不下」，并且如实标成没显示全。
+MAX_CONTENT_CHARS = 200_000
 
 # 页面里嵌的版本占位符：服务端把真实版本号填进去
 VERSION_PLACEHOLDER = "__CONSOLE_VERSION__"
@@ -63,11 +68,29 @@ def client_js() -> str:
     return CLIENT_JS.read_text(encoding="utf-8")
 
 
+def _upstream_truncated(message: Any) -> bool:
+    """上游是不是明说「这段没生成完」（模型输出到上限就被供应商截断）。
+
+    这跟"我们自己装不下所以截了"是两回事，界面要分开说：
+    前者是模型那边没写完，后者是我们这边没送达。
+    """
+    meta = getattr(message, "response_metadata", None)
+    if isinstance(meta, dict):
+        finish = str(meta.get("finish_reason") or "").strip().lower()
+        if finish in ("length", "max_tokens"):
+            return True
+    extra = getattr(message, "additional_kwargs", None)
+    if isinstance(extra, dict) and extra.get("truncated"):
+        return True
+    return False
+
+
 def _message_view(message: Any) -> dict[str, Any]:
     content = getattr(message, "content", message)
     if not isinstance(content, str):
         content = json.dumps(content, ensure_ascii=False, default=str)
-    truncated = len(content) > MAX_CONTENT_CHARS
+    # 截断只可能有两处原因：我们自己装不下，或上游没写完。两种都如实标出来。
+    truncated = len(content) > MAX_CONTENT_CHARS or _upstream_truncated(message)
     tool_calls = [
         {"name": tc.get("name"), "args": tc.get("args")}
         for tc in (getattr(message, "tool_calls", None) or [])
