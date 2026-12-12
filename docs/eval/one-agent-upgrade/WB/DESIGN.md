@@ -623,6 +623,11 @@ CI-PIPELINE 1.3、DOMAIN-TERMS 1.1。工作台功能口径仍以 `workbench-mult
   会话命名回归 + 契约回归：**15 passed**。
 - 全仓回归：**2089 passed、1 failed**——唯一失败项是上面那条行尾相关的既有缺陷，本轮修后复跑该文件 **11 passed**。
 - `node --check`（`main.cjs`、`renderer/app.js`、`smoke_ui.cjs`）通过。
+- **真实桌面应用跑通**（本分支代码自己起后台）：窗口正常出现，主进程自己拉起后台并挑了随机端口
+  （50789），界面用一次性身份直接连上；`GET /v1/me` 显示该身份权限为
+  「读／执行／放行／管理接入信息」——新增的那一项确实到位；
+  `GET /v1/models` 返回真实模型目录（minimax 的 m27、m3；dashscope 的 qwen_coder_cloud；
+  ollama 的 qwen_coder_local）。关掉窗口后**自己起的后台确实没了**（谁起谁关）。
 
 ### 未做与待定
 
