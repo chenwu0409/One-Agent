@@ -1,0 +1,46 @@
+{
+  "_comment": "打包契约的机器可读事实源。electron-builder 配置、构建脚本与回归测试都以这里为准；改这里必须同步改 docs/contracts/desktop-release.md。",
+  "appId": "com.oneagent.workbench",
+  "productName": "One Agent",
+  "artifactName": "OneAgent-${version}-setup.${ext}",
+  "publisher": "One Agent",
+  "backend": {
+    "source": ".runtime/backend",
+    "target": "backend",
+    "layout": [
+      "backend/python.exe",
+      "backend/python313._pth",
+      "backend/Lib/site-packages",
+      "backend/src/apcore",
+      "backend/config",
+      "backend/requirements.lock.txt"
+    ],
+    "python": {
+      "version": "3.13.17",
+      "url": "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip",
+      "_comment": "嵌入版 CPython。3.13.18 只发了源码包，没有 embed-amd64，所以取 3.13.17。"
+    },
+    "pth": [
+      "python313.zip",
+      ".",
+      "Lib\\site-packages",
+      "src",
+      "import site"
+    ]
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": "always",
+    "createStartMenuShortcut": true,
+    "shortcutName": "One Agent 工作台",
+    "uninstallDisplayName": "One Agent ${version}",
+    "deleteAppDataOnUninstall": false
+  },
+  "publish": {
+    "provider": "generic",
+    "url": "https://REPLACE_BUCKET.cos.REGION.myqcloud.com/releases/",
+    "_comment": "占位地址：COS 桶名、地域、AppId 由所有者定后替换。默认按'非大陆地域'规划（大陆地域绑自定义域名要 ICP 备案）。构建时用 --publish never，不会上传任何东西。"
+  }
+}

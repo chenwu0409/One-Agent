@@ -119,6 +119,11 @@ function endpoint(name, params = {}) {
     knowledgeExperience: ['GET', `/v3/knowledge/experiences/${id('candidateId')}?view=client`],
     publishKnowledge: ['POST', `/v3/knowledge/candidates/${id('candidateId')}/publish`],
     revokeKnowledge: ['POST', `/v3/knowledge/candidates/${id('candidateId')}/revoke`],
+    // 模型接入信息：首启时用户在自己的机器上填，不依赖开发者机器的配置。
+    models: ['GET', '/v1/models'],
+    setCredential: ['POST', '/v1/credentials'],
+    clearCredential: ['DELETE', `/v1/credentials/${id('provider')}`],
+    testModel: ['POST', '/v1/models/test'],
   };
   if (!Object.hasOwn(routes, name)) throw new Error('Operation is not available in this workbench');
   return routes[name];

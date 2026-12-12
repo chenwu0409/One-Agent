@@ -1,0 +1,244 @@
+#!/usr/bin/env node
+// 把打包好的产物发到腾讯云 COS（发布通道见契约 DESKTOP-RELEASE 第 6 节）。
+//
+// 为什么单独一个脚本：上传是**唯一会写到外部**的动作，所以它必须
+// ① 默认不传（没有凭证就只演练）、② 传之前把要传的东西和目标地址打出来、
+// ③ 传完回读校验、④ 不把密钥写进任何文件、不打进日志。
+//
+// 用法：
+//   node scripts/publish-release.cjs --dry-run     # 只演练：列清单、算校验值，不上传
+//   node scripts/publish-release.cjs               # 真上传（从本地凭证文件或环境变量取凭证）
+//
+// 凭证从哪来（优先级从高到低）：
+//   1. 环境变量：COS_SECRET_ID / COS_SECRET_KEY / COS_REGION / COS_BUCKET / COS_PREFIX
+//   2. 本地文件：desktop/release/cos-credentials.local.json（已 .gitignore，**不会进版本库**）
+//   GitHub Actions 那条路走环境变量（仓库 Secrets）；本地走文件。两条路跑的是同一个脚本。
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const ROOT = path.resolve(__dirname, '..');
+const pack = JSON.parse(fs.readFileSync(path.join(ROOT, 'packaging.config.json'), 'utf8'));
+const packageJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const DIST = path.join(ROOT, 'dist');
+const CREDENTIAL_FILE = path.join(ROOT, 'release', 'cos-credentials.local.json');
+
+const DRY_RUN = process.argv.includes('--dry-run');
+
+function fail(message) { console.error('[publish] 失败：' + message); process.exit(1); }
+function log(...args) { console.log('[publish]', ...args); }
+
+// ---------------------------------------------------------------------------
+// 凭证
+// ---------------------------------------------------------------------------
+
+function readCredentials() {
+  const fromEnv = {
+    secret_id: process.env.COS_SECRET_ID || '',
+    secret_key: process.env.COS_SECRET_KEY || '',
+    region: process.env.COS_REGION || '',
+    bucket: process.env.COS_BUCKET || '',
+    prefix: process.env.COS_PREFIX || '',
+    public_base_url: process.env.COS_PUBLIC_BASE_URL || '',
+  };
+  let fromFile = {};
+  if (fs.existsSync(CREDENTIAL_FILE)) {
+    try {
+      fromFile = JSON.parse(fs.readFileSync(CREDENTIAL_FILE, 'utf8'));
+    } catch (error) {
+      fail(`凭证文件读不出来（JSON 格式错？）：${CREDENTIAL_FILE}\n${error.message}`);
+    }
+  }
+  const pick = (key) => (fromEnv[key] || fromFile[key] || '');
+  const credentials = {
+    secret_id: pick('secret_id'),
+    secret_key: pick('secret_key'),
+    region: pick('region'),
+    bucket: pick('bucket'),
+    prefix: pick('prefix') || 'releases/',
+    public_base_url: pick('public_base_url'),
+  };
+  return {credentials, fromFile: Boolean(fromFile.secret_id)};
+}
+
+function assertCredentials(credentials) {
+  const missing = ['secret_id', 'secret_key', 'region', 'bucket']
+    .filter((key) => !credentials[key]);
+  if (missing.length) {
+    fail([
+      `凭证不全，缺：${missing.join('、')}`,
+      '两种填法：',
+      '  A. 本地文件：把 release/cos-credentials.example.json 复制成 release/cos-credentials.local.json，填上真实值；',
+      '  B. 环境变量：COS_SECRET_ID / COS_SECRET_KEY / COS_REGION / COS_BUCKET（可选 COS_PREFIX）。',
+      '没有凭证时想先看要传什么，就加 --dry-run。',
+    ].join('\n'));
+  }
+  if (!credentials.prefix.endsWith('/')) credentials.prefix += '/';
+}
+
+// ---------------------------------------------------------------------------
+// 要传什么
+// ---------------------------------------------------------------------------
+
+// 传哪些文件：安装包 + 校验文件 + 下载页 + 更新清单（阶段三自动升级要用）。
+// 不传：解包目录（win-unpacked）、缓存、报告里的敏感内容。
+const UPLOAD_RULES = [
+  {match: /^OneAgent-.*-setup\.exe$/, label: '安装包'},
+  {match: /^OneAgent-.*-setup\.exe\.blockmap$/, label: '增量更新块'},
+  {match: /^SHA256SUMS\.txt$/, label: '校验值文件'},
+  {match: /^release-metadata\.json$/, label: '发布元数据'},
+  {match: /^latest\.yml$/, label: '更新清单'},
+  {match: /^index\.html$/, label: '下载页'},
+];
+
+function collectArtifacts() {
+  if (!fs.existsSync(DIST)) fail('没有 dist 目录，先跑 npm run release:build。');
+  const artifacts = [];
+  for (const name of fs.readdirSync(DIST)) {
+    const file = path.join(DIST, name);
+    if (!fs.statSync(file).isFile()) continue;
+    const rule = UPLOAD_RULES.find((item) => item.match.test(name));
+    if (!rule) continue;
+    const bytes = fs.readFileSync(file);
+    artifacts.push({
+      name,
+      label: rule.label,
+      path: file,
+      size: bytes.length,
+      sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+    });
+  }
+  if (!artifacts.some((item) => item.label === '安装包')) {
+    fail('dist 里没有安装包（OneAgent-<版本>-setup.exe），不传。');
+  }
+  return artifacts;
+}
+
+// ---------------------------------------------------------------------------
+// 上传
+// ---------------------------------------------------------------------------
+
+async function upload(credentials, artifacts) {
+  let cos;
+  try {
+    cos = require('cos-nodejs-sdk-v5');
+  } catch (error) {
+    fail('缺少依赖 cos-nodejs-sdk-v5。在 desktop/ 下跑：npm install');
+  }
+  const client = new cos({
+    SecretId: credentials.secret_id,
+    SecretKey: credentials.secret_key,
+  });
+  const bucket = credentials.bucket;
+  const region = credentials.region;
+
+  const results = [];
+  for (const artifact of artifacts) {
+    const key = credentials.prefix + artifact.name;
+    log(`上传 ${artifact.label}：${artifact.name}（${(artifact.size / 1024 / 1024).toFixed(1)} MB）`);
+    await new Promise((resolve, reject) => {
+      client.putObject({
+        Bucket: bucket,
+        Region: region,
+        Key: key,
+        Body: fs.createReadStream(artifact.path),
+      }, (error, data) => (error ? reject(error) : resolve(data)));
+    });
+    results.push({name: artifact.name, key, size: artifact.size, sha256: artifact.sha256});
+    log(`  已上传 → cos://${bucket}/${key}`);
+  }
+  return results;
+}
+
+// 传完回读：公开可下载是硬门槛（未登录也要能下）。这里用公开地址 GET 一次头部。
+async function verifyPublic(credentials, results) {
+  const base = credentials.public_base_url
+    || `https://${credentials.bucket}.cos.${credentials.region}.myqcloud.com/`;
+  const baseTrim = base.endsWith('/') ? base : base + '/';
+  const problems = [];
+  for (const item of results) {
+    const url = baseTrim + item.key.split('/').map(encodeURIComponent).join('/');
+    try {
+      const response = await fetch(url, {method: 'GET', headers: {Range: 'bytes=0-0'}});
+      if (!response.ok) {
+        problems.push(`${item.name}：公开地址取不到（HTTP ${response.status}）`);
+        continue;
+      }
+      const range = response.headers.get('content-range') || '';
+      const total = Number(range.split('/')[1] || 0);
+      if (total && total !== item.size) {
+        problems.push(`${item.name}：远端大小 ${total} 与本地 ${item.size} 不一致`);
+        continue;
+      }
+      log(`  公开可下载：${url}`);
+    } catch (error) {
+      problems.push(`${item.name}：回读失败（${error.message}）`);
+    }
+  }
+  return problems;
+}
+
+// ---------------------------------------------------------------------------
+
+async function main() {
+  const {credentials, fromFile} = readCredentials();
+  const artifacts = collectArtifacts();
+
+  log(`产品：${pack.productName} ${packageJson.version}`);
+  log(`要传的文件（${artifacts.length} 个）：`);
+  for (const artifact of artifacts) {
+    log(`  ${artifact.label}  ${artifact.name}  ${(artifact.size / 1024 / 1024).toFixed(1)} MB  sha256=${artifact.sha256}`);
+  }
+
+  if (DRY_RUN) {
+    log('演练模式：不上传。');
+    if (!credentials.secret_id) {
+      log('（也没找到凭证：把 release/cos-credentials.local.json 填好，或设环境变量，就能真传）');
+    } else {
+      log(`目标：cos://${credentials.bucket}/${credentials.prefix}`);
+    }
+    writeReport({uploaded: false, dry_run: true, artifacts: artifacts.map(brief), credentials_source: fromFile ? 'file' : 'env'},
+      {bucket: credentials.bucket, prefix: credentials.prefix, region: credentials.region});
+    return;
+  }
+
+  assertCredentials(credentials);
+  log(`凭证来源：${fromFile ? '本地文件 ' + path.relative(ROOT, CREDENTIAL_FILE) : '环境变量'}`);
+  log(`目标：cos://${credentials.bucket}/${credentials.prefix}`);
+
+  const results = await upload(credentials, artifacts);
+  const problems = await verifyPublic(credentials, results);
+  const safe = {bucket: credentials.bucket, prefix: credentials.prefix, region: credentials.region};
+  if (problems.length) {
+    log('传完了，但公开可下载这一条没通过：');
+    for (const item of problems) log('  - ' + item);
+    writeReport({uploaded: true, dry_run: false, artifacts: results, problems, credentials_source: fromFile ? 'file' : 'env'}, safe);
+    fail('公开可下载校验没过：按纪律，这次发布不算数。');
+  }
+
+  log('全部传完，并且公开地址都能取到。');
+  writeReport({uploaded: true, dry_run: false, artifacts: results, problems: [], credentials_source: fromFile ? 'file' : 'env'}, safe);
+  log('下一步：把下载页 index.html 放到公开可访问的位置，并把发布说明写清"未签名"。');
+}
+
+function brief(artifact) {
+  return {name: artifact.name, label: artifact.label, size: artifact.size, sha256: artifact.sha256};
+}
+
+function writeReport(report, safe = {}) {
+  const file = path.join(DIST, 'publish-report.json');
+  fs.writeFileSync(file, JSON.stringify({
+    product: pack.productName,
+    version: packageJson.version,
+    channel: 'tencent-cos',
+    bucket: safe.bucket,
+    prefix: safe.prefix,
+    region: safe.region,
+    ...report,
+    at: new Date().toISOString(),
+  }, null, 2) + '\n', 'utf8');
+  log(`发布报告：${file}`);
+}
+
+main().catch((error) => fail(error.stack || String(error)));

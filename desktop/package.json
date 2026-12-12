@@ -7,9 +7,18 @@
   "scripts": {
     "start": "electron .",
     "check": "node --check main.cjs && node --check preload.cjs && node --check renderer/app.js && node --check smoke_ui.cjs",
-    "smoke:ui": "electron smoke_ui.cjs"
+    "smoke:ui": "electron smoke_ui.cjs",
+    "backend:prepare": "node scripts/prepare-backend.cjs",
+    "dist": "npm run backend:prepare && electron-builder --win --publish never --config electron-builder.config.cjs",
+    "dist:win": "npm run backend:prepare && electron-builder --win nsis --publish never --config electron-builder.config.cjs",
+    "release:build": "node scripts/build-release.cjs",
+    "release:verify": "node scripts/build-release.cjs --verify-only",
+    "release:publish": "node scripts/publish-release.cjs",
+    "release:metadata": "node scripts/release-metadata.cjs"
   },
   "devDependencies": {
-    "electron": "43.0.0"
+    "cos-nodejs-sdk-v5": "^3.0.0",
+    "electron": "43.0.0",
+    "electron-builder": "^26.18.0"
   }
 }

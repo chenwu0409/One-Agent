@@ -1,6 +1,6 @@
 # WB 开工记录（2026-12-10，第一包：后台多身份口径改造 + 上传同意凭据）
 
-文档 ID：WB-DESIGN｜修订：0.10｜更新日期：2026-12-12。状态：**第一包已交付；第二包按已认可 UI 实施中；桌面发行阶段一已实现并跑通**（第一包交付记录见 [WB/RESULTS.md](RESULTS.md)；阶段一开工记录与实施结果见本文末「桌面发行阶段一开工记录」）。
+文档 ID：WB-DESIGN｜修订：0.11｜更新日期：2026-12-12。状态：**第一包已交付；第二包按已认可 UI 实施中；桌面发行阶段一（双击即用）与阶段二（NSIS 安装包 + 打包流程手册）已实现并跑通**（第一包交付记录见 [WB/RESULTS.md](RESULTS.md)；阶段一、二开工记录与实施结果见本文末「桌面发行阶段一开工记录」「桌面发行阶段二开工记录」）。
 
 **所有者 2026-12-10 的原话**："开工前需要我定的 3 件事，我都审核通过。客户端以 Electron 为主，
 暂时不做 Web，最小验收口径你可以给出建议。"、"客户就是租户，客户可以是一个公司，
@@ -577,3 +577,43 @@ CI-PIPELINE 1.3、DOMAIN-TERMS 1.1。工作台功能口径仍以 `workbench-mult
   它不是可签发、可吊销的长期令牌——后者仍走管理员签发的个人令牌那条老路。
 - 第二个实例"窗口置前"这一条，本轮验证的是**不多起后台、且第二个实例自己退出**；
   窗口置前是 Electron 的既有行为，未单独取证。
+
+### 桌面发行阶段二开工记录（2026-12-12：NSIS 安装包 + 打包流程手册）
+
+**清单修订及源文件 ID／修订**：DEV-ROOT 1.90；DESKTOP-RELEASE 1.3（第 5 节：打包形态、
+密钥落盘口径；第 6.3 节：发布流程的实现口径）；新增 RELEASE-PUBLISH 1.0
+（`docs/runbooks/desktop-release-publish.md`，含打包与发布两段）。
+**契约**：[桌面发行与版本纪律契约](../../contracts/desktop-release.md)。
+
+**目标**：把"双击即用"变成"装完即用"——产出一个真实的、可安装可运行的 Windows 用户级安装包，
+并把这条打包流程写成**换台机器、换个 Agent 照做就能复现**的运行手册。
+
+**架构归属**：打包配置的事实源是 `desktop/packaging.config.json`（机器可读），
+`desktop/electron-builder.config.cjs` 只做翻译；卸载行为在 `desktop/build/installer.nsh`；
+随包后台由 `desktop/scripts/prepare-backend.cjs` 装配；发布元数据由
+`desktop/scripts/release-metadata.cjs` 产出；一条命令的流水线是 `desktop/scripts/build-release.cjs`。
+
+**契约**：安装包**不含**用户数据与密钥；卸载**保留** `%USERPROFILE%\.one-agent`，
+删数据是单独一个选项且二次确认；构建**不上传**任何东西。
+
+**现状证据（本轮实跑）**：
+
+| 项 | 结果 |
+|---|---|
+| 安装包 | `desktop/dist/OneAgent-0.1.0-setup.exe`，144.1 MB，SHA-256 `0d4c71fc…` |
+| 本机安装 | 静默装到 `%LOCALAPPDATA%\Programs\One Agent\`，开始菜单＋桌面快捷方式就位，卸载项显示"One Agent 0.1.0" |
+| 随包后台 | `resources\backend\python.exe` 起得来；随机端口；发现信息写在 `%USERPROFILE%\.one-agent\runtime\workbench-runtime.json`；`/v1/meta` 探活通过 |
+| 密钥落盘 | 用户数据目录下的 `credentials`，**不在安装目录** |
+| 包内体检 | 安装目录里没有 `.env`／`credentials`；自研代码扫不出真实凭据 |
+
+**契约与实现的一处对齐（修掉的真缺陷）**：本地 Ollama 带了个内置占位密钥，
+首启只看"有没有密钥"，于是新装的机器永远被当成"已经配好了"，用户从来看不到接入信息页。
+现在由后台算 `catalog.ready` 与每个来源的 `configured`（占位值不算配置好），
+并去掉了 Ollama 的内置占位密钥；新增 6 项回归锁住这个行为（`tests/test_desktop_release.py` 共 34 项）。
+
+**这一轮仍然不做**：代码签名（无证书，按已定的两步走）、COS 桶与自定义域名（待所有者定）、
+自动升级（阶段三，只产出清单文件）。**业务功能测试由所有者在主干改完后进行**，本轮只保证打包流程可用。
+
+**已知边界（如实记录）**：卸载脚本按契约写好并通过编译，但**"删数据"那道二次确认路径尚未在真机上点过**；
+未签名 → 仍是"内部试用"级产物；7za 工具集与本地 Electron 发行版要手工放到指定位置
+（自动下载会卡住），手册第 2 节写清了放法。

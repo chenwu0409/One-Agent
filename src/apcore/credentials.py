@@ -81,6 +81,48 @@ def _provider_defaults(provider_key: str) -> tuple[str, str]:
     return resolve_base_url(base_env, default_url), key_env
 
 
+def credential_store_path() -> Path:
+    """接入信息落盘的位置。
+
+    开发期：仓库根目录的 `.env`（与现有行为一致）。
+    发行版：**用户数据目录**下的 `credentials`（`%USERPROFILE%\\.one-agent\\credentials`）。
+
+    发行版为什么不落安装目录：安装目录是程序文件，重装/升级会换掉，
+    密钥留在那里既不安全（可能只读、或被别的账号读到），也违反
+    "密钥不进安装包"的纪律。数据目录由用户拥有、卸载时保留，才是它该待的地方。
+    """
+    settings = get_settings()
+    # 用 getattr 取发行标志：测试里会用只带 project_root 的替身设置对象，
+    # 直接取属性会 AttributeError。
+    if getattr(settings, "ap_distributed", 0):
+        return settings.agent_home / "credentials"
+    return Path(settings.project_root) / ".env"
+
+
+def _read_store() -> dict[str, str]:
+    """读落盘的接入信息（`KEY=VALUE` 一行一个）。读不到就当没有。"""
+    path = credential_store_path()
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for line in raw.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        name, _, value = stripped.partition("=")
+        values[name.strip()] = value.strip()
+    return values
+
+
+def _stored_credential(provider_key: str) -> tuple[str, str]:
+    """从落盘文件里取某个来源的 (api_key, base_url)。"""
+    key_env, base_env = _provider_env_names(provider_key)
+    values = _read_store()
+    return values.get(key_env, ""), values.get(base_env, "")
+
+
 def set_credential(
     provider_key: str,
     *,
@@ -118,7 +160,7 @@ def runtime_credential(provider_key: str) -> Credential | None:
 def effective_credential(provider_key: str) -> Credential:
     """拿"当前实际生效"的接入信息。
 
-    优先级：网页上填的（内存） > 环境变量 > .env 文件 > 空。
+    优先级：网页上填的（内存） > 环境变量 > 落盘文件 > 空。
     """
     runtime = runtime_credential(provider_key)
     default_url, key_env = _provider_defaults(provider_key)
@@ -134,6 +176,10 @@ def effective_credential(provider_key: str) -> Credential:
 
     if env_key:
         return Credential(provider_key, env_key, default_url, "env")
+
+    stored_key, stored_url = _stored_credential(provider_key)
+    if stored_key:
+        return Credential(provider_key, stored_key, stored_url or default_url, "file")
     return Credential(provider_key, "", default_url, "none")
 
 
@@ -157,12 +203,16 @@ def credential_state(provider_key: str) -> dict[str, Any]:
 
 
 def persist_to_env(provider_key: str, *, api_key: str | None = None, base_url: str | None = None) -> str:
-    """把接入信息写进 .env（用户明确勾选"记住"时才调用）。
+    """把接入信息落盘（用户明确勾选"记住"时才调用）。
+
+    落盘位置见 `credential_store_path()`：开发期是仓库的 `.env`，
+    发行版是用户数据目录下的 `credentials`（**不写进安装目录**）。
 
     只改自己管的几个键，不动用户写的其它内容。
     """
     key_env, base_env = _provider_env_names(provider_key)
-    env_path = Path(get_settings().project_root) / ".env"
+    env_path = credential_store_path()
+    env_path.parent.mkdir(parents=True, exist_ok=True)
     lines: list[str] = []
     if env_path.exists():
         lines = env_path.read_text(encoding="utf-8").splitlines()
@@ -181,9 +231,12 @@ def persist_to_env(provider_key: str, *, api_key: str | None = None, base_url: s
         _upsert(base_env, base_url)
 
     env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    # 让本次进程立刻生效，不用重启
-    if api_key:
-        os.environ[key_env] = api_key
-    if base_url:
-        os.environ[base_env] = base_url
+    # 开发期让本次进程立刻生效（.env 是这一份，进程内也立刻看得见）。
+    # 发行版**不动进程环境变量**：那边生效靠文件回读（来源会标成 file），
+    # 这样"密钥存在哪"只有一个答案——用户数据目录里的那个文件。
+    if not getattr(get_settings(), "ap_distributed", 0):
+        if api_key:
+            os.environ[key_env] = api_key
+        if base_url:
+            os.environ[base_env] = base_url
     return str(env_path)

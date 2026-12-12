@@ -395,8 +395,11 @@ def _match_token(token: str) -> tuple[Tenant, TokenSpec] | None:
 LAUNCH_TOKEN_ENV = "AP_LAUNCH_TOKEN"
 LAUNCH_TENANT_ENV = "AP_LAUNCH_TENANT"
 
-# 一次性令牌拿到的权限范围：跑任务、看结果、给结论。不含租户管理类操作。
-LAUNCH_SCOPES = ("read", "run", "approve")
+# 一次性令牌拿到的权限范围：跑任务、看结果、给结论，外加"登记接入信息"。
+# 登记接入信息（API Key）是**首启必需**：装完第一次打开，用户要能在界面里
+# 填自己的模型接入信息，不依赖开发者机器上的 .env。
+# 不含租户管理类操作（建租户、签令牌、改宪法等）——那些不是桌面用户该有的。
+LAUNCH_SCOPES = ("read", "run", "approve", "manage_credentials")
 
 
 def _match_launch_token(token: str, tenant_hint: str, local: bool) -> Identity | None:

@@ -175,3 +175,276 @@ def test_migration_backs_up_before_upgrading(tmp_path):
     assert backups, "迁移前必须留一份备份"
     assert (backups[0] / "keep.txt").read_text(encoding="utf-8") == "x"
     assert release.read_data_version(home) == release.DATA_FORMAT_VERSION
+
+
+# --------------------------------------------------------------------------
+# 阶段二：打包契约。机器可读的事实源是 desktop/packaging.config.json，
+# electron-builder 配置只是它的翻译。改了一边不改另一边，这里就红。
+# --------------------------------------------------------------------------
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PACKAGING_CONFIG = REPO_ROOT / "desktop" / "packaging.config.json"
+
+
+def _packaging() -> dict:
+    return json.loads(PACKAGING_CONFIG.read_text(encoding="utf-8"))
+
+
+def test_packaging_config_is_the_single_source():
+    """打包事实源必须在，且版本与发行版本一致。"""
+    pack = _packaging()
+    package = json.loads((REPO_ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))
+    assert pack["appId"]
+    assert pack["productName"]
+    assert package["version"] == release.RELEASE_VERSION
+
+
+def test_packaging_config_declares_python_runtime():
+    """随包后台的 Python 版本与地址必须写清楚（构建脚本照这里下载）。"""
+    backend = _packaging()["backend"]
+    assert backend["python"]["version"].startswith("3.13.")
+    assert backend["python"]["url"].endswith("embed-amd64.zip")
+    assert backend["python"]["version"] in backend["python"]["url"]
+    # 依赖目录与源码目录必须是同级结构：后台的 project_root 由源码位置推出来。
+    layout = " ".join(backend["layout"])
+    assert "backend/Lib/site-packages" in layout
+    assert "backend/src/apcore" in layout
+    assert "backend/config" in layout
+    assert "backend/requirements.lock.txt" in layout
+
+
+def test_packaging_config_keeps_user_data_on_uninstall():
+    """卸载默认保留用户数据。"""
+    assert _packaging()["nsis"]["deleteAppDataOnUninstall"] is False
+
+
+def test_electron_builder_config_translates_packaging_config():
+    """electron-builder 配置必须以事实源为准，不能各写各的。"""
+    pack = _packaging()
+    config_text = (REPO_ROOT / "desktop" / "electron-builder.config.cjs").read_text(encoding="utf-8")
+    assert "packaging.config.json" in config_text
+    assert pack["appId"] in config_text or "pack.appId" in config_text
+    # 用户级安装、允许改目录、快捷方式与卸载显示名都来自事实源。
+    assert "pack.nsis.oneClick" in config_text
+    assert "pack.nsis.perMachine" in config_text
+    assert "pack.nsis.allowToChangeInstallationDirectory" in config_text
+    assert "pack.nsis.shortcutName" in config_text
+    assert "pack.nsis.uninstallDisplayName" in config_text
+
+
+def test_installer_script_keeps_data_and_offers_separate_delete():
+    """卸载脚本：默认保留数据，删数据是单独一个选项且要二次确认。"""
+    script = (REPO_ROOT / "desktop" / "build" / "installer.nsh").read_text(encoding="utf-8")
+    assert ".one-agent" in script
+    assert "RMDir /r" in script
+    # 二次确认：两个确认框都在。
+    assert script.count("MessageBox") >= 2
+    # 默认值是"不删"。
+    assert 'StrCpy $deleteOneAgentData "0"' in script
+
+
+def test_release_page_and_privacy_are_present():
+    """下载页与隐私说明要随包发布，且写清数据在哪。"""
+    release_dir = REPO_ROOT / "desktop" / "release"
+    page = (release_dir / "index.html").read_text(encoding="utf-8")
+    assert ".one-agent" in page
+    assert "SHA-256" in page
+    privacy = (release_dir / "PRIVACY.md").read_text(encoding="utf-8")
+    assert "遥测" in privacy
+    assert ".one-agent" in privacy
+
+
+# --------------------------------------------------------------------------
+# 阶段二：接入信息落盘位置与首启权限
+# --------------------------------------------------------------------------
+
+
+def test_credential_store_in_released_mode_is_user_data_dir(tmp_path, monkeypatch):
+    """发行版的密钥落在用户数据目录，**不写进安装目录**。"""
+    from apcore import credentials
+
+    monkeypatch.setenv("AP_HOME", str(tmp_path))
+    monkeypatch.setenv("AP_DISTRIBUTED", "1")
+    credentials.get_settings.cache_clear()
+    try:
+        store = credentials.credential_store_path()
+        assert store.parent == tmp_path.resolve()
+        assert store.name == "credentials"
+    finally:
+        credentials.get_settings.cache_clear()
+
+
+def test_credential_store_in_dev_mode_is_repo_env(monkeypatch):
+    """开发期仍写仓库的 .env，不动现有行为。"""
+    from apcore import credentials
+
+    monkeypatch.delenv("AP_DISTRIBUTED", raising=False)
+    monkeypatch.setenv("AP_HOME", str(REPO_ROOT / ".agent"))
+    credentials.get_settings.cache_clear()
+    try:
+        store = credentials.credential_store_path()
+        assert store.name == ".env"
+        assert store.parent == REPO_ROOT
+    finally:
+        credentials.get_settings.cache_clear()
+
+
+def test_launch_identity_can_register_credentials(monkeypatch):
+    """首启要在界面里填接入信息 → 桌面身份必须能登记接入信息。"""
+    monkeypatch.setenv("AP_LAUNCH_TOKEN", "launch-secret")
+    monkeypatch.setenv("AP_LAUNCH_TENANT", "default")
+    identity = authenticate("launch-secret", "default", "127.0.0.1")
+    assert "manage_credentials" in identity.scopes
+    # 但仍然不给租户治理这类权限。
+    assert "manage_tenants" not in identity.scopes
+
+
+def test_stored_credential_is_read_back(tmp_path, monkeypatch):
+    """落盘后能读回来（发行版从用户数据目录读，不用开发者机器的 .env）。"""
+    from apcore import credentials
+
+    monkeypatch.setenv("AP_HOME", str(tmp_path))
+    monkeypatch.setenv("AP_DISTRIBUTED", "1")
+    monkeypatch.delenv("AP_CUSTOM_API_KEY", raising=False)
+    credentials.get_settings.cache_clear()
+    try:
+        credentials.persist_to_env("custom", api_key="sk-test-1234", base_url="https://example.invalid/v1")
+        cred = credentials.effective_credential("custom")
+        assert cred.api_key == "sk-test-1234"
+        assert cred.source == "file"
+    finally:
+        credentials.get_settings.cache_clear()
+
+
+def test_credential_api_accepts_desktop_identity(monkeypatch):
+    """桌面一次性身份可以直接调用登记接入信息的接口。"""
+    monkeypatch.setenv("AP_LAUNCH_TOKEN", "launch-secret")
+    monkeypatch.setenv("AP_LAUNCH_TENANT", "default")
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/credentials",
+            json={"provider": "minimax", "api_key": "sk-unit-test", "persist": False},
+            headers={"Authorization": "Bearer launch-secret", "X-Ap-Tenant": "default"},
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()["has_key"] is True
+    # 这一条在内存里留了接入信息，别漏给后面的测试。
+    from apcore import credentials
+
+    credentials._STORE.items.clear()
+
+
+# --------------------------------------------------------------------------
+# 首启引导：新装的机器必须真的被带到"填接入信息"那一页
+#
+# 这里防的是一个真实踩过的坑：本地 Ollama 有个内置占位密钥，
+# 首启只看"有没有密钥"，于是新装的机器永远被当成"已经配好了"，
+# 用户从头到尾看不到接入信息页，任务也跑不动。
+# --------------------------------------------------------------------------
+
+
+def _fresh_machine(monkeypatch, tmp_path):
+    """把环境变成"一台刚装好的机器"：没有接入信息，也没有开发者的 .env。"""
+    from apcore import credentials, settings as settings_module
+
+    for name in (
+        "MINIMAX_API_KEY",
+        "DASHSCOPE_API_KEY",
+        "OLLAMA_API_KEY",
+        "AP_CUSTOM_API_KEY",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AP_HOME", str(tmp_path))
+    monkeypatch.setenv("AP_DISTRIBUTED", "1")
+    # 发行版的机器上没有开发者仓库的 .env：换到临时目录，.env 就读不到。
+    monkeypatch.chdir(tmp_path)
+    # 清掉页面上临时登记过的接入信息（那是上一个测试留下的）。
+    credentials._STORE.items.clear()
+    settings_module.get_settings.cache_clear()
+    return settings_module
+
+
+def test_new_machine_reports_not_ready(monkeypatch, tmp_path):
+    """刚装好的机器：后台说"还没配好接入信息"。"""
+    from apcore import catalog as catalog_module
+    from apcore import credentials, settings as settings_module
+
+    _fresh_machine(monkeypatch, tmp_path)
+    try:
+        data = catalog_module.catalog()
+        assert data["ready"] is False
+        assert all(not item["configured"] for item in data["providers"])
+        # 用户数据目录里也没有凭据文件。
+        assert not credentials.credential_store_path().exists()
+    finally:
+        settings_module.get_settings.cache_clear()
+
+
+def test_ollama_has_no_built_in_placeholder_key(monkeypatch, tmp_path):
+    """本地 Ollama 不带内置占位密钥——否则首启永远误判成"已经配好"。"""
+    from apcore import settings as settings_module
+
+    _fresh_machine(monkeypatch, tmp_path)
+    try:
+        assert settings_module.get_settings().ollama_api_key == ""
+    finally:
+        settings_module.get_settings.cache_clear()
+
+
+def test_placeholder_like_key_does_not_count_as_configured(monkeypatch, tmp_path):
+    """就算环境里残留了占位密钥，也不算数（本地来源要用户自己登记过）。"""
+    from apcore import catalog as catalog_module
+    from apcore import settings as settings_module
+
+    _fresh_machine(monkeypatch, tmp_path)
+    monkeypatch.setenv("OLLAMA_API_KEY", "ollama")
+    settings_module.get_settings.cache_clear()
+    try:
+        data = catalog_module.catalog()
+        ollama = next(item for item in data["providers"] if item["key"] == "ollama")
+        assert ollama["credential"]["has_key"] is True
+        assert ollama["configured"] is False
+        assert data["ready"] is False
+    finally:
+        settings_module.get_settings.cache_clear()
+
+
+def test_ready_after_user_saves_a_key(monkeypatch, tmp_path):
+    """用户填过一次接入信息之后，后台说"配好了"，界面不再拦着。"""
+    from apcore import catalog as catalog_module
+    from apcore import credentials, settings as settings_module
+
+    _fresh_machine(monkeypatch, tmp_path)
+    try:
+        credentials.persist_to_env("custom", api_key="sk-unit-test", base_url="https://example.invalid/v1")
+        data = catalog_module.catalog()
+        custom = next(item for item in data["providers"] if item["key"] == "custom")
+        assert custom["configured"] is True
+        assert data["ready"] is True
+    finally:
+        settings_module.get_settings.cache_clear()
+
+
+def test_local_provider_counts_once_user_registers_it(monkeypatch, tmp_path):
+    """本地来源：用户自己登记过就算配好了。"""
+    from apcore import catalog as catalog_module
+    from apcore import credentials, settings as settings_module
+
+    _fresh_machine(monkeypatch, tmp_path)
+    try:
+        credentials.set_credential("ollama", api_key="ollama", base_url="http://127.0.0.1:11434/v1")
+        data = catalog_module.catalog()
+        ollama = next(item for item in data["providers"] if item["key"] == "ollama")
+        assert ollama["configured"] is True
+        assert data["ready"] is True
+    finally:
+        credentials._STORE.items.clear()
+        settings_module.get_settings.cache_clear()
+
+
+def test_desktop_gate_uses_backend_ready_flag():
+    """界面首启判断必须用后台算好的 ready，不再自己猜"有没有密钥"。"""
+    app_js = (REPO_ROOT / "desktop" / "renderer" / "app.js").read_text(encoding="utf-8")
+    assert "catalog.ready" in app_js
+

@@ -27,7 +27,10 @@ class Settings(BaseSettings):
     dashscope_api_key: str = ""
     dashscope_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
     ollama_base_url: str = "http://127.0.0.1:11434/v1"
-    ollama_api_key: str = "ollama"
+    # 本地 Ollama 不需要密钥。这里**不要**给默认占位值：
+    # 发行版首启靠"有没有配好接入信息"判断要不要带用户去填接入信息页，
+    # 内置占位密钥会让新装的机器永远被误判成"已经配好了"。
+    ollama_api_key: str = ""
 
     # 网页上自定义的 OpenAI 兼容来源
     ap_custom_api_key: str = ""

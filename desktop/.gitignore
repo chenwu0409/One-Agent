@@ -1,1 +1,12 @@
 node_modules/
+# 装配出来的随包后台运行时（Python + 依赖，几百 MB）与构建缓存：
+# 由 `npm run backend:prepare` 重新生成，不进版本库。
+.runtime/
+# 打包产物（安装包、解包目录）。
+dist/
+# 构建脚本从仓库 LICENSE 复制过来的副本。
+build/LICENSE
+# 发布用的腾讯云 COS 凭证（**只放本机，绝不进版本库**）。
+# 格式见 release/cos-credentials.example.json；所有者把真实值写进这个文件，
+# 发布脚本从这里读。文件不存在时发布脚本只做演练（dry-run），不报错。
+release/cos-credentials.local.json

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One Agent 工作台 · 下载</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1b2530; --bg:#f7f9fc; --muted:#5b6b7c; --line:#dbe3ec; --accent:#2f6fd0; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6ecf3; --bg:#111820; --muted:#9fb0c2; --line:#26313d; --accent:#7fb0ff; } }
+  body { margin:0; font:16px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 80px; }
+  h1 { font-size: 30px; margin: 0 0 6px; } h2 { font-size: 20px; margin: 36px 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  .card { border:1px solid var(--line); border-radius:12px; padding:20px; margin:16px 0; background:rgba(255,255,255,.5); }
+  @media (prefers-color-scheme: dark) { .card { background:rgba(255,255,255,.03); } }
+  a.btn { display:inline-block; padding:10px 18px; border-radius:8px; background:var(--accent); color:#fff; text-decoration:none; font-weight:600; }
+  code { background:rgba(127,127,127,.14); padding:2px 6px; border-radius:5px; font-size:14px; }
+  table { border-collapse:collapse; width:100%; } td,th { border:1px solid var(--line); padding:8px 10px; text-align:left; font-size:15px; }
+  ul { padding-left: 22px; } .note { color: var(--muted); font-size:14px; }
+  .warn { border-left:3px solid #d08700; padding-left:12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>One Agent 工作台</h1>
+  <p class="sub">能放心委托的个人工作伙伴。装完即用：填一次模型接入信息，就能建项目、派任务、看交付。</p>
+
+  <div class="card">
+    <a class="btn" href="OneAgent-__VERSION__-setup.exe" download>下载 Windows 版（__VERSION__）</a>
+    <p class="note">安装包约 __SIZE__ MB。SHA-256：<code>__SHA256__</code></p>
+    <p class="warn">这份安装包<strong>还没有代码签名</strong>。Windows 会提示“未知发布者”，点“更多信息 → 仍要运行”即可继续。下载后可用 <code>certutil -hashfile OneAgent-__VERSION__-setup.exe SHA256</code> 核对上面的校验值。</p>
+  </div>
+
+  <h2>系统要求</h2>
+  <ul>
+    <li>Windows 10（1809 及以上）或 Windows 11，64 位</li>
+    <li>约 600 MB 磁盘空间（安装目录 + 你的用户数据目录）</li>
+    <li>首次使用需要能访问你自己的模型服务（OpenAI 兼容接口）</li>
+  </ul>
+
+  <h2>安装</h2>
+  <ol>
+    <li>下载上方的安装包。</li>
+    <li>双击运行，按提示选择安装目录（默认装在当前用户下，不需要管理员权限）。</li>
+    <li>安装完成后，桌面和开始菜单里都会有 <strong>One Agent 工作台</strong> 的图标。</li>
+    <li>双击打开。程序会自动在后台启动工作台服务，不需要你手动开任何东西。</li>
+  </ol>
+
+  <h2>第一次打开：三步就能用起来</h2>
+  <ol>
+    <li><strong>填模型接入信息</strong>：填上你的模型服务地址、API Key 和模型名，点“测试连通”确认能用。密钥只保存在你这台电脑上。</li>
+    <li><strong>建一个项目</strong>：项目是你的工作空间，可以选择绑定本机一个目录（不绑定也能用对话与任务）。</li>
+    <li><strong>跑通一个小任务</strong>：在对话里说清目标，核对任务草案后确认，One Agent 会执行并把交付物拿回来给你验收。</li>
+  </ol>
+
+  <h2>你的数据在哪里</h2>
+  <table>
+    <tr><th>内容</th><th>位置</th></tr>
+    <tr><td>全部用户数据（项目、会话、任务、知识、密钥）</td><td><code>%USERPROFILE%\.one-agent</code></td></tr>
+    <tr><td>安装的程序文件</td><td><code>%LOCALAPPDATA%\Programs\One Agent</code></td></tr>
+  </table>
+  <p class="note">安装包<strong>不含</strong>任何用户数据与密钥。</p>
+
+  <h2>卸载</h2>
+  <p>“设置 → 应用 → One Agent 工作台 → 卸载”会删掉程序文件，并在卸载界面问你是否<strong>连同用户数据一起删除</strong>。默认选择“否”时，<code>%USERPROFILE%\.one-agent</code> 会完整保留，重装后接着用。</p>
+
+  <h2>怎么升级</h2>
+  <p>下载新版本安装包覆盖安装即可。程序里的用户数据会按版本自动迁移；如果你的数据比程序新（例如你用新版本写过数据、又装回了旧版本），程序会<strong>明确拒绝启动</strong>并提示升级，不会静默丢数据。</p>
+
+  <h2>常见问题</h2>
+  <ul>
+    <li><strong>Windows 提示"Windows 保护了你的电脑"</strong>：因为安装包未签名。点"更多信息"→"仍要运行"。</li>
+    <li><strong>装完双击没反应</strong>：打开 <code>%USERPROFILE%\.one-agent\logs\backend.err.log</code> 看原因；常见是杀软拦了解压。</li>
+    <li><strong>提示"数据比程序新"</strong>：装了旧版本。下载最新版本覆盖安装即可。</li>
+    <li><strong>换了机器怎么继续</strong>：把 <code>%USERPROFILE%\.one-agent</code> 整个目录拷过去，在新机器上装同样版本。</li>
+  </ul>
+
+  <h2>许可与隐私</h2>
+  <ul>
+    <li>许可：Apache License 2.0（随安装包附带 <code>LICENSE</code>）。</li>
+    <li>隐私：程序<strong>不采集遥测、不上传使用数据</strong>；所有数据只留在你的电脑上。与模型服务的通信是你自己选择的服务商，费用与合规由该服务商承担。</li>
+  </ul>
+
+  <p class="note">One Agent · Apache-2.0</p>
+</main>
+</body>
+</html>

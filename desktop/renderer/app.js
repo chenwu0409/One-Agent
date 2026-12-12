@@ -2,7 +2,8 @@ const root = document.getElementById('app');
 const state = {identity: null, page: 'identity', projects: [], projectsCursor: null,
   project: null, conversations: [], conversationsCursor: null, conversation: null,
   detail: null, nextCursor: null, draft: null, uploadFile: null, error: '', epoch: 0,
-  newConversation: false, updateHint: ''};
+  newConversation: false, updateHint: '', providers: null,
+  access: {provider: '', model: '', baseUrl: ''}, accessResult: ''};
 const bridge = window.workbench;
 const api = {
   ...bridge,
@@ -71,7 +72,7 @@ async function work(job) {
   }
   if (stamp === state.epoch) render();
 }
-function switchPage(page) { state.epoch++; state.page = page; state.detail = null; state.nextCursor = null; state.error = ''; state.newConversation = false; render(); if (['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge'].includes(page)) refresh(); }
+function switchPage(page) { state.epoch++; state.page = page; state.detail = null; state.nextCursor = null; state.error = ''; state.newConversation = false; render(); if (['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge', 'access'].includes(page)) refresh(); }
 async function refresh() {
   await work(async () => {
     const epoch = state.epoch; const page = state.page; const projectId = state.project?.project_id; const conversationId = state.conversation?.conversation_id;
@@ -85,6 +86,7 @@ async function refresh() {
       if (epoch === state.epoch) state.detail = {candidates, experiences};
     }
     if (page === 'files' && state.project?.folder_bound) { const items = await api.call('files', {projectId}); if (epoch === state.epoch) state.detail = items; }
+    if (page === 'access') { const catalog = await api.call('models'); if (epoch === state.epoch) state.providers = catalog; }
     if (page === 'chat' && projectId) {
       const result = await api.call('conversations', {projectId});
       if (epoch === state.epoch) { state.conversations = result.items; state.conversationsCursor = result.next_cursor; }
@@ -624,12 +626,75 @@ function placeholders(content) {
   const labels = {decisions: '待我决定', knowledge: '知识与经验', 'task-draft': '任务草案确认'};
   add(content, section(labels[state.page] || state.page), notice('此页面的任务级接口尚未完成。界面不会从内部流程接口拼凑可操作事项。'));
 }
+// 模型接入信息：首启必填的一页。用户在自己的机器上填地址和密钥，
+// 勾"记住"就写到用户数据目录（%USERPROFILE%\.one-agent\credentials），不写进安装目录。
+function accessPage(content) {
+  add(content, section('模型接入信息', 'One Agent 用你自己的模型服务。密钥只存在你这台机器上。'));
+  const providers = state.providers?.providers || [];
+  if (!providers.length) { add(content, notice('正在读取可用服务来源…')); return; }
+  const current = providers.find(item => item.key === state.access.provider) || providers[0];
+  const chosen = current.credential || {};
+  const [providerWrap, providerField] = input('服务来源');
+  const select = el('select', 'field');
+  for (const item of providers) {
+    const option = el('option', '', item.label + ((item.configured ?? item.credential?.has_key) ? '（已配置）' : ''));
+    option.value = item.key; select.append(option);
+  }
+  select.value = current.key;
+  providerWrap.replaceChild(select, providerField);
+  const [keyWrap, keyField] = input('API Key', '粘贴你自己的密钥', 'password');
+  const [urlWrap, urlField] = input('服务地址', current.default_base_url || 'https://…/v1');
+  urlField.value = state.access.baseUrl || current.default_base_url || '';
+  const [modelWrap, modelField] = input('模型名', current.models?.[0]?.model || '');
+  modelField.value = state.access.model || current.models?.[0]?.model || '';
+  const remember = el('input'); remember.type = 'checkbox'; remember.checked = true;
+  const rememberWrap = el('label', 'formrow'); add(rememberWrap, el('span', 'label', '记住（下次打开仍然可用）'), remember);
+  const card = panel('填好这三样', '地址、密钥、模型名。填完先测一下通不通。');
+  add(card, providerWrap, keyWrap, urlWrap, modelWrap, rememberWrap,
+    button('测试连通', () => work(async () => {
+      const model = modelField.value.trim();
+      if (!model) throw new Error('请填写模型名');
+      const result = await api.call('testModel', {}, {
+        provider: select.value, model,
+        api_key: keyField.value.trim() || null, base_url: urlField.value.trim() || null,
+      });
+      state.accessResult = result.ok
+        ? `通了：${result.reply || '（无回复）'} · ${result.latency_ms ?? 0} ms`
+        : `没通：${result.error || '未知原因'}`;
+      state.access.provider = select.value; state.access.model = model; state.access.baseUrl = urlField.value.trim();
+    }), 'primary'),
+    button('保存', () => work(async () => {
+      const model = modelField.value.trim();
+      if (!model) throw new Error('请填写模型名');
+      const saved = await api.call('setCredential', {}, {
+        provider: select.value, api_key: keyField.value.trim() || null,
+        base_url: urlField.value.trim() || null, persist: remember.checked,
+      });
+      state.accessResult = saved.has_key
+        ? `已保存：${saved.masked_key || ''}${saved.persisted_to ? `（写在 ${saved.persisted_to}）` : ''}`
+        : '已保存';
+      state.access.provider = select.value; state.access.model = model; state.access.baseUrl = urlField.value.trim();
+      state.providers = null;
+    })),
+    button('清除这个来源', () => work(async () => {
+      await api.call('clearCredential', {provider: select.value});
+      state.accessResult = '已清除'; state.providers = null;
+    }), 'warn'));
+  add(content, card);
+  if (current.configured ?? chosen.has_key) add(content, panel('当前状态', `已配置密钥 ${chosen.masked_key || ''}（来源：${chosen.source || '未知'}）`));
+  // 填完之后要能直接往前走：接入信息 → 建项目 → 跑通小任务。
+  add(content, button('下一步：去建项目', () => switchPage('projects'), 'primary'));
+  if (state.accessResult) add(content, notice(state.accessResult, false));
+  add(content, notice('密钥不会写进安装目录；勾"记住"时保存在你的用户数据目录里，卸载时默认保留。'));
+  add(content, notice('隐私：不采集遥测、不上传使用数据；所有数据只留在你这台电脑上，'
+    + '只有你主动用某个功能时才会向你填的模型服务发请求。完整说明见安装目录里的 PRIVACY.md。'));
+}
 function render() {
   root.replaceChildren(); const app = el('div', 'app'); const top = add(el('header', 'top'), el('div', 'brand', 'One Agent'), el('div', 'divider'), el('div', 'muted', '工作台'));
   add(top, el('div', 'topspacer'), el('div', 'muted', state.project?.name || '未选择项目'),
     el('div', 'identity', state.identity ? `${state.identity.principal} · ${state.identity.tenant}` : '未连接'));
   const shell = el('div', 'shell'); const side = el('nav', 'side'); const content = el('main', 'content');
-  const menu = [['projects', '项目'], ['chat', '对话'], ['tasks', '我的任务'], ['files', '项目文件'], ['decisions', '待我决定'], ['materials', '资料'], ['knowledge', '知识'], ['identity', '身份']];
+  const menu = [['projects', '项目'], ['chat', '对话'], ['tasks', '我的任务'], ['files', '项目文件'], ['decisions', '待我决定'], ['materials', '资料'], ['knowledge', '知识'], ['access', '接入信息'], ['identity', '身份']];
   for (const [page, label] of menu) { const link = el('button', state.page === page ? 'active' : '', label); link.onclick = () => {
     if (!state.identity) return switchPage('identity');
     if (['chat', 'files'].includes(page) && !state.project) return switchPage('projects');
@@ -642,6 +707,7 @@ function render() {
   else if (state.page === 'projects') projectsPage(content);
   else if (state.page === 'project-setup') setupPage(content);
   else if (state.page === 'project-home') projectHome(content);
+  else if (state.page === 'access') accessPage(content);
   else if (state.page === 'chat') chatPage(content);
   else if (state.page === 'task-draft') taskDraftPage(content);
   else if (state.page === 'tasks') tasksPage(content);
@@ -681,6 +747,24 @@ async function bootstrap() {
       const profile = await api.connect({tenant: session.tenant, token: session.token});
       if (epoch !== state.epoch) { await api.disconnect(); return; }
       state.identity = profile;
+      try {
+        const catalog = await api.call('models');
+        state.providers = catalog;
+        // "配好了"由后台算好（configured/ready），不靠这里猜。
+        // 早先这里看的是"有没有密钥"，而本地 Ollama 有个内置占位密钥，
+        // 于是新装的机器永远被当成"已经配好"，用户就看不到接入信息页。
+        const ready = catalog.ready !== undefined
+          ? Boolean(catalog.ready)
+          : (catalog.providers || []).some(item => item.credential?.has_key);
+        if (!ready) {
+          state.page = 'access';
+          state.error = '第一次使用：先填一次模型接入信息，之后就能建项目、跑任务。';
+          render();
+          return;
+        }
+      } catch (error) {
+        // 读目录失败不挡住进入：用户可以在"接入信息"页里手动填。
+      }
       state.page = 'projects';
       const result = await api.call('projects');
       state.projects = result.items; state.projectsCursor = result.next_cursor;

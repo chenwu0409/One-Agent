@@ -1,6 +1,66 @@
 # 工作台与多身份包：交接记录
 
-## 2026-12-12 桌面发行阶段一：双击即用（当前；先于下方各段）
+## 2026-12-12 桌面发行阶段二：安装包 + 打包/发布流程手册（当前；先于下方各段）
+
+**做了什么**：把"双击即用"变成"装完即用"——真打出一个 Windows 用户级 NSIS 安装包并装上跑起来，
+并把这条**打包＋发布**流程写成**换台机器、换个 Agent 照做就能复现**的运行手册。
+
+**入口（本地与 GitHub Actions 跑的是同一套脚本）**：
+
+```powershell
+cd desktop
+npm install          # 只需第一次
+npm run release:build            # 阶段 A：打包 + 体检（只产出，不上传）
+npm run publish:release -- --dry-run   # 阶段 C：演练，列待传清单与校验值
+npm run publish:release                 # 阶段 C：真传到腾讯云 COS + 回读公开地址校验
+```
+
+跑完 `release:build` 得到 `desktop/dist/` 下的安装包、SHA-256 校验文件、下载页与机器可读的构建结论
+（`build-release-report.json`）；`publish:release` 得到 `publish-report.json`。
+**打包脚本永远不上传；上传默认演练，真传必须显式发起。**
+
+**依据**：[桌面发行与版本纪律契约](../../contracts/desktop-release.md)（`DESKTOP-RELEASE` 1.3）、
+[发布流程手册](../../runbooks/desktop-release-publish.md)（`RELEASE-PUBLISH` 1.0，**踩过的坑全在里面**）。
+**源文件修订**：DEV-ROOT 1.90、WB-DESIGN 0.11、STATUS（顶部条目）。
+
+**COS 凭证（所有者填，我去取）**：本地文件 `desktop/release/cos-credentials.local.json`
+（**已 `.gitignore`，绝不进版本库**，模板 `desktop/release/cos-credentials.example.json`）；
+GitHub Actions 走仓库 Secrets `COS_SECRET_ID`／`COS_SECRET_KEY` 与 Vars
+`COS_REGION`／`COS_BUCKET`／`COS_PREFIX`。环境变量优先级最高；脚本不把密钥写进任何文件／日志／报告。
+
+**实跑读数**：
+
+- 安装包 `desktop/dist/OneAgent-0.1.0-setup.exe`，144.1 MB，SHA-256 `0d4c71fc…`；
+  本机静默装到 `%LOCALAPPDATA%\Programs\One Agent\`，开始菜单与桌面快捷方式就位，
+  卸载项显示"One Agent 0.1.0"；
+- **随包后台是真的**：`resources\backend\python.exe` 起得来（嵌入式 CPython 3.13.17 +
+  按 `requirements.lock.txt` 装的锁定依赖），随机端口，运行时发现信息写在
+  `%USERPROFILE%\.one-agent\runtime\workbench-runtime.json`，`/v1/meta` 探活通过，数据格式版本 1；
+- 密钥落**用户数据目录**下的 `credentials`，**不在安装目录**；
+- 卸载**默认保留** `%USERPROFILE%\.one-agent`，删数据是单独一个选项、要过两道确认；
+- 安装目录体检：没有 `.env`／`credentials`，自研代码扫不出真实凭据。
+
+**这一轮修掉的真缺陷**：本地 Ollama 带了个内置占位密钥，首启只看"有没有密钥"，
+于是新装的机器永远被当成"已经配好了"，用户从来看不到"接入信息"页。
+现在由后台算 `catalog.ready` 与每个来源的 `configured`（占位值不算配置好），
+并去掉 Ollama 的内置占位密钥；新增 6 项回归（`tests/test_desktop_release.py` 共 34 项）。
+
+**怎么再跑一次**：
+
+```powershell
+cd desktop
+npm run release:build            # 阶段 A：完整打包 + 体检
+npm run release:verify           # 只对已有产物做体检
+npm run publish:release -- --dry-run   # 阶段 C：演练上传清单
+cd ..; .venv\Scripts\python.exe -m pytest tests/test_desktop_release.py -q
+```
+
+**没做/待办**：代码签名（无证书，按已定两步走）、COS 桶名与地域（待所有者定）、
+**尚无一次真实 COS 上传**（只实跑过演练）、GitHub Actions 那条路**尚未在真实自托管机器上跑过**、
+自动升级（阶段三，只产出清单文件）；**业务功能测试由所有者在主干改完后做**，本轮只保证打包发布流程可用。
+**已知边界**：卸载脚本按契约写好并通过编译，但**"删数据"那道二次确认路径尚未在真机上点过**。
+
+## 2026-12-12 桌面发行阶段一：双击即用（先于下方各段）
 
 **做了什么**：把工作台从"手动起后台 + 从源码目录跑界面"改成"用户双击一个入口就能用"。
 桌面应用的主进程现在当后台的看门人——它复用已经健康的��台、否则自己拉起、

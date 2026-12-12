@@ -32,6 +32,21 @@ def _provider_entry(provider_key: str, cfg: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _provider_configured(entry: dict[str, Any]) -> bool:
+    """这个服务来源现在是不是真的能用了。
+
+    规则（发行版首启就靠这个判断要不要带用户去填接入信息）：
+    - 需要密钥的来源：有密钥就算配好了；
+    - 不需要密钥的本地来源（比如本地 Ollama）：只有用户**自己登记过**
+      （页面上填过并保存，或写进了用户数据目录的凭据文件）才算配好了。
+      内置占位值、环境里遗留的默认值都不算——否则新装的机器会被误判。
+    """
+    cred = entry.get("credential") or {}
+    if entry.get("needs_key", True):
+        return bool(cred.get("has_key"))
+    return cred.get("source") in {"runtime", "file"}
+
+
 def _model_entry(key: str, cfg: dict[str, Any], provider_key: str) -> dict[str, Any]:
     try:
         spec = get_spec(key)
@@ -68,6 +83,7 @@ def catalog() -> dict[str, Any]:
             if str(mcfg.get("provider_key", "")) == provider_key
         ]
         entry["credential"] = credential_state(provider_key)
+        entry["configured"] = _provider_configured(entry)
         providers.append(entry)
 
     # 自定义来源：网页上自由填 base_url + 模型名
@@ -84,6 +100,7 @@ def catalog() -> dict[str, Any]:
     )
     custom_entry["models"] = []
     custom_entry["credential"] = credential_state(CUSTOM_PROVIDER)
+    custom_entry["configured"] = _provider_configured(custom_entry)
     providers.append(custom_entry)
 
     # 网页上临时添加过的自定义模型，挂到对应来源下
@@ -94,6 +111,7 @@ def catalog() -> dict[str, Any]:
             target = _provider_entry(owner, {"label": owner})
             target["models"] = []
             target["credential"] = credential_state(owner)
+            target["configured"] = _provider_configured(target)
             providers.append(target)
         target["models"].append(
             {
@@ -112,6 +130,8 @@ def catalog() -> dict[str, Any]:
         "providers": providers,
         "default_provider": "minimax",
         "default_model": "m27",
+        # 至少有一个服务来源真的能用了（首启引导用这个，不再靠猜）。
+        "ready": any(bool(p.get("configured")) for p in providers),
     }
 
 

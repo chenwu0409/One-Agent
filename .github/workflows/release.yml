@@ -1,0 +1,149 @@
+name: Release
+
+# 桌面发行版的**发布流程**（打包 → 校验 → 上传到腾讯云 COS）。
+#
+# 这条工作流与本机跑的是**同一套脚本、同一套步骤、同一套门禁**：
+#   npm run release:build      → desktop/scripts/build-release.cjs（前置检查→装配后台→打包→体检）
+#   npm run publish:release    → desktop/scripts/publish-release.cjs（演练/上传/回读校验）
+# 本机与托管跑的是同一个脚本，所以两条路不会出现"一套流程两种结果"。
+# 流程手册见 docs/runbooks/desktop-release-publish.md。
+#
+# 为什么手动触发（不自动跑）：
+#   · 上传是唯一会写到外部的动作，必须由人明确发起；
+#   · 托管运行器在这个账号上暂时用不了（账务限制，见契约第 8 节），
+#     所以默认跑在仓库自登记的自托管机器上（仓库变量 CI_RUNNER）。
+#
+# 触发方式：
+#   gh workflow run release.yml -f dry_run=false
+#   （dry_run=true 只演练打包与上传清单，不真的传）
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "只演练不传（true）还是真上传到 COS（false）。"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+      reason:
+        description: "这次发布的说明（会写进作业摘要）。"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: 打包并发布到腾讯云 COS
+    # 跑在哪台机器上由仓库变量 CI_RUNNER 决定（self-hosted = 仓库自登记的机器）。
+    # 这条流程需要 Windows（要打 NSIS 安装包、要跑随包后台）。
+    runs-on: ${{ vars.CI_RUNNER || 'self-hosted' }}
+    timeout-minutes: 90
+    env:
+      PYTHONIOENCODING: utf-8
+      # COS 凭证来自仓库 Secrets（只在这个作业里可见，不写进任何文件）。
+      COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
+      COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
+      COS_REGION: ${{ vars.COS_REGION }}
+      COS_BUCKET: ${{ vars.COS_BUCKET }}
+      COS_PREFIX: ${{ vars.COS_PREFIX }}
+      COS_PUBLIC_BASE_URL: ${{ vars.COS_PUBLIC_BASE_URL }}
+    steps:
+      - name: 取代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 准备 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 装依赖（桌面端）
+        working-directory: desktop
+        run: npm ci
+
+      # 7za 工具集与本地 Electron 发行版要**预先放在机器上**：
+      # 自动下载会卡住（实测），所以这里不下载，只检查，缺了就明确报错。
+      - name: 检查构建工具集
+        shell: cmd
+        working-directory: desktop
+        run: |
+          if not exist ".runtime\toolsets\7zip\bin\7za.exe" (
+            echo ::error::缺少 7za 工具集：desktop\.runtime\toolsets\7zip\bin\7za.exe
+            echo ::error::把 7-Zip 独立命令行版 7zr.exe 复制成这个文件名，放到这台机器上。
+            exit /b 1
+          )
+          if exist ".runtime\electron-dist\electron.exe" (
+            echo 使用本机已解好的 Electron，避免再下 150MB。
+          ) else (
+            echo 没有本地 Electron 发行版，打包器会自己下载（约 150MB，请耐心等待）。
+          )
+
+      - name: 准备 Python（自托管机器上应已预装）
+        shell: cmd
+        run: |
+          if not exist "%ONE_AGENT_PYTHON_HOME%\Scripts\python.exe" (
+            echo ::error::没有预装好的 Python 环境：%ONE_AGENT_PYTHON_HOME%
+            echo ::error::在机器上建好虚拟环境，并把仓库变量 ONE_AGENT_PYTHON_HOME 指向它。
+            exit /b 1
+          )
+          "%ONE_AGENT_PYTHON_HOME%\Scripts\python.exe" --version
+
+      # 发布前的门禁：文档清单 + 桌面发行回归。
+      # （完整门禁——密钥/隐私/静态扫描、全部回归——由本机的 scripts/gate.py 在推送前跑。）
+      - name: 发布前门禁
+        shell: cmd
+        run: |
+          "%ONE_AGENT_PYTHON_HOME%\Scripts\python.exe" scripts\check_development_docs.py
+          "%ONE_AGENT_PYTHON_HOME%\Scripts\python.exe" -m pytest tests\test_desktop_release.py -q
+
+      - name: 打包（与本机同一条流水线）
+        working-directory: desktop
+        run: npm run release:build
+
+      - name: 上传到腾讯云 COS
+        working-directory: desktop
+        run: npm run publish:release -- --dry-run=${{ inputs.dry_run }}
+
+      - name: 交结论
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-report
+          path: |
+            desktop/dist/build-release-report.json
+            desktop/dist/publish-report.json
+            desktop/dist/SHA256SUMS.txt
+          if-no-files-found: ignore
+
+      - name: 写摘要
+        if: always()
+        shell: cmd
+        run: |
+          echo ## 发布结论 >> $GITHUB_STEP_SUMMARY
+          echo. >> $GITHUB_STEP_SUMMARY
+          echo - 触发原因：%{{ inputs.reason || '（未填）' }} >> $GITHUB_STEP_SUMMARY
+          echo - 是否真传：%{{ inputs.dry_run == 'true' && '否（演练）' || '是' }} >> $GITHUB_STEP_SUMMARY
+          echo - 机器：${{ runner.os }} / ${{ runner.name }} >> $GITHUB_STEP_SUMMARY
+          if exist desktop\dist\build-release-report.json (
+            echo. >> $GITHUB_STEP_SUMMARY
+            echo ```json >> $GITHUB_STEP_SUMMARY
+            type desktop\dist\build-release-report.json >> $GITHUB_STEP_SUMMARY
+            echo ``` >> $GITHUB_STEP_SUMMARY
+          )
+          if exist desktop\dist\publish-report.json (
+            echo. >> $GITHUB_STEP_SUMMARY
+            echo ```json >> $GITHUB_STEP_SUMMARY
+            type desktop\dist\publish-report.json >> $GITHUB_STEP_SUMMARY
+            echo ``` >> $GITHUB_STEP_SUMMARY
+          )

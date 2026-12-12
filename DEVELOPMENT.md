@@ -1,6 +1,6 @@
 # One Agent 优化：顶层开发规约
 
-文档 ID：DEV-ROOT｜规约版本：1.88｜更新日期：2026-12-12。
+文档 ID：DEV-ROOT｜规约版本：1.90｜更新日期：2026-12-12。
 
 维护原则：入口短、定义唯一、任务可追踪、证据可复现。本文件适用于所有模型和开发工具；不假设任何工具自动加载了它。
 
@@ -13,6 +13,8 @@
 **开发工作台（Electron）时的 API 文档入口**：知识层对外接口的接入手册是 [docs/contracts/knowledge-api.md](docs/contracts/knowledge-api.md)；语义口径以 [docs/contracts/knowledge.md](docs/contracts/knowledge.md) v5 为准。多身份与项目/会话/本机文件的现行增量契约见 [docs/contracts/workbench-multi-identity.md](docs/contracts/workbench-multi-identity.md) v9，离线接口快照见 `docs/contracts/workbench-openapi.json`。第二包 23 屏设计基线见 [WB/UI-DESIGN.md](docs/eval/one-agent-upgrade/WB/UI-DESIGN.md) 0.9；已实现与未实现状态必须按 STATUS 和实际代码核对。契约总索引见 [docs/contracts/README.md](docs/contracts/README.md)。
 
 当前实施按[现行执行顺序](docs/eval/one-agent-upgrade/M1/CLOSURE.md)：M1工程收口后，用户2026-12-04已批准M2方案，P00→A合批→B合批；不机械按I编号开工。M1历史结果与未测目标保持独立，后续增强按原边界暂缓。
+
+**打桌面安装包与发布的入口**：[桌面发行版发布流程](docs/runbooks/desktop-release-publish.md)（RELEASE-PUBLISH 1.0）。本地和 GitHub Actions 跑**同一套脚本**：先 `cd desktop && npm run release:build` 出安装包、校验值与下载页，再 `npm run publish:release` 发到腾讯云 COS（默认演练，真传要显式发起）；手册里写清前置条件、验收清单、凭证写法和踩过的坑。业务功能与打包发布流程分开：主干代码还在改时，重建安装包即可，不要为了打包去动业务逻辑。
 
 MAEF接入边界（2026-12-02用户明确）：仅使用已核对release包的公开bin命令，不修改MAEF Harness开发源码或发行包内容，不调用开发仓入口/包内cli.js绕过发布入口。One Agent适配改动在本仓完成；运行材料与数据使用独立工作区/数据根。接入证据与未支持能力见[M1/B04环境记录](docs/eval/one-agent-upgrade/M1/B04-ENVIRONMENT.md)，入口可用不等于隔离/取消/视觉验收已满足。
 
@@ -34,7 +36,7 @@ AGENTS.md、README.md 和工具配置只需指向本文件的固定路径。下�
 
 | 稳定文档 ID | 当前修订 | 当前文件 | 使用状态 |
 |---|---|---|---|
-| DEV-ROOT | 1.88 | 本文件 DEVELOPMENT.md | 现行流程规约 |
+| DEV-ROOT | 1.90 | 本文件 DEVELOPMENT.md | 现行流程规约 |
 | EXEC-ORDER | 1.19 | [M1闭环优先清单](docs/eval/one-agent-upgrade/M1/CLOSURE.md) | 现行执行顺序；优先于历史建议顺序 |
 | TARGET-MAP | 1.1 | [目标架构实施追踪](docs/plans/2026-11-30-One-Agent目标架构实施追踪.md) | 现行目标映射 |
 | IMPLEMENTATION | 0.3 | [详细落地方案](docs/plans/2026-11-30-One-Agent详细落地方案-待审核.md) | 总体方向认可；具体提案状态按决策记录 |
@@ -53,7 +55,8 @@ AGENTS.md、README.md 和工具配置只需指向本文件的固定路径。下�
 | README | 1.0 | [仓库首页（使用者视角）](README.md) | 面向使用者的说明：是什么、怎么下载、怎么用、能带来什么、哪些还没做完；技术细节指向 OVERVIEW |
 | OVERVIEW | 1.0 | [早期工程说明（历史）](docs/technical/overview.md) | 早期实现细节存档（原仓库首页内容整体迁入）；历史材料，不作为现行规范 |
 | PACKAGING-RESEARCH | 0.2 | [Electron 桌面应用打包与后台启动调研](docs/research/2026-12-12-Electron桌面应用打包与后台启动调研.md) | 外部证据调研，只读参考（已到 `stablyai/orca` 公开源码逐条复核）；结论是"由 Electron 主进程当后台看门人"，不改目标、架构、契约、验收与执行顺序 |
-| DESKTOP-RELEASE | 1.1 | [桌面发行与版本纪律契约](docs/contracts/desktop-release.md) | 现行口径：版本号规则、一个版本号贯穿应用／后台／数据格式／对外契约、版本握手、数据目录口径、打包形态、对外发布门槛、更新顺序与回退；**发布通道已定＝腾讯云 COS**；**签名按"MVP 先不花钱、开源后走免费通道"两步走**；第1–4节纪律已生效，阶段一已实现，第5节（安装包）与第7节（自动升级）尚未实现 |
+| DESKTOP-RELEASE | 1.3 | [桌面发行与版本纪律契约](docs/contracts/desktop-release.md) | 现行口径：版本号规则、一个版本号贯穿应用／后台／数据格式／对外契约、版本握手、数据目录口径、打包形态、对外发布门槛、更新顺序与回退；**发布通道已定＝腾讯云 COS**；**签名按"MVP 先不花钱、开源后走免费通道"两步走**；第1–6节纪律已生效，阶段一（双击即用）与阶段二（安装包）已实现并在本机跑通，第6.3节写明发布流程的实现口径（本地与 Actions 同一套脚本），第7节（自动升级）尚未实现 |
+| RELEASE-PUBLISH | 1.0 | [桌面发行版发布流程（本地 / GitHub Actions 通用）](docs/runbooks/desktop-release-publish.md) | 现行发布流程手册：阶段 A 打包（一条命令）→ 阶段 B 验收清单 → 阶段 C 上传腾讯云 COS（默认演练、真传显式发起、传完回读公开可下载）→ 阶段 D 下载页与发布说明；**两条路跑同一个脚本**，含凭证写法与**已知坑（症状→原因→解法）**；换机器或换 Agent 照此执行 |
 
 每个规范源文件头部保留文档 ID、修订号与更新日期，并链接回本入口。ID 不因重命名而变化，内容更新必须提升修订号；内容修订号不等于 API／数据库版本号。
 
@@ -77,6 +80,8 @@ AGENTS.md、README.md 和工具配置只需指向本文件的固定路径。下�
 
 | 日期／版本 | 变更与影响 | 批准／实施状态 |
 |---|---|---|
+| 2026-12-12／DEV-ROOT 1.90 | **把打包流程并进"发布流程"，并落地腾讯云 COS 发布通道（本地与 GitHub Actions 同一套脚本）**。①**新增发布脚本** `desktop/scripts/publish-release.cjs`（`npm run publish:release`）：默认**演练**（只列待传清单与校验值，不上传），真传需显式发起；上传对象是**白名单**（安装包、`.blockmap`、`latest.yml`、`SHA256SUMS.txt`、`release-metadata.json`、`index.html`，**桶里只放公开产物**）；传完**自动回读公开地址**并比对大小，**取不到即判本次发布不算数**（"公开可下载"是硬门槛）；结论写进 `desktop/dist/publish-report.json`（机器可读）。②**凭证不入库**：本机走 `desktop/release/cos-credentials.local.json`（**已 `.gitignore`**，模板 `desktop/release/cos-credentials.example.json`），GitHub Actions 走仓库 Secrets／Vars，环境变量优先级最高；**脚本不把密钥写进任何文件、日志或报告**。③**新增工作流** `.github/workflows/release.yml`：`workflow_dispatch` 手动触发（上传是写到外部的动作），跑的是**同一套 build/publish 脚本**，带发布前门禁（文档清单＋桌面发行回归）、7za／Electron 工具集检查、作业摘要与产物上传；托管运行器在本账号上因账务不可用，默认跑自托管 Windows 机器（仓库变量 `CI_RUNNER`）。④**文档合并**：打包手册并入 [发布流程手册](docs/runbooks/desktop-release-publish.md)（RELEASE-PUBLISH 1.0，取代原 RELEASE-BUILD），内容涵盖阶段 A 打包 → 阶段 B 验收清单 → 阶段 C 上传 COS → 阶段 D 下载页与发布说明，含凭证写法与**已知坑**；契约 DESKTOP-RELEASE 升 1.3（新增第 6.3 节写明发布流程的实现口径）。⑤**修复一个回归**：`src/apcore/credentials.py` 两处 `settings.ap_distributed` 改 `getattr(..., 0)`，修掉 `tests/test_models.py::test_persist_to_env_writes_only_managed_keys`（替身设置对象缺该属性）。⑥**未改**：业务功能、对外 HTTP 接口与契约语义、租户隔离与授权口径、执行顺序。**仍未做**：**真实 COS 上传**（缺真实凭证，桶名与地域待所有者定）、代码签名（无证书，按已定两步走）、自动升级（阶段三，只产出清单文件）。**已知边界（如实记）**：发布流程只实跑过**演练**（`--dry-run`），**尚无一次真实发布**；GitHub Actions 那条路**尚未在真实自托管机器上跑过**（托管运行器不可用）；业务功能测试由所有者在主干改完后进行 | 2026-12-12 所有者指令：打包流程必须写进发布流程（本地与以后用 GitHub Actions 都要遵守）；发布包放腾讯云 COS；若没有 COS 密钥，指定一个本地文件，由所有者写入凭证后我去取 |
+| 2026-12-12／DEV-ROOT 1.89 | **桌面发行阶段二（安装包）落地，并把打包流程写成 Agent 能照做的运行手册**。①**产物**：真打出了安装包 `desktop/dist/OneAgent-0.1.0-setup.exe`（144.1MB，SHA-256 `0d4c71fc…`），本机静默安装到 `%LOCALAPPDATA%\Programs\One Agent\`，开始菜单与桌面快捷方式就位，卸载项显示"One Agent 0.1.0"；**随包后台**（嵌入版 CPython 3.13.17 + `requirements.lock.txt` 锁依赖 + 后台源码）装在 `resources\backend\`，启动后由桌面主进程拉起、端口随机、运行时发现信息写在 `%USERPROFILE%\.one-agent\runtime\workbench-runtime.json`，`/v1/meta` 探活通过，数据格式版本 1。**卸载默认保留用户数据**，删数据是单独一个选项且要二次确认（写在 `desktop/build/installer.nsh`）。②**修掉一个真缺陷**：本地 Ollama 带了个内置占位密钥，首启只看"有没有密钥"，于是新装的机器永远被当成"已经配好了"，用户从来看不到接入信息页；现在由后台算 `catalog.ready`／每个来源的 `configured`（占位值不算配置好），界面按这个判断，并把 Ollama 的内置占位密钥去掉；新增 6 项回归锁住这个行为。③**打包流程落成手册**（新文档 RELEASE-BUILD 1.0；后续按所有者指令并入 RELEASE-PUBLISH 1.0，`docs/runbooks/desktop-release-publish.md`）：一条命令 `npm run release:build`（前置检查→装配随包后台→打安装包→产出校验值与下载页→体检），加上**已知坑清单**（配置名不被 electron-builder 自动识别、Electron 下载卡死、7za 工具集要手工放、NSIS 的 `!macroend`／不能用 LogicLib `${If}`／换行用 `$\n`／`Var` 要放在 `!ifdef BUILD_UNINSTALLER` 里／include 要 UTF-8 带 BOM、electron-builder 把警告当错误、控制台中文乱码），逐条写清症状、原因与解法，**换机器或换 Agent 照此执行即可**。④**新增工具**：`desktop/scripts/build-release.cjs`（一条命令的流水线，含"安装目录不许夹带 .env／凭据／真实密钥"的体检）、`scripts/scan_package_secrets.py`（安装目录密钥体检，**复用门禁同一套规则与白名单**，第三方依赖命中只提醒、自研代码命中才判失败）、`desktop/release/index.html`（下载页模板）与 `desktop/release/PRIVACY.md`（隐私说明，随包进 `resources/`）。⑤**未改**：业务功能、对外 HTTP 接口与契约语义、租户隔离与授权口径、执行顺序。**仍未做**：代码签名（无证书）、COS 桶与自定义域名待所有者定、安装包未上传任何地方（**只产出、不上传**）、自动升级（阶段三，只产出清单文件）。**已知边界（如实记）**：签名未做 → 仍是"内部试用"级产物；卸载流程已按契约写好并通过编译，但**删数据那条二次确认路径尚未在真机上点过**；功能验收按手册第 5 节清单走，本轮不替所有者跑业务功能 | 2026-12-12 所有者指令：完成本期核心任务（阶段二打包），并把封装打包流程落成文档、做到 Agent 无障碍可用；业务功能暂不测试（主干代码仍在修改） |
 | 2026-12-12／DEV-ROOT 1.88 | **对外发布通道与签名路线定下来**（所有者回答三个问题后写入契约，契约 DESKTOP-RELEASE 升 1.1）。①**发布通道＝腾讯云 COS**（所有者已有账号）：安装包、更新清单、SHA-256 校验文件都放 COS，**公开可下载、不需要用户登录**，这一下满足了"更新源对未登录用户可达"的硬门槛；写进契约的两条必记规则是——**大陆地域的桶绑自定义域名必须先做 ICP 备案**，所以在所有者定地域前按"非大陆地域"规划；**桶只放公开可下载的产物，绝不放密钥、证书私钥与内部构建产物**；构建与上传在本机或自托管运行器上跑（托管运行器因账务不可用）。②**签名"MVP 阶段先不花钱"**，定成两步走：**第一步**现在就接受"提示但可安装"——未签名安装包放 COS，下载页写明 Windows 会提示未知发布者、点"更多信息 → 仍要运行"，并给出校验值，只面向愿意点两下的用户；**第二步**项目开源后走免费通道（SignPath Foundation 的开源免费计划）。③**把免费签名的代价写明**（避免只记住"免费"两个字）：**发布者显示为 SignPath Foundation 而不是 One Agent**、**每次发布要人工审批**、**不能再做商业双授权**（同一份代码对外开源同时闭源卖企业版就不适用这条通道）。④**修正 SmartScreen 口径**：原来写的"无签名会被拦截"不够准——**无签名必然被拦；有签名仍可能短期被拦**（新发布者信誉积累期），靠下载量与信誉积累、或靠商店分发消解。⑤**备用路线**：上架微软商店（商店代替开发者签名，个人开发者注册自 2025-09-10 起免费），但大陆用户访问不便，只能当"额外一个装机入口"，不能替代 COS 直装。**未改**：产品代码、对外契约语义、目标与执行顺序；阶段二（NSIS 安装包）与阶段三（自动升级）仍未开工 | 2026-12-12 所有者定：发布通道用腾讯云 COS（已有账号）、签名 MVP 阶段不付费、开源以后再走免费通道 |
 | 2026-12-12／DEV-ROOT 1.87 | **桌面发行阶段一的接续记录补齐**（换模型或移交时先读这一份）。[WB/HANDOVER.md](docs/eval/one-agent-upgrade/WB/HANDOVER.md) 顶部新增"桌面发行阶段一：双击即用"一节，写明这一轮做成了什么、真跑出来的读数、**怎么再跑一次**的三条命令（阶段一端到端／界面冒烟／双击那条路）、这一轮同时改的两处口径（双击入口不再自己起后台、桌面应用与验收脚本分家）、仍未做的阶段二／三内容，以及**待所有者定**的对外发布通道与代码签名两件事。WB/DESIGN 升 0.10（补记双击入口与验收脚本的区分、发行版数据目录的真跑验证、两条已知边界）。**未改**：产品代码、对外契约语义、目标与执行顺序；本行为记录同步，不构成新开工授权 | 2026-12-12 阶段一收尾的接续记录同步 |
 | 2026-12-12／DEV-ROOT 1.86 | **阶段一的收尾：双击入口与验收脚本跟"看门人"对齐**。①**双击入口不再自己起后台**：`scripts/start_workbench.ps1` 改写为只映射模型密钥环境变量并拉起桌面窗口——后台的生死由桌面应用的主进程管（谁起谁关），两个后台会互相抢数据目录；新增 `-ExternalBackend <地址>` 参数用于连"已经在跑的后台"（那条路不接管后台生死），`README.md` 同步改口径。②**桌面应用与验收脚本分家**：`desktop/main.cjs` 区分"自己被启动"与"被验收脚本 `require`"——界面冒烟（`desktop/smoke_ui.cjs`）与真机端到端（`desktop/real_e2e.cjs`）加载主进程文件来借用窗口与接口，被脚本加载时**不抢单实例锁**（否则会把真的应用挡在门外）、**不接管后台生死**（后台是脚本自己准备的），后台地址沿用旧行为（环境变量给的地址，默认 8000）。③**回归**：界面冒烟重跑通过（46 屏、45 屏互不相同，与既有基线一致）；`desktop/stage1_e2e.cjs` 的"自己起后台""复用已有后台"两个场景重跑通过；`npm run check` 与 `tests/test_desktop_release.py`（17 项）通过。**未改**：工作台界面行为与对外 API 语义、租户隔离与授权口径；阶段二／三（安装包与签名、自动升级与更新源、公开下载页、许可与隐私口径）仍未做 | 2026-12-12 阶段一收尾完成并跑通回归；阶段二待所有者定对外发布通道 |
