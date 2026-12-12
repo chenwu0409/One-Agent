@@ -1,18 +1,47 @@
 name: CI
 
+# 门禁由所有者下指令触发，不自动跑。
+#
+# 为什么不是"提 PR 就自动跑"：
+#   · 托管运行器在这个账号上暂时用不了（账务限制，见契约第 8 节），
+#     自动触发只会让每一次提交都留下一条排队等机器的作业；
+#   · 有时要等几个 PR 一起看，一次触发跑一批更省事。
+# 所以这里只有 workflow_dispatch：由所有者决定什么时候跑、跑哪几个。
+#
+# 触发方式（在仓库目录下）：
+#   gh workflow run ci.yml -f refs="pr/12,pr/13"
+#   gh workflow run ci.yml -f refs="main"
+#
+# refs 里每项可以是：
+#   · pr/12      —— 提 PR 的那个分支（refs/pull/12/head）
+#   · 分支名      —— 直接检查那个分支
+# 多项用逗号分隔，会**各自跑一遍**，互不影响（fail-fast 关掉）。
+#
+# 另：推 main 不再自动触发。推之前的把关由本机的门禁负责
+# （scripts/gate.py 装成 pre-push 钩子），不依赖托管运行器。
+
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      refs:
+        description: "要检查的引用，逗号分隔。pr/12 表示提 PR 的分支，分支名直接写。"
+        required: false
+        default: "main"
+      mode:
+        description: "判定口径：跑不动的阶段算失败（github）还是算跳过（local）。"
+        required: false
+        default: "github"
+        type: choice
+        options:
+          - github
+          - local
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   pipeline:
@@ -23,9 +52,16 @@ jobs:
     # 不设这个变量就用 ubuntu-latest。切换只改这一个变量，不用动代码。
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 45
+    strategy:
+      # 一批里有一项没过，不取消其余的——一次跑完，所有结论都摆出来。
+      fail-fast: false
+      matrix:
+        # 把所有者填的逗号分隔列表变成一个数组：
+        #   "pr/12,pr/13"  →  替换掉逗号 → 套上引号 → 解析成数组
+        ref: ${{ fromJSON(format('["{0}"]', replace(inputs.refs, ',', '","'))) }}
     env:
       # 托管运行器口径：跑不了的阶段按失败算，"没跑"和"跑过"必须分得开。
-      ONE_AGENT_CI_MODE: github
+      ONE_AGENT_CI_MODE: ${{ inputs.mode }}
       PYTHONIOENCODING: utf-8
     steps:
       - name: 取代码
@@ -33,6 +69,8 @@ jobs:
         with:
           # 密钥与隐私扫描要扫全部历史，浅克隆只能看到最后一次提交。
           fetch-depth: 0
+          # pr/12 要还原成 refs/pull/12/head；其它写法原样传下去。
+          ref: ${{ startsWith(matrix.ref, 'pr/') && format('{0}/head', replace(matrix.ref, 'pr/', 'refs/pull/')) || matrix.ref }}
 
       # 托管运行器：现场下载一份指定版本的 Python。
       # 自托管运行器：机器上已经预装好环境，直接用，不下载——
@@ -65,7 +103,7 @@ jobs:
 
       - name: 跑流水线
         # -u：不缓冲输出。托管运行器把输出收进管道，不加它会长时间看不到进度。
-        run: python -u scripts/ci.py --mode github --json-report ci-report.json
+        run: python -u scripts/ci.py --mode "${{ inputs.mode }}" --json-report ci-report.json
 
       # 结论已经写进作业摘要（不受配额影响）。产物上传失败只说明账号的
       # 存储配额用尽，那是配额问题不是门禁结论，所以不让它把作业判红。
@@ -74,6 +112,6 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ci-report
+          name: ci-report-${{ matrix.ref }}
           path: ci-report.json
           if-no-files-found: ignore

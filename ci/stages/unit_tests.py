@@ -2,7 +2,7 @@
 
 跑的是经过实测的那一组测试文件：覆盖鉴权与租户隔离、对外契约、令牌、
 租户治理、脱敏规则、开发文档清单、工作台多身份、SDK、运维、评测、
-沙箱、模型与流水线自身这十三块。
+沙箱、模型、流水线自身与本地门禁这十四块。
 
 为什么不跑全量：全量两千多项、单次五十多分钟，而且有几组是真连外部
 服务的长跑用例——把它挂在 PR 门禁上，门禁就永远等不到结论。跑全量的
@@ -21,7 +21,7 @@ from ..config import CIConfig
 from ..runner import Stage, StageResult
 from . import _util
 
-# 门禁默认跑的这一组（实测：208 项，约 1.5 分钟）
+# 门禁默认跑的这一组（实测：223 项，约 1.5 分钟）
 SCOPED_TESTS: tuple[str, ...] = (
     "tests/test_api_tenancy.py",
     "tests/test_contract.py",
@@ -36,6 +36,7 @@ SCOPED_TESTS: tuple[str, ...] = (
     "tests/test_sandbox.py",
     "tests/test_models.py",
     "tests/test_ci_pipeline.py",
+    "tests/test_ci_gate.py",
 )
 
 FULL_SUITE_COMMAND = "python -m pytest -q"

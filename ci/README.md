@@ -1,6 +1,7 @@
 # ci/ — 持续集成流水线
 
-这一包是门禁流水线：跑哪几项、每项怎么判定、跑在哪（本地还是托管运行器）。
+这一包是门禁流水线：跑哪几项、每项怎么判定、跑在哪（本地还是托管运行器），
+以及推送前那道本机门禁。
 
 **完整口径看 [持续集成流水线契约](../docs/contracts/ci-pipeline.md)。**
 这一页只放"怎么用"。
@@ -17,6 +18,35 @@ python scripts/ci.py --stage sast --stage dast
 
 # 列阶段
 python scripts/ci.py --list-stages
+```
+
+## 推送前的本机门禁
+
+真正拦得住的是这一层：每次 `git push` 之前先扫一遍这次要带上去的东西，
+有密钥或个人隐私就推不出去。
+
+```bash
+# 装上 pre-push 钩子（装一次，以后每次推送自动拦）
+python scripts/gate.py install-hook
+
+# 手动跑一次
+python scripts/gate.py push
+
+# 克隆远端仓库独立审计（回答"GitHub 上那个仓库里到底有没有密钥"）
+python scripts/gate.py audit-remote --url https://github.com/<账号>/<仓库>
+```
+
+要绕过去只有 `git push --no-verify`——那一次要有人在旁边看着，事后补一次
+远端审计。
+
+托管侧的流水线**由所有者下指令触发**，不自动跑：
+
+```bash
+# 跑一个
+gh workflow run ci.yml -f refs="pr/12"
+
+# 一次跑一批
+gh workflow run ci.yml -f refs="pr/12,pr/13,pr/14"
 ```
 
 ## 开关
@@ -38,6 +68,7 @@ python scripts/ci.py --list-stages
 |---|---|
 | `config.py` | 开关的定义与解析 |
 | `runner.py` | 阶段执行、结论汇总、退出码、作业摘要 |
+| `gate.py` | 本地门禁的核心（推送区间扫描、工作区扫描、远端审计） |
 | `stages/doc_registry.py` | 开发文档清单检查 |
 | `stages/secret_scan.py` | 密钥扫描（工作区 + 全部历史） |
 | `stages/privacy_scan.py` | 个人隐私扫描（工作区 + 全部历史） |
