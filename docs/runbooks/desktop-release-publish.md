@@ -26,7 +26,7 @@
 |---|---|---|---|
 | A 打包 | 装配随包后台 → 打 NSIS 安装包 → 产出校验值与下载页 | `npm run release:build` | 同左（同一个脚本） |
 | B 验收与门禁 | 装一遍、按清单验收、跑回归与文档清单检查 | 见第 4 节 | `发布前门禁` 那一步 |
-| C 上传 | 把产物传到 COS，并回读确认**公开可下载** | `npm run publish:release` | 同左（同一个脚本） |
+| C 上传 | 把产物传到 COS，并回读确认**公开可下载** | `npm run publish:release`（真传加 `--upload`） | 同左（同一个脚本） |
 | D 公告 | 下载页写清版本、大小、SHA-256、**未签名**提示 | 人工 | 人工 |
 
 产物清单（都在 `desktop/dist/`）：
@@ -214,9 +214,13 @@ cd <仓库根>
 
 ```powershell
 cd desktop
-npm run publish:release -- --dry-run     # 演练：列出要传的文件、大小、SHA-256，不上传
-npm run publish:release                  # 真传：上传 + 回读校验公开可下载
+npm run publish:release -- --dry-run     # 演练：列出要传的文件、大小、SHA-256，不上传（**默认就是演练**）
+npm run publish:release -- --upload      # 真传：上传 + 回读校验公开可下载
 ```
+
+> **默认永远是演练。** 上传是这条流程里唯一会写到外部的动作，所以"真传"必须显式发起：
+> 加 `--upload`（或 `--dry-run=false`）。
+> GitHub Actions 那条路传的是 `--dry-run=<true|false>`，脚本认这个写法。
 
 - 没有凭证时，脚本**不会报错**，只会告诉你"没找到凭证，先演练"；
 - 真传前会打印目标（`cos://桶/前缀`）与每个文件的大小与 SHA-256；
@@ -260,7 +264,7 @@ npm run publish:release                  # 真传：上传 + 回读校验公开�
 | 7za / Electron 缓存 | 本地 `.runtime/` 下 | 机器上预先放好（工作流会检查，缺就报错） |
 | Python | 仓库 `.venv` | 机器上预装，仓库变量 `ONE_AGENT_PYTHON_HOME` 指向它 |
 | 打包 | `npm run release:build` | **同一个脚本** |
-| 上传 | `npm run publish:release` | **同一个脚本**，凭证走仓库 Secrets |
+| 上传 | `npm run publish:release -- --upload` | **同一个脚本**，凭证走仓库 Secrets |
 | 结论 | `desktop/dist/*-report.json` | 作业摘要 + `release-report` 产物 |
 
 **这条工作流也是手动触发**（`workflow_dispatch`）：上传是写到外部的动作，必须由人明确发起。

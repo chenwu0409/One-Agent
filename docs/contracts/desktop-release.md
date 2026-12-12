@@ -180,13 +180,13 @@ backend/requirements.lock.txt 锁文件（后台自己也要读）
 | 脚本 | 命令 | 做什么 |
 |---|---|---|
 | `desktop/scripts/build-release.cjs` | `npm run release:build` | 阶段 A：前置检查 → 装配随包后台 → 打安装包 → 产出校验值与下载页 → 体检 |
-| `desktop/scripts/publish-release.cjs` | `npm run publish:release` | 阶段 C：列出待传清单（默认演练）→ 上传 COS → **回读公开地址校验** |
+| `desktop/scripts/publish-release.cjs` | `npm run publish:release`（加 `--upload` 才真传） | 阶段 C：列出待传清单（默认演练）→ 上传 COS → **回读公开地址校验** |
 
 - `.github/workflows/release.yml`（`workflow_dispatch`）调的是**这两个同样的脚本**，
   不自建第二套步骤；托管运行器在本账号上因账务不可用，默认跑在仓库登记的自托管 Windows 机器上
   （仓库变量 `CI_RUNNER`）。
-- **上传默认演练**：脚本默认 `--dry-run`，只列清单与校验值；真传必须显式发起。
-  打包脚本则**永远不上传**——"只产出、不上传"是打包与发布分开的理由。
+- **上传默认演练**：脚本默认 `--dry-run`，只列清单与校验值；真传必须显式加 `--upload`
+  （等价写法 `--dry-run=false`）。打包脚本则**永远不上传**——"只产出、不上传"是打包与发布分开的理由。
 - **凭证不入库**：
   - 本机：`desktop/release/cos-credentials.local.json`（已 `.gitignore`，模板见
     `desktop/release/cos-credentials.example.json`）；

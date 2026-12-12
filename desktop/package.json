@@ -13,7 +13,7 @@
     "dist:win": "npm run backend:prepare && electron-builder --win nsis --publish never --config electron-builder.config.cjs",
     "release:build": "node scripts/build-release.cjs",
     "release:verify": "node scripts/build-release.cjs --verify-only",
-    "release:publish": "node scripts/publish-release.cjs",
+    "publish:release": "node scripts/publish-release.cjs",
     "release:metadata": "node scripts/release-metadata.cjs"
   },
   "devDependencies": {

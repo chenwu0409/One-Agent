@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "只演练不传（true）还是真上传到 COS（false）。"
+        description: "只演练不传（true，默认）还是真上传到 COS（false）。"
         required: false
         default: "true"
         type: choice
@@ -110,6 +110,8 @@ jobs:
         working-directory: desktop
         run: npm run release:build
 
+      # 与本机跑的是同一个脚本、同一个默认行为：**默认演练**。
+      # dry_run=false 才真传（脚本认 --dry-run=false，也认 --upload）。
       - name: 上传到腾讯云 COS
         working-directory: desktop
         run: npm run publish:release -- --dry-run=${{ inputs.dry_run }}

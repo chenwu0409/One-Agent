@@ -5,12 +5,13 @@
 **2026-12-12 桌面发行阶段二（安装包）已实现并跑通，下一步是阶段三（自动升级）与签名**：
 - **这一轮做到了什么**：能真打出一个 Windows 用户级 NSIS 安装包并装上跑起来；并且把整条
   **打包＋发布**流程写成**一条命令一条链**（`cd desktop && npm run release:build`：前置检查 →
-  装配随包后台 → 打安装包 → 产出校验值与下载页 → 体检；再 `npm run publish:release` 发到腾讯云 COS），
+  装配随包后台 → 打安装包 → 产出校验值与下载页 → 体检；再 `npm run publish:release` 发到腾讯云 COS，
+  真传加 `--upload`），
   手册在 [桌面发行版发布流程](../../runbooks/desktop-release-publish.md)（`RELEASE-PUBLISH` 1.0），
   里面写清了前置条件、验收清单、凭证写法与**踩过的坑（症状→原因→解法）**，
   换台机器或换个 Agent 照做即可。
 - **本地与 GitHub Actions 是同一套流程**：跑的是同一个 build 脚本、同一个 publish 脚本，
-  工作流 `.github/workflows/release.yml` 只是换了个执行地点；上传默认演练，真传要显式发起，
+  工作流 `.github/workflows/release.yml` 只是换了个执行地点；上传**默认演练**，真传要显式加 `--upload`，
   传完自动回读公开地址校验（取不到即判本次发布不算数）。
 - **打包流水线是三步**：
   ① `npm run backend:prepare` 装配**随包后台**（嵌入式 CPython 3.13.17 + 按 `requirements.lock.txt` 装的锁定依赖

@@ -6,8 +6,8 @@
 // ③ 传完回读校验、④ 不把密钥写进任何文件、不打进日志。
 //
 // 用法：
-//   node scripts/publish-release.cjs --dry-run     # 只演练：列清单、算校验值，不上传
-//   node scripts/publish-release.cjs               # 真上传（从本地凭证文件或环境变量取凭证）
+//   node scripts/publish-release.cjs --dry-run     # 只演练：列清单、算校验值，不上传（**默认**）
+//   node scripts/publish-release.cjs --upload      # 真上传（从本地凭证文件或环境变量取凭证）
 //
 // 凭证从哪来（优先级从高到低）：
 //   1. 环境变量：COS_SECRET_ID / COS_SECRET_KEY / COS_REGION / COS_BUCKET / COS_PREFIX
@@ -24,7 +24,26 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 
 const DIST = path.join(ROOT, 'dist');
 const CREDENTIAL_FILE = path.join(ROOT, 'release', 'cos-credentials.local.json');
 
-const DRY_RUN = process.argv.includes('--dry-run');
+// 演练／真传怎么定（**默认永远是演练**——上传是唯一会写到外部的动作）：
+//   --dry-run             演练（列清单与校验值，不上传）
+//   --dry-run=true        演练
+//   --dry-run=false       真上传
+//   --upload              真上传（与 --dry-run=false 等价，写起来更直白）
+//   什么都不带            演练
+// GitHub Actions 那条路传的是 --dry-run=<true|false>，所以必须支持等号写法。
+function parseDryRun(argv) {
+  for (const arg of argv) {
+    if (arg === '--upload' || arg === '--real') return false;
+    if (arg === '--dry-run') return true;
+    if (arg.startsWith('--dry-run=')) {
+      const value = arg.slice('--dry-run='.length).trim().toLowerCase();
+      return !(value === 'false' || value === '0' || value === 'no');
+    }
+  }
+  return true;
+}
+
+const DRY_RUN = parseDryRun(process.argv.slice(2));
 
 function fail(message) { console.error('[publish] 失败：' + message); process.exit(1); }
 function log(...args) { console.log('[publish]', ...args); }

@@ -11,8 +11,8 @@
 cd desktop
 npm install          # 只需第一次
 npm run release:build            # 阶段 A：打包 + 体检（只产出，不上传）
-npm run publish:release -- --dry-run   # 阶段 C：演练，列待传清单与校验值
-npm run publish:release                 # 阶段 C：真传到腾讯云 COS + 回读公开地址校验
+npm run publish:release -- --dry-run   # 阶段 C：演练，列待传清单与校验值（默认行为）
+npm run publish:release -- --upload    # 阶段 C：真传到腾讯云 COS + 回读公开地址校验
 ```
 
 跑完 `release:build` 得到 `desktop/dist/` 下的安装包、SHA-256 校验文件、下载页与机器可读的构建结论
