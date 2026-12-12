@@ -94,6 +94,17 @@ function assertCredentials(credentials) {
     ].join('\n'));
   }
   if (!credentials.prefix.endsWith('/')) credentials.prefix += '/';
+  // 占位值没改（比如所有者复制了模板但还没填）也当没填：
+  // 与其让 COS 报一个看不懂的签名错，不如当场说清楚是"还没填"。
+  const placeholders = ['secret_id', 'secret_key', 'region', 'bucket']
+    .filter((key) => /填|这里|your|xxx|example|placeholder/i.test(credentials[key]));
+  if (placeholders.length) {
+    fail([
+      `凭证文件里这几项还是占位值，没有填：${placeholders.join('、')}`,
+      '把 release/cos-credentials.local.json 里的真实值填进去再跑。',
+      '（该文件已 .gitignore，填了也不会进版本库。）',
+    ].join('\n'));
+  }
   // 桶名必须带 AppId 后缀：COS SDK 是拿 `桶名 + ".cos." + 地域 + ".myqcloud.com"`
   // 拼地址的，漏掉 AppId 会变成 404 或签名不匹配。趁传之前就说清楚。
   if (!/-\d+$/.test(credentials.bucket)) {
