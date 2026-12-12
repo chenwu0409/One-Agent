@@ -40,7 +40,7 @@
   },
   "publish": {
     "provider": "generic",
-    "url": "https://REPLACE_BUCKET.cos.REGION.myqcloud.com/releases/",
-    "_comment": "占位地址：COS 桶名、地域、AppId 由所有者定后替换。默认按'非大陆地域'规划（大陆地域绑自定义域名要 ICP 备案）。构建时用 --publish never，不会上传任何东西。"
+    "url": "https://meetus-1404681563.cos.ap-guangzhou.myqcloud.com/releases/",
+    "_comment": "发布基址：产物里写的就是这个地址（COS 桶名带 AppId 后缀、地域、前缀）。所有者定桶时替换；构建时用 --publish never，不会上传任何东西。要临时换基址（例如 CI 用的桶不同），设环境变量 ONE_AGENT_PUBLISH_BASE_URL 覆盖。"
   }
 }

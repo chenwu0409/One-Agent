@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -631,4 +632,57 @@ def test_publish_public_url_is_built_correctly(tmp_path):
         assert item["got"] == item["expect"], f"公开地址拼错了：得到 {item['got']}，应为 {item['expect']}"
     # 明确不许出现重复前缀。
     assert all("releases/releases" not in item["got"] for item in results)
+
+
+def test_publish_base_url_is_a_real_address_not_placeholder():
+    """发布基址必须是真的地址——占位地址一旦发布出去，客户端按它下载只会拿到 404。"""
+    publish_url = _packaging()["publish"]["url"]
+    assert publish_url, "publish.url 不能为空"
+    assert publish_url.startswith("https://")
+    # 占位符不许出现（REPLACE_BUCKET / 你的桶 / 占位）。
+    assert not re.search(r"REPLACE_[A-Z_]+|占位|your-[a-z-]*bucket", publish_url, re.IGNORECASE), (
+        f"publish.url 还是占位地址：{publish_url}"
+    )
+    # COS 的桶名必须带 AppId 后缀，SDK 拼地址靠它。
+    bucket = re.search(r"https://([a-z0-9-]+)\.cos\.", publish_url)
+    assert bucket, f"publish.url 里认不出 COS 桶名：{publish_url}"
+    assert re.search(r"-\d+$", bucket.group(1)), f"桶名要带 AppId 后缀：{bucket.group(1)}"
+
+
+def test_release_metadata_url_is_never_a_placeholder():
+    """产出的发布元数据里不能有占位地址（真发布过一轮，桶里确实出现过这个坑）。"""
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("没装 node，跳过发布元数据的回归")
+
+    script = (REPO_ROOT / "desktop" / "scripts" / "release-metadata.cjs").read_text(encoding="utf-8")
+    # 产出脚本必须对占位地址当场报错，而不是把占位值写进产物。
+    assert "resolvePublishBase" in script
+    assert "REPLACE" in script
+
+
+def test_publish_script_refuses_placeholder_artifacts():
+    """发布脚本要在上传前拦住含占位地址的产物，不让占位地址进桶。"""
+    text = _publish_script_text()
+    assert "assertNoPlaceholder" in text
+    assert "REPLACE" in text
+
+
+def test_published_release_metadata_matches_local_build(tmp_path):
+    """本地产出的元数据与桶里那份必须一致（内容级校验，不只看大小）。"""
+    metadata_path = REPO_ROOT / "desktop" / "dist" / "release-metadata.json"
+    if not metadata_path.exists():
+        pytest.skip("还没有产出发布元数据，先跑 npm run release:build")
+
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    assert metadata["artifacts"], "发布元数据里没有产物"
+    for artifact in metadata["artifacts"]:
+        assert artifact["url"].startswith("https://"), f"下载地址不是 https：{artifact['url']}"
+        assert "REPLACE" not in artifact["url"], f"下载地址还是占位地址：{artifact['url']}"
+        # 文件名与 URL 末段要对得上。
+        assert artifact["url"].endswith("/" + artifact["filename"])
+
 

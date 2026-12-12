@@ -1,4 +1,4 @@
-文档 ID：RELEASE-PUBLISH｜规约版本：1.1｜更新日期：2026-12-12。
+文档 ID：RELEASE-PUBLISH｜规约版本：1.2｜更新日期：2026-12-12。
 
 # 桌面发行版发布流程（本地 / GitHub Actions 通用）
 
@@ -17,6 +17,11 @@
 3. **安装包不含用户数据与密钥**。用户数据在 `%USERPROFILE%\.one-agent`，由后台运行时创建。
 4. **桶里只放公开产物**：安装包、校验文件、下载页、更新清单。不放密钥、证书私钥、内部构建产物。
 5. **版本号只有一个**：桌面应用版本 = 后台发行版本 = 数据格式契约里的版本。
+
+**当前状态（2026-12-12）**：已用**真实凭证**完成过一次真传（桶 `meetus-1404681563`，
+地域 `ap-guangzhou`，前缀 `releases/`）：6 个产物全部上传成功，匿名下载全部可达，
+安装包下载后 SHA-256 与本地一致。自定义域名 `file.meetus.top` 的证书已过期（见 7.15），
+需所有者续签。GitHub Actions 那条路**尚未**在真实自托管机器上跑过。
 
 ---
 
@@ -228,6 +233,29 @@ cd <仓库根>
 > 建议给发布用的子账号单独授权（只允许对目标桶的 `PutObject`/`GetObject`），
 > 不要用主账号密钥。
 
+#### 两个地址别搞混（2026-12-12 真发布后补记）
+
+| 地址 | 写在哪 | 干什么用 | 能不能是占位值 |
+|---|---|---|---|
+| **发布基址** `publish.url` | `desktop/packaging.config.json`（事实源） | **写进产物里**：客户端按 `release-metadata.json` 里的 `url` 去下载安装包 | **不能**：占位值一旦发布出去，公开元数据会指向不存在的地址，客户端下载不到 |
+| **公开基址** `public_base_url` | 本地凭证文件 / 仓库 Variable `COS_PUBLIC_BASE_URL` | **发布脚本回读校验**用：上传后按它 GET 一次，验证"公开可下载" | 能留空（脚本按桶名＋地域自己拼） |
+
+- 发布基址要临时换（例如 CI 用的桶不同），设环境变量 **`ONE_AGENT_PUBLISH_BASE_URL`** 覆盖；
+  覆盖值里若带占位文字，产出脚本会**当场报错**（退出码 1），不会把占位地址写进产物。
+- 两者**不必一致**：`public_base_url` 可以指向自定义域名（用户看到的地址），
+  `publish.url` 指向 COS 原生域名（客户端下载用的地址）。但自定义域名的
+  **TLS 证书必须有效**，否则回读校验会失败（见 7.15）。
+- **两道闸门**（都已实测）：
+  1. 产出脚本 `desktop/scripts/release-metadata.cjs` 的 `resolvePublishBase()`：
+     发布基址是空或含占位文字（`REPLACE_`／`占位`／`your-…`）→ **当场报错退出**。
+  2. 发布脚本 `desktop/scripts/publish-release.cjs` 的 `assertNoPlaceholder()`：
+     要传的文本产物（`release-metadata.json`／`latest.yml`／`index.html`／`SHA256SUMS.txt`）
+     里还含占位地址 → **上传前拦截，退出码 1，一个文件都不传**。
+
+> 真实发布过的教训（2026-12-12）：第一轮真传时桶里的 `release-metadata.json`
+> 还写着 `https://REPLACE_BUCKET.cos.REGION.myqcloud.com/...`——因为发布基址当时是占位值。
+> 用户点下载会 404，而且**要等到用户真去下载才会发现**。所以现在占位值在**产出**和**上传**两处都被拦。
+
 ### 4.2 先演练，再真传
 
 ```powershell
@@ -258,6 +286,7 @@ npm run publish:release -- --upload      # 真传：上传 + 回读校验公开�
 | 文档清单 | `python scripts/check_development_docs.py` | 同左（"发布前门禁"那一步） |
 | 桌面发行回归 | `python -m pytest tests/test_desktop_release.py -q` | 同左 |
 | 安装目录密钥体检 | `npm run release:build` 里的第 5 步 | 同左 |
+| 占位地址闸门 | 产出脚本与发布脚本自带（见 4.1） | 同左 |
 | 完整门禁（密钥/隐私/静态扫描、全部回归） | `python scripts/gate.py`（推送前跑） | 不在发布流程里，发布前应已在推送前跑过 |
 
 ---
@@ -401,6 +430,42 @@ npm run publish:release -- --upload      # 真传：上传 + 回读校验公开�
 自定义域名同理（`https://dl.example.com/one-agent/` 后面照样会补 `releases/`）。
 这条规则由 `tests/test_desktop_release.py::test_publish_public_url_is_built_correctly` 锁住，
 改动脚本后请跑一遍该回归。
+
+### 7.15 回读报 `fetch failed` / `certificate has expired`（上传其实成功了）
+
+**症状**：6 个文件都显示"已上传"，但回读那一步全部失败，脚本判"这次发布不算数"（退出码 1）。
+`curl -k` 能取到 200 且内容正确。
+
+**原因**：**自定义域名的 TLS 证书过期**，不是上传的问题，也不是桶的问题。
+（2026-12-12 实例：`file.meetus.top` 的证书有效期到 2026-11-02，已过期；
+证书由 `TrustAsia DV TLS RSA CA 2024` 签发。）
+
+**解法**：证书由所有者续签——**这不是脚本能绕过去的**，续签前每次真传都会判失败。
+临时改用 COS 原生域名做回读（产物里的地址不受影响）：
+
+```powershell
+$env:COS_PUBLIC_BASE_URL="https://<桶名>.cos.<地域>.myqcloud.com"
+npm run publish:release -- --upload
+```
+
+> 判断是"证书问题"还是"上传问题"的办法：上传那一步若显示"已上传"，说明**东西已经在桶里**；
+> 只查公开地址能不能取到。另可用
+> `curl -k -s -o NUL -w "%{http_code}" https://自定义域名/文件` 与不带 `-k` 的版本对比：
+> 前者 200、后者失败，就是证书问题。
+
+### 7.16 发布出去的元数据里写着占位地址（`REPLACE_BUCKET`）
+
+**症状**：桶里的 `release-metadata.json` 里 `url` 是
+`https://REPLACE_BUCKET.cos.REGION.myqcloud.com/releases/xxx`。用户点下载会 404，
+而且**要等到用户真去下载才会发现**。
+
+**原因**：发布基址还是占位值——多半是"桶还没定"时就打了包，
+而发布脚本照传不误（它只管把文件传上去，不管地址对不对）。
+
+**解法**：**两道闸门**（2026-12-12 已加并实测）：
+产出脚本 `release-metadata.cjs` 的 `resolvePublishBase()` 遇到占位值**当场报错**；
+发布脚本 `publish-release.cjs` 的 `assertNoPlaceholder()` 在**上传前**拦住含占位地址的产物。
+改完 `publish.url` 后要**重新产出**再重传（`npm run release:metadata`，或整套 `npm run release:build`）。
 
 ---
 

@@ -2,7 +2,39 @@
 
 ## 当前接续状态
 
-**2026-12-12 桌面发行阶段二（安装包）已实现并跑通，下一步是阶段三（自动升级）与签名**：
+**2026-12-12 桌面发行：**真实 COS 发布已完成（第一次真传），并修掉一个只有真发布才会暴露的缺陷**：
+- **真实发布已完成**：桶 `meetus-1404681563`（地域 `ap-guangzhou`，前缀 `releases/`）。
+  6 个公开产物全部上传成功；**匿名下载全部可达**；安装包下载后
+  大小（151,132,670 字节）与 SHA-256（`cc15b5a4…`）与本地一致；桶里只有这 6 个公开产物。
+  发布结论写进 `desktop/dist/publish-report.json`（`uploaded: true`、`problems: []`）。
+- **真发布暴露的真缺陷**：第一轮真传时，桶里的 `release-metadata.json` 里的下载地址还是占位地址
+  `https://REPLACE_BUCKET.cos.REGION.myqcloud.com/releases/...`——用户点下载会 404，
+  而且要等到用户真去下载才会发现。修法：
+  ① `desktop/packaging.config.json` 的 `publish.url`（**发布基址**，写进产物里的地址）改成真实地址；
+  ② 产出脚本 `desktop/scripts/release-metadata.cjs` 加 `resolvePublishBase()`：
+     发布基址是空或含占位文字 → **当场报错退出**（支持环境变量 `ONE_AGENT_PUBLISH_BASE_URL` 覆盖）；
+  ③ 发布脚本 `desktop/scripts/publish-release.cjs` 加 `assertNoPlaceholder()`：
+     要传的文本产物里还有占位地址 → **上传前拦截，一个文件都不传**。
+  两道闸门**都已实测**：注入 `REPLACE_BUCKET` 后发布脚本退出码 1 并拒绝上传；
+  把 `ONE_AGENT_PUBLISH_BASE_URL` 设成占位值时产出脚本退出码 1。
+- **新增回归**：`tests/test_desktop_release.py` 从 38 项增到 **42 项**（新增：发布基址非占位且桶名带 AppId、
+  产出脚本含占位检查、发布脚本含占位拦截、本地产出元数据的地址非占位且与文件名对得上）。
+- **待所有者处理**：自定义域名 `file.meetus.top` 的 **TLS 证书已于 2026-11-02 过期**
+  （`TrustAsia DV TLS RSA CA 2024`）。这是证书问题不是上传问题：`curl -k` 能取到 200 且内容正确，
+  但脚本用 Node `fetch` 做回读校验时证书校验失败 → 首轮 `--upload` 判"这次发布不算数"。
+  **需所有者续签证书**；续签前可用 `COS_PUBLIC_BASE_URL=https://meetus-1404681563.cos.ap-guangzhou.myqcloud.com`
+  覆盖后再真传（已实测这样回读全过、退出码 0）。
+- **文档同步**：RELEASE-PUBLISH 升 **1.2**（新增已知坑 7.15 证书过期、7.16 占位地址进桶；
+  4.1 补写"发布基址 vs 公开基址"与两道闸门；当前状态段落记已真传过一次）；
+  DESKTOP-RELEASE 升 **1.5**（6.3 补两个地址的口径与占位闸门；第 8 节改为"已完成一次真实发布"）；
+  DEV-ROOT 升 **1.92**；WB-DESIGN 升 **0.13**。
+- **仍未做**：**代码签名**（按已定的两步走，MVP 先不花钱）、
+  阶段三自动升级（更新清单消费、进程替换顺序、自动回退、灰度）、
+  **GitHub Actions 那条路尚未在真实自托管机器上跑过**、
+  卸载"同时删除用户数据"那道二次确认路径尚未在真机上点过。
+  **业务功能测试由所有者在主干改完后进行**。
+
+**2026-12-12 桌面发行阶段二（安装包）已实现并跑通，下一步是阶段三（自动升级）与签名（上一条）**：
 - **这一轮做到了什么**：能真打出一个 Windows 用户级 NSIS 安装包并装上跑起来；并且把整条
   **打包＋发布**流程写成**一条命令一条链**（`cd desktop && npm run release:build`：前置检查 →
   装配随包后台 → 打安装包 → 产出校验值与下载页 → 体检；再 `npm run publish:release` 发到腾讯云 COS，

@@ -14,6 +14,28 @@ const pack = JSON.parse(fs.readFileSync(path.join(ROOT, 'packaging.config.json')
 const packageJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const DIST = path.join(ROOT, 'dist');
 
+// 发布基址（产物里写的就是这个地址，用户按它下载）。
+// 来源：①环境变量 ONE_AGENT_PUBLISH_BASE_URL（临时换基址，例如 CI 用的桶不同）
+//      ②packaging.config.json 的 publish.url（打包契约里的事实源）
+// **占位地址不许进产物**：占位值一旦发布出去，公开的更新元数据就会指向一个
+// 不存在的地址，客户端拿不到安装包——所以这里当场报错，而不是先产出再说。
+function resolvePublishBase() {
+  const base = (process.env.ONE_AGENT_PUBLISH_BASE_URL || pack.publish.url || '').trim();
+  if (!base) {
+    console.error('[release] 没有发布基址：packaging.config.json 的 publish.url 是空的。');
+    process.exit(1);
+  }
+  if (/REPLACE|占位|your-|example/i.test(base)) {
+    console.error([
+      '[release] 发布基址还是占位值，没有替换成真实地址：' + base,
+      '改 packaging.config.json 的 publish.url，或设环境变量 ONE_AGENT_PUBLISH_BASE_URL。',
+      '（占位地址一旦发布出去，公开元数据会指向不存在的地址，客户端下载不到安装包。）',
+    ].join('\n'));
+    process.exit(1);
+  }
+  return base.endsWith('/') ? base : base + '/';
+}
+
 function sha256(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
@@ -23,6 +45,7 @@ function main() {
     console.error('[release] 没有 dist 目录，先跑 npm run dist:win。');
     process.exit(1);
   }
+  const publishBase = resolvePublishBase();
   const artifacts = fs.readdirSync(DIST)
     .filter((name) => name.endsWith('.exe'))
     .map((name) => {
@@ -32,7 +55,7 @@ function main() {
         filename: name,
         size_bytes: stat.size,
         sha256: sha256(file),
-        url: `${pack.publish.url}${name}`,
+        url: `${publishBase}${name}`,
       };
     });
   if (!artifacts.length) {

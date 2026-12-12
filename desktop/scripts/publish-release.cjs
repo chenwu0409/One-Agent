@@ -151,7 +151,34 @@ function collectArtifacts() {
   if (!artifacts.some((item) => item.label === '安装包')) {
     fail('dist 里没有安装包（OneAgent-<版本>-setup.exe），不传。');
   }
+  assertNoPlaceholder(artifacts);
   return artifacts;
+}
+
+// 占位地址不许进桶。发布出去的元数据里如果还写着
+// "https://REPLACE_BUCKET.cos.REGION.myqcloud.com/..."，客户端按它去下载
+// 只会拿到 404——而且这个错误要等到用户真去下载时才发现，所以在这里拦。
+const PLACEHOLDER = /REPLACE_[A-Z_]+|占位|your-[a-z-]*bucket/i;
+const TEXT_ARTIFACTS = ['release-metadata.json', 'latest.yml', 'index.html', 'SHA256SUMS.txt'];
+
+function assertNoPlaceholder(artifacts) {
+  const problems = [];
+  for (const artifact of artifacts) {
+    if (!TEXT_ARTIFACTS.includes(artifact.name)) continue;
+    const text = fs.readFileSync(artifact.path, 'utf8');
+    const match = text.match(PLACEHOLDER);
+    if (match) {
+      problems.push(`${artifact.name}：还有占位地址（${match[0]}）`);
+    }
+  }
+  if (problems.length) {
+    fail([
+      '要传的文件里还有占位地址，不能发布：',
+      ...problems.map((item) => '  - ' + item),
+      '改 packaging.config.json 的 publish.url（发布基址），或设环境变量 ONE_AGENT_PUBLISH_BASE_URL，',
+      '然后重新跑 npm run release:metadata 生成新的元数据。',
+    ].join('\n'));
+  }
 }
 
 // ---------------------------------------------------------------------------

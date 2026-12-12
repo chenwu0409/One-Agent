@@ -1,6 +1,63 @@
 # 工作台与多身份包：交接记录
 
-## 2026-12-12 桌面发行阶段二：安装包 + 打包/发布流程手册（当前；先于下方各段）
+## 2026-12-12 桌面发行：**真实 COS 发布已完成**（第一次真传）+ 占位地址两道闸门（当前；先于下方各段）
+
+**做了什么**：所有者把 COS 凭证填进 `desktop/release/cos-credentials.local.json` 后，
+**真跑了一次发布**——6 个公开产物上传到腾讯云 COS，匿名下载全部可达，内容与本地一致。
+真发布还**暴露了一个只有真跑才会出现的缺陷**：桶里的 `release-metadata.json` 里
+下载地址还是占位地址（`https://REPLACE_BUCKET.cos.REGION.myqcloud.com/...`），
+用户点下载会 404，而且要等到用户真去下载才会发现。现已修掉并加了两道闸门。
+
+**发布事实**：
+
+- 桶 `meetus-1404681563`，地域 `ap-guangzhou`，前缀 `releases/`；
+  公开地址 `https://meetus-1404681563.cos.ap-guangzhou.myqcloud.com/releases/<文件名>`；
+- 6 个产物全部上传成功，**匿名下载全部可达**；安装包 151,132,670 字节、
+  SHA-256 `cc15b5a4846691b6cc394b737ea85dd3b2d46a72f40c1c3bdc13db93577241ad`
+  （下载后重算一致）；桶里只有这 6 个公开产物（桶根列举返回 403，未开列举）；
+- 结论文件 `desktop/dist/publish-report.json`：`uploaded: true`、`problems: []`。
+
+**这一轮修掉的真缺陷（占位地址进桶）**：
+
+- `desktop/packaging.config.json` 的 `publish.url`（**发布基址**，写进产物里的地址）
+  从占位值改成真实地址；
+- `desktop/scripts/release-metadata.cjs` 加 `resolvePublishBase()`：发布基址为空或含占位文字
+  → **当场报错退出**（退出码 1），支持环境变量 `ONE_AGENT_PUBLISH_BASE_URL` 覆盖；
+- `desktop/scripts/publish-release.cjs` 加 `assertNoPlaceholder()`：要传的文本产物里还有占位地址
+  → **上传前拦截，退出码 1，一个文件都不传**；
+- 两道闸门**都已实测**（注入 `REPLACE_BUCKET` → 拒绝上传；把覆盖变量设成占位值 → 产出脚本报错）；
+- 回归：`tests/test_desktop_release.py` 共 **42 项**（新增 4 项占位相关断言）。
+
+**两个地址别搞混**：
+
+| 地址 | 写在哪 | 用途 |
+|---|---|---|
+| **发布基址** `publish.url` | `desktop/packaging.config.json` | **写进产物里**，客户端按它下载 |
+| **公开基址** `public_base_url` | 凭证文件／仓库 Variable `COS_PUBLIC_BASE_URL` | 发布脚本**回读校验**用 |
+
+**待所有者处理（阻塞项）**：自定义域名 `file.meetus.top` 的 **TLS 证书已于 2026-11-02 过期**
+（`TrustAsia DV TLS RSA CA 2024`）。`curl -k` 能取到 200 且内容正确，但脚本用 Node `fetch`
+回读校验时证书校验失败 → 首轮 `--upload` 判"这次发布不算数"（退出码 1）。
+**这是证书问题，不是上传问题**：东西当时已经在桶里。需所有者**续签证书**；
+续签前可临时用 COS 原生域名做回读（已实测全过、退出码 0）：
+
+```powershell
+cd desktop
+$env:COS_PUBLIC_BASE_URL="https://meetus-1404681563.cos.ap-guangzhou.myqcloud.com"
+npm run publish:release -- --upload
+```
+
+**依据**：[桌面发行与版本纪律契约](../../contracts/desktop-release.md)（`DESKTOP-RELEASE` 1.5）、
+[发布流程手册](../../runbooks/desktop-release-publish.md)（`RELEASE-PUBLISH` 1.2，**踩过的坑全在里面**：
+7.15 证书过期、7.16 占位地址进桶）。
+**源文件修订**：DEV-ROOT 1.92、WB-DESIGN 0.13、STATUS（顶部条目）。
+
+**没做/待办**：代码签名（无证书，按已定两步走）、自动升级（阶段三，只产出清单文件）、
+GitHub Actions 那条路**尚未在真实自托管机器上跑过**、
+卸载"同时删除用户数据"那道二次确认路径**尚未在真机上点过**；
+**业务功能测试由所有者在主干改完后做**。
+
+## 2026-12-12 桌面发行阶段二：安装包 + 打包/发布流程手册（先于下方各段）
 
 **做了什么**：把"双击即用"变成"装完即用"——真打出一个 Windows 用户级 NSIS 安装包并装上跑起来，
 并把这条**打包＋发布**流程写成**换台机器、换个 Agent 照做就能复现**的运行手册。
