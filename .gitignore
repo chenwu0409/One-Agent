@@ -30,6 +30,8 @@ eval/samples/auto/
 .DS_Store
 .idea/
 .vscode/
+# 窗口级验收的截图输出（运行产物；入库的证据在 docs/eval/one-agent-upgrade/WB/runtime-screens/）
+desktop/smoke-output/
 
 # 第二个本地虚拟环境（隔离复现用；与 .venv/ 同类，不入库）
 .venv312/

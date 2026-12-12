@@ -12,6 +12,10 @@ def customer_route_allowed(method: str, path: str) -> bool:
     """
     if method == "GET" and path == "/v1/me":
         return True
+    # 模型目录：只读，给输入框下方的选择器用（接入信息只给掩码）。
+    # 登记模型、登记密钥这类写入口不在白名单里——那是内部能力。
+    if method == "GET" and path == "/v1/models":
+        return True
     if path.startswith("/health"):
         return method == "GET"
     if path == "/v3/workbench/projects":

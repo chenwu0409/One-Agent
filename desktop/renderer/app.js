@@ -2,7 +2,10 @@ const root = document.getElementById('app');
 const state = {identity: null, page: 'identity', projects: [], projectsCursor: null,
   project: null, conversations: [], conversationsCursor: null, conversation: null,
   detail: null, nextCursor: null, draft: null, uploadFile: null, error: '', epoch: 0,
-  newConversation: false, renaming: null, updateHint: ''};
+  newConversation: false, renaming: null, updateHint: '', modelTest: null,
+  // 左侧菜单收起状态、模型目录与当前选中的模型：都是界面自己的事，不进业务数据。
+  sideCollapsed: readLocal('workbench.sideCollapsed') === '1',
+  catalog: null, modelKey: readLocal('workbench.modelKey') || ''};
 const bridge = window.workbench;
 const api = {
   ...bridge,
@@ -33,6 +36,9 @@ function el(tag, className = '', text = '') {
   node.textContent = text;
   return node;
 }
+// 界面偏好（菜单收起、选了哪个模型）只存在本机界面里，不随会话、不进后台。
+function readLocal(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } }
+function writeLocal(key, value) { try { localStorage.setItem(key, value); } catch { /* 记不住就算了 */ } }
 function add(parent, ...children) { for (const child of children) parent.append(child); return parent; }
 function button(label, action, kind = '') { const node = el('button', `btn ${kind}`, label); node.onclick = action; return node; }
 function input(label, placeholder = '', type = 'text') {
@@ -41,12 +47,49 @@ function input(label, placeholder = '', type = 'text') {
   add(wrap, el('span', 'label', label), field); return [wrap, field];
 }
 function section(title, subtitle = '') { return add(el('div', 'heading'), add(el('div'), el('h1', '', title), el('div', 'sub', subtitle))); }
+// 下拉选择：选项是 {key, label}。
+function selectField(label, options, value, onchange) {
+  const wrap = el('label', 'formrow');
+  const node = el('select', 'field');
+  for (const option of options) {
+    const item = el('option', '', option.label);
+    item.value = option.key;
+    node.append(item);
+  }
+  node.value = value;
+  if (onchange) node.onchange = onchange;
+  add(wrap, el('span', 'label', label), node);
+  return [wrap, node];
+}
 function panel(title, body = '') { return add(el('div', 'panel'), el('h2', '', title), el('p', 'muted', body)); }
 function notice(message, bad = false) { return el('div', `notice ${bad ? 'error' : ''}`, message); }
 function empty(message) { return el('div', 'empty', message); }
 function canRun() { return (state.identity?.scopes || []).includes('run'); }
 // 能放行、能给结论的是带"人批准"权限的主体；客户身份没有这个权限，服务端也会拒。
 function canApprove() { return (state.identity?.scopes || []).includes('approve'); }
+// 模型目录展平成可选项：键、显示名、所属服务来源。
+function modelOptions() {
+  const options = [];
+  for (const provider of state.catalog?.providers || []) {
+    for (const item of provider.models || []) {
+      options.push({key: item.key,
+        label: `${item.name || item.model || item.key} · ${provider.label || provider.key}`,
+        provider: provider.key});
+    }
+  }
+  return options;
+}
+// 取一次模型目录，顺手把当前选中的模型对齐到目录里真实存在的那个。
+async function loadModels() {
+  const result = await api.call('models');
+  state.catalog = result;
+  const options = modelOptions();
+  if (!options.length) return;
+  if (!options.some(option => option.key === state.modelKey)) {
+    state.modelKey = (options.find(option => option.key === result.default_model) || options[0]).key;
+    writeLocal('workbench.modelKey', state.modelKey);
+  }
+}
 function listRow(title, note, action, badge = '') {
   const row = el('div', 'cardrow'); const copy = add(el('div'), el('strong', '', title), el('div', 'smalltext', note));
   add(row, copy, button(badge || '查看', action)); return row;
@@ -71,7 +114,7 @@ async function work(job) {
   }
   if (stamp === state.epoch) render();
 }
-function switchPage(page) { state.epoch++; state.page = page; state.detail = null; state.nextCursor = null; state.error = ''; state.newConversation = false; state.renaming = null; render(); if (['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge'].includes(page)) refresh(); }
+function switchPage(page) { state.epoch++; state.page = page; state.detail = null; state.nextCursor = null; state.error = ''; state.newConversation = false; state.renaming = null; render(); if (['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge', 'settings'].includes(page)) refresh(); }
 async function refresh() {
   await work(async () => {
     const epoch = state.epoch; const page = state.page; const projectId = state.project?.project_id; const conversationId = state.conversation?.conversation_id;
@@ -85,6 +128,7 @@ async function refresh() {
       if (epoch === state.epoch) state.detail = {candidates, experiences};
     }
     if (page === 'files' && state.project?.folder_bound) { const items = await api.call('files', {projectId}); if (epoch === state.epoch) state.detail = items; }
+    if (page === 'chat' || page === 'settings') { await loadModels(); }
     if (page === 'chat' && projectId) {
       const result = await api.call('conversations', {projectId});
       if (epoch === state.epoch) { state.conversations = result.items; state.conversationsCursor = result.next_cursor; }
@@ -166,10 +210,15 @@ function projectHome(content) {
   add(content, button('进入会话', () => switchPage('chat'), 'primary'), button('查看项目任务', () => switchPage('tasks')));
 }
 function chatPage(content) {
-  add(content, section('对话', `当前项目：${state.project.name} · 会话不会跨项目混用`));
-  const layout = el('div', 'chatlayout'); const sessions = panel('本项目会话');
-  const body = panel(state.conversation ? (state.conversation.title || '新会话') : '选择一条会话');
+  const layout = el('div', 'chatlayout');
+  const sessions = panel('本项目会话');
+  const main = el('div', 'chatmain');
   const info = panel('任务边界', '对话只是澄清入口；请核对目标与验收标准后，再创建独立任务。');
+  const head = add(el('div', 'chathead'),
+    el('h1', 'chattitle', state.conversation ? (state.conversation.title || '新会话') : '选择一条会话'),
+    el('div', 'smalltext', `当前项目：${state.project?.name || ''} · 会话不会跨项目混用`));
+  const headActions = el('div', 'chatheadactions');
+  add(main, head, headActions);
   if (canRun()) {
     // 新建会话不必先命名：点一下就建，标题先空着，等第一条问题再由系统取名（也可随时自己改）。
     add(sessions, button('新建会话', () => work(async () => {
@@ -187,26 +236,56 @@ function chatPage(content) {
     sessions.append(choice);
   }
   if (state.conversationsCursor) sessions.append(button('加载更多会话', () => more('conversations', state.conversationsCursor, state.project.project_id)));
+  // 消息区自己滚动；输入区固定在会话窗口底部（见契约 v12 第 12.1 节）。
+  const messages = el('div', 'messages');
+  for (const item of state.detail?.items || []) add(messages, add(el('div', `msg ${item.role === 'user' ? 'user' : 'agent'}`), el('div', 'who', item.role === 'user' ? '我' : 'One Agent'), el('div', '', item.content)));
+  add(main, messages);
   if (state.conversation) {
-    const messages = el('div', 'messages');
-    for (const item of state.detail?.items || []) add(messages, add(el('div', `msg ${item.role === 'user' ? 'user' : 'agent'}`), el('div', 'who', item.role === 'user' ? '我' : 'One Agent'), el('div', '', item.content)));
-    const draft = el('textarea', 'field'); draft.placeholder = '描述目标，或回答 One Agent 的澄清问题';
-    add(body, messages);
-    if (canRun()) add(body, draft, button('发送', () => work(async () => {
+    const draft = el('textarea', 'field composerinput');
+    draft.placeholder = '描述目标，或回答 One Agent 的澄清问题';
+    const send = () => work(async () => {
+      const content = draft.value.trim();
+      if (!content) throw new Error('请先写下要问的内容');
       await api.call('sendMessage', {conversationId: state.conversation.conversation_id},
-        {client_request_id: crypto.randomUUID(), content: draft.value, use_project_files: false});
+        {client_request_id: crypto.randomUUID(), content, use_project_files: false,
+          model: state.modelKey || ''});
       draft.value = '';
       state.detail = await api.call('messages', {conversationId: state.conversation.conversation_id});
       // 第一条问题发出后系统会按它给会话取名，列表要跟着刷新一次。
       await reloadConversations();
-    }), 'primary'));
-    body.append(button('刷新回复', refresh));
+    });
+    draft.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send(); }
+    });
+    const composer = el('div', 'composer');
+    const row = el('div', 'composerrow');
+    add(row, draft, button('发送', send, 'primary'));
+    const bar = el('div', 'composerbar');
+    // 模型选择器在输入框下方：这一轮用哪个模型回答由用户选，范围是目录里已有的模型。
+    const options = modelOptions();
+    if (options.length) {
+      const picker = el('select', 'modelselect');
+      for (const option of options) {
+        const node = el('option', '', option.label);
+        node.value = option.key;
+        picker.append(node);
+      }
+      picker.value = state.modelKey || options[0].key;
+      picker.onchange = () => { state.modelKey = picker.value; writeLocal('workbench.modelKey', state.modelKey); };
+      add(bar, el('span', 'modellabel', '模型'), picker);
+    } else {
+      add(bar, el('span', 'smalltext', '模型目录还没取到，可在设置里添加模型。'));
+    }
+    add(bar, el('span', 'smalltext', 'Ctrl+Enter 发送'));
+    add(composer, row, bar);
+    if (canRun()) add(main, composer);
+    headActions.append(button('刷新回复', refresh));
     // 改名在界面里自己填：Electron 不支持浏览器的 prompt()（调用即抛错、界面毫无反应）。
     if (canRun()) {
       if (state.renaming === state.conversation.conversation_id) {
         const [nameWrap, name] = input('会话名称', '例如 访谈纪要整理');
         name.value = state.conversation.title || '';
-        add(body, nameWrap,
+        add(headActions, nameWrap,
           button('保存名称', () => work(async () => {
             const title = name.value.trim();
             if (!title) throw new Error('会话名称不能为空');
@@ -217,7 +296,7 @@ function chatPage(content) {
           }), 'primary'),
           button('取消', () => { state.renaming = null; render(); }));
       } else {
-        body.append(button('重命名', () => { state.renaming = state.conversation.conversation_id; render(); }));
+        headActions.append(button('重命名', () => { state.renaming = state.conversation.conversation_id; render(); }));
       }
     }
     if (canRun()) info.append(button('核对任务草案', () => {
@@ -228,8 +307,65 @@ function chatPage(content) {
         objective: '', criteria: '', constraints: ''};
       state.page = 'task-draft'; render();
     }));
-  } else body.append(empty('选择会话或新建一条会话。'));
-  add(layout, sessions, body, info); add(content, layout);
+  } else {
+    main.append(empty('选择会话或新建一条会话。'));
+  }
+  add(layout, sessions, main, info); add(content, layout);
+}
+function settingsPage(content) {
+  add(content, section('设置', '模型与接入信息。密钥只存在后台内存里，默认不落盘。'));
+  const dirCard = panel('可用模型', '对话输入框下方选的就是这里列出来的模型。');
+  const providers = state.catalog?.providers || [];
+  if (!providers.length) add(dirCard, empty('还没取到模型目录。'));
+  for (const provider of providers) {
+    const credential = provider.credential || {};
+    const row = el('div', 'cardrow');
+    const copy = add(el('div'), el('strong', '', provider.label || provider.key),
+      el('div', 'smalltext', `接入信息：${credential.has_key ? (credential.masked_key || '已配置') : '未配置'}`));
+    const models = (provider.models || []).map(item => `${item.name || item.model}（${item.key}）`).join('、');
+    add(row, copy, el('div', 'smalltext', models || '暂无模型'));
+    dirCard.append(row);
+  }
+  add(content, dirCard);
+
+  const card = panel('添加模型', '任何 OpenAI 兼容的服务都可以接上。保存后它会出现在模型列表里。');
+  const options = providers.map(provider => ({key: provider.key, label: provider.label || provider.key}));
+  if (!options.length) options.push({key: 'custom', label: '自定义（任意 OpenAI 兼容服务）'});
+  const [providerWrap, providerSelect] = selectField('服务来源', options, options[0].key, () => {
+    const provider = providers.find(item => item.key === providerSelect.value);
+    url.value = provider?.default_base_url || '';
+  });
+  const [urlWrap, url] = input('服务地址', '例如 https://api.example.com/v1');
+  const [keyWrap, key] = input('API Key', '留空表示沿用已配置的密钥', 'password');
+  const [modelWrap, model] = input('模型名', '例如 gpt-4o-mini');
+  const payload = () => ({
+    provider: providerSelect.value,
+    base_url: url.value.trim(),
+    api_key: key.value.trim() ? key.value.trim() : null,
+    model: model.value.trim(),
+  });
+  add(card, providerWrap, urlWrap, keyWrap, modelWrap,
+    button('测试连通性', () => work(async () => {
+      const body = payload();
+      if (!body.model) throw new Error('请先填模型名');
+      state.modelTest = await api.call('testModel', {}, body);
+    })),
+    button('保存并加入模型列表', () => work(async () => {
+      const body = payload();
+      if (!body.model) throw new Error('请先填模型名');
+      const created = await api.call('addCustomModel', {}, body);
+      state.modelTest = {ok: true, reply: `已加入模型列表：${created.model || created.key}`, latency_ms: 0};
+      key.value = '';
+      await loadModels();
+      state.modelKey = created.key || '';
+      writeLocal('workbench.modelKey', state.modelKey);
+    }), 'primary'));
+  if (state.modelTest) {
+    add(card, state.modelTest.ok
+      ? notice(state.modelTest.reply ? `${state.modelTest.reply}（${state.modelTest.latency_ms || 0} 毫秒）` : '连通')
+      : notice(state.modelTest.error || '不通', true));
+  }
+  add(content, card, notice('密钥默认只留在后台内存里，后台一退出就没了；界面只显示掩码。'));
 }
 function taskDraftPage(content) {
   const draft = state.draft;
@@ -654,11 +790,16 @@ function placeholders(content) {
   add(content, section(labels[state.page] || state.page), notice('此页面的任务级接口尚未完成。界面不会从内部流程接口拼凑可操作事项。'));
 }
 function render() {
-  root.replaceChildren(); const app = el('div', 'app'); const top = add(el('header', 'top'), el('div', 'brand', 'One Agent'), el('div', 'divider'), el('div', 'muted', '工作台'));
+  root.replaceChildren(); const app = el('div', 'app'); const top = add(el('header', 'top'));
+  // 左侧菜单可收起：收起后整条让位，会话区拿到全部宽度（契约 v12 第 12.1 节）。
+  const toggle = el('button', 'sideToggle', state.sideCollapsed ? '展开菜单' : '收起菜单');
+  toggle.onclick = () => { state.sideCollapsed = !state.sideCollapsed; writeLocal('workbench.sideCollapsed', state.sideCollapsed ? '1' : '0'); render(); };
+  add(top, toggle, el('div', 'brand', 'One Agent'), el('div', 'divider'), el('div', 'muted', '工作台'));
   add(top, el('div', 'topspacer'), el('div', 'muted', state.project?.name || '未选择项目'),
     el('div', 'identity', state.identity ? `${state.identity.principal} · ${state.identity.tenant}` : '未连接'));
-  const shell = el('div', 'shell'); const side = el('nav', 'side'); const content = el('main', 'content');
-  const menu = [['projects', '项目'], ['chat', '对话'], ['tasks', '我的任务'], ['files', '项目文件'], ['decisions', '待我决定'], ['materials', '资料'], ['knowledge', '知识'], ['identity', '身份']];
+  const shell = el('div', `shell ${state.sideCollapsed ? 'sidecollapsed' : ''}`); const side = el('nav', 'side');
+  const content = el('main', `content ${state.page === 'chat' ? 'chatpage' : ''}`);
+  const menu = [['projects', '项目'], ['chat', '对话'], ['tasks', '我的任务'], ['files', '项目文件'], ['decisions', '待我决定'], ['materials', '资料'], ['knowledge', '知识'], ['settings', '设置'], ['identity', '身份']];
   for (const [page, label] of menu) { const link = el('button', state.page === page ? 'active' : '', label); link.onclick = () => {
     if (!state.identity) return switchPage('identity');
     if (['chat', 'files'].includes(page) && !state.project) return switchPage('projects');
@@ -683,6 +824,7 @@ function render() {
   else if (state.page === 'decision-confirm') decisionConfirmPage(content);
   else if (state.page === 'task-revise') taskRevisePage(content);
   else if (state.page === 'knowledge') knowledgePage(content);
+  else if (state.page === 'settings') settingsPage(content);
   else if (state.page === 'knowledge-detail') knowledgeDetailPage(content);
   else if (state.page === 'upload') uploadPage(content);
   else if (state.page === 'material-detail') materialDetailPage(content);

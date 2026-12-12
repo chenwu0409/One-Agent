@@ -240,7 +240,7 @@ async function run(win) {
 
   // 2) 对话：真的发消息、等模型回复；客户看到的正文里不许有内部过程
   await nav(win, '对话');
-  await waitFor(win, "document.querySelector('h1')?.textContent === '对话'", 'chat');
+  await waitFor(win, "document.querySelector('.chatlayout')", 'chat');
   // 新建会话不用先命名：点一下就建，名字等第一条问题（也可以自己改名）。
   await click(win, '新建会话');
   await waitFor(win, "document.querySelector('textarea')"

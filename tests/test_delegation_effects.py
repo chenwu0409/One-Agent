@@ -40,11 +40,20 @@ def rows():
     return spec,digest,result
 
 
+def frozen_digest(body: bytes) -> str:
+    """冻结的摘要按 CRLF 字节算；仓库统一用 LF 落盘（.gitattributes）。
+
+    所以这里先统一回 CRLF 再比——换台机器、换种检出行尾都不影响判定，
+    内容变一个字仍然会被发现。
+    """
+    return hashlib.sha256(body.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")).hexdigest()
+
+
 def test_frozen_catalog_and_materials():
     spec,_ = protocol()
     for case in spec.cases:
         body = (ROOT/case.fixture).read_bytes()
-        assert hashlib.sha256(body).hexdigest() == case.fixture_digest
+        assert frozen_digest(body) == case.fixture_digest
         assert json.loads(body)["data_classification"] == "synthetic_only"
 
 

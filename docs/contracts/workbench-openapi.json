@@ -2787,6 +2787,12 @@
             "title": "Content",
             "type": "string"
           },
+          "model": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Model",
+            "type": "string"
+          },
           "use_project_files": {
             "default": false,
             "title": "Use Project Files",

@@ -120,6 +120,10 @@ function endpoint(name, params = {}) {
     knowledgeExperience: ['GET', `/v3/knowledge/experiences/${id('candidateId')}?view=client`],
     publishKnowledge: ['POST', `/v3/knowledge/candidates/${id('candidateId')}/publish`],
     revokeKnowledge: ['POST', `/v3/knowledge/candidates/${id('candidateId')}/revoke`],
+    // 模型目录与接入信息：设置页加模型、输入框下方选模型都走这几条。
+    models: ['GET', '/v1/models'],
+    testModel: ['POST', '/v1/models/test'],
+    addCustomModel: ['POST', '/v1/models/custom'],
   };
   if (!Object.hasOwn(routes, name)) throw new Error('Operation is not available in this workbench');
   return routes[name];

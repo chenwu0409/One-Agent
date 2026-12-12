@@ -216,9 +216,27 @@ async function run(win) {
 
   // -- 对话：同一项目的两条会话各自独立 -----------------------------------------
   await nav(win, '对话');
-  await waitFor(win, "document.querySelector('h1')?.textContent === '对话'", 'chat');
+  await waitFor(win, "document.querySelector('.chatlayout')", 'chat');
   console.log('STEP chat');
   await assertNoError(win, 'chat');
+  // 左侧菜单可收起：收起后整条让位，会话区拿到全部宽度（契约 v12 第 12.1 节）。
+  await click(win, '收起菜单');
+  await waitFor(win, "document.querySelector('.shell.sidecollapsed')"
+    + " && getComputedStyle(document.querySelector('.side')).display === 'none'", 'sidebar collapsed');
+  await capture(win, '47-sidebar-collapsed', shots);
+  await click(win, '展开菜单');
+  await waitFor(win, "!document.querySelector('.shell.sidecollapsed')", 'sidebar restored');
+  console.log('STEP sidebar collapsed');
+  await assertNoError(win, 'sidebar collapsed');
+  // 设置页：能看模型目录、能加模型（契约 v12 第 12.2 节）。
+  await nav(win, '设置');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '设置'"
+    + " && document.body.textContent.includes('可用模型')", 'settings');
+  await capture(win, '48-settings', shots);
+  console.log('STEP settings');
+  await assertNoError(win, 'settings');
+  await nav(win, '对话');
+  await waitFor(win, "document.querySelector('.chatlayout')", 'chat back');
   // 新建会话：点一下直接建（不用先填名字），显示占位名"新会话"。
   await click(win, '新建会话');
   await waitFor(win, "document.querySelector('textarea')"
@@ -250,7 +268,7 @@ async function run(win) {
   await win.webContents.executeJavaScript(`(() => {
     [...document.querySelectorAll('.listbtn')].find(b => b.textContent === '界面验收会话').click();
   })()`);
-  await waitFor(win, "[...document.querySelectorAll('h2')].some(h => h.textContent === '界面验收会话')", 'first conversation selected');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收会话'", 'first conversation selected');
   console.log('STEP first conversation selected');
   await assertNoError(win, 'first conversation selected');
   await capture(win, '06-second-conversation', shots);
@@ -501,7 +519,7 @@ async function run(win) {
   await capture(win, '32-isolated-project', shots);
   // 换项目后会话也不混用：这里看不到上一个项目的会话。
   await nav(win, '对话');
-  await waitFor(win, "document.querySelector('h1')?.textContent === '对话'", 'isolated chat');
+  await waitFor(win, "document.querySelector('.chatlayout')", 'isolated chat');
   console.log('STEP isolated chat');
   await assertNoError(win, 'isolated chat');
   assert.doesNotMatch(await win.webContents.executeJavaScript("document.body.textContent"), /界面验收会话/);

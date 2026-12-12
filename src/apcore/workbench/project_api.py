@@ -64,6 +64,9 @@ class SendMessage(Record):
     client_request_id: str = Field(min_length=1, max_length=200)
     content: str = Field(min_length=1, max_length=20000)
     use_project_files: bool = False
+    # 这一轮用目录里的哪个模型回答（可选）。只能选目录里已经有的模型，
+    # 服务端逐次校验；不给＝按服务端既定策略取模型（契约 v12 第 12.2 节）。
+    model: str = Field(default="", max_length=120)
 
 
 class MessageReceipt(Record):
@@ -223,12 +226,34 @@ def auto_title(content: str) -> str:
     return text[:AUTO_TITLE_LIMIT] + "…"
 
 
+def check_model_choice(model: str) -> str:
+    """客户选的模型必须在本租户的模型目录里，否则明确拒绝。
+
+    只认模型键，不认服务地址和密钥——那两样不是客户端该传的。
+    """
+    key = str(model or "").strip()
+    if not key:
+        return ""
+    from ..catalog import catalog
+
+    known = {
+        str(item.get("key") or "")
+        for provider in catalog().get("providers", [])
+        for item in provider.get("models", [])
+    }
+    if key not in known:
+        raise service.ServiceError(contract.ERROR_INVALID, "所选模型不在可用模型目录里")
+    return key
+
+
 def send_message(conversation_id: str, body: SendMessage, identity: Identity) -> MessageReceipt:
     require_scope(identity, contract.SCOPE_RUN)
     item = _visible_conversation(conversation_id, identity)
     project = _visible_project(item["project_id"], identity)
     if body.use_project_files and not project.root:
         raise service.ServiceError(contract.ERROR_FORBIDDEN, "项目未绑定目录，文件能力已关闭")
+    # 先校验再落库：目录里没有的模型不许发出去，也不许留下半条消息。
+    model_key = check_model_choice(body.model)
     try:
         record, replayed = projects.reserve_conversation_message(
             conversation_id, identity.principal, body.client_request_id, body.content,
@@ -252,6 +277,7 @@ def send_message(conversation_id: str, body: SendMessage, identity: Identity) ->
             contract.RunRequest(
                 task=body.content, request_text=body.content, thread_id=conversation_id,
                 project_id=item["project_id"], tools=body.use_project_files,
+                model=model_key or None,
             ),
             identity,
         )

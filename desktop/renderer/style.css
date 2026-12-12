@@ -3,3 +3,27 @@
 .top{display:flex;align-items:center;gap:18px;padding:0 30px;border-bottom:1px solid #e5eaf2}.brand{font-size:25px;font-weight:800;letter-spacing:-.6px}.divider{height:25px;border-left:1px solid #d7deeb}.topspacer{flex:1}.identity{border:1px solid #d7deeb;border-radius:10px;padding:9px 14px;background:#fff}.online{color:#1c765c}
 .shell{display:grid;grid-template-columns:222px 1fr;min-height:0}.side{padding:18px 11px;background:#f7f9fd;border-right:1px solid #e5eaf2;display:flex;flex-direction:column;gap:5px}.side button{display:flex;align-items:center;gap:13px;text-align:left;border:0;background:none;color:#344763;padding:11px 14px;border-radius:10px;font-weight:650;font-size:14px;cursor:pointer}.side button.active{background:#174cb2;color:#fff}.sidefoot{margin-top:auto;color:#7c899c;font-size:12px;line-height:1.7;padding:12px 17px}
 .content{padding:31px 36px;overflow:auto;background:#fff}.eyebrow{color:#667996;font-size:13px;font-weight:700;letter-spacing:.5px;margin-bottom:8px}h1{font-size:27px;margin:0 0 7px}h2{font-size:18px;margin:0 0 15px}.sub,.muted{color:#71809a}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:23px}.actions{display:flex;gap:9px;align-items:center}.btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid #cbd8ed;border-radius:9px;padding:10px 17px;background:#fff;color:#1d4fab;font-weight:700;font-size:14px;cursor:pointer}.btn.primary{background:#174cb2;color:white;border-color:#174cb2}.btn.warn{color:#a84d31;border-color:#ead4cc}.btn:disabled{opacity:.55;cursor:not-allowed}.panel{border:1px solid #e1e7f0;border-radius:14px;padding:21px 23px;margin-bottom:18px;box-shadow:0 1px 3px rgba(22,42,80,.03)}.panel.soft{background:#f7faff}.panel.amber{background:#fff9ed;border-color:#f2dfb2}.cardrow{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:17px 19px;border:1px solid #e3e9f2;border-radius:11px;margin-bottom:10px}.cardrow strong{font-size:16px}.smalltext{font-size:13px;color:#71809a;line-height:1.6}.badge{display:inline-block;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:800;background:#e7f0ff;color:#2056af}.grid{display:grid;gap:18px}.two{grid-template-columns:1fr 360px}.field{display:block;width:100%;border:1px solid #cbd7e7;background:#fff;border-radius:9px;min-height:42px;padding:10px 12px;color:#22334f;font-size:14px;margin:7px 0 15px}textarea.field{min-height:88px;resize:vertical}.formrow{margin:15px 0}.label{font-weight:700;color:#344761}.chatlayout{display:grid;grid-template-columns:240px 1fr 300px;gap:18px;min-height:480px}.messages{min-height:280px;max-height:calc(100vh - 380px);overflow:auto}.msg{max-width:85%;padding:15px 18px;border-radius:14px;margin:12px 0;line-height:1.7;white-space:pre-wrap}.msg.user{margin-left:auto;background:#e9f1ff}.msg.agent{background:#f5f7fa;border:1px solid #e6eaf1}.msg .who{font-size:12px;color:#6480ad;font-weight:800;margin-bottom:5px}.notice{border-left:4px solid #e7ab47;background:#fff8ea;padding:12px 15px;color:#6a5736;line-height:1.5;font-size:13px;border-radius:0 8px 8px 0;margin:12px 0}.error{border-left-color:#d95d50;background:#fff0ed;color:#8e352a}.empty{padding:38px;text-align:center;color:#71809a;border:1px dashed #d2dce9;border-radius:12px}.mono{font-family:Consolas,monospace;white-space:pre-wrap;word-break:break-word}.listbtn{width:100%;text-align:left;display:block;padding:12px;border:1px solid #e1e7f0;border-radius:9px;background:white;margin-bottom:8px;cursor:pointer}.listbtn.on{background:#e7f0ff;border-color:#b9cef7}
+/* 界面排版（契约 v12 第 12.1 节）：菜单可收起；会话页是「消息滚动区 + 底部固定输入区」。 */
+.sideToggle{border:1px solid #cbd8ed;border-radius:9px;background:#fff;color:#1d4fab;font-weight:700;font-size:13px;padding:8px 12px;cursor:pointer}
+.sideToggle:hover{background:#eef4ff}
+.shell.sidecollapsed{grid-template-columns:0 1fr}
+.shell.sidecollapsed .side{display:none}
+.content.chatpage{padding:20px 24px;overflow:hidden;display:flex;flex-direction:column}
+.chatlayout{display:grid;grid-template-columns:240px minmax(0,1fr) 300px;gap:18px;flex:1;min-height:0}
+.chatlayout .panel{margin:0;overflow:auto;min-height:0}
+.chatmain{display:flex;flex-direction:column;min-height:0;border:1px solid #e1e7f0;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(22,42,80,.03)}
+.chathead{display:flex;align-items:baseline;gap:12px;padding:16px 20px;border-bottom:1px solid #eef1f6}
+.chattitle{font-size:18px;font-weight:700;color:#14233b}
+.chatheadactions{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:0 20px 12px}
+.chatheadactions .formrow{margin:0;display:flex;align-items:center;gap:8px}
+.chatheadactions .formrow .field{margin:0;min-height:36px;width:220px}
+.messages{flex:1;min-height:0;overflow:auto;padding:6px 20px;max-width:800px;width:100%;margin:0 auto}
+.msg{max-width:100%}
+.msg.user{max-width:80%}
+.composer{border-top:1px solid #eef1f6;background:#fbfcfe;padding:14px 20px 16px}
+.composerrow,.composerbar{max-width:760px;width:100%;margin-left:auto;margin-right:auto}
+.composerrow{display:flex;gap:12px;align-items:flex-end}
+.composerinput{flex:1;min-height:74px;max-height:240px;margin:0;resize:vertical}
+.composerbar{display:flex;align-items:center;gap:14px;margin-top:10px;flex-wrap:wrap}
+.modellabel{font-size:13px;font-weight:700;color:#344761}
+.modelselect{border:1px solid #cbd7e7;border-radius:9px;background:#fff;color:#22334f;font-size:13px;padding:7px 10px;max-width:420px}
