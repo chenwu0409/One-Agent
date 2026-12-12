@@ -52,7 +52,16 @@ def customer_route_allowed(method: str, path: str) -> bool:
         return method == "GET"
     if re.fullmatch(r"/v3/workbench/conversations/[^/]+/messages", path):
         return method in {"GET", "POST"}
+    # 会话状态推送（只读）：界面据此自动刷新，不用手点"刷新回复"。
+    if re.fullmatch(r"/v3/workbench/conversations/[^/]+/stream", path):
+        return method == "GET"
     if re.fullmatch(r"/v3/workbench/conversations/[^/]+/rename", path):
+        return method == "POST"
+    # 待批清单与下结论：界面要能显示"这一步要你批"，并把结论给回去。
+    # 看得见与批得了是两件事——批要 approve 权限，服务端照旧把关。
+    if path == "/v1/approvals":
+        return method == "GET"
+    if re.fullmatch(r"/v1/approvals/[^/]+", path):
         return method == "POST"
     if path.startswith("/v3/uploads"):
         return method in {"GET", "POST", "DELETE"}

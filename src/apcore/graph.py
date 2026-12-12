@@ -63,7 +63,7 @@ from .settings import (
     turn_round_cap,
 )
 from .tool_gate import execute_one, plan as gate_plan, rejection_message, tool_map
-from .tools import all_tools, token_cost
+from .tools import TOOL_SET_PROJECT, all_tools, token_cost
 from .trace import TraceWriter
 
 
@@ -362,6 +362,7 @@ def make_nodes(
     scenario: str = "",
     *,
     tools_override: Sequence[Any] | None = None,
+    tool_set: str = "",
     tool_runner=None,
     model_preflight=None,
     budget_task_id: str = "",
@@ -369,10 +370,24 @@ def make_nodes(
 ) -> dict[str, Any]:
     if constraint_scope not in ("tenant", "task"):
         raise ValueError("constraint scope must be tenant or task")
-    tools = (list(tools_override) if tools_override is not None else all_tools()) if tools_enabled else []
-    if tools_enabled and tools_override is None:
+    if tools_enabled and tools_override is None and tool_set:
+        # 具名工具集：对话链路的默认能力（例如"只读联网"）。
+        # **内置**工具按名字给：没进这一套的它就调不着，不靠提示词劝它别乱来。
+        # 外部 MCP 工具不在这里裁（那是配置里登记的能力，另走同一道沙箱口）。
+        from .tools import tool_set as resolve_tool_set
+
+        tools = resolve_tool_set(tool_set)
+        if not tools:
+            # 不认识的工具集 = 不给工具（不悄悄退化成全套）。
+            trace.write("tool_set_unknown", tool_set=tool_set)
+    else:
+        tools = (list(tools_override) if tools_override is not None else all_tools()) if tools_enabled else []
+    if tools_enabled and tools_override is None and (not tool_set or tool_set == TOOL_SET_PROJECT):
         # 外部 MCP 工具从同一道沙箱口进：口径一样，审批一样。
         # 连不上就当没有这些工具，不让整个图挂掉。
+        #
+        # 只有**能力宽的那一套**才带上外部 MCP：
+        # "只读联网"这一套既然承诺只读，就不把来历不明的外部工具塞进去。
         mcp_result = mcp.load_tools()
         for err in mcp_result.errors:
             trace.write("mcp_load_error", error=err)
@@ -1244,6 +1259,7 @@ def build_graph(
     scenario: str = "",
     workspace: str = "",
     tools_override: Sequence[Any] | None = None,
+    tool_set: str = "",
     tool_runner=None,
     model_preflight=None,
     budget_task_id: str = "",
@@ -1257,6 +1273,8 @@ def build_graph(
     force_model：钉死一个模型键，跳过自动路由——网页上用户选了哪个模型就用哪个。
     tools_enabled=False：纯聊天模式，不挂工具。
     extra_tools：额外注入的工具（自检与测试用）。
+    tool_set：具名工具集（如"只读联网"）。给了就按名字取那一套工具，
+    不给就是全套默认工具。名字进运行凭据，续跑能还原同一套。
     scenario：场景（作用域）名——一份配置决定这一轮能用哪些能力。
     workspace：工作根目录（项目目录）。工具的读写与命令都落在它里面；
     不给就用默认根（仓库本身）。
@@ -1271,6 +1289,7 @@ def build_graph(
         extra_tools,
         scenario,
         tools_override=tools_override,
+        tool_set=tool_set,
         tool_runner=tool_runner,
         model_preflight=model_preflight,
         budget_task_id=budget_task_id,
@@ -1341,6 +1360,7 @@ def run_task(
     extra_tools: Sequence[Any] | None = None,
     scenario: str = "",
     workspace: str = "",
+    tool_set: str = "",
 ):
     """跑一个任务。
 
@@ -1350,8 +1370,8 @@ def run_task(
     遇到要人工审批的动作时，图会挂起（工具还没跑过），返回的状态里带
     `__interrupt__`；批完用 `ap resume` 从断点继续。
 
-    这一轮的条件（模型、预算档案、工具开关、场景）会记成**运行凭据**放进状态里，
-    续跑时按凭据恢复——同一轮次不换条件（见 `runcfg`）。
+    这一轮的条件（模型、预算档案、工具开关、工具集、场景）会记成**运行凭据**
+    放进状态里，续跑时按凭据恢复——同一轮次不换条件（见 `runcfg`）。
     """
     from .tasks.store import TaskStore, Conflict
     if get_settings().task_db_path.exists() and thread_id in TaskStore().managed_checkpoint_keys():
@@ -1370,6 +1390,7 @@ def run_task(
         tools=tools_enabled,
         tools_extra=[getattr(t, "name", "") for t in (extra_tools or [])],
         scenario=scenario or "",
+        tool_set=tool_set or "",
     )
     if resume:
         existing = runcfg.from_state(_state_values(saver, config))
@@ -1381,11 +1402,13 @@ def run_task(
                 model=force_model,
                 tools=tools_enabled if tools_enabled is not True else None,
                 scenario=scenario or None,
+                tool_set=tool_set or None,
             )
             profile = creds[runcfg.FIELD_PROFILE] or None
             force_model = creds[runcfg.FIELD_MODEL] or None
             tools_enabled = bool(creds[runcfg.FIELD_TOOLS])
             scenario = str(creds[runcfg.FIELD_SCENARIO] or "")
+            tool_set = str(creds[runcfg.FIELD_TOOL_SET] or "")
 
     app = build_graph(
         thread_id=thread_id,
@@ -1397,6 +1420,7 @@ def run_task(
         extra_tools=extra_tools,
         scenario=scenario,
         workspace=workspace,
+        tool_set=tool_set,
     )
 
     if resume:
@@ -1453,6 +1477,7 @@ def resume_task(
     extra_tools: Sequence[Any] | None = None,
     scenario: str | None = None,
     workspace: str = "",
+    tool_set: str | None = None,
 ):
     """从断点继续跑。
 
@@ -1484,11 +1509,13 @@ def resume_task(
         model=force_model,
         tools=tools_enabled,
         scenario=scenario,
+        tool_set=tool_set,
     )
     profile = resolved[runcfg.FIELD_PROFILE] or None
     force_model = resolved[runcfg.FIELD_MODEL] or None
     tools_enabled = bool(resolved[runcfg.FIELD_TOOLS])
     scenario = str(resolved[runcfg.FIELD_SCENARIO] or "")
+    tool_set = str(resolved[runcfg.FIELD_TOOL_SET] or "")
     # 步数预算：按凭据走，但不能低于当前上限算出来的预算——
     # 凭据是老的（上限调大过），照老数字走会先撞图步数上限而不是工具轮次上限。
     recursion_limit = max(int(resolved[runcfg.FIELD_RECURSION_LIMIT] or 0), recursion_budget())
@@ -1504,6 +1531,7 @@ def resume_task(
         extra_tools=extra_tools,
         scenario=scenario,
         workspace=workspace,
+        tool_set=tool_set,
     )
 
     state = app.get_state(config)

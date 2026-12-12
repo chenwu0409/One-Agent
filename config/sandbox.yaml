@@ -45,6 +45,14 @@ tools:
     action: allow
     reason: "只读取回网页内容，不改任何状态，也不带任何身份信息"
 
+  web_search:
+    action: allow
+    reason: "只读检索公开资料，不改任何状态，也不带任何身份信息"
+
+  weather_forecast:
+    action: allow
+    reason: "只读公开气象数据，不改任何状态，也不带任何身份信息"
+
   delegate_task:
     action: approve
     reason: "委派子 Agent 会改动项目，需要人工确认"

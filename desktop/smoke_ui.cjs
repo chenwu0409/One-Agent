@@ -216,13 +216,16 @@ async function run(win) {
 
   // -- 对话：同一项目的两条会话各自独立 -----------------------------------------
   await nav(win, '对话');
-  await waitFor(win, "document.querySelector('.chatlayout')", 'chat');
+  await waitFor(win, "document.querySelector('.chatmain')", 'chat');
   console.log('STEP chat');
   await assertNoError(win, 'chat');
-  // 左侧菜单可收起：收起后整条让位，会话区拿到全部宽度（契约 v12 第 12.1 节）。
+  // 左侧菜单可收起：**只收左栏**，会话窗口必须还在（契约 v14 第 14.1 节）。
+  // 这条断言守的就是"收起菜单把会话窗口一起收走"那个缺陷。
   await click(win, '收起菜单');
   await waitFor(win, "document.querySelector('.shell.sidecollapsed')"
-    + " && getComputedStyle(document.querySelector('.side')).display === 'none'", 'sidebar collapsed');
+    + " && document.querySelector('.chatmain').getBoundingClientRect().width > 0"
+    + " && document.querySelector('.messages').getBoundingClientRect().width > 0",
+  'sidebar collapsed');
   await capture(win, '47-sidebar-collapsed', shots);
   await click(win, '展开菜单');
   await waitFor(win, "!document.querySelector('.shell.sidecollapsed')", 'sidebar restored');
@@ -236,7 +239,7 @@ async function run(win) {
   console.log('STEP settings');
   await assertNoError(win, 'settings');
   await nav(win, '对话');
-  await waitFor(win, "document.querySelector('.chatlayout')", 'chat back');
+  await waitFor(win, "document.querySelector('.chatmain')", 'chat back');
   // 新建会话：点一下直接建（不用先填名字），显示占位名"新会话"。
   await click(win, '新建会话');
   await waitFor(win, "document.querySelector('textarea')"
@@ -519,7 +522,7 @@ async function run(win) {
   await capture(win, '32-isolated-project', shots);
   // 换项目后会话也不混用：这里看不到上一个项目的会话。
   await nav(win, '对话');
-  await waitFor(win, "document.querySelector('.chatlayout')", 'isolated chat');
+  await waitFor(win, "document.querySelector('.chatmain')", 'isolated chat');
   console.log('STEP isolated chat');
   await assertNoError(win, 'isolated chat');
   assert.doesNotMatch(await win.webContents.executeJavaScript("document.body.textContent"), /界面验收会话/);
@@ -646,6 +649,36 @@ async function run(win) {
   await assertNoError(win, 'revoked with approval record');
   assert.match(await win.webContents.executeJavaScript("document.body.textContent"), /不能再发布或撤回/);
   await capture(win, '44-knowledge-revoked', shots, '人批准留档');
+
+  // -- 可批入口：会话停在待批上时，界面给出可批卡片；批完这条就没了 ---------------
+  await nav(win, '项目');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'approver project list');
+  await rowAction(win, '待批验收项目', '进入项目');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '待批验收项目'", 'approval project home');
+  console.log('STEP approval project');
+  await assertNoError(win, 'approval project');
+  await nav(win, '对话');
+  await waitFor(win, "document.querySelector('.chatmain')", 'approval chat');
+  await waitFor(win, "[...document.querySelectorAll('.listbtn')].some(b => b.textContent === '待批会话')",
+    'approval conversation listed');
+  await win.webContents.executeJavaScript(`(() => {
+    [...document.querySelectorAll('.listbtn')].find(b => b.textContent === '待批会话').click();
+  })()`);
+  await waitFor(win, "document.querySelector('.approvalcard')"
+    + " && document.body.textContent.includes('这一步等你批')", 'approval card');
+  console.log('STEP approval card');
+  await assertNoError(win, 'approval card');
+  await capture(win, '49-approval-card', shots, '这一步等你批');
+  // 批一次：结论给回去，后台从断点接着跑，卡片随之消失。
+  await win.webContents.executeJavaScript(`(() => {
+    const card = document.querySelector('.approvalcard');
+    if (!card) throw new Error('approval card not found');
+    [...card.querySelectorAll('button')].find(b => b.textContent === '允许一次').click();
+  })()`);
+  await waitFor(win, "!document.querySelector('.approvalcard')", 'approval decided');
+  console.log('STEP approval decided');
+  await assertNoError(win, 'approval decided');
+  await capture(win, '50-approval-decided', shots);
 
   // -- 令牌失效：失效前还能正常看项目；失效后回到身份页且旧数据不在屏幕上 --------
   await switchIdentity(win);

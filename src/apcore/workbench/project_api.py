@@ -12,6 +12,7 @@ from pydantic import Field
 from .. import contract, projects, service
 from ..records import Record
 from ..tenancy import Identity, require_scope
+from ..tools import TOOL_SET_PROJECT, TOOL_SET_READONLY_NETWORK
 from .ownership import VIEW_INTERNAL, require_visible, resolve_view, visible_to
 from .views import customer_message_text
 
@@ -276,7 +277,11 @@ def send_message(conversation_id: str, body: SendMessage, identity: Identity) ->
         service.submit_run(
             contract.RunRequest(
                 task=body.content, request_text=body.content, thread_id=conversation_id,
-                project_id=item["project_id"], tools=body.use_project_files,
+                project_id=item["project_id"],
+                # 对话链路默认就有只读联网能力（查天气、查资料自己就能查），
+                # 用户不必先指定接口或 MCP。开了项目文件才另给项目读写与命令。
+                tools=True,
+                tool_set=(TOOL_SET_PROJECT if body.use_project_files else TOOL_SET_READONLY_NETWORK),
                 model=model_key or None,
             ),
             identity,
@@ -301,8 +306,17 @@ def message_body(content: str, identity: Identity) -> str:
     return customer_message_text(content)
 
 
-def messages(conversation_id: str, identity: Identity) -> ConversationMessages:
-    _visible_conversation(conversation_id, identity)
+def _conversation_items(
+    conversation_id: str,
+    identity: Identity,
+    *,
+    customer: bool,
+) -> tuple[str, tuple[ConversationMessage, ...]]:
+    """取一条会话的正文与状态。
+
+    `customer=True` 一律走对外正文（模型思考过程与产品加的通道标记都不出现）；
+    `customer=False` 时按身份给（带"人批准"权限的内部主体拿原文，v10 第十节口径不变）。
+    """
     try:
         raw = service.thread_messages(conversation_id, identity)
         status = service.get_run(conversation_id, identity).status
@@ -313,10 +327,56 @@ def messages(conversation_id: str, identity: Identity) -> ConversationMessages:
     items = tuple(
         ConversationMessage(
             role="user" if message["type"] == "human" else "assistant",
-            content=message_body(message["content"], identity),
+            content=(customer_message_text(message["content"]) if customer
+                     else message_body(message["content"], identity)),
             truncated=bool(message.get("truncated")),
         )
         for message in raw if message.get("type") in ("human", "ai")
         and not message.get("tool_calls")
     )
+    return status, items
+
+
+def messages(conversation_id: str, identity: Identity, *, view: str = "") -> ConversationMessages:
+    """会话消息列表。
+
+    `view=client` 一律给**对外正文**——工作台界面是对人的门面，
+    即使当前身份带内部权限也不把思考过程与内部包装摆到界面上（契约 v14 第 14.5 节）。
+    """
+    _visible_conversation(conversation_id, identity)
+    customer = str(view or "").strip().lower() == "client"
+    status, items = _conversation_items(conversation_id, identity, customer=customer)
     return ConversationMessages(conversation_id=conversation_id, status=status, items=items)
+
+
+def conversation_stream(
+    conversation_id: str,
+    identity: Identity,
+    *,
+    interval: float = 0.8,
+    max_seconds: int = 900,
+    idle_ticks: int = 3,
+):
+    """会话状态推送（SSE 数据源）：状态或正文有变化才推一次。
+
+    界面据此自动刷新，不再要求用户手点"刷新回复"。推的都是**对外正文**。
+    连续若干次没有变化、且后台不在跑，就收尾（客户端需要时自行重订）。
+    """
+    _visible_conversation(conversation_id, identity)
+    import time
+
+    deadline = time.monotonic() + max_seconds
+    last_key = ""
+    quiet = 0
+    while time.monotonic() < deadline:
+        status, items = _conversation_items(conversation_id, identity, customer=True)
+        key = status + "|" + "|".join(f"{item.role}:{len(item.content)}" for item in items)
+        if key != last_key:
+            last_key = key
+            quiet = 0
+            yield ConversationMessages(conversation_id=conversation_id, status=status, items=items)
+        else:
+            quiet += 1
+            if quiet >= idle_ticks and status not in ("running", "starting"):
+                return
+        time.sleep(interval)

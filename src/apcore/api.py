@@ -115,8 +115,36 @@ def rename_workbench_conversation(conversation_id: str, body: workbench_projects
 
 @app.get("/v3/workbench/conversations/{conversation_id}/messages",
          response_model=workbench_projects.ConversationMessages, operation_id="listWorkbenchConversationMessages")
-def list_workbench_conversation_messages(conversation_id: str, request: Request):
-    return workbench_projects.messages(conversation_id, current_identity(request))
+def list_workbench_conversation_messages(conversation_id: str, request: Request,
+                                         view: str = Query("", max_length=20)):
+    return workbench_projects.messages(conversation_id, current_identity(request), view=view)
+
+
+@app.get("/v3/workbench/conversations/{conversation_id}/stream",
+         operation_id="streamWorkbenchConversationMessages")
+def stream_workbench_conversation_messages(conversation_id: str, request: Request,
+                                           seconds: int = Query(60, ge=1, le=900)):
+    """会话状态推送（SSE）：状态或正文有变化就推一次，界面据此自动刷新。
+
+    推的都是对外正文（模型思考过程与内部包装不进界面）。
+    """
+    identity = current_identity(request)
+
+    def _gen():
+        try:
+            for snapshot in workbench_projects.conversation_stream(conversation_id, identity,
+                                                                     max_seconds=int(seconds)):
+                payload = json.dumps(snapshot.model_dump(), ensure_ascii=False, default=str)
+                yield f"event: conversation\ndata: {payload}\n\n"
+        except service.ServiceError as exc:
+            payload = json.dumps(contract.error_body(exc.code, str(exc)), ensure_ascii=False)
+            yield f"event: error\ndata: {payload}\n\n"
+
+    return StreamingResponse(
+        _gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/v3/workbench/conversations/{conversation_id}/messages",

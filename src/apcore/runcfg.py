@@ -29,6 +29,7 @@ FIELD_MODEL = "model"
 FIELD_TOOLS = "tools"
 FIELD_TOOLS_EXTRA = "tools_extra"
 FIELD_SCENARIO = "scenario"
+FIELD_TOOL_SET = "tool_set"
 FIELD_RECURSION_LIMIT = "recursion_limit"
 FIELD_CREATED_AT = "created_at"
 
@@ -50,6 +51,7 @@ def build(
     tools: bool = True,
     tools_extra: Sequence[str] = (),
     scenario: str = "",
+    tool_set: str = "",
     recursion_limit: int = DEFAULT_RECURSION_LIMIT,
 ) -> dict[str, Any]:
     """记一份运行凭据。"""
@@ -59,6 +61,7 @@ def build(
         FIELD_TOOLS: bool(tools),
         FIELD_TOOLS_EXTRA: list(tools_extra or []),
         FIELD_SCENARIO: scenario or "",
+        FIELD_TOOL_SET: tool_set or "",
         FIELD_RECURSION_LIMIT: int(recursion_limit or DEFAULT_RECURSION_LIMIT),
         FIELD_CREATED_AT: datetime.now().isoformat(timespec="seconds"),
     }
@@ -82,6 +85,8 @@ def describe(creds: dict[str, Any] | None) -> str:
         f"预算档案 {creds.get(FIELD_PROFILE) or '默认'}",
         f"工具 {'开' if creds.get(FIELD_TOOLS) else '关'}",
     ]
+    if creds.get(FIELD_TOOL_SET):
+        parts.append("工具集 " + str(creds.get(FIELD_TOOL_SET)))
     if creds.get(FIELD_SCENARIO):
         from .scenario import describe as scenario_describe
 
@@ -104,6 +109,7 @@ def reconcile(
     model: str | None = None,
     tools: bool | None = None,
     scenario: str | None = None,
+    tool_set: str | None = None,
 ) -> dict[str, Any]:
     """把凭据与调用方的要求对一遍，得出这一轮该怎么跑。
 
@@ -111,13 +117,20 @@ def reconcile(
     - 凭据没有：按调用方给的来（并由调用方决定要不要允许续跑）。
     """
     if not is_valid(creds):
-        out = build(profile=profile, model=model, tools=bool(tools), scenario=scenario or "")
+        out = build(
+            profile=profile,
+            model=model,
+            tools=bool(tools),
+            scenario=scenario or "",
+            tool_set=tool_set or "",
+        )
         return out
 
     cred_profile = str(creds.get(FIELD_PROFILE) or "")
     cred_model = str(creds.get(FIELD_MODEL) or "")
     cred_tools = bool(creds.get(FIELD_TOOLS))
     cred_scenario = str(creds.get(FIELD_SCENARIO) or "")
+    cred_tool_set = str(creds.get(FIELD_TOOL_SET) or "")
 
     if profile is not None and cred_profile and profile != cred_profile:
         raise ResumeCredentialsConflict(
@@ -140,6 +153,11 @@ def reconcile(
             f"这一轮原来用的是场景「{cred_scenario}」，"
             f"不能改成「{scenario}」：同一轮次不换条件，请开新一轮。"
         )
+    if tool_set is not None and cred_tool_set and tool_set != cred_tool_set:
+        raise ResumeCredentialsConflict(
+            f"这一轮原来用的是工具集「{cred_tool_set}」，"
+            f"不能改成「{tool_set}」：同一轮次不换条件，请开新一轮。"
+        )
 
     return {
         FIELD_PROFILE: cred_profile or (profile or ""),
@@ -147,6 +165,7 @@ def reconcile(
         FIELD_TOOLS: cred_tools,
         FIELD_TOOLS_EXTRA: list(creds.get(FIELD_TOOLS_EXTRA) or []),
         FIELD_SCENARIO: cred_scenario or (scenario or ""),
+        FIELD_TOOL_SET: cred_tool_set or (tool_set or ""),
         FIELD_RECURSION_LIMIT: int(
             creds.get(FIELD_RECURSION_LIMIT) or DEFAULT_RECURSION_LIMIT
         ),

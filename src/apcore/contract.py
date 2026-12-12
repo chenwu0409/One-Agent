@@ -215,6 +215,9 @@ class RunRequest(BaseModel):
     dry: bool = False  # 用离线假模型跑，不联网不花钱，用于演示与自检
     model: str | None = None  # 钉死模型键（网页上选的），不给就按载荷自动路由
     tools: bool = True  # 是否允许 Agent 调工具；纯聊天关掉
+    # 具名工具集：这一轮绑哪一套工具（如"只读联网"）。不给就是默认全套。
+    # 名字会记进运行凭据，续跑按原样还原——同一轮次不换条件。
+    tool_set: str = ""
     # 场景（作用域）名：一份配置决定这一轮能用哪些能力。
     # 不给就是默认场景（不额外收放）。场景名会记进运行凭据，续跑不换场景。
     scenario: str | None = None

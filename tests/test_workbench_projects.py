@@ -83,7 +83,9 @@ def test_unbound_project_blocks_tools_and_replay_never_dispatches_twice(clients,
     assert first.status_code == second.status_code == 202
     assert first.json()["replayed"] is False and second.json()["replayed"] is True
     assert len(sent) == 1
-    assert sent[0][0].tools is False
+    # 对话链路默认就有只读联网能力（用户不必先指定接口或 MCP）。
+    assert sent[0][0].tools is True
+    assert sent[0][0].tool_set == "readonly_network"
     assert sent[0][0].project_id == project_id
     changed = clients("a", "POST", path, json={"client_request_id": "m2", "content": "改内容"})
     assert changed.status_code == 409 and len(sent) == 1
@@ -93,7 +95,6 @@ def test_customer_cannot_bypass_isolation_through_legacy_or_internal_routes(clie
     for method, path in (
         ("GET", "/v1/projects"),
         ("GET", "/v1/threads"),
-        ("GET", "/v1/approvals"),
         ("GET", "/threads"),
         ("GET", "/api/console/threads"),
         ("GET", "/v3/planning-jobs/unknown"),

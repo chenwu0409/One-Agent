@@ -58,7 +58,7 @@ let tenant = null;
 
 // 放行会在服务端一直等到规划完成：租户默认授权不是演练时，这一步要真的调模型，
 // 二十秒不够。其余请求仍按二十秒算，免得界面卡住。
-const REQUEST_TIMEOUTS = {releaseStart: 300000};
+const REQUEST_TIMEOUTS = {releaseStart: 300000, resumeRun: 300000};
 let generation = 0;
 let selectedFolder = null;
 let workbenchWindow = null;
@@ -86,8 +86,13 @@ function endpoint(name, params = {}) {
     conversations: ['GET', `/v3/workbench/projects/${id('projectId')}/conversations${query('after')}`],
     createConversation: ['POST', `/v3/workbench/projects/${id('projectId')}/conversations`],
     renameConversation: ['POST', `/v3/workbench/conversations/${id('conversationId')}/rename`],
-    messages: ['GET', `/v3/workbench/conversations/${id('conversationId')}/messages`],
+    messages: ['GET', `/v3/workbench/conversations/${id('conversationId')}/messages?view=client`],
     sendMessage: ['POST', `/v3/workbench/conversations/${id('conversationId')}/messages`],
+    // 待批清单与下结论：界面要能显示"这一步要你批"，并把结论给回去。
+    approvals: ['GET', `/v1/approvals${query('thread_id')}`],
+    decideApproval: ['POST', `/v1/approvals/${id('approvalId')}`],
+    // 批完从断点继续跑（这一轮接着往下做，不重开一轮）。
+    resumeRun: ['POST', `/v1/runs/${id('runId')}/resume`],
     tasks: ['GET', `/v3/tasks${query('project_id', 'after')}`],
     createTask: ['POST', '/v3/tasks'],
     task: ['GET', `/v3/tasks/${id('taskId')}`],
@@ -181,6 +186,74 @@ ipcMain.handle('workbench:connect', async (event, credentials) => {
 });
 ipcMain.handle('workbench:disconnect', (event) => { assertRenderer(event); token = null; tenant = null; selectedFolder = null; generation++; });
 ipcMain.handle('workbench:call', (event, name, params, body) => { assertRenderer(event); return call(name, params, body); });
+
+// --------------------------------------------------------------------------
+// 会话状态推送（只读 SSE）：界面据此自动刷新，不用手点"刷新回复"。
+// --------------------------------------------------------------------------
+
+let streamAbort = null;
+
+function stopStream() {
+  if (streamAbort) {
+    try { streamAbort.abort(); } catch { /* 已经结束了 */ }
+    streamAbort = null;
+  }
+}
+
+ipcMain.handle('workbench:stream-stop', (event) => { assertRenderer(event); stopStream(); });
+
+ipcMain.handle('workbench:stream', async (event, conversationId) => {
+  assertRenderer(event);
+  stopStream();
+  const id = String(conversationId || '').trim();
+  if (!id) throw new Error('没有会话可订阅');
+  if (!token || !tenant) throw new Error('请先连接个人令牌');
+  const controller = new AbortController();
+  streamAbort = controller;
+  const started = generation;
+  const send = (type, payload) => {
+    if (!workbenchWindow || workbenchWindow.isDestroyed()) return;
+    workbenchWindow.webContents.send('workbench:stream-event', {type, payload});
+  };
+  try {
+    const response = await fetch(
+      new URL(`/v3/workbench/conversations/${encodeURIComponent(id)}/stream`, backend),
+      {
+        headers: {Authorization: `Bearer ${token}`, 'X-Ap-Tenant': tenant},
+        signal: controller.signal,
+      });
+    if (!response.ok || !response.body) {
+      send('error', {message: `订阅失败（${response.status}）`});
+      return;
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, {stream: true});
+      let cut = buffer.indexOf('\n\n');
+      while (cut !== -1) {
+        const chunk = buffer.slice(0, cut);
+        buffer = buffer.slice(cut + 2);
+        const dataLine = chunk.split('\n').find(line => line.startsWith('data:'));
+        if (dataLine) {
+          try { send('conversation', JSON.parse(dataLine.slice(5).trim())); }
+          catch { /* 不是 JSON 的心跳，忽略 */ }
+        }
+        cut = buffer.indexOf('\n\n');
+      }
+    }
+    send('end', {});
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    if (started !== generation) return;
+    send('error', {message: error.message || String(error)});
+  } finally {
+    if (streamAbort === controller) streamAbort = null;
+  }
+});
 ipcMain.handle('workbench:folder', async (event) => {
   assertRenderer(event);
   const result = await dialog.showOpenDialog({properties: ['openDirectory']});

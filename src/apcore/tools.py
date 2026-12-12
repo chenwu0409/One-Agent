@@ -196,6 +196,24 @@ def http_fetch(url: str, timeout_seconds: int = 20, max_chars: int = MAX_INLINE)
     return f"{head}\n{text}"
 
 
+def _domain_allowed(url: str) -> tuple[bool, str]:
+    """这个网址在允许联网取数的名单里吗。
+
+    返回（允许吗，说明）。说明里写清放行的域名与被拒的域名——
+    模型要知道自己下一步能取哪里。
+    """
+    allowed = _allowed_domains()
+    if not allowed:
+        return True, ""
+    host = str(url or "").split("//", 1)[-1].split("/", 1)[0].split("@")[-1].split(":")[0].lower()
+    if any(host == d or host.endswith("." + d) for d in allowed):
+        return True, ""
+    return False, (
+        f"这个域名不在允许联网取数的名单里：{host}。"
+        f"允许的是：{'、'.join(allowed)}"
+    )
+
+
 def _allowed_domains() -> list[str]:
     """允许联网取数的域名（空 = 不限）。
 
@@ -209,6 +227,235 @@ def _allowed_domains() -> list[str]:
     except Exception:  # noqa: BLE001 读不到配置就按"不限"处理
         return []
     return [str(x).strip().lower() for x in (rules.get("allowed_domains") or []) if str(x).strip()]
+
+
+@tool
+def web_search(query: str, max_results: int = 5) -> str:
+    """联网搜索公开资料，返回标题、链接与摘要（只读，不改任何东西，也不带身份信息）。
+
+    什么时候用：需要查资料、查现状、找出处——凡是自己能查到的，就自己查。
+    为什么不走 shell：这台机器的命令行是 Windows 的 cmd，会把带 `&` 的网址拆坏；
+    这里直接发请求，网址原样送达。
+
+    参数：
+    - query：搜索词（用你真正想找的词，别写"帮我查一下"这种话）
+    - max_results：最多回几条（默认 5）
+
+    返回：每条一段「标题 / 链接 / 摘要」。摘要被截断很正常——要细节就再取那个链接。
+    """
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+    import xml.etree.ElementTree as ET
+
+    raw = str(query or "").strip()
+    if not raw:
+        return "搜索词不能空：写清楚要找什么。"
+    try:
+        limit = max(1, min(int(max_results or 5), 10))
+    except (TypeError, ValueError):
+        limit = 5
+    url = (
+        "https://www.bing.com/search?q="
+        + urllib.parse.quote(raw)
+        + "&format=rss&count="
+        + str(limit)
+    )
+    allowed, why = _domain_allowed(url)
+    if not allowed:
+        return why
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "apcore-agent/1.0 (+read-only search)"}, method="GET"
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            body = resp.read(_MAX_FETCH_BYTES)
+    except urllib.error.HTTPError as exc:
+        return f"[HTTP {exc.code}] 搜索没成功（{raw[:60]}）。"
+    except Exception as exc:  # noqa: BLE001 网络异常一律如实报，不编内容
+        return f"搜索没成功：{exc}（搜索词：{raw[:60]}）"
+
+    text = body.decode("utf-8", errors="replace")
+    try:
+        root = ET.fromstring(text)
+    except Exception:  # noqa: BLE001 返回的不是 RSS 就如实说
+        return f"搜索返回的不是可解析的结果页（前 200 字符：{text[:200]}）"
+
+    blocks: list[str] = []
+    for item in root.iter():
+        if not str(item.tag).endswith("item"):
+            continue
+        title = link = desc = ""
+        for child in item:
+            tag = str(child.tag).lower()
+            if tag.endswith("title"):
+                title = (child.text or "").strip()
+            elif tag.endswith("link"):
+                link = (child.text or "").strip()
+            elif tag.endswith("description"):
+                desc = (child.text or "").strip()
+        if not title and not link:
+            continue
+        desc = re.sub(r"<[^>]+>", " ", desc)
+        desc = re.sub(r"\s+", " ", desc).strip()[:400]
+        blocks.append(f"- {title}\n  {link}\n  {desc}".rstrip())
+        if len(blocks) >= limit:
+            break
+    if not blocks:
+        return f"没搜到结果（搜索词：{raw}）。换个说法再试，或换个关键词。"
+    return "搜索结果：\n" + "\n".join(blocks)
+
+
+@tool
+def weather_forecast(location: str, days: int = 3) -> str:
+    """查天气：给一个地名，返回当前实况与未来几天的预报（只读公开气象数据）。
+
+    什么时候用：有人问天气、气温、要不要下雨、带不带伞——自己查，不要反问用户。
+    参数：
+    - location：地名或城市名（中文名也行，例如「广州」「北京朝阳」）
+    - days：预报天数（1-7，默认 3）
+
+    返回：地名、当前气温/体感/湿度/风速，以及未来几天的最高最低温和降水。
+    查不到地名就说查不到，不要编天气。
+    """
+    import json
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    place = str(location or "").strip()
+    if not place:
+        return "地点不能空：写清楚要查哪个地方。"
+    try:
+        span = max(1, min(int(days or 3), 7))
+    except (TypeError, ValueError):
+        span = 3
+
+    geo_url = (
+        "https://geocoding-api.open-meteo.com/v1/search?name="
+        + urllib.parse.quote(place)
+        + "&count=1&language=zh&format=json"
+    )
+    allowed, why = _domain_allowed(geo_url)
+    if not allowed:
+        return why
+    req = urllib.request.Request(
+        geo_url, headers={"User-Agent": "apcore-agent/1.0 (+read-only weather)"}, method="GET"
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            geo = json.loads(resp.read(_MAX_FETCH_BYTES).decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        return f"[HTTP {exc.code}] 查地名失败（{place}）。"
+    except Exception as exc:  # noqa: BLE001 网络异常一律如实报
+        return f"查地名失败：{exc}（地点：{place}）"
+
+    results = geo.get("results") or []
+    if not results:
+        return f"查不到这个地名：{place}。换个更常见的说法再试。"
+    hit = results[0]
+    lat = hit.get("latitude")
+    lon = hit.get("longitude")
+    name = hit.get("name") or place
+    admin = hit.get("admin1") or hit.get("country") or ""
+
+    fc_url = (
+        "https://api.open-meteo.com/v1/forecast?latitude="
+        + str(lat)
+        + "&longitude="
+        + str(lon)
+        + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,"
+        "precipitation,weather_code,wind_speed_10m"
+        + "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code"
+        + "&timezone=auto&forecast_days="
+        + str(span)
+    )
+    allowed, why = _domain_allowed(fc_url)
+    if not allowed:
+        return why
+    req = urllib.request.Request(
+        fc_url, headers={"User-Agent": "apcore-agent/1.0 (+read-only weather)"}, method="GET"
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            fc = json.loads(resp.read(_MAX_FETCH_BYTES).decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        return f"[HTTP {exc.code}] 查天气失败（{name}）。"
+    except Exception as exc:  # noqa: BLE001 网络异常一律如实报
+        return f"查天气失败：{exc}（地点：{name}）"
+
+    cur = fc.get("current") or {}
+    daily = fc.get("daily") or {}
+    lines = [f"地点：{name}{('（' + str(admin) + '）') if admin else ''}"]
+    if cur:
+        lines.append(
+            "当前：气温 {t}°C（体感 {a}°C），湿度 {h}%，降水 {p}mm，"
+            "风速 {w}km/h，天气 {c}".format(
+                t=cur.get("temperature_2m"),
+                a=cur.get("apparent_temperature"),
+                h=cur.get("relative_humidity_2m"),
+                p=cur.get("precipitation"),
+                w=cur.get("wind_speed_10m"),
+                c=_weather_text(cur.get("weather_code")),
+            )
+        )
+    maxes = daily.get("temperature_2m_max") or []
+    mins = daily.get("temperature_2m_min") or []
+    rains = daily.get("precipitation_sum") or []
+    codes = daily.get("weather_code") or []
+    dates = daily.get("time") or []
+    for index, day in enumerate(dates[:span]):
+        lines.append(
+            "{d}：{c}，{lo}~{hi}°C，降水 {p}mm".format(
+                d=day,
+                c=_weather_text(codes[index] if index < len(codes) else None),
+                lo=mins[index] if index < len(mins) else "?",
+                hi=maxes[index] if index < len(maxes) else "?",
+                p=rains[index] if index < len(rains) else "?",
+            )
+        )
+    return "\n".join(lines)
+
+
+#: 天气代码 → 人话（WMO 编码，取常用的一批；认不出来的照原样报）。
+_WEATHER_TEXT = {
+    0: "晴",
+    1: "大部晴朗",
+    2: "局部多云",
+    3: "阴",
+    45: "雾",
+    48: "雾凇",
+    51: "毛毛雨（弱）",
+    53: "毛毛雨（中）",
+    55: "毛毛雨（强）",
+    56: "冻毛毛雨（弱）",
+    57: "冻毛毛雨（强）",
+    61: "小雨",
+    63: "中雨",
+    65: "大雨",
+    66: "冻雨（弱）",
+    67: "冻雨（强）",
+    71: "小雪",
+    73: "中雪",
+    75: "大雪",
+    77: "雪粒",
+    80: "阵雨（弱）",
+    81: "阵雨（中）",
+    82: "强阵雨",
+    85: "阵雪（弱）",
+    86: "阵雪（强）",
+    95: "雷阵雨",
+    96: "雷阵雨伴小冰雹",
+    99: "雷阵雨伴大冰雹",
+}
+
+
+def _weather_text(code: Any) -> str:
+    try:
+        key = int(code)
+    except (TypeError, ValueError):
+        return "天气状况未知"
+    return _WEATHER_TEXT.get(key, f"天气状况未知（代码 {key}）")
 
 
 @tool
@@ -371,10 +618,44 @@ def all_tools() -> list[Any]:
         write_file,
         run_shell,
         http_fetch,
+        web_search,
+        weather_forecast,
         record_decision,
         record_refuted,
         delegate_task,
     ]
+
+
+#: 具名工具集：给对话链路用的默认能力（只读联网，不碰项目文件与命令行）。
+#:
+#: 为什么要有"具名"这套东西：对话链路默认要能自己查（天气、资料），
+#: 但**不能**顺手拿到写文件、跑命令的本事。工具集用名字而不是工具清单来表达，
+#: 是为了让运行凭据能按名字还原出同一套工具——续跑必须还是这一轮的条件
+#: （同一轮次不换条件，见 runcfg）。
+TOOL_SET_READONLY_NETWORK = "readonly_network"
+TOOL_SET_PROJECT = "project"
+
+#: 具名工具集 → 工具清单。名字是稳定契约，凭据里记的就是它。
+TOOL_SETS: dict[str, tuple[Any, ...]] = {
+    TOOL_SET_READONLY_NETWORK: (http_fetch, web_search, weather_forecast),
+    TOOL_SET_PROJECT: tuple(all_tools()),
+}
+
+
+def tool_set(name: str) -> list[Any]:
+    """按名字给出一套工具。名字不认识就当空（不给模型绑任何工具）。
+
+    这里的"名字"是**可还原**的：续跑时凭据里记着名字，
+    这一轮就还能绑回同一套工具——不用把工具对象塞进凭据里。
+    """
+    if not name:
+        return []
+    return list(TOOL_SETS.get(str(name), ()))
+
+
+def tool_set_names() -> list[str]:
+    """所有具名工具集的名字（给接口与界面看）。"""
+    return sorted(TOOL_SETS)
 
 
 def token_cost(tools: list[Any]) -> tuple[int, int]:

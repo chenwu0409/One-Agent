@@ -10,4 +10,12 @@ contextBridge.exposeInMainWorld('workbench', Object.freeze({
   runtimeInfo: () => ipcRenderer.invoke('workbench:runtime-info'),
   // 主进程拉起的后台带来的一次性身份：界面直接用它连上，用户不用手抄令牌。
   launchSession: () => ipcRenderer.invoke('workbench:launch-session'),
+  // 会话状态推送（只读 SSE）：界面据此自动刷新，不用手点"刷新回复"。
+  stream: (conversationId) => ipcRenderer.invoke('workbench:stream', conversationId),
+  stopStream: () => ipcRenderer.invoke('workbench:stream-stop'),
+  onStream: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('workbench:stream-event', listener);
+    return () => ipcRenderer.removeListener('workbench:stream-event', listener);
+  },
 }));

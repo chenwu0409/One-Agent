@@ -245,6 +245,7 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -
             tools_enabled=req.tools,
             scenario=req.scenario or "",
             workspace=workspace,
+            tool_set=req.tool_set or "",
         )
         cfg = {
             "configurable": {"thread_id": run_id},
@@ -265,6 +266,7 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -
                     model=req.model,
                     tools=req.tools,
                     scenario=req.scenario or "",
+                    tool_set=req.tool_set or "",
                     recursion_limit=recursion_budget(),
                 ),
             },

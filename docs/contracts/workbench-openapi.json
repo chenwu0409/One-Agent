@@ -4869,6 +4869,17 @@
               "title": "Conversation Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 20,
+              "title": "View",
+              "type": "string"
+            }
           }
         ],
         "responses": {

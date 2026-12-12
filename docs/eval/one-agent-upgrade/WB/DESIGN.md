@@ -718,3 +718,79 @@ CI-PIPELINE 1.3、DOMAIN-TERMS 1.1。工作台功能口径仍以 `workbench-mult
 - 改期入口**没有**做成界面按钮（桌面里也没有预授权面板），命令行与 HTTP 入口先行。
 - **未部署、未推送**；窗口级验收已在界面改动后重跑（48 屏／47 张不同，全过）。
 - 仍待所有者定的口径：上游 429 被报成"本租户额度已上限"。
+
+## 工具自主权（天气自己查）＋ 可批入口（2026-12-12）
+
+> 仍在同一条分支 `feature/workbench-ui-layout`（工作区 `F:\projects\oneagent-ui`），**未推送**。
+
+### 目标与依据
+
+**目标（所有者原话，2026-12-12）**："天气查询应该是发给 LLM 去操作的，而不是由用户来
+指定某个查询天气的方法或 MCP 服务……如果 LLM 能搞定的话，就应该让 LLM 去做。
+Agent Harness 只是需要规范 LLM 的流程，让他不跑偏。可以参考 Deepseek Harness、OpenCode 的 Harness。"
+
+**依据**：[工作台与多身份（后台口径）v15](../../contracts/workbench-multi-identity.md) 第十五节
+（本轮先立口径再改码）。
+
+### 现状证据（开工前核过代码）
+
+- `workbench/project_api.py::send_message` 把 `tools=body.use_project_files` 直接传给
+  `RunRequest`；桌面端那个开关恒为关 → **模型侧零工具**。
+- `graph.py::make_nodes` 已支持 keyword-only 的 `tools_override`，但**没有"按名字给一套"的口径**；
+  续跑凭据 `runcfg` 只记"工具开/关"，换工具能力查不出来。
+- `memory/assemble.py::build_payload` 的系统层里**没有任何**"不要找用户要接口"的条文。
+- 客户白名单 `workbench/access.py` **没有** `/v1/approvals`，桌面端**没有** approvals IPC 与界面。
+
+**结论**：模型不是不听话，是**能力没给**——手里一件工具都没有，只好反过来找用户要接口。
+
+### 口径（已写进契约 v15 第十五节）
+
+1. **具名工具集**：`readonly_network`（只读联网）、`project`（项目全套）；名字进运行凭据，
+   续跑还原同一套，同一轮次换工具集被拒。
+2. **对话链路默认只读联网**（`tools=True` + `tool_set=readonly_network`）；
+   明确要读项目文件时才给 `project`。
+3. **"用户只授权"是产品级硬约束**，每轮都在系统层载荷里（不是宪法层——那是属主的）。
+4. **只读联网免审**：`web_search`／`weather_forecast`／`http_fetch` 在 `config/sandbox.yaml`
+   登记为 `action: allow`；改动类动作仍然必审。
+5. **可批入口**：`/v1/approvals`（GET）与 `/v1/approvals/{id}`（POST）进客户白名单；
+   **看得见 ≠ 批得了**——下结论仍要 `approve` 权限（服务端 403）。
+
+### 改了什么
+
+| 位置 | 做了什么 |
+|---|---|
+| `src/apcore/tools.py` | 新增 `web_search`（Bing RSS）、`weather_forecast`（open-meteo 地名+实况+预报）、`_weather_text`；`TOOL_SETS`／`tool_set()`／`tool_set_names()`；`all_tools()` 纳入新工具 |
+| `config/sandbox.yaml` | `web_search`、`weather_forecast` 登记为 `action: allow`（只读免审） |
+| `src/apcore/contract.py` | `RunRequest.tool_set` |
+| `src/apcore/graph.py` | `make_nodes`／`build_graph`／`run_task`／`resume_task` 支持 `tool_set`（装配与还原） |
+| `src/apcore/runcfg.py` | `FIELD_TOOL_SET`；`build`／`reconcile`／`describe` 支持工具集；同一轮次换工具集 → 冲突拒绝 |
+| `src/apcore/service.py` | `_invoke` 透传工具集并写进运行凭据 |
+| `src/apcore/workbench/project_api.py` | `send_message` 默认 `tools=True, tool_set=readonly_network`；开了项目文件才给 `project` |
+| `src/apcore/memory/assemble.py` | `build_payload` 每轮注入"不要向用户索要网址、接口地址、方法名或 MCP 服务／用户只负责授权与拍板" |
+| `src/apcore/workbench/access.py` | 客户白名单新增 `/v1/approvals`(GET)、`/v1/approvals/{id}`(POST) |
+| `desktop/main.cjs` | 新增 `approvals`／`decideApproval`／`resumeRun` 路由；`resumeRun` 超时 300000ms |
+| `desktop/preload.cjs` | 放行对应通道 |
+| `desktop/renderer/app.js` | `loadApprovals`／`approvalCard`／`decideApproval`；输入区上方的可批卡片；进项目时拉会话列表（顺带修掉的界面缺口） |
+| `desktop/renderer/style.css` | `.approvalcard` 样式 |
+| `desktop/smoke_backend.py` | 造"待批验收项目"＋停在待批的会话（检查点 id 用合法 UUID——自造编号会让图读状态直接崩） |
+| `desktop/smoke_ui.cjs` | 可批入口验收步骤（第 49／50 屏）；修掉过时的 `.chatlayout` 选择器（→`.chatmain`） |
+| `tests/test_workbench_tool_autonomy.py` | 新回归 7 项（见下） |
+| `tests/test_workbench_projects.py` | 工具断言改为 `True` + `tool_set`；把 `GET /v1/approvals` 移出 403 名单 |
+| `docs/contracts/workbench-multi-identity.md` | 升 v15，新增第十五节 |
+
+### 验收读数（2026-12-12）
+
+- 新回归 `tests/test_workbench_tool_autonomy.py`：**7 passed**。
+- `tests/test_workbench_projects.py` + `tests/test_workbench_conversation_stream.py`：**17 passed**。
+- 受影响集合（tool/sandbox/mcp/graph/runcfg/approval 关键字）：**148 passed**。
+- **离线窗口级验收**（`desktop/smoke_ui.cjs`，真起 Electron、不发模型请求）：
+  **50 屏、49 张不同，全过**（新增"待批可批卡片"与"批完卡片消失"两屏）。
+  过程中踩到并修掉两处真问题：验收脚本里的过时选择器；检查点编号必须是合法 UUID。
+- `scripts/export_workbench_openapi.py --check`：**PASS**（未漂移）；四个 JS 文件 `node --check` 通过。
+
+### 未做与待定
+
+- **未部署、未推送**；改动全部留在本地工作区，等确认后再提交。
+- 真实客户数据联调与人类第三方独立审核**至今未发生**。
+- 真实模型跑一遍"客户问天气"还没做（本轮是链路与界面口径落地，不是模型效果评测）。
+- 仍待所有者定：上游 429 被报成"本租户额度已上限"；PA-07 新期限是否要改（当前 2026-12-31）。

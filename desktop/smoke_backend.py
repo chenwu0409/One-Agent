@@ -5,6 +5,7 @@ import dataclasses
 import os
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 import uvicorn
@@ -174,6 +175,48 @@ def seed_decision_task(identity) -> str:
     return task.task_id
 
 
+def seed_pending_approval_conversation(identity, project) -> str:
+    """备好一条**停在待批**的会话：界面要能看到并用掉可批入口。
+
+    这条是"可批入口"的证据材料：会话里最后一条是带【待批】的助手消息，
+    后台有一条真实待批记录（走审批落盘那条路径，不手工改表），
+    界面因此会出现可批卡片；批完那条记录就没有了。
+    """
+    from langchain_core.messages import AIMessage, HumanMessage
+    from langgraph.checkpoint.base import empty_checkpoint
+
+    from apcore import approvals, projects
+    from apcore.checkpoint.store import get_store
+    from apcore.runcfg import build as build_credentials
+
+    conversation = projects.create_conversation(
+        project_id=project.id, owner=identity.principal, title="待批会话",
+        client_request_id="seed-conv-approval", tenant_id="smoke")
+    conversation_id = conversation["conversation_id"]
+    messages = [
+        HumanMessage(content="帮我查一下广州今天的天气。"),
+        AIMessage(content="我先自己查一下实时天气。\n【待批】"),
+    ]
+    checkpoint = empty_checkpoint()
+    checkpoint["channel_values"] = {
+        "messages": messages,
+        # 运行凭据：续跑要能按原来的条件还原同一套工具（同一轮次不换条件）。
+        "run_credentials": build_credentials(tools=True, tool_set="readonly_network"),
+    }
+    checkpoint["channel_versions"] = {"messages": "1", "run_credentials": "1"}
+    checkpoint["versions_seen"] = {}
+    # 检查点编号必须是合法 UUID：图读状态时按十六进制解析它，写个自造编号会直接崩。
+    checkpoint["id"] = str(uuid.uuid4())
+    config = {"configurable": {"thread_id": conversation_id, "checkpoint_ns": ""}}
+    store = get_store()
+    store.saver.put(config, checkpoint, {}, {"messages": "1"})
+    approvals.create(conversation_id, [approvals.ApprovalItem(
+        call_id="call-seed-1", tool="http_fetch",
+        args={"url": "https://api.open-meteo.com/v1/forecast"},
+        summary="联网取数：实时天气", reason="只读取回网页内容，不改任何状态")])
+    return conversation_id
+
+
 def seed(home: Path, scopes: tuple[str, ...]) -> None:
     """备好可见数据：一个绑了目录的项目、一份已登记资料、两条任务事实、一条经验候选。
 
@@ -192,6 +235,13 @@ def seed(home: Path, scopes: tuple[str, ...]) -> None:
         task_id, run_id, check_task_id, check_run_id = seed_task_facts(identity, project.id)
         seed_candidate(identity, task_id, run_id, check_task_id, check_run_id)
         seed_decision_task(identity)
+        # 待批会话挂在**带"人批准"权限**的主体名下：项目与可见性都按创建者隔离，
+        # 客户身份看不见这一条，所以这条证据由能批的人来走。
+        approver = Identity(tenant_id="smoke", principal="smoke-admin", scopes=tuple(contract.SCOPES))
+        approval_project = projects.create_project(
+            name="待批验收项目", root="", tenant_id="smoke", owner=approver.principal,
+            allow_unbound=True, client_request_id="seed-project-approval")
+        seed_pending_approval_conversation(approver, approval_project)
 
 
 def build_control_app(tokens: tuple[TokenSpec, ...], revoked: set[str]) -> Starlette:

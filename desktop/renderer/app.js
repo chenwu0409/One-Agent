@@ -5,7 +5,13 @@ const state = {identity: null, page: 'identity', projects: [], projectsCursor: n
   newConversation: false, renaming: null, updateHint: '', modelTest: null,
   // 左侧菜单收起状态、模型目录与当前选中的模型：都是界面自己的事，不进业务数据。
   sideCollapsed: readLocal('workbench.sideCollapsed') === '1',
-  catalog: null, modelKey: readLocal('workbench.modelKey') || ''};
+  catalog: null, modelKey: readLocal('workbench.modelKey') || '',
+  // 会话区的界面状态：输入框内容放这里（重绘时不丢）、是否正在生成、问题卡的选中项。
+  draftText: '', busy: false, pendingQuestion: null,
+  // 这条会话当前等着人批的动作（后台挂在审批点上时的待批清单）。
+  approvals: [],
+  // 用户的选择习惯（按问题类型记一条"以后默认这样"）：只存在本机。
+  habits: readHabits()};
 const bridge = window.workbench;
 const api = {
   ...bridge,
@@ -39,6 +45,15 @@ function el(tag, className = '', text = '') {
 // 界面偏好（菜单收起、选了哪个模型）只存在本机界面里，不随会话、不进后台。
 function readLocal(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } }
 function writeLocal(key, value) { try { localStorage.setItem(key, value); } catch { /* 记不住就算了 */ } }
+// 用户的选择习惯：同类问题以后默认按上次的选择来。只存在本机（选中的答案本身进对话账本）。
+function readHabits() {
+  try { return JSON.parse(localStorage.getItem('workbench.habits') || '{}') || {}; }
+  catch { return {}; }
+}
+function writeHabits(habits) {
+  state.habits = habits || {};
+  try { localStorage.setItem('workbench.habits', JSON.stringify(state.habits)); } catch { /* 记不住就算了 */ }
+}
 function add(parent, ...children) { for (const child of children) parent.append(child); return parent; }
 function button(label, action, kind = '') { const node = el('button', `btn ${kind}`, label); node.onclick = action; return node; }
 function input(label, placeholder = '', type = 'text') {
@@ -107,6 +122,248 @@ function listRow(title, note, action, badge = '') {
   const row = el('div', 'cardrow'); const copy = add(el('div'), el('strong', '', title), el('div', 'smalltext', note));
   add(row, copy, button(badge || '查看', action)); return row;
 }
+
+// --------------------------------------------------------------------------
+// 需要用户拍板时：发问题、给选项，不要求用户自己打文字（契约 v14 第 14.3 节）
+// --------------------------------------------------------------------------
+
+// Agent 在"确实卡住、要人拍板"时，回复末尾会带【待批】或【待确认】。
+// 判定与选项集中在这里一处，界面别处只照着渲染。
+const QUESTION_OPTIONS = {
+  authorization: [
+    {key: 'allow_once', label: '允许一次', answer: '授权：允许一次。'},
+    {key: 'deny', label: '拒绝', answer: '授权：拒绝。'},
+    {key: 'allow_always', label: '允许并记住', answer: '授权：允许，并记住：以后同类问题按这个来。', remember: true},
+  ],
+  material: [
+    {key: 'provide', label: '我来提供', answer: '我来提供需要的材料。'},
+    {key: 'hold', label: '先搁置', answer: '先搁置这件事。'},
+  ],
+  approval: [
+    {key: 'agree', label: '同意', answer: '同意，按你说的做。'},
+    {key: 'deny', label: '拒绝', answer: '拒绝，请不要这样做。'},
+    {key: 'explain', label: '我来说明', answer: '', needsText: true},
+  ],
+};
+function questionOf(content) {
+  const text = String(content || '');
+  const mark = text.match(/【(待批|待确认)】\s*$/);
+  if (!mark) return null;
+  const body = text.replace(/【(待批|待确认)】\s*$/, '').trim();
+  const lines = body.split('\n').map(line => line.trim()).filter(Boolean);
+  const type = /授权|联网|网络|工具|权限|外部接口|访问/.test(body) ? 'authorization'
+    : (/补充|提供|材料|上传/.test(body) ? 'material' : 'approval');
+  return {
+    type,
+    question: lines.length ? lines[lines.length - 1] : body,
+    options: QUESTION_OPTIONS[type] || QUESTION_OPTIONS.approval,
+  };
+}
+// 会话状态：这些状态说明后台还在干活，界面就该显示"正在生成"。
+const BUSY_STATUSES = ['running', 'starting', 'planning', 'executing', 'pending'];
+function isBusy(status) { return BUSY_STATUSES.includes(String(status || '').toLowerCase()); }
+
+// --------------------------------------------------------------------------
+// 消息区：内容一变就重画（收到推送时也走这里）
+// --------------------------------------------------------------------------
+
+// 最后一条模型回复要不要"逐段揭示"：整段文字到齐后按节奏铺开，看着像在写。
+// 揭示过的内容不重复揭示。
+let revealedKeys = new Set();
+function paintMessages() {
+  const box = state.messagesBox;
+  if (!box) return;
+  const items = state.detail?.items || [];
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  box.replaceChildren();
+  items.forEach((item, index) => {
+    const bubble = el('div', `msg ${item.role === 'user' ? 'user' : 'agent'}`);
+    add(bubble, el('div', 'who', item.role === 'user' ? '我' : 'One Agent'));
+    const body = el('div', 'body');
+    const key = `${items.length}:${index}`;
+    const last = index === items.length - 1 && item.role === 'assistant';
+    if (last && item.content.length > 24 && !revealedKeys.has(key)) {
+      revealedKeys.add(key);
+      revealText(body, item.content);
+    } else {
+      body.textContent = item.content;
+    }
+    bubble.append(body);
+    box.append(bubble);
+  });
+  if (state.busy) box.append(el('div', 'working', '正在生成…'));
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+// 按节奏把文字铺出来（OpenCode 的做法：服务端推整段快照，客户端自己揭示）。
+function revealText(node, text) {
+  const step = Math.max(24, Math.ceil(text.length / 60));
+  let shown = 0;
+  const tick = () => {
+    shown = Math.min(text.length, shown + step);
+    node.textContent = text.slice(0, shown);
+    if (shown < text.length) setTimeout(tick, 16);
+  };
+  tick();
+}
+// 当前待用户拍板的问题：只看最后一条模型回复。
+function pendingQuestion() {
+  const items = state.detail?.items || [];
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index];
+    if (item.role !== 'assistant') return null;
+    return questionOf(item.content);
+  }
+  return null;
+}
+// 问题卡：一句问题 + 若干可点选项（不给选项就不叫选项式提问）。
+function questionCard(question) {
+  const card = el('div', 'questioncard');
+  add(card, el('div', 'qhead', '需要你拍板'), el('div', 'qtext', question.question));
+  const habit = state.habits[question.type] || '';
+  const row = el('div', 'qoptions');
+  for (const option of question.options) {
+    const remembered = habit && habit === option.key;
+    const node = button(option.label + (remembered ? '（已记住）' : ''),
+      () => answerQuestion(question, option), remembered ? 'primary' : '');
+    row.append(node);
+  }
+  add(card, row);
+  if (habit) add(card, el('div', 'smalltext', `已记住：以后同类问题默认按「${labelOf(question, habit)}」处理（可在设置里清除）。`));
+  add(card, el('div', 'smalltext', '也可以直接在下面输入框里写一句话回答。'));
+  return card;
+}
+function labelOf(question, key) {
+  const found = (question.options || []).find(option => option.key === key);
+  return found ? found.label : key;
+}
+// --------------------------------------------------------------------------
+// 待批入口：后台挂在"这一步要你批"上时，界面直接把要批的动作摆出来。
+//
+// 为什么要有它：模型不该在对话里问用户"请给我一个查询天气的接口"，
+// 也不该让用户去猜该批什么。要批什么、为什么批，界面说清楚，给两个按钮。
+// --------------------------------------------------------------------------
+
+// 取这条会话当前待批的清单（按会话过滤，不看别的会话）。
+async function loadApprovals(conversationId) {
+  if (!conversationId) { state.approvals = []; return; }
+  const before = JSON.stringify(state.approvals);
+  try {
+    const result = await api.call('approvals', {thread_id: conversationId});
+    const items = result.items || [];
+    state.approvals = items.filter(item => item.thread_id === conversationId && !item.consumed);
+  } catch (error) {
+    // 取不到待批清单不是致命错误：只是这一会儿没有可批的入口。
+    state.approvals = [];
+  }
+  // 清单变了就重画（可批入口在输入区上方，得重新渲染才上屏）。
+  if (JSON.stringify(state.approvals) !== before) render();
+}
+function approvalText(approval) {
+  const items = approval.items || [];
+  if (!items.length) return '后台要你确认一步动作。';
+  return items
+    .map(item => `${item.tool}：${item.summary || item.reason || '（没有说明）'}`)
+    .join('\n');
+}
+// 可批卡片：写清要批什么、为什么批，给"允许一次"与"拒绝"两个按钮。
+function approvalCard(approval) {
+  const card = el('div', 'approvalcard');
+  add(card, el('div', 'qhead', '这一步等你批'), el('div', 'qtext', approvalText(approval)));
+  const row = el('div', 'qoptions');
+  row.append(button('允许一次', () => decideApproval(approval, 'approve'), 'primary'));
+  row.append(button('拒绝', () => decideApproval(approval, 'reject')));
+  add(card, row);
+  add(card, el('div', 'smalltext', '批完就从断点接着往下做，不用重开一轮。'));
+  return card;
+}
+// 给出结论 → 让后台接着跑 → 刷新这条会话。
+async function decideApproval(approval, decision) {
+  await work(async () => {
+    await api.call('decideApproval', {approvalId: approval.id}, {decision});
+    await api.call('resumeRun', {runId: approval.thread_id});
+    await loadApprovals(approval.thread_id);
+    state.detail = await api.call('messages', {conversationId: approval.thread_id});
+    state.busy = isBusy(state.detail?.status);
+    paintMessages();
+    subscribeConversation(approval.thread_id);
+  });
+}
+// 选一个选项＝答复：把选中的内容作为一条用户消息发出去（对话账本里留痕）。
+function answerQuestion(question, option) {
+  if (option.needsText) {
+    // "我来说明"：用输入框里已经写好的那句话（Electron 没有浏览器的 prompt()）。
+    const reply = String(state.draftText || '').trim();
+    if (!reply) { state.error = '请先在下面的输入框里写一句你要说明的话。'; render(); return; }
+    sendAsUser(`我来说明：${reply}`);
+    return;
+  }
+  if (option.remember) writeHabits({...state.habits, [question.type]: option.key});
+  sendAsUser(option.answer);
+}
+async function sendAsUser(content) {
+  await work(async () => {
+    const conversationId = state.conversation?.conversation_id;
+    if (!conversationId) throw new Error('还没有选会话');
+    await api.call('sendMessage', {conversationId},
+      {client_request_id: crypto.randomUUID(), content, use_project_files: false,
+        model: state.modelKey || ''});
+    state.draftText = '';
+    state.detail = await api.call('messages', {conversationId});
+    state.busy = true;
+    paintMessages();
+    subscribeConversation(conversationId);
+  });
+}
+
+// --------------------------------------------------------------------------
+// 自动刷新：后台一有变化就上屏（订阅 SSE；订阅不成时退回定点轮询）
+// --------------------------------------------------------------------------
+
+let subscribedConversation = '';
+let pollTimer = null;
+function subscribeConversation(conversationId) {
+  if (!conversationId) return;
+  subscribedConversation = conversationId;
+  bridge.stream(conversationId).catch(() => { startPolling(conversationId); });
+}
+function startPolling(conversationId) {
+  if (pollTimer) return;
+  pollTimer = setInterval(async () => {
+    if (!conversationId || subscribedConversation !== conversationId) return;
+    try {
+      const result = await api.call('messages', {conversationId});
+      if (subscribedConversation !== conversationId) return;
+      const changed = JSON.stringify(result) !== JSON.stringify(state.detail);
+      if (changed) { state.detail = result; state.busy = isBusy(result.status); paintMessages(); loadApprovals(conversationId); }
+      if (!state.busy) { clearInterval(pollTimer); pollTimer = null; }
+    } catch { /* 身份失效等由 work() 处理 */ }
+  }, 1500);
+}
+// 主进程推来的会话状态：内容或状态变了就重画消息区。
+function handleStreamEvent(payload) {
+  if (!payload) return;
+  if (payload.type === 'conversation' && payload.payload) {
+    const data = payload.payload;
+    if (!state.conversation || data.conversation_id !== state.conversation.conversation_id) return;
+    state.detail = data;
+    state.busy = isBusy(data.status);
+    paintMessages();
+    // 状态变成"等你批"时，待批入口要跟着出现。
+    loadApprovals(data.conversation_id);
+    return;
+  }
+  if (payload.type === 'end') {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    if (state.busy && subscribedConversation) {
+      // 订阅到头了但后台还在跑：过一会儿再订一次。
+      setTimeout(() => { if (subscribedConversation) subscribeConversation(subscribedConversation); }, 1200);
+    }
+    return;
+  }
+  if (payload.type === 'error') {
+    if (subscribedConversation) startPolling(subscribedConversation);
+  }
+}
 async function work(job) {
   const stamp = state.epoch;
   state.error = '';
@@ -145,7 +402,12 @@ async function refresh() {
     if (page === 'chat' && projectId) {
       const result = await api.call('conversations', {projectId});
       if (epoch === state.epoch) { state.conversations = result.items; state.conversationsCursor = result.next_cursor; }
-      if (conversationId) { const messages = await api.call('messages', {conversationId}); if (epoch === state.epoch) state.detail = messages; }
+      if (conversationId) {
+        const messages = await api.call('messages', {conversationId});
+        if (epoch === state.epoch) { state.detail = messages; state.busy = isBusy(messages.status); }
+        // 订阅后台推送：回复一产出就自动上屏，不再靠手点刷新。
+        subscribeConversation(conversationId);
+      }
     }
   });
 }
@@ -177,6 +439,8 @@ function setProject(project) {
   state.conversationsCursor = null; state.nextCursor = null;
   state.draft = null; state.uploadFile = null; state.newConversation = false; state.renaming = null;
   state.page = 'project-home'; render();
+  // 进了项目就把这个项目的会话拉出来（否则左栏是空的，看不到已有会话）。
+  work(async () => { await reloadConversations(); });
 }
 function identityPage(content) {
   add(content, section('身份与连接', '个人令牌由管理员预先签发，只在本次运行的内存中使用。'));
@@ -225,56 +489,58 @@ function projectHome(content) {
   add(content, button('进入会话', () => switchPage('chat'), 'primary'), button('查看项目任务', () => switchPage('tasks')));
 }
 function chatPage(content) {
-  const layout = el('div', 'chatlayout');
-  const sessions = panel('本项目会话');
+  // 排版照 OpenCode 的通行做法：会话列表在左栏，主区只有「消息滚动区 + 底部输入区」。
   const main = el('div', 'chatmain');
-  const info = panel('任务边界', '对话只是澄清入口；请核对目标与验收标准后，再创建独立任务。');
   const head = add(el('div', 'chathead'),
     el('h1', 'chattitle', state.conversation ? (state.conversation.title || '新会话') : '选择一条会话'),
     el('div', 'smalltext', `当前项目：${state.project?.name || ''} · 会话不会跨项目混用`));
   const headActions = el('div', 'chatheadactions');
   add(main, head, headActions);
-  if (canRun()) {
-    // 新建会话不必先命名：点一下就建，标题先空着，等第一条问题再由系统取名（也可随时自己改）。
-    add(sessions, button('新建会话', () => work(async () => {
-      const created = await api.call('createConversation', {projectId: state.project.project_id},
-        {client_request_id: crypto.randomUUID()});
-      state.conversation = created;
-      await reloadConversations();
-      state.detail = await api.call('messages', {conversationId: created.conversation_id});
-    }), 'primary'));
-  }
-  for (const item of state.conversations) {
-    const choice = el('button', `listbtn ${state.conversation?.conversation_id === item.conversation_id ? 'on' : ''}`,
-      item.title || '新会话');
-    choice.onclick = () => work(async () => { state.conversation = item; state.detail = await api.call('messages', {conversationId: item.conversation_id}); });
-    sessions.append(choice);
-  }
-  if (state.conversationsCursor) sessions.append(button('加载更多会话', () => more('conversations', state.conversationsCursor, state.project.project_id)));
-  // 消息区自己滚动；输入区固定在会话窗口底部（见契约 v12 第 12.1 节）。
+  // 消息区自己滚动；输入区固定在会话窗口底部（契约 v12 第 12.1 节、v14 第 14.2 节）。
   const messages = el('div', 'messages');
-  for (const item of state.detail?.items || []) add(messages, add(el('div', `msg ${item.role === 'user' ? 'user' : 'agent'}`), el('div', 'who', item.role === 'user' ? '我' : 'One Agent'), el('div', '', item.content)));
+  state.messagesBox = messages;
   add(main, messages);
+  paintMessages();
   if (state.conversation) {
     const draft = el('textarea', 'field composerinput');
     draft.placeholder = '描述目标，或回答 One Agent 的澄清问题';
+    draft.value = state.draftText || '';
+    draft.addEventListener('input', () => { state.draftText = draft.value; });
     const send = () => work(async () => {
       const content = draft.value.trim();
       if (!content) throw new Error('请先写下要问的内容');
       await api.call('sendMessage', {conversationId: state.conversation.conversation_id},
         {client_request_id: crypto.randomUUID(), content, use_project_files: false,
           model: state.modelKey || ''});
-      draft.value = '';
+      state.draftText = ''; draft.value = '';
       state.detail = await api.call('messages', {conversationId: state.conversation.conversation_id});
+      await loadApprovals(state.conversation.conversation_id);
+      state.busy = true; paintMessages();
       // 第一条问题发出后系统会按它给会话取名，列表要跟着刷新一次。
       await reloadConversations();
+      subscribeConversation(state.conversation.conversation_id);
     });
     draft.addEventListener('keydown', event => {
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send(); }
     });
     const composer = el('div', 'composer');
+    // 需要用户拍板时，输入区上方出现问题卡：给选项，不要求用户自己打文字。
+    const question = pendingQuestion();
+    if (question) add(composer, questionCard(question));
+    // 后台挂在审批点上时，这里给可批入口：要批什么写清楚，批完接着跑。
+    const approval = state.approvals[0];
+    if (approval) add(composer, approvalCard(approval));
     const row = el('div', 'composerrow');
-    add(row, draft, button('发送', send, 'primary'));
+    add(row, draft);
+    // 生成中时发送键变成"停止"（OpenCode 的做法：同一个键位随时能打断）。
+    if (state.busy) {
+      add(row, button('停止', () => work(async () => {
+        await api.call('stopRun', {runId: state.conversation.conversation_id});
+        state.busy = false; paintMessages();
+      }), 'warn'));
+    } else {
+      add(row, button('发送', send, 'primary'));
+    }
     const bar = el('div', 'composerbar');
     // 模型选择器在输入框下方：这一轮用哪个模型回答由用户选，范围是目录里已有的模型。
     const options = modelOptions();
@@ -292,9 +558,11 @@ function chatPage(content) {
       add(bar, el('span', 'smalltext', '模型目录还没取到，可在设置里添加模型。'));
     }
     add(bar, el('span', 'smalltext', 'Ctrl+Enter 发送'));
+    add(bar, el('span', 'smalltext', '对话只是澄清入口；确认目标后再建任务'));
     add(composer, row, bar);
     if (canRun()) add(main, composer);
-    headActions.append(button('刷新回复', refresh));
+    // 刷新不再是必需动作（后台一有变化就自动上屏），这里只留一个兜底。
+    headActions.append(button('立即刷新', refresh));
     // 改名在界面里自己填：Electron 不支持浏览器的 prompt()（调用即抛错、界面毫无反应）。
     if (canRun()) {
       if (state.renaming === state.conversation.conversation_id) {
@@ -314,7 +582,7 @@ function chatPage(content) {
         headActions.append(button('重命名', () => { state.renaming = state.conversation.conversation_id; render(); }));
       }
     }
-    if (canRun()) info.append(button('核对任务草案', () => {
+    if (canRun()) headActions.append(button('核对任务草案', () => {
       const previous = [...(state.detail?.items || [])].reverse().find(item => item.role === 'user');
       state.draft = {conversationId: state.conversation.conversation_id, requestId: crypto.randomUUID(),
         request_text: previous?.content || '',
@@ -325,7 +593,7 @@ function chatPage(content) {
   } else {
     main.append(empty('选择会话或新建一条会话。'));
   }
-  add(layout, sessions, main, info); add(content, layout);
+  add(content, main);
 }
 function settingsPage(content) {
   add(content, section('设置', '模型与接入信息。密钥只存在后台内存里，默认不落盘。'));
@@ -833,6 +1101,34 @@ function render() {
     if (['chat', 'files'].includes(page) && !state.project) return switchPage('projects');
     switchPage(page);
   }; side.append(link); }
+  // 本项目的会话列表也放在左栏（OpenCode 的做法：侧栏列会话），不再单占一列。
+  if (state.project && state.page === 'chat') {
+    side.append(el('div', 'sidesection', '本项目会话'));
+    if (canRun()) side.append(button('新建会话', () => work(async () => {
+      const created = await api.call('createConversation', {projectId: state.project.project_id},
+        {client_request_id: crypto.randomUUID()});
+      state.conversation = created;
+      state.detail = await api.call('messages', {conversationId: created.conversation_id});
+      await loadApprovals(created.conversation_id);
+      await reloadConversations();
+      subscribeConversation(created.conversation_id);
+    }), 'sideNew'));
+    for (const item of state.conversations) {
+      const choice = el('button', `listbtn ${state.conversation?.conversation_id === item.conversation_id ? 'on' : ''}`,
+        item.title || '新会话');
+      choice.onclick = () => work(async () => {
+        state.conversation = item;
+        state.draftText = '';
+        state.detail = await api.call('messages', {conversationId: item.conversation_id});
+        await loadApprovals(item.conversation_id);
+        state.busy = isBusy(state.detail?.status);
+        paintMessages();
+        subscribeConversation(item.conversation_id);
+      });
+      side.append(choice);
+    }
+    if (state.conversationsCursor) side.append(button('加载更多会话', () => more('conversations', state.conversationsCursor, state.project.project_id)));
+  }
   side.append(el('div', 'sidefoot', '个人 / OPC 工作台 · 后端保管任务状态与授权事实'));
   if (state.error) content.append(notice(state.error, true));
   if (state.updateHint) content.append(notice(state.updateHint));
@@ -871,6 +1167,8 @@ function render() {
 // 连不上（没有一次性身份、后台是别人起的）就退回身份页，让用户自己填令牌。
 async function bootstrap() {
   render();
+  // 后台推送的会话状态：收到就重画消息区（自动刷新的入口）。
+  try { bridge.onStream(handleStreamEvent); } catch { /* 推送不可用时退回轮询 */ }
   try {
     const info = await api.runtimeInfo();
     if (info?.updateHint) state.updateHint = info.updateHint;
