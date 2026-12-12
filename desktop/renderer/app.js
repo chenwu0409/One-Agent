@@ -2,7 +2,7 @@ const root = document.getElementById('app');
 const state = {identity: null, page: 'identity', projects: [], projectsCursor: null,
   project: null, conversations: [], conversationsCursor: null, conversation: null,
   detail: null, nextCursor: null, draft: null, uploadFile: null, error: '', epoch: 0,
-  newConversation: false};
+  newConversation: false, updateHint: ''};
 const bridge = window.workbench;
 const api = {
   ...bridge,
@@ -637,6 +637,7 @@ function render() {
   }; side.append(link); }
   side.append(el('div', 'sidefoot', '个人 / OPC 工作台 · 后端保管任务状态与授权事实'));
   if (state.error) content.append(notice(state.error, true));
+  if (state.updateHint) content.append(notice(state.updateHint));
   if (!state.identity || state.page === 'identity') identityPage(content);
   else if (state.page === 'projects') projectsPage(content);
   else if (state.page === 'project-setup') setupPage(content);
@@ -665,4 +666,31 @@ function render() {
   else placeholders(content);
   add(shell, side, content); add(app, top, shell); root.append(app);
 }
-render();
+// 启动时的自动连接：桌面应用自己拉起的后台会带一枚本次运行的一次性身份，
+// 界面直接用它连上——正常路径里用户不需要手抄令牌。
+// 连不上（没有一次性身份、后台是别人起的）就退回身份页，让用户自己填令牌。
+async function bootstrap() {
+  render();
+  try {
+    const info = await api.runtimeInfo();
+    if (info?.updateHint) state.updateHint = info.updateHint;
+    if (info?.startupError) state.error = info.startupError;
+    const session = await api.launchSession();
+    if (session?.token && session?.tenant) {
+      const epoch = state.epoch;
+      const profile = await api.connect({tenant: session.tenant, token: session.token});
+      if (epoch !== state.epoch) { await api.disconnect(); return; }
+      state.identity = profile;
+      state.page = 'projects';
+      const result = await api.call('projects');
+      state.projects = result.items; state.projectsCursor = result.next_cursor;
+      render();
+      return;
+    }
+  } catch (error) {
+    const message = error.message || String(error);
+    if (!/AUTH_EXPIRED/.test(message)) state.error = message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+  }
+  render();
+}
+bootstrap();

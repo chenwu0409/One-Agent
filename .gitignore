@@ -16,6 +16,10 @@ __pycache__/
 .agent/history/
 # 多租户的数据目录（每个租户一份，属于运行产物）
 .agent/tenants/
+# 运行时发现信息与数据格式版本标记（桌面应用自己跑起来时的运行产物）
+.agent/runtime/
+.agent/data-version
+.agent/electron-profile/
 # 自动收录的评测样本：从状态库捞来的真实对话，随时可以重捞，属于运行产物。
 # 人工入库的样本在 eval/samples/real/，那份要纳入版本管理。
 eval/samples/auto/

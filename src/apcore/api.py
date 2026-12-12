@@ -48,8 +48,9 @@ from .adapters.maef.roundinputs import RoundInputError
 from .adapters.maef.taskcard import MaefTaskConfirmRequest, MaefTaskPrepareRequest
 from .tenancy import Identity, TenantError, authenticate, require_scope
 from .webui import console_version
+from . import release
 
-app = FastAPI(title="Agent Platform", version="0.1.0")
+app = FastAPI(title="Agent Platform", version=release.RELEASE_VERSION)
 
 # 契约版本（响应头里带上，接入方能一眼看出自己在用哪一版）
 CONTRACT_VERSION = contract.CONTRACT_VERSION
@@ -1014,6 +1015,10 @@ def v1_meta() -> dict[str, Any]:
     """契约元信息：版本、状态集合、事件类型。"""
     return {
         "contract_version": CONTRACT_VERSION,
+        # 发行版本与数据格式版本：桌面界面启动时拿它跟自己带的版本比，
+        # 决定"能不能进"和"要不要提示更新"（契约第 3 节）。
+        "release_version": release.RELEASE_VERSION,
+        "data_format_version": release.DATA_FORMAT_VERSION,
         # 控制台页面这一版的指纹：页面拿它跟自己带的版本比，
         # 不一致说明主人开着的是旧页面（脚本不认识新事件格式），
         # 页面会自动重载。

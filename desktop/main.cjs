@@ -2,13 +2,46 @@ const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
+const {spawn, spawnSync} = require('node:child_process');
+const crypto = require('node:crypto');
+const os = require('node:os');
 
-const backend = process.env.ONE_AGENT_WORKBENCH_URL || 'http://127.0.0.1:8000';
-const parsed = new URL(backend);
-if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname) ||
-    parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
-  throw new Error('Workbench backend must be a plain loopback HTTP origin');
+// --------------------------------------------------------------------------
+// 后台在哪、界面连哪
+// --------------------------------------------------------------------------
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+const PACKAGED = app.isPackaged;
+
+let backend = process.env.ONE_AGENT_WORKBENCH_URL || '';
+let launchSession = null;   // 本次运行的一次性令牌（自己起的后台才有）
+let backendChild = null;    // 自己拉起的后台进程
+let backendRuntime = null;  // 运行时发现信息（端口、进程号、运行标识）
+let startupError = null;
+let win_updateHint = '';   // 后台比界面新时的提示（界面照常进入，但要看得见）
+
+function dataHome() {
+  if (process.env.AP_HOME) return path.resolve(process.env.AP_HOME);
+  return PACKAGED ? path.join(os.homedir(), '.one-agent') : path.join(REPO_ROOT, '.agent');
 }
+
+function discoveryFile() {
+  return path.join(dataHome(), 'runtime', 'workbench-runtime.json');
+}
+
+function assertLoopbackOrigin(raw) {
+  const parsed = new URL(raw);
+  if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname) ||
+      parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+    throw new Error('Workbench backend must be a plain loopback HTTP origin');
+  }
+  return raw;
+}
+
+// --------------------------------------------------------------------------
+// 界面身份
+// --------------------------------------------------------------------------
 
 let token = null;
 let tenant = null;
@@ -168,6 +201,160 @@ ipcMain.handle('workbench:download-upload', async (event, uploadId, filename) =>
   return {saved: true, filename: path.basename(chosen.filePath)};
 });
 
+// --------------------------------------------------------------------------
+// 启动后台（主进程当后台的看门人）
+// --------------------------------------------------------------------------
+
+function pythonCommand() {
+  if (process.env.ONE_AGENT_PYTHON) return process.env.ONE_AGENT_PYTHON;
+  if (PACKAGED) {
+    const bundled = path.join(process.resourcesPath, 'backend', process.platform === 'win32' ? 'python.exe' : 'bin/python3');
+    if (fsSync.existsSync(bundled)) return bundled;
+    throw new Error('安装包里没有找到后台运行时（backend/python）。请重新安装最新版本。');
+  }
+  const win = path.join(REPO_ROOT, '.venv', 'Scripts', 'python.exe');
+  const posix = path.join(REPO_ROOT, '.venv', 'bin', 'python');
+  if (fsSync.existsSync(win)) return win;
+  if (fsSync.existsSync(posix)) return posix;
+  throw new Error('没找到 Python 运行环境（.venv）。请在项目目录安装依赖后再启动。');
+}
+
+function backendCwd() {
+  return PACKAGED ? path.join(process.resourcesPath, 'backend') : REPO_ROOT;
+}
+
+function readDiscovery() {
+  try {
+    const data = JSON.parse(fsSync.readFileSync(discoveryFile(), 'utf8'));
+    return data && typeof data === 'object' ? data : null;
+  } catch { return null; }
+}
+
+function alive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+}
+
+async function waitForHealth(origin, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError = '后台没有回应';
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(new URL('/v1/meta', origin), {signal: AbortSignal.timeout(2000)});
+      if (response.ok) return await response.json();
+      lastError = `后台回了 ${response.status}`;
+    } catch (error) {
+      lastError = error.message || String(error);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  throw new Error(`后台健康检查没通过：${lastError}`);
+}
+
+async function waitForDiscovery(launchId, timeoutMs) {
+  // 按本次运行标识认自己的后台：Windows 上启动器会再起一个真解释器，
+  // 直接起的那个进程号跟真正干活的进程号对不上。
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const info = readDiscovery();
+    if (info && String(info.launchId || '') === String(launchId)) return info;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  return null;
+}
+
+/** 已经在跑的健康后台可以直接接着用（不是自己起的，退出时不带走它）。 */
+async function findRunningBackend() {
+  const info = readDiscovery();
+  if (!info || !alive(Number(info.pid)) || !info.port) return null;
+  const origin = `http://127.0.0.1:${info.port}`;
+  try {
+    const meta = await waitForHealth(origin, 2000);
+    return {info, origin, meta};
+  } catch { return null; }
+}
+
+async function startBackend() {
+  const python = pythonCommand();
+  const launchToken = crypto.randomBytes(24).toString('hex');
+  const launchId = crypto.randomBytes(12).toString('hex');
+  const launchTenant = (process.env.ONE_AGENT_TENANT || 'default').trim() || 'default';
+  const env = {...process.env, AP_LAUNCH_TOKEN: launchToken, AP_LAUNCH_TENANT: launchTenant,
+    AP_LAUNCH_ID: launchId};
+  if (!env.AP_HOME) env.AP_HOME = dataHome();
+  if (PACKAGED) env.AP_DISTRIBUTED = '1';
+  const logDir = path.join(dataHome(), 'logs');
+  await fs.mkdir(logDir, {recursive: true});
+  const errStream = fsSync.createWriteStream(path.join(logDir, 'backend.err.log'), {flags: 'a'});
+  const child = spawn(python, ['-m', 'apcore.desktop'], {
+    cwd: backendCwd(),
+    env,
+    stdio: ['ignore', 'ignore', 'pipe'],
+    windowsHide: true,
+  });
+  child.stderr.pipe(errStream);
+  backendChild = child;
+
+  const failed = new Promise((_, reject) => {
+    child.once('exit', (code) => reject(new Error(`后台没起来就退出了（退出码 ${code}）。日志在 ${path.join(logDir, 'backend.err.log')}`)));
+  });
+  const info = await Promise.race([waitForDiscovery(launchId, 20000), failed]);
+  if (!info) throw new Error('后台没有写出运行时发现信息，不提供服务。请看数据目录 logs 里的日志。');
+  const origin = `http://127.0.0.1:${info.port}`;
+  const meta = await Promise.race([waitForHealth(origin, 30000), failed]);
+  backendRuntime = info;
+  launchSession = {tenant: info.tenant || launchTenant, token: info.authToken || launchToken};
+  return {origin, meta, info};
+}
+
+/** 版本握手：界面比后台新 → 明确拒绝；界面比后台旧 → 允许但提示更新。 */
+function compareVersions(left, right) {
+  const parse = (value) => String(value || '0').split('.').map((part) => Number.parseInt(part, 10) || 0);
+  const a = parse(left);
+  const b = parse(right);
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const diff = (a[index] || 0) - (b[index] || 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+function checkVersionHandshake(meta) {
+  const appVersion = app.getVersion();
+  const backendVersion = String(meta?.release_version || '');
+  if (!backendVersion) return {appVersion, backendVersion, updateAvailable: false};
+  const order = compareVersions(appVersion, backendVersion);
+  if (order > 0) {
+    throw new Error(`界面版本 ${appVersion} 比后台版本 ${backendVersion} 新。请更新 One Agent 工作台后再打开，不做降级凑合。`);
+  }
+  return {appVersion, backendVersion, updateAvailable: order < 0};
+}
+
+async function ensureBackend() {
+  if (process.env.ONE_AGENT_WORKBENCH_URL) {
+    // 明确指定了外部后台：接着用，不接管它的生死。
+    backend = assertLoopbackOrigin(process.env.ONE_AGENT_WORKBENCH_URL);
+    const meta = await waitForHealth(backend, 5000);
+    return {origin: backend, meta};
+  }
+  const running = await findRunningBackend();
+  if (running) {
+    backend = running.origin;
+    backendRuntime = running.info;
+    launchSession = running.info.authToken
+      ? {tenant: running.info.tenant || 'default', token: running.info.authToken}
+      : null;
+    return {origin: backend, meta: running.meta};
+  }
+  const started = await startBackend();
+  backend = started.origin;
+  return started;
+}
+
+// --------------------------------------------------------------------------
+// 窗口
+// --------------------------------------------------------------------------
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 1024, minHeight: 680,
@@ -185,5 +372,103 @@ function createWindow() {
   win.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
 }
 
-app.whenReady().then(createWindow);
+// --------------------------------------------------------------------------
+// 生命周期：单实例、谁起谁关
+// --------------------------------------------------------------------------
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  // 已经有实例在跑：把它的窗口叫到前面来，然后自己退出。
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!workbenchWindow) return;
+    if (workbenchWindow.isMinimized()) workbenchWindow.restore();
+    workbenchWindow.show();
+    workbenchWindow.focus();
+  });
+
+  app.whenReady().then(async () => {
+    try {
+      const started = await ensureBackend();
+      const handshake = checkVersionHandshake(started.meta);
+      if (handshake.updateAvailable) {
+        win_updateHint = `后台版本 ${handshake.backendVersion} 比界面新，建议更新桌面应用。`;
+      }
+      createWindow();
+    } catch (error) {
+      startupError = error;
+      dialog.showErrorBox('One Agent 工作台没能启动', String(error?.message || error));
+      app.quit();
+    }
+  });
+}
+
+ipcMain.handle('workbench:runtime-info', (event) => {
+  assertRenderer(event);
+  return {
+    appVersion: app.getVersion(),
+    backendOrigin: backend,
+    backendVersion: backendRuntime?.releaseVersion || '',
+    runtimeId: backendRuntime?.runtimeId || '',
+    updateHint: win_updateHint,
+    startupError: startupError ? String(startupError.message || startupError) : '',
+  };
+});
+
+ipcMain.handle('workbench:launch-session', (event) => {
+  assertRenderer(event);
+  return launchSession;
+});
+
+function stopBackend() {
+  if (!backendChild) return;
+  const child = backendChild;
+  backendChild = null;
+  // Windows 上启动器进程会再起一个真解释器，杀掉整棵树才算真的带走。
+  try {
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {stdio: 'ignore', windowsHide: true});
+    } else {
+      child.kill('SIGTERM');
+    }
+  } catch { /* 已经退出了 */ }
+  // 后台自己也会删运行时发现信息；这里只在它没删干净时兜底，
+  // 而且只在运行标识与本次运行标识都对得上时才删（不碰别人的）。
+  const info = backendRuntime;
+  if (info && info.runtimeId) {
+    try {
+      const current = readDiscovery();
+      if (current && String(current.runtimeId) === String(info.runtimeId) &&
+          String(current.launchId || '') === String(info.launchId || '')) {
+        fsSync.unlinkSync(discoveryFile());
+      }
+    } catch { /* 删不掉就算了，下次启动会覆盖 */ }
+  }
+}
+
+app.on('before-quit', stopBackend);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+
+// 临时排查：记录窗口生命周期，确认"崩掉"到底走的哪条路。查完删掉。
+const diagLog = path.join(process.env.TEMP || '.', 'oneagent-workbench', 'electron-lifecycle.log');
+function diag(event, detail) {
+  try {
+    fsSync.mkdirSync(path.dirname(diagLog), {recursive: true});
+    fsSync.appendFileSync(diagLog, `${new Date().toISOString()} ${event} ${detail || ''}\n`);
+  } catch { /* 记不下来就算了 */ }
+}
+app.on('quit', (event) => diag('app:quit'));
+app.on('will-quit', (event) => diag('app:will-quit'));
+process.on('exit', (code) => diag('process:exit', String(code)));
+process.on('uncaughtException', (error) => diag('process:uncaught', String(error && error.stack || error)));
+process.on('unhandledRejection', (reason) => diag('process:unhandledRejection', String(reason)));
+app.on('render-process-gone', (event, wc, details) => diag('render-process-gone', JSON.stringify(details)));
+app.on('child-process-gone', (event, details) => diag('child-process-gone', JSON.stringify(details)));
+app.on('gpu-process-crashed', (event, details) => diag('gpu-process-crashed', JSON.stringify(details)));
+app.on('web-contents-created', (event, wc) => {
+  wc.on('render-process-gone', (e, d) => diag('wc:render-process-gone', JSON.stringify(d)));
+  wc.on('unresponsive', () => diag('wc:unresponsive'));
+  wc.on('crashed', () => diag('wc:crashed'));
+});
+diag('main:loaded', process.pid);

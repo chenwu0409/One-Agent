@@ -30,6 +30,7 @@ SCOPED_TESTS: tuple[str, ...] = (
     "tests/test_eval_redact.py",
     "tests/test_development_docs.py",
     "tests/test_workbench_multi_identity.py",
+    "tests/test_desktop_release.py",
     "tests/test_sdk.py",
     "tests/test_ops.py",
     "tests/test_eval.py",

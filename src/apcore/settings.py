@@ -13,6 +13,8 @@ from typing import Any
 import yaml
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .release import released_home
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -37,6 +39,10 @@ class Settings(BaseSettings):
     ap_home: str = ""
     ap_trace: int = 1
 
+    # 发行版标志：桌面应用正式启动后台时带上，后台据此把数据目录
+    # 放到用户家目录下的 `.one-agent`（开发期不带，仍用仓库里的 .agent）。
+    ap_distributed: int = 0
+
     # 持久化 checkpointer
     ap_state_backend: str = "sqlite"  # sqlite | memory
     ap_state_db: str = ""  # 留空则用 .agent/state/checkpoints.db
@@ -51,8 +57,15 @@ class Settings(BaseSettings):
 
     @property
     def agent_home(self) -> Path:
+        """数据目录根。
+
+        发行版固定用用户家目录下的 `.one-agent`（由后台运行时创建，卸载不删）；
+        开发期仍用仓库里的 `.agent`，便于看数据和跑现有回归。
+        """
         if self.ap_home:
             return Path(self.ap_home).expanduser().resolve()
+        if self.ap_distributed:
+            return released_home()
         return self.project_root / ".agent"
 
     @property

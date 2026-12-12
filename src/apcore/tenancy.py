@@ -390,6 +390,41 @@ def _match_token(token: str) -> tuple[Tenant, TokenSpec] | None:
     return None
 
 
+# 桌面应用启动后台时随进程传进来的一次性令牌。
+# 它只对这一次运行有效（进程退出，令牌即失效），只接受本机访问。
+LAUNCH_TOKEN_ENV = "AP_LAUNCH_TOKEN"
+LAUNCH_TENANT_ENV = "AP_LAUNCH_TENANT"
+
+# 一次性令牌拿到的权限范围：跑任务、看结果、给结论。不含租户管理类操作。
+LAUNCH_SCOPES = ("read", "run", "approve")
+
+
+def _match_launch_token(token: str, tenant_hint: str, local: bool) -> Identity | None:
+    """桌面应用的一次性令牌。
+
+    桌面主进程拉起后台时生成一枚令牌，通过环境变量交给后台；
+    界面用它直接连上，用户不需要手抄令牌。令牌随进程消亡——
+    后台一退出，令牌就没了，只对本机访问有效。
+    """
+    expected = (os.environ.get(LAUNCH_TOKEN_ENV) or "").strip()
+    if not expected or not token or not local:
+        return None
+    if not hmac.compare_digest(expected, token):
+        return None
+    tenant_id = (os.environ.get(LAUNCH_TENANT_ENV) or tenant_hint or DEFAULT_TENANT).strip()
+    tenant = load_tenants().get(tenant_id)
+    if tenant is None or tenant.disabled:
+        raise TenantError("unauthenticated", "令牌无效")
+    if tenant_hint and tenant_hint != tenant_id:
+        raise TenantError("forbidden", "令牌不能用于其它租户")
+    return Identity(
+        tenant_id=tenant_id,
+        principal="desktop",
+        scopes=frozenset(scope for scope in LAUNCH_SCOPES if scope in tenant.scopes),
+        local=True,
+    )
+
+
 def authenticate(
     token: str = "",
     tenant_hint: str = "",
@@ -409,6 +444,9 @@ def authenticate(
     tenants = load_tenants()
 
     if token:
+        launched = _match_launch_token(token, tenant_hint, local)
+        if launched is not None:
+            return launched
         matched = _match_token(token)
         if matched is None:
             # 静态令牌没匹配上 → 看是不是平台自己签发的令牌（可吊销、可过期的那种）
