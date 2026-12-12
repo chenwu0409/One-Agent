@@ -282,8 +282,10 @@ function printNextSteps() {
   console.log('  2. 起一次：      开始菜单里的"One Agent 工作台"，或直接跑安装目录里的"One Agent.exe"');
   console.log(`  3. 看数据目录：  ${dataDir}（运行时发现信息、日志、接入信息都在这儿；安装包本身不含这些）`);
   console.log('  4. 试卸载：      控制面板 → 程序 → One Agent；默认保留用户数据，删数据要连点两次确认');
-  console.log('  5. 发到 COS：    把 dist/ 里的安装包 + SHA256SUMS.txt + index.html 传到桶的 releases/ 目录');
-  console.log('                   （发布通道与"不签名"的取舍见 docs/contracts/desktop-release.md 第 6 节）');
+  console.log('  5. 发到 COS：    npm run publish:release -- --dry-run   先演练看要传什么');
+  console.log('                   npm run publish:release -- --upload    真传（会自动回读公开地址校验）');
+  console.log('                   （发布通道与"不签名"的取舍见 docs/contracts/desktop-release.md 第 6 节；');
+  console.log('                     完整流程见 docs/runbooks/desktop-release-publish.md）');
   console.log('\n[build-release] 没有上传任何东西，也没有签名。');
 }
 
