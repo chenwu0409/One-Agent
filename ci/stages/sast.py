@@ -86,6 +86,21 @@ SUPPRESSIONS: tuple[Suppression, ...] = (
                "不是外部不可信输入。",
     ),
     Suppression(
+        rule="B314",
+        path="src/apcore/tools.py",
+        code="root = ET.fromstring(text)",
+        reason="解析的是搜索服务返回的 RSS：输入长度有上限（_MAX_FETCH_BYTES），"
+               "并且解析前先拒绝带 DOCTYPE/ENTITY 声明的内容（实体膨胀这类攻击进不来），"
+               "解析失败一律如实报错，不当数据用。",
+    ),
+    Suppression(
+        rule="B310",
+        path="src/apcore/tools.py",
+        code="with urllib.request.urlopen(req, timeout=20) as resp:",
+        reason="三处（搜索结果页、查地名、查天气）：地址都是本文件写死的 https 常量，"
+               "调用前统一过域名白名单（_domain_allowed），并且都带 20 秒超时。",
+    ),
+    Suppression(
         rule="B324",
         path="src/apcore/memory/compress.py",
         code='return f"{stamp}-{hashlib.sha1(raw.encode()).hexdigest()[:8]}"',

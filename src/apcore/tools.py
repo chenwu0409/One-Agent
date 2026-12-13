@@ -310,6 +310,10 @@ def web_search(query: str, max_results: int = 5) -> str:
         return f"搜索没成功：{exc}（搜索词：{raw[:60]}）"
 
     text = body.decode("utf-8", errors="replace")
+    # 外部返回的 XML 一律不解析带实体声明的内容（DOCTYPE/ENTITY）：
+    # 那类声明能用来做实体膨胀，把内存吃光。带了就如实说，不解析。
+    if "<!DOCTYPE" in text or "<!ENTITY" in text:
+        return "搜索返回的内容里带了实体声明，按安全规矩不解析。"
     try:
         root = ET.fromstring(text)
     except Exception:  # noqa: BLE001 返回的不是 RSS 就如实说
