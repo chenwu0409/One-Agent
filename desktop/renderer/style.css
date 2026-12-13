@@ -50,3 +50,62 @@
 .side .btn.sideNew::before{content:"＋";font-size:15px;line-height:1;margin-right:6px}
 .side .listbtn{display:block;width:100%;text-align:left;padding:8px 12px;font-size:13px;color:#48597a}
 .side .listbtn.on{background:#e4ecff;color:#174cb2}
+/* --------------------------------------------------------------------------
+   界面排版（照 OpenCode 的通行做法改，契约 v22 第 22 节）：
+   ① 滚动条细、半透明，平时不抢视线；
+   ② 顶部一排会话标签页，跑着的会话名右侧有一个不打扰人的小转圈；
+   ③ 标签页下面一条面包屑，写清"哪个项目里的哪条会话"；
+   ④ 模型回复按 Markdown 排版（粗体、表格、列表、代码块都认）；
+   ⑤ 左栏里一般不用的入口收进"更多"，默认收起。
+   -------------------------------------------------------------------------- */
+/* ① 滚动条：细、半透明、悬停才深一点（OpenCode 的 scrollbar.css 做法）。
+   注意：不要给元素设 scrollbar-width/scrollbar-color——Chromium 一旦设了，
+   ::-webkit-scrollbar 那几条就整体失效，滚动条会变回默认样式。 */
+@media (hover:hover) and (pointer:fine){
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+  ::-webkit-scrollbar-thumb{background:rgba(20,35,59,.16);border-radius:9999px;border:2px solid transparent;background-clip:padding-box}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(20,35,59,.34)}
+  ::-webkit-scrollbar-thumb:active{background:rgba(20,35,59,.45)}
+}
+/* 滚动容器铺满整个宽度：滚动条落在窗口最右侧，正文另用居中限宽的一列。 */
+.messages{max-width:none;width:100%;margin:0;padding:16px 24px}
+.msgcolumn{max-width:744px;margin:0 auto;width:100%}
+/* ② 顶部会话标签页 */
+.tabstrip{display:flex;align-items:center;gap:6px;padding:8px 0 0;overflow-x:auto;flex:0 0 auto}
+.tab{display:inline-flex;align-items:center;gap:7px;padding:7px 9px 7px 13px;border-radius:10px 10px 0 0;background:#f1f4fa;color:#56658a;font-size:13px;max-width:280px;flex:0 0 auto}
+.tab.active{background:#fff;color:#14233b;box-shadow:inset 0 -2px 0 #174cb2}
+.tablabel{border:0;background:none;color:inherit;font:inherit;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px;padding:0}
+.tabclose{border:0;background:none;color:#8b98ad;font-size:14px;line-height:1;cursor:pointer;padding:0 3px;border-radius:5px}
+.tabclose:hover{background:#e3e9f2;color:#33455f}
+/* 跑着的会话：名字右边一个转圈的小环。安安静静，但一眼看得出在跑。 */
+.tabspin{width:9px;height:9px;border-radius:50%;border:1.5px solid #c6cfdf;border-top-color:#174cb2;animation:tabspin 1s linear infinite;flex:0 0 auto}
+@keyframes tabspin{to{transform:rotate(360deg)}}
+/* ③ 面包屑：项目名 / 会话名 */
+.crumb{display:flex;align-items:center;gap:8px;padding:9px 2px 11px;font-size:13px;color:#6b7a92;border-bottom:1px solid #eef1f6;margin-bottom:12px;flex:0 0 auto}
+.crumbpart.strong{color:#14233b;font-weight:700}
+.crumbsep{color:#b6bfcd}
+/* ④ 模型回复的 Markdown 排版 */
+.msg.agent .body{white-space:normal}
+.mdp{margin:0 0 10px;line-height:1.75}
+.mdh{margin:15px 0 8px;font-size:16px;line-height:1.5}
+.mdlist{margin:0 0 10px;padding-left:22px}
+.mdlist li{margin:3px 0}
+.mdquote{border-left:3px solid #cfd9ea;margin:10px 0;padding:3px 0 3px 12px;color:#56657f}
+.mdhr{border:0;border-top:1px solid #e9edf4;margin:15px 0}
+/* 表格：横向放不下时可以左右滑，不撑破会话窗口。 */
+.mdtable{border-collapse:collapse;margin:10px 0 13px;font-size:14px;display:block;max-width:100%;overflow-x:auto}
+.mdtable th,.mdtable td{border:1px solid #e3e9f2;padding:7px 12px;text-align:left;white-space:nowrap}
+.mdtable th{background:#f5f8fd;font-weight:700}
+.mdcode{background:#f7f9fd;border:1px solid #e6ebf3;border-radius:9px;padding:12px 14px;overflow:auto;font-size:13px;line-height:1.65;margin:8px 0 12px}
+.mdcode code{font-family:Consolas,"Courier New",monospace}
+.msg code{background:#eef2f8;border-radius:5px;padding:1px 5px;font-size:13px;font-family:Consolas,"Courier New",monospace}
+.msg a{color:#1d4fab}
+.msg strong{color:#0f1e36}
+/* ⑤ 左栏：一般不用的入口收在"更多"里，默认收起。 */
+.side .morebtn{margin-top:2px;color:#5c6c8a;font-weight:600}
+.side .morebtn::after{content:"▾";margin-left:8px;font-size:11px;color:#93a0b5}
+.side .morebtn.open::after{content:"▴"}
+.morebox{display:flex;flex-direction:column;gap:5px}
+.morebox.hidden{display:none}
+.side button.sidebottom{margin-top:2px;color:#5c6c8a}

@@ -16,6 +16,11 @@ const state = {identity: null, page: 'identity', projects: [], projectsCursor: n
   chatTask: null,
   // 这条会话当前等着人批的动作（后台挂在审批点上时的待批清单）。
   approvals: [],
+  // 打开着的会话：顶部一排标签页（OpenCode 的做法：同时开着几条会话就并排摆着）。
+  // busy 记的是"这条会话正在跑"——跑着的标签页上有个不打扰人的动态小图标。
+  openTabs: [], tabBusy: {},
+  // 左栏里"一般不用"的入口收在一个可展开的分组里，默认收起。
+  moreOpen: readLocal('workbench.moreOpen') === '1',
   // 用户的选择习惯（按问题类型记一条"以后默认这样"）：只存在本机。
   habits: readHabits()};
 const bridge = window.workbench;
@@ -37,6 +42,7 @@ const api = {
 function clearIdentity() {
   state.epoch++; state.identity = null; state.project = null; state.conversation = null;
   state.conversations = []; state.detail = null; state.projects = [];
+  state.openTabs = []; state.tabBusy = {};
   state.projectsCursor = null; state.conversationsCursor = null; state.nextCursor = null;
   state.draft = null; state.uploadFile = null; state.page = 'identity';
   state.newConversation = false; state.renaming = null; state.catalog = null;
@@ -208,13 +214,14 @@ function resetChatScroll() {
 function paintMessages() {
   const box = state.messagesBox;
   if (!box) return;
+  const column = state.messagesColumn || box;
   const items = state.detail?.items || [];
   const connected = box.isConnected;
   // 容器还没进文档时量不出高度：这时按上一次记下的位置判断。
   const atBottom = connected
     ? box.scrollHeight - box.scrollTop - box.clientHeight < 60
     : chatScroll.atBottom;
-  box.replaceChildren();
+  column.replaceChildren();
   items.forEach((item, index) => {
     const bubble = el('div', `msg ${item.role === 'user' ? 'user' : 'agent'}`);
     add(bubble, el('div', 'who', item.role === 'user' ? '我' : 'One Agent'));
@@ -225,18 +232,24 @@ function paintMessages() {
     if (last && item.content.length > 24 && !revealedKeys.has(key)) {
       revealedKeys.add(key);
       revealText(body, item.content);
+    } else if (item.role === 'assistant') {
+      // 模型回复按 Markdown 排版（粗体、表格、列表都认）。原文当纯文本转义后再排版，
+      // 模型回复里的 HTML 一律当文字显示，不会被执行。
+      body.innerHTML = window.mdToHtml ? window.mdToHtml(item.content) : '';
+      if (!window.mdToHtml) body.textContent = item.content;
     } else {
       body.textContent = item.content;
     }
     // 上游明说没写完时，如实告诉用户"这段没写完"，不装作完整。
     if (item.truncated) bubble.append(el('div', 'smalltext', '（这段回复没有生成完）'));
     bubble.append(body);
-    box.append(bubble);
+    column.append(bubble);
   });
-  if (state.busy) box.append(el('div', 'working', '正在生成…'));
+  if (state.busy) column.append(el('div', 'working', '正在生成…'));
   if (connected && atBottom) box.scrollTop = box.scrollHeight;
 }
 // 按节奏把文字铺出来（OpenCode 的做法：服务端推整段快照，客户端自己揭示）。
+// 铺完的那一段换成 Markdown 排版：写的过程是纯文字，写完才是排好版的正文。
 function revealText(node, text) {
   const box = state.messagesBox;
   // 揭示期间内容会一直变长：原来贴着底部的，继续贴着，别让最新一段沉下去。
@@ -246,7 +259,11 @@ function revealText(node, text) {
   let shown = 0;
   const tick = () => {
     shown = Math.min(text.length, shown + step);
-    node.textContent = text.slice(0, shown);
+    if (shown >= text.length && window.mdToHtml) {
+      node.innerHTML = window.mdToHtml(text);
+    } else {
+      node.textContent = text.slice(0, shown);
+    }
     if (stick && box && box.isConnected) box.scrollTop = box.scrollHeight;
     if (shown < text.length) setTimeout(tick, 16);
   };
@@ -331,6 +348,7 @@ async function decideApproval(approval, decision) {
     await loadApprovals(approval.thread_id);
     state.detail = await api.call('messages', {conversationId: approval.thread_id});
     state.busy = isBusy(state.detail?.status);
+    markTabBusy();
     paintMessages();
     subscribeConversation(approval.thread_id);
   });
@@ -357,6 +375,7 @@ async function sendAsUser(content) {
     state.draftText = '';
     state.detail = await api.call('messages', {conversationId});
     state.busy = true;
+    markTabBusy();
     paintMessages();
     subscribeConversation(conversationId);
   });
@@ -381,7 +400,7 @@ function startPolling(conversationId) {
       const result = await api.call('messages', {conversationId});
       if (subscribedConversation !== conversationId) return;
       const changed = JSON.stringify(result) !== JSON.stringify(state.detail);
-      if (changed) { state.detail = result; state.busy = isBusy(result.status); paintMessages(); loadApprovals(conversationId); }
+      if (changed) { state.detail = result; state.busy = isBusy(result.status); markTabBusy(); paintMessages(); loadApprovals(conversationId); }
       if (!state.busy) { clearInterval(pollTimer); pollTimer = null; }
     } catch { /* 身份失效等由 work() 处理 */ }
   }, 1500);
@@ -394,6 +413,7 @@ function handleStreamEvent(payload) {
     if (!state.conversation || data.conversation_id !== state.conversation.conversation_id) return;
     state.detail = data;
     state.busy = isBusy(data.status);
+    markTabBusy();
     paintMessages();
     // 状态变成"等你批"时，待批入口要跟着出现。
     loadApprovals(data.conversation_id);
@@ -473,6 +493,82 @@ async function reloadConversations() {
   // 当前会话的标题也会变（自动命名或改名），跟着列表一起更新。
   const current = result.items.find(item => item.conversation_id === state.conversation?.conversation_id);
   if (current) state.conversation = current;
+  // 标签页上的名字也跟着更新（系统自动取名、改名都走这里）。
+  for (const item of result.items) {
+    const tab = state.openTabs.find(entry => entry.conversation_id === item.conversation_id);
+    if (tab && item.title) tab.title = item.title;
+  }
+}
+// --------------------------------------------------------------------------
+// 顶部标签页：同时开着几条会话就并排摆着，跑着的那条标一个不打扰人的小图标。
+// 标签页下面一条面包屑，写清"这是哪个项目里的哪条会话"。
+// --------------------------------------------------------------------------
+function ensureTab(conversation) {
+  if (!conversation || !conversation.conversation_id) return;
+  const id = conversation.conversation_id;
+  const found = state.openTabs.find(tab => tab.conversation_id === id);
+  if (found) { found.title = conversation.title || found.title; return; }
+  state.openTabs.push({conversation_id: id, title: conversation.title || '新会话'});
+}
+function closeTab(conversationId) {
+  state.openTabs = state.openTabs.filter(tab => tab.conversation_id !== conversationId);
+  delete state.tabBusy[conversationId];
+}
+// 当前会话跑起来／停下来时，标签页上那个小图标跟着变（不整页重画，免得把位置弄丢）。
+function markTabBusy() {
+  const id = state.conversation?.conversation_id;
+  if (!id) return;
+  state.tabBusy[id] = Boolean(state.busy);
+  for (const node of document.querySelectorAll('.tab')) {
+    if (node.dataset.conversationId !== id) continue;
+    const spinner = node.querySelector('.tabspin');
+    if (state.busy && !spinner) node.insertBefore(el('span', 'tabspin'), node.querySelector('.tabclose'));
+    if (!state.busy && spinner) spinner.remove();
+  }
+}
+// 打开一条会话（从左栏点、从任务跳回来、新建的都走这一条路）。
+async function openConversation(conversation) {
+  if (!conversation || !conversation.conversation_id) return;
+  state.conversation = conversation;
+  state.draftText = '';
+  state.detail = await api.call('messages', {conversationId: conversation.conversation_id});
+  await loadApprovals(conversation.conversation_id);
+  state.busy = isBusy(state.detail?.status);
+  state.tabBusy[conversation.conversation_id] = state.busy;
+  ensureTab(conversation);
+  resetChatScroll();
+  paintMessages();
+  subscribeConversation(conversation.conversation_id);
+}
+function tabStrip() {
+  const strip = el('div', 'tabstrip');
+  for (const tab of state.openTabs) {
+    const active = state.conversation?.conversation_id === tab.conversation_id;
+    const node = el('div', `tab ${active ? 'active' : ''}`);
+    node.dataset.conversationId = tab.conversation_id;
+    const label = el('button', 'tablabel', tab.title || '新会话');
+    label.onclick = () => work(async () => {
+      const found = state.conversations.find(item => item.conversation_id === tab.conversation_id);
+      await openConversation(found || {conversation_id: tab.conversation_id, title: tab.title});
+    });
+    node.append(label);
+    // 正在跑：标签页名右侧一个转圈的小环，安静但看得出来。
+    if (state.tabBusy[tab.conversation_id]) node.append(el('span', 'tabspin'));
+    const close = el('button', 'tabclose', '×');
+    close.title = '关掉这一条';
+    close.onclick = () => { closeTab(tab.conversation_id); render(); };
+    node.append(close);
+    strip.append(node);
+  }
+  return strip;
+}
+// 面包屑：项目名 / 会话名。
+function breadcrumb() {
+  const node = el('div', 'crumb');
+  node.append(el('span', 'crumbpart', state.project?.name || '未选择项目'));
+  node.append(el('span', 'crumbsep', '›'));
+  node.append(el('span', 'crumbpart strong', state.conversation?.title || '会话'));
+  return node;
 }
 function more(page, cursor, projectId) {
   if (!cursor) return;
@@ -489,6 +585,8 @@ function more(page, cursor, projectId) {
 function setProject(project) {
   state.epoch++; state.project = project; state.conversation = null; state.conversations = []; state.detail = null;
   state.chatTask = null;
+  // 换项目＝换一批会话：标签页清空重来。
+  state.openTabs = []; state.tabBusy = {};
   resetChatScroll();
   state.conversationsCursor = null; state.nextCursor = null;
   state.draft = null; state.uploadFile = null; state.newConversation = false; state.renaming = null;
@@ -560,8 +658,12 @@ function chatPage(content) {
     add(main, banner);
   }
   // 消息区自己滚动；输入区固定在会话窗口底部（契约 v12 第 12.1 节、v14 第 14.2 节）。
+  // 滚动容器铺满整个宽度（滚动条落在窗口最右侧），正文列居中限宽，读起来不费劲。
   const messages = el('div', 'messages');
+  const column = el('div', 'msgcolumn');
   state.messagesBox = messages;
+  state.messagesColumn = column;
+  messages.append(column);
   add(main, messages);
   paintMessages();
   if (state.conversation) {
@@ -578,7 +680,7 @@ function chatPage(content) {
       state.draftText = ''; draft.value = '';
       state.detail = await api.call('messages', {conversationId: state.conversation.conversation_id});
       await loadApprovals(state.conversation.conversation_id);
-      state.busy = true; paintMessages();
+      state.busy = true; markTabBusy(); paintMessages();
       // 第一条问题发出后系统会按它给会话取名，列表要跟着刷新一次。
       await reloadConversations();
       subscribeConversation(state.conversation.conversation_id);
@@ -599,7 +701,7 @@ function chatPage(content) {
     if (state.busy) {
       add(row, button('停止', () => work(async () => {
         await api.call('stopRun', {runId: state.conversation.conversation_id});
-        state.busy = false; paintMessages();
+        state.busy = false; markTabBusy(); paintMessages();
       }), 'warn'));
     } else {
       add(row, button('发送', send, 'primary'));
@@ -637,6 +739,9 @@ function chatPage(content) {
             if (!title) throw new Error('会话名称不能为空');
             const updated = await api.call('renameConversation', {conversationId: state.conversation.conversation_id}, {title});
             state.conversation = updated;
+            // 标签页上的名字跟着改。
+            const tab = state.openTabs.find(item => item.conversation_id === updated.conversation_id);
+            if (tab) tab.title = updated.title || tab.title;
             state.renaming = null;
             await reloadConversations();
           }), 'primary'),
@@ -656,7 +761,8 @@ function chatPage(content) {
   } else {
     main.append(empty('选择会话或新建一条会话。'));
   }
-  add(content, main);
+  // 顶部一排会话标签页，标签页下面一条面包屑（项目 / 会话）。
+  add(content, tabStrip(), breadcrumb(), main);
 }
 // 设置页的两个配置位（参考 OpenCode 的做法：来源与模型分开配）。
 // 表单值一律存在 state 里：重绘（测完连通性、保存、切页回来）都不会把填过的东西抹掉。
@@ -957,9 +1063,8 @@ function taskDetail(content) {
       const conversations = await api.call('conversations', {projectId: state.project.project_id});
       const found = (conversations.items || []).find(item => item.conversation_id === detail.task.origin_conversation_id);
       if (!found) { state.error = '找不到当时的会话了。'; render(); return; }
-      state.conversation = found; state.page = 'chat';
-      state.detail = await api.call('messages', {conversationId: found.conversation_id});
-      paintMessages();
+      state.page = 'chat';
+      await openConversation(found);
     })));
   }
   // 客户钉在任务上的模型：规划与执行都用它（没钉＝按服务端既定策略取）。
@@ -1309,41 +1414,48 @@ function render() {
     el('div', 'identity', state.identity ? `${state.identity.principal} · ${state.identity.tenant}` : '未连接'));
   const shell = el('div', `shell ${state.sideCollapsed ? 'sidecollapsed' : ''}`); const side = el('nav', 'side');
   const content = el('main', `content ${state.page === 'chat' ? 'chatpage' : ''}`);
-  const menu = [['projects', '项目'], ['chat', '对话'], ['tasks', '我的任务'], ['files', '项目文件'], ['decisions', '待我决定'], ['materials', '资料'], ['knowledge', '知识'], ['settings', '设置'], ['identity', '身份']];
+  const menu = [['projects', '项目'], ['chat', '对话'], ['tasks', '我的任务'], ['decisions', '待我决定']];
+  // 一般不用的入口（项目文件、资料、知识）收在一个可展开的分组里，默认收起——
+  // 跟 OpenCode 把 File / Edit / View 那几块藏起来是同一个道理：不是不要，是不占地方。
+  const moreMenu = [['files', '项目文件'], ['materials', '资料'], ['knowledge', '知识']];
   for (const [page, label] of menu) { const link = el('button', state.page === page ? 'active' : '', label); link.onclick = () => {
     if (!state.identity) return switchPage('identity');
     if (['chat', 'files'].includes(page) && !state.project) return switchPage('projects');
     switchPage(page);
   }; side.append(link); }
+  const moreButton = el('button', `side morebtn ${state.moreOpen ? 'open' : ''}`, '更多');
+  moreButton.onclick = () => { state.moreOpen = !state.moreOpen; writeLocal('workbench.moreOpen', state.moreOpen ? '1' : '0'); render(); };
+  side.append(moreButton);
+  const moreBox = el('div', 'morebox' + (state.moreOpen ? '' : ' hidden'));
+  for (const [page, label] of moreMenu) { const link = el('button', state.page === page ? 'active' : '', label); link.onclick = () => {
+    if (!state.identity) return switchPage('identity');
+    if (['chat', 'files'].includes(page) && !state.project) return switchPage('projects');
+    switchPage(page);
+  }; moreBox.append(link); }
+  side.append(moreBox);
   // 本项目的会话列表也放在左栏（OpenCode 的做法：侧栏列会话），不再单占一列。
   if (state.project && state.page === 'chat') {
     side.append(el('div', 'sidesection', '本项目会话'));
     if (canRun()) side.append(button('新建会话', () => work(async () => {
       const created = await api.call('createConversation', {projectId: state.project.project_id},
         {client_request_id: crypto.randomUUID()});
-      state.conversation = created;
-      state.detail = await api.call('messages', {conversationId: created.conversation_id});
-      await loadApprovals(created.conversation_id);
       await reloadConversations();
-      resetChatScroll();
-      subscribeConversation(created.conversation_id);
+      await openConversation(created);
     }), 'sideNew'));
     for (const item of state.conversations) {
       const choice = el('button', `listbtn ${state.conversation?.conversation_id === item.conversation_id ? 'on' : ''}`,
         item.title || '新会话');
       choice.onclick = () => work(async () => {
-        state.conversation = item;
-        state.draftText = '';
-        state.detail = await api.call('messages', {conversationId: item.conversation_id});
-        await loadApprovals(item.conversation_id);
-        state.busy = isBusy(state.detail?.status);
-        resetChatScroll();
-        paintMessages();
-        subscribeConversation(item.conversation_id);
+        await openConversation(item);
       });
       side.append(choice);
     }
     if (state.conversationsCursor) side.append(button('加载更多会话', () => more('conversations', state.conversationsCursor, state.project.project_id)));
+  }
+  for (const [page, label] of [['settings', '设置'], ['identity', '身份']]) {
+    const link = el('button', `sidebottom ${state.page === page ? 'active' : ''}`, label);
+    link.onclick = () => { if (!state.identity && page !== 'identity') return switchPage('identity'); switchPage(page); };
+    side.append(link);
   }
   side.append(el('div', 'sidefoot', '个人 / OPC 工作台 · 后端保管任务状态与授权事实'));
   if (state.error) content.append(notice(state.error, true));

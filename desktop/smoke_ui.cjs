@@ -206,6 +206,19 @@ async function run(win) {
   assert.match(await win.webContents.executeJavaScript("document.body.textContent"), /无目录项目/);
   await capture(win, '03-project-home', shots);
 
+  // -- 左栏里一般不用的入口收在"更多"里，默认收起 --------------------------------
+  // 这是照 OpenCode 的做法来的：不是不要那些功能，只是不让它们占着左栏。
+  assert.equal(await win.webContents.executeJavaScript(
+    "document.querySelector('.morebtn')?.textContent === '更多'"), true, 'more group button');
+  assert.equal(await win.webContents.executeJavaScript(
+    "document.querySelector('.morebox')?.classList.contains('hidden')"), true, 'more group collapsed by default');
+  await click(win, '更多');
+  await waitFor(win, "!document.querySelector('.morebox').classList.contains('hidden')", 'more expanded');
+  assert.match(await win.webContents.executeJavaScript(
+    "document.querySelector('.morebox')?.textContent || ''"), /项目文件/, 'more group holds rare entries');
+  console.log('STEP more group');
+  await assertNoError(win, 'more group');
+
   // -- 没绑目录的项目：文件能力在界面上写明关闭（服务端也会拒）--------------------
   await nav(win, '项目文件');
   await waitFor(win, "document.querySelector('h1')?.textContent === '项目文件'"
@@ -213,6 +226,9 @@ async function run(win) {
   console.log('STEP files closed');
   await assertNoError(win, 'files closed');
   await capture(win, '04-files-closed', shots);
+  // "更多"收起回去：藏与不藏都听人的。
+  await click(win, '更多');
+  await waitFor(win, "document.querySelector('.morebox').classList.contains('hidden')", 'more collapsed');
 
   // -- 对话：同一项目的两条会话各自独立 -----------------------------------------
   await nav(win, '对话');
@@ -275,6 +291,41 @@ async function run(win) {
   console.log('STEP first conversation selected');
   await assertNoError(win, 'first conversation selected');
   await capture(win, '06-second-conversation', shots);
+
+  // -- 顶部会话标签页：同时开着两条会话，就有两枚标签页；点标签页能切回去 ----------
+  await waitFor(win, "document.querySelectorAll('.tab').length === 2", 'session tabs');
+  console.log('STEP session tabs');
+  await assertNoError(win, 'session tabs');
+  // 面包屑：写清"这是哪个项目里的哪条会话"。
+  const crumb = await win.webContents.executeJavaScript("document.querySelector('.crumb')?.textContent || ''");
+  assert.match(crumb, /界面验收项目/, 'breadcrumb shows project');
+  assert.match(crumb, /界面验收会话/, 'breadcrumb shows conversation');
+  // 点第二枚标签页：会话跟着换过去。
+  await win.webContents.executeJavaScript(`(() => {
+    document.querySelectorAll('.tab .tablabel')[1].click();
+  })()`);
+  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收会话二'", 'tab switched');
+  console.log('STEP tab switched');
+  await assertNoError(win, 'tab switched');
+  // 再点回第一枚：还是切得回去。
+  await win.webContents.executeJavaScript(`(() => {
+    document.querySelectorAll('.tab .tablabel')[0].click();
+  })()`);
+  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收会话'", 'tab switched back');
+  console.log('STEP tab switched back');
+  await assertNoError(win, 'tab switched back');
+  // 关掉一枚标签页：剩下一枚，界面还在。
+  await win.webContents.executeJavaScript(`(() => {
+    document.querySelectorAll('.tab .tabclose')[1].click();
+  })()`);
+  await waitFor(win, "document.querySelectorAll('.tab').length === 1", 'tab closed');
+  console.log('STEP tab closed');
+  await assertNoError(win, 'tab closed');
+  // 标签页的运行指示与滚动条样式：这两条是样式契约（v22 第 22 节），
+  // 样式表里必须真的写着，不是"打算做"。
+  const styleSheet = await fs.readFile(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
+  assert.match(styleSheet, /::\-webkit-scrollbar-thumb\{[^}]*background:rgba\(/, 'scrollbar thumb is translucent');
+  assert.match(styleSheet, /\.tabspin\{[^}]*animation:tabspin/, 'running indicator animates');
 
   await click(win, '核对任务草案');
   await waitFor(win, "document.querySelector('h1')?.textContent === '任务草案确认'", 'task draft');
@@ -678,6 +729,14 @@ async function run(win) {
   console.log('STEP approval card');
   await assertNoError(win, 'approval card');
   await capture(win, '49-approval-card', shots, '这一步等你批');
+  // 模型回复按 Markdown 排版：粗体与表格要看得见，不能把 `**` 和 `|` 原样摆出来。
+  await waitFor(win, "document.querySelector('.msg.agent .body strong')"
+    + " && document.querySelector('.msg.agent .body table.mdtable')", 'markdown rendered');
+  const agentText = await win.webContents.executeJavaScript(
+    "document.querySelector('.msg.agent .body')?.textContent || ''");
+  assert.doesNotMatch(agentText, /\*\*|\| ---/, 'markdown marks are not shown raw');
+  console.log('STEP markdown rendered');
+  await assertNoError(win, 'markdown rendered');
   // 批一次：结论给回去，后台从断点接着跑，卡片随之消失。
   await win.webContents.executeJavaScript(`(() => {
     const card = document.querySelector('.approvalcard');

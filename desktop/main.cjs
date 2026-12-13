@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const fs = require('node:fs/promises');
@@ -459,6 +459,9 @@ async function ensureBackend() {
 // --------------------------------------------------------------------------
 
 function createWindow() {
+  // 菜单栏：默认的 File / Edit / View / Window 一般用不上，一律不挂出来
+  // （OpenCode 在 Windows 上就是按平台把这些菜单藏掉的）。复制粘贴等快捷键照常可用。
+  Menu.setApplicationMenu(null);
   const win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 1024, minHeight: 680,
     webPreferences: {

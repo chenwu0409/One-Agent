@@ -193,9 +193,15 @@ def seed_pending_approval_conversation(identity, project) -> str:
         project_id=project.id, owner=identity.principal, title="待批会话",
         client_request_id="seed-conv-approval", tenant_id="smoke")
     conversation_id = conversation["conversation_id"]
+    # 中间那条**带 Markdown 记号**（粗体、表格）：界面要把它排成看得懂的正文，
+    # 而不是把 `**` 和 `|` 原样摆出来。
     messages = [
         HumanMessage(content="帮我查一下广州今天的天气。"),
-        AIMessage(content="我先自己查一下实时天气。\n【待批】"),
+        AIMessage(content=(
+            "我先自己查了一下实时天气。\n\n"
+            "**重点**：下午有雷阵雨，出门记得带伞。\n\n"
+            "| 时段 | 天气 |\n| --- | --- |\n| 上午 | 阴 |\n| 下午 | 雷阵雨 |")),
+        AIMessage(content="要点列在上面了，等你拍板要不要继续取数。【待批】"),
     ]
     checkpoint = empty_checkpoint()
     checkpoint["channel_values"] = {

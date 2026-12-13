@@ -1170,4 +1170,75 @@ Agent Harness 只是需要规范 LLM 的流程，让他不跑偏。可以参考 
 - 真实客户数据联调与人类第三方独立审核**至今未发生**。
 - 上游模型 429 曾被报成"本租户额度已到上限"：实测本租户额度与用量都正常，**不是额度问题**，口径待定。
 
+## 界面照 OpenCode 工作台模仿一套（2026-12-13）
+
+> 同一条分支 `feature/workbench-ui-layout`（工作区 `F:\projects\oneagent-ui`）。
+> 本轮**只动界面与验收脚本**，服务端一行没改。
+
+### 目标与依据
+
+**目标（所有者 2026-12-13 原话，界面那四条）**：
+
+1. 「会话的滚动条在最右侧，且做成半透明的样式，不更多地打扰用户。」
+2. 「LLM的回复，是做了样式化的，比如重点信息会粗体，有些内容还会绘制成表格。
+   我不清楚这个是怎么做的，是LLM 回复的MD格式就自带，还是OpenCode自己做了格式化。」
+3. 「多个会话同时打开，OpenCode会放在最上面的Tab页，运行中的状态会在会话名称右侧（Tab页）上
+   用一个不打扰用户的动态图标显示，表示会话在运行中。Tab下方用面包屑显示当前会话的项目名 / 会话名。」
+4. 「OpenCode把一般不用的File / Edit / View / Window 隐藏了。」＋
+   「OpenCode工作台界面好多小细节，是值得我们学习的……至少我们先模仿一套过来。」
+
+**依据**：[工作台与多身份（后台口径）v22](../../contracts/workbench-multi-identity.md) 第二十二节。
+
+### 现状证据（开工前核过 OpenCode 源码）
+
+- **Markdown 是客户端排的**：OpenCode 在 `packages/session-ui` 用 `marked` 解析、
+  `DOMPurify` 消毒，都在**客户端**；服务端不预渲染 HTML。表格另外包一层可横向滚动的容器。
+  所以所有者问的那个问题的答案是：**模型回的就是带记号的 Markdown，排版是客户端做的**。
+- **标签页与运行指示**：OpenCode 的标签页在 `packages/app/src/shell/titlebar/tab-strip.tsx`，
+  "正在跑"这个状态来自 `store.session.active[sessionID] === "running"`，
+  指示是一个 7px 的活动环。
+- **面包屑**：在 `packages/app/src/session/session-identity-header.tsx`，写项目名与会话标题。
+- **隐藏入口**：靠面板注册表的 `hidden` 标志与按平台的菜单过滤；滚动条是
+  `::-webkit-scrollbar` 那一套（8px 透明轨道、4px 圆角滑块，悬停才显色）。
+
+### 口径（已写进契约 v22 第二十二节）
+
+- 滚动条**最右侧**（滚动容器铺满宽度、正文另用居中限宽 744px 的一列）＋**半透明**；
+  **不给元素设 `scrollbar-width`／`scrollbar-color`**——Chromium 一旦设了，
+  `::-webkit-scrollbar` 那几条就整体失效（这是抄 OpenCode 时它自己写在仓库里的提醒）。
+- 模型回复按 Markdown 排版（标题／粗体／斜体／删除线／行内代码／代码块／列表／引用／分隔线／表格）；
+  **先转义再拼 HTML**，模型回复里的 HTML 一律当文字显示；链接只认 http/https/mailto。
+- 会话标签页：开着几条就摆几枚；跑着的那条名字右侧给一个小转圈；可以关；名字跟着取名与改名走。
+- 面包屑：项目名 › 会话名。
+- 一般不用的入口：左栏收进"更多"（默认收起、状态记在本机）；桌面不挂默认菜单栏。
+
+### 改了什么
+
+| 文件 | 改动 |
+| --- | --- |
+| `desktop/renderer/markdown.js`（新增） | 自己写的 Markdown 渲染器：先转义再拼 HTML；`window.mdToHtml` |
+| `desktop/renderer/app.js` | 会话标签页与运行指示、面包屑、左栏"更多"分组、模型回复走 Markdown 排版（流式揭示结束后换成排好版的正文） |
+| `desktop/renderer/style.css` | 半透明滚动条、标签页与 `.tabspin`、面包屑、Markdown 排版样式、消息区铺满宽度＋正文居中限宽 |
+| `desktop/renderer/index.html` | 引入 `markdown.js` |
+| `desktop/main.cjs` | `Menu.setApplicationMenu(null)`：不挂默认 File/Edit/View/Window 菜单栏 |
+| `desktop/smoke_backend.py` | 待批会话的种子消息加一条**带 Markdown 记号**的回复（供排版取证据） |
+| `desktop/smoke_ui.cjs` | 新增五处断言（更多分组、标签页、面包屑、Markdown 排版、样式表内容） |
+
+### 验收读数（2026-12-13）
+
+- 窗口级验收（`desktop/smoke_ui.cjs`，真起 Electron、不发模型请求）：
+  **50 屏、49 张不同，全过**。新增断言：更多分组默认收起且展开后确有那些入口、
+  标签页能来回切且关得掉、面包屑里看得见项目名与会话名、
+  模型回复里看得见粗体与表格而看不见记号原样摆出、样式表里确实写着那两条样式。
+- 全仓 `pytest tests -q`：**2186 passed**（服务端未改，条数与上一轮相同）。
+- `node --check` 通过；`scripts/check_development_docs.py`：**PASS**。
+
+### 未做与待定
+
+- **未部署**；改完必须**重启后台**再测（旧进程不含本轮改动）。
+- 所有者尚未亲自复测这轮界面改动。
+- 真实客户数据联调与人类第三方独立审核**至今未发生**。
+- 没照抄 OpenCode 的地方（如实记）：它用 `marked`＋DOMPurify 与 APNG 指示图，
+  我们用自写渲染器与 CSS 小转圈——理由是页面安全策略与数量规模，不是能力差距。
+
 
