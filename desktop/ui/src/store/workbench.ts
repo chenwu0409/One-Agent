@@ -1,0 +1,1024 @@
+import { create } from 'zustand'
+import { bridge, type IdentityProfile, type UploadFile } from '@/lib/bridge'
+
+export type Page =
+  | 'identity'
+  | 'projects'
+  | 'project-setup'
+  | 'project-home'
+  | 'chat'
+  | 'task-draft'
+  | 'tasks'
+  | 'task-detail'
+  | 'delivery'
+  | 'delivery-review'
+  | 'materials'
+  | 'decisions'
+  | 'decision-detail'
+  | 'decision-confirm'
+  | 'task-revise'
+  | 'knowledge'
+  | 'settings'
+  | 'knowledge-detail'
+  | 'upload'
+  | 'material-detail'
+  | 'revoke-confirm'
+  | 'files'
+  | 'file-preview'
+  | 'file-edit'
+  | 'write-review'
+  | 'write-receipt'
+
+export interface Conversation {
+  conversation_id: string
+  title?: string
+  [key: string]: unknown
+}
+
+export interface Project {
+  project_id: string
+  name: string
+  folder_bound?: boolean
+  folder_name?: string
+  conversation_count?: number
+  [key: string]: unknown
+}
+
+export interface TabEntry {
+  conversation_id: string
+  title: string
+}
+
+export interface ModelOption {
+  key: string
+  label: string
+  provider: string
+}
+
+export interface ProviderInfo {
+  key: string
+  label?: string
+  credential?: { has_key?: boolean; masked_key?: string; base_url?: string }
+  default_base_url?: string
+  local?: boolean
+  models?: { key: string; name?: string; model?: string }[]
+  [key: string]: unknown
+}
+
+export interface Catalog {
+  providers?: ProviderInfo[]
+  default_model?: string
+  [key: string]: unknown
+}
+
+export interface QuestionOption {
+  key: string
+  label: string
+  answer: string
+  remember?: boolean
+  needsText?: boolean
+}
+
+export interface Question {
+  type: string
+  question: string
+  options: QuestionOption[]
+}
+
+// 需要用户拍板时：发问题、给选项，不要求用户自己打文字（契约 v14 第 14.3 节）
+export const QUESTION_OPTIONS: Record<string, QuestionOption[]> = {
+  authorization: [
+    { key: 'allow_once', label: '允许一次', answer: '授权：允许一次。' },
+    { key: 'deny', label: '拒绝', answer: '授权：拒绝。' },
+    {
+      key: 'allow_always',
+      label: '允许并记住',
+      answer: '授权：允许，并记住：以后同类问题按这个来。',
+      remember: true,
+    },
+  ],
+  material: [
+    { key: 'provide', label: '我来提供', answer: '我来提供需要的材料。' },
+    { key: 'hold', label: '先搁置', answer: '先搁置这件事。' },
+  ],
+  approval: [
+    { key: 'agree', label: '同意', answer: '同意，按你说的做。' },
+    { key: 'deny', label: '拒绝', answer: '拒绝，请不要这样做。' },
+    { key: 'explain', label: '我来说明', answer: '', needsText: true },
+  ],
+}
+
+export function questionOf(content: string): Question | null {
+  const text = String(content || '')
+  const mark = text.match(/【(待批|待确认)】\s*$/)
+  if (!mark) return null
+  const body = text.replace(/【(待批|待确认)】\s*$/, '').trim()
+  const lines = body.split('\n').map((line) => line.trim()).filter(Boolean)
+  const type = /授权|联网|网络|工具|权限|外部接口|访问/.test(body)
+    ? 'authorization'
+    : /补充|提供|材料|上传/.test(body)
+      ? 'material'
+      : 'approval'
+  return {
+    type,
+    question: lines.length ? lines[lines.length - 1] : body,
+    options: QUESTION_OPTIONS[type] || QUESTION_OPTIONS.approval,
+  }
+}
+
+// 会话状态：这些状态说明后台还在干活，界面就该显示"正在生成"。
+const BUSY_STATUSES = ['running', 'starting', 'planning', 'executing', 'pending']
+export function isBusy(status: unknown) {
+  return BUSY_STATUSES.includes(String(status || '').toLowerCase())
+}
+
+// 界面偏好（菜单收起、选了哪个模型）只存在本机界面里，不随会话、不进后台。
+function readLocal(key: string) {
+  try {
+    return localStorage.getItem(key) || ''
+  } catch {
+    return ''
+  }
+}
+function writeLocal(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* 记不住就算了 */
+  }
+}
+function readHabits(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem('workbench.habits') || '{}') || {}
+  } catch {
+    return {}
+  }
+}
+
+// 模型目录展平成可选项：键、显示名、所属服务来源。
+// 纯函数：React 里要用它算派生值，不能直接挂在 store 上（每次都返回新数组会让订阅抖动）。
+export function modelOptionsOf(catalog: Catalog | null): ModelOption[] {
+  const options: ModelOption[] = []
+  for (const provider of catalog?.providers || []) {
+    for (const item of provider.models || []) {
+      options.push({
+        key: item.key,
+        label: `${item.name || item.model || item.key} · ${provider.label || provider.key}`,
+        provider: provider.key,
+      })
+    }
+  }
+  return options
+}
+
+export interface SettingsState {
+  providerKey: string
+  modelProviderKey: string
+  modelName: string
+  drafts: Record<string, { baseUrl: string; apiKey: string; persist: boolean }>
+  providerTest: any
+  modelTest: any
+}
+
+export interface WorkbenchState {
+  identity: IdentityProfile | null
+  page: Page
+  projects: Project[]
+  projectsCursor: string | null
+  project: Project | null
+  conversations: Conversation[]
+  conversationsCursor: string | null
+  conversation: Conversation | null
+  detail: any
+  nextCursor: string | null
+  draft: any
+  uploadFile: UploadFile | null
+  error: string
+  updateHint: string
+  epoch: number
+  newConversation: boolean
+  renaming: string | null
+  settings: SettingsState
+  sideCollapsed: boolean
+  catalog: Catalog | null
+  modelKey: string
+  draftText: string
+  busy: boolean
+  approvals: any[]
+  openTabs: TabEntry[]
+  tabBusy: Record<string, boolean>
+  moreOpen: boolean
+  habits: Record<string, string>
+  chatTask: any
+}
+
+export interface WorkbenchActions {
+  work(job: () => Promise<void>): Promise<void>
+  bootstrap(): Promise<void>
+  clearIdentity(): void
+  switchPage(page: Page): Promise<void>
+  refresh(): Promise<void>
+  reloadConversations(): Promise<void>
+  loadModels(): Promise<void>
+  modelOptions(): ModelOption[]
+  setModelKey(key: string): void
+  toggleSide(): void
+  toggleMore(): void
+  setProject(project: Project): Promise<void>
+  openConversation(conversation: Conversation): Promise<void>
+  closeTab(conversationId: string): void
+  ensureTab(conversation: Conversation): void
+  more(page: string, cursor: string, projectId?: string): Promise<void>
+  sendAsUser(content: string): Promise<void>
+  answerQuestion(question: Question, option: QuestionOption): Promise<void>
+  decideApproval(approval: any, decision: string): Promise<void>
+  loadApprovals(conversationId: string): Promise<void>
+  writeHabits(habits: Record<string, string>): void
+  setDraftText(text: string): void
+  loadTaskDetail(taskId: string): Promise<any>
+  // 各页面的具体动作
+  createProject(input: { name: string; note: string; root: string | null }): Promise<void>
+  createConversation(): Promise<void>
+  renameConversation(title: string): Promise<void>
+  startTaskDraft(): Promise<void>
+  createTask(input: any): Promise<void>
+  requestStart(taskId: string, kind: string, modelKey: string, decisionId?: string): Promise<void>
+  releaseStart(requestId: string, basis: string): Promise<void>
+  approveWrite(taskId: string): Promise<void>
+  stopRun(runId: string): Promise<void>
+  reviseTask(taskId: string, progress: any, spec: any): Promise<void>
+  recordDecision(input: { taskId: string; runId: string; question: string; conclusion: string; basis: string }): Promise<void>
+  acceptDelivery(input: { deliveryId: string; expectedTaskVersion: unknown; acceptWithLimits: boolean; note: string }): Promise<void>
+  openDeliveryReview(deliveryId: string): Promise<void>
+  publishKnowledge(candidateId: string, basis: string, reason: string): Promise<void>
+  revokeKnowledge(candidateId: string, basis: string, reason: string): Promise<void>
+  createUpload(file: UploadFile, consent: { consented_by: string; basis: string; scope: string }): Promise<void>
+  revokeUpload(uploadId: string, reason: string): Promise<void>
+  downloadOriginal(uploadId: string, filename: string): Promise<void>
+  openMaterialDetail(uploadId: string): Promise<void>
+  chooseUploadFile(): Promise<void>
+  chooseFolderPath(): Promise<string>
+  proposeWrite(projectId: string, relativePath: string, expectedDigest: string, content: string): Promise<void>
+  applyProposal(proposalId: string): Promise<void>
+  testProvider(input: { provider: string; base_url: string | null; api_key: string | null }): Promise<void>
+  saveCredential(input: { provider: string; base_url: string | null; api_key: string | null }): Promise<void>
+  clearCredential(provider: string): Promise<void>
+  testModel(input: { provider: string; model: string }): Promise<void>
+  registerModel(input: { provider: string; model: string }): Promise<void>
+}
+
+const initialSettings: SettingsState = {
+  providerKey: '',
+  modelProviderKey: '',
+  modelName: '',
+  drafts: {},
+  providerTest: null,
+  modelTest: null,
+}
+
+export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get) => ({
+  identity: null,
+  page: 'identity',
+  projects: [],
+  projectsCursor: null,
+  project: null,
+  conversations: [],
+  conversationsCursor: null,
+  conversation: null,
+  detail: null,
+  nextCursor: null,
+  draft: null,
+  uploadFile: null,
+  error: '',
+  updateHint: '',
+  epoch: 0,
+  newConversation: false,
+  renaming: null,
+  settings: initialSettings,
+  sideCollapsed: readLocal('workbench.sideCollapsed') === '1',
+  catalog: null,
+  modelKey: readLocal('workbench.modelKey') || '',
+  draftText: '',
+  busy: false,
+  approvals: [],
+  openTabs: [],
+  tabBusy: {},
+  moreOpen: readLocal('workbench.moreOpen') === '1',
+  habits: readHabits(),
+  chatTask: null,
+
+  // ---------------------------------------------------------------- 基础动作
+  async work(job) {
+    const stamp = get().epoch
+    set({ error: '' })
+    try {
+      await job()
+    } catch (error) {
+      const message = (error as Error)?.message || String(error)
+      if (/AUTH_EXPIRED/.test(message)) {
+        get().clearIdentity()
+        set({ error: '身份已失效，请重新验证个人令牌。' })
+        return
+      }
+      if (stamp === get().epoch) {
+        set({
+          error: /fetch failed|ECONNREFUSED|network error/i.test(message)
+            ? '无法连接本机 One Agent 服务，请确认后台已启动。'
+            : message.replace(/^Error invoking remote method '[^']+': Error: /, ''),
+        })
+      }
+    }
+  },
+
+  clearIdentity() {
+    set({
+      epoch: get().epoch + 1,
+      identity: null,
+      project: null,
+      conversation: null,
+      conversations: [],
+      detail: null,
+      projects: [],
+      openTabs: [],
+      tabBusy: {},
+      projectsCursor: null,
+      conversationsCursor: null,
+      nextCursor: null,
+      draft: null,
+      uploadFile: null,
+      page: 'identity',
+      newConversation: false,
+      renaming: null,
+      catalog: null,
+      settings: initialSettings,
+    })
+  },
+
+  async switchPage(page) {
+    set({
+      epoch: get().epoch + 1,
+      page,
+      detail: null,
+      nextCursor: null,
+      error: '',
+      newConversation: false,
+      renaming: null,
+    })
+    if (
+      ['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge', 'settings'].includes(page)
+    ) {
+      await get().refresh()
+    }
+  },
+
+  async refresh() {
+    const state = get()
+    await state.work(async () => {
+      const epoch = state.epoch
+      const page = state.page
+      const projectId = state.project?.project_id
+      const conversationId = state.conversation?.conversation_id
+      const call = (name: string, params?: Record<string, unknown>) => bridge().call(name, params)
+      if (page === 'projects') {
+        const result = await call('projects')
+        if (epoch === get().epoch) set({ projects: result.items, projectsCursor: result.next_cursor })
+      }
+      if (page === 'tasks') {
+        const result = await call('tasks', projectId ? { project_id: projectId } : {})
+        if (epoch === get().epoch) set({ detail: result.items, nextCursor: result.next_cursor })
+      }
+      if (page === 'materials') {
+        const result = await call('uploads')
+        if (epoch === get().epoch) set({ detail: result.items, nextCursor: result.next_cursor })
+      }
+      if (page === 'decisions') {
+        const result = await call('decisions', projectId ? { project_id: projectId } : {})
+        if (epoch === get().epoch) set({ detail: result.items, nextCursor: result.next_cursor })
+      }
+      if (page === 'knowledge') {
+        const candidates = (await call('knowledgeCandidates')).items
+        const experiences = (await call('knowledgeExperiences')).items
+        if (epoch === get().epoch) set({ detail: { candidates, experiences } })
+      }
+      if (page === 'files' && get().project?.folder_bound) {
+        const items = await call('files', { projectId })
+        if (epoch === get().epoch) set({ detail: items })
+      }
+      if (page === 'chat' || page === 'settings') {
+        await get().loadModels()
+      }
+      if (page === 'chat' && projectId) {
+        const result = await call('conversations', { projectId })
+        if (epoch === get().epoch) {
+          set({ conversations: result.items, conversationsCursor: result.next_cursor })
+        }
+        const taskResult = await call('tasks', { project_id: projectId })
+        if (epoch === get().epoch) {
+          const found = (taskResult.items || []).find(
+            (item: any) => item.origin_conversation_id === conversationId,
+          )
+          set({ chatTask: found || null })
+        }
+        if (conversationId) {
+          const messages = await call('messages', { conversationId })
+          if (epoch === get().epoch) set({ detail: messages, busy: isBusy(messages.status) })
+        }
+      }
+    })
+  },
+
+  async reloadConversations() {
+    const projectId = get().project?.project_id
+    if (!projectId) return
+    const result = await bridge().call('conversations', { projectId })
+    set({ conversations: result.items, conversationsCursor: result.next_cursor })
+    const current = result.items.find((item: Conversation) => item.conversation_id === get().conversation?.conversation_id)
+    if (current) set({ conversation: current })
+    // 标签页上的名字也跟着更新（系统自动取名、改名都走这里）。
+    const titles = new Map<string, string>()
+    for (const item of result.items as Conversation[]) {
+      if (item.title) titles.set(item.conversation_id, item.title)
+    }
+    set({
+      openTabs: get().openTabs.map((tab) => (titles.has(tab.conversation_id) ? { ...tab, title: titles.get(tab.conversation_id)! } : tab)),
+    })
+  },
+
+  async loadModels() {
+    const result = await bridge().call('models')
+    set({ catalog: result })
+    const options = get().modelOptions()
+    if (!options.length) return
+    if (!options.some((option) => option.key === get().modelKey)) {
+      const fallback =
+        options.find((option) => option.key === result.default_model) || options[0]
+      writeLocal('workbench.modelKey', fallback.key)
+      set({ modelKey: fallback.key })
+    }
+  },
+
+  modelOptions() {
+    return modelOptionsOf(get().catalog)
+  },
+
+  setModelKey(key) {
+    writeLocal('workbench.modelKey', key)
+    set({ modelKey: key })
+  },
+
+  toggleSide() {
+    const next = !get().sideCollapsed
+    writeLocal('workbench.sideCollapsed', next ? '1' : '0')
+    set({ sideCollapsed: next })
+  },
+
+  toggleMore() {
+    const next = !get().moreOpen
+    writeLocal('workbench.moreOpen', next ? '1' : '0')
+    set({ moreOpen: next })
+  },
+
+  async setProject(project) {
+    set({
+      epoch: get().epoch + 1,
+      project,
+      conversation: null,
+      conversations: [],
+      detail: null,
+      chatTask: null,
+      openTabs: [],
+      tabBusy: {},
+      conversationsCursor: null,
+      nextCursor: null,
+      draft: null,
+      uploadFile: null,
+      newConversation: false,
+      renaming: null,
+      page: 'project-home',
+    })
+    await get().work(async () => {
+      await get().reloadConversations()
+    })
+  },
+
+  ensureTab(conversation) {
+    if (!conversation || !conversation.conversation_id) return
+    const id = conversation.conversation_id
+    const found = get().openTabs.find((tab) => tab.conversation_id === id)
+    if (found) {
+      set({
+        openTabs: get().openTabs.map((tab) =>
+          tab.conversation_id === id ? { ...tab, title: conversation.title || tab.title } : tab,
+        ),
+      })
+      return
+    }
+    set({ openTabs: [...get().openTabs, { conversation_id: id, title: conversation.title || '新会话' }] })
+  },
+
+  closeTab(conversationId) {
+    const tabBusy = { ...get().tabBusy }
+    delete tabBusy[conversationId]
+    set({
+      openTabs: get().openTabs.filter((tab) => tab.conversation_id !== conversationId),
+      tabBusy,
+    })
+  },
+
+  async openConversation(conversation) {
+    if (!conversation || !conversation.conversation_id) return
+    const id = conversation.conversation_id
+    set({ conversation, draftText: '' })
+    const detail = await bridge().call('messages', { conversationId: id })
+    await get().loadApprovals(id)
+    const busy = isBusy(detail?.status)
+    set({ detail, busy, tabBusy: { ...get().tabBusy, [id]: busy } })
+    get().ensureTab(conversation)
+  },
+
+  async more(page, cursor, projectId) {
+    if (!cursor) return
+    await get().work(async () => {
+      const params: Record<string, unknown> = { after: cursor }
+      if (page === 'conversations') params.projectId = projectId
+      if (['tasks', 'decisions'].includes(page) && projectId) params.project_id = projectId
+      const result = await bridge().call(page, params)
+      if (page === 'projects') {
+        set({ projects: [...get().projects, ...result.items], projectsCursor: result.next_cursor })
+      } else if (page === 'conversations') {
+        set({
+          conversations: [...get().conversations, ...result.items],
+          conversationsCursor: result.next_cursor,
+        })
+      } else {
+        set({ detail: [...(get().detail || []), ...result.items], nextCursor: result.next_cursor })
+      }
+    })
+  },
+
+  // ---------------------------------------------------------------- 会话动作
+  async loadApprovals(conversationId) {
+    if (!conversationId) {
+      set({ approvals: [] })
+      return
+    }
+    try {
+      const result = await bridge().call('approvals', { thread_id: conversationId })
+      const items = result.items || []
+      set({
+        approvals: items.filter((item: any) => item.thread_id === conversationId && !item.consumed),
+      })
+    } catch {
+      set({ approvals: [] })
+    }
+  },
+
+  async sendAsUser(content) {
+    await get().work(async () => {
+      const conversationId = get().conversation?.conversation_id
+      if (!conversationId) throw new Error('还没有选会话')
+      await bridge().call(
+        'sendMessage',
+        { conversationId },
+        {
+          client_request_id: crypto.randomUUID(),
+          content,
+          use_project_files: false,
+          model: get().modelKey || '',
+        },
+      )
+      set({ draftText: '' })
+      const detail = await bridge().call('messages', { conversationId })
+      set({ detail, busy: true })
+      await get().reloadConversations()
+    })
+  },
+
+  async answerQuestion(question, option) {
+    if (option.needsText) {
+      // "我来说明"：用输入框里已经写好的那句话（Electron 没有浏览器的 prompt()）。
+      const reply = String(get().draftText || '').trim()
+      if (!reply) {
+        set({ error: '请先在下面的输入框里写一句你要说明的话。' })
+        return
+      }
+      await get().sendAsUser(`我来说明：${reply}`)
+      return
+    }
+    if (option.remember) get().writeHabits({ ...get().habits, [question.type]: option.key })
+    await get().sendAsUser(option.answer)
+  },
+
+  async decideApproval(approval, decision) {
+    await get().work(async () => {
+      await bridge().call('decideApproval', { approvalId: approval.id }, { decision })
+      await bridge().call('resumeRun', { runId: approval.thread_id })
+      await get().loadApprovals(approval.thread_id)
+      const detail = await bridge().call('messages', { conversationId: approval.thread_id })
+      const busy = isBusy(detail?.status)
+      set({ detail, busy, tabBusy: { ...get().tabBusy, [approval.thread_id]: busy } })
+    })
+  },
+
+  writeHabits(habits) {
+    const next = habits || {}
+    try {
+      localStorage.setItem('workbench.habits', JSON.stringify(next))
+    } catch {
+      /* 记不住就算了 */
+    }
+    set({ habits: next })
+  },
+
+  setDraftText(text) {
+    set({ draftText: text })
+  },
+
+  async loadTaskDetail(taskId) {
+    // 只取数据，不往 detail 里塞：调用方多半会顺手切页面，
+    // 这里先写 detail 会让"列表页"渲染时拿到一个对象而不是数组（列表页按数组渲染）。
+    return loadTaskDetail(taskId)
+  },
+
+  // ---------------------------------------------------------------- 各页动作
+  async createProject(input) {
+    await get().work(async () => {
+      const created = await bridge().call('createProject', {}, {
+        client_request_id: crypto.randomUUID(),
+        name: input.name,
+        note: input.note,
+        root: input.root || null,
+      })
+      const result = await bridge().call('projects')
+      set({ projects: result.items, projectsCursor: result.next_cursor })
+      await get().setProject(created)
+    })
+  },
+
+  async createConversation() {
+    await get().work(async () => {
+      const projectId = get().project?.project_id
+      if (!projectId) return
+      const created = await bridge().call(
+        'createConversation',
+        { projectId },
+        { client_request_id: crypto.randomUUID() },
+      )
+      await get().reloadConversations()
+      await get().openConversation(created)
+    })
+  },
+
+  async renameConversation(title) {
+    await get().work(async () => {
+      const conversation = get().conversation
+      if (!conversation) return
+      const trimmed = title.trim()
+      if (!trimmed) throw new Error('会话名称不能为空')
+      const updated = await bridge().call(
+        'renameConversation',
+        { conversationId: conversation.conversation_id },
+        { title: trimmed },
+      )
+      set({ conversation: updated, renaming: null })
+      await get().reloadConversations()
+    })
+  },
+
+  async startTaskDraft() {
+    const conversation = get().conversation
+    if (!conversation) return
+    const items = [...((get().detail?.items || []) as any[])].reverse().find((item) => item.role === 'user')
+    const draft = {
+      conversationId: conversation.conversation_id,
+      requestId: crypto.randomUUID(),
+      request_text: items?.content || '',
+      title: conversation.title || (items?.content || '').slice(0, 40) || '新会话任务',
+      objective: '',
+      criteria: '',
+      constraints: '',
+    }
+    set({ draft, page: 'task-draft' })
+  },
+
+  async createTask(input) {
+    await get().work(async () => {
+      const created = await bridge().call('createTask', {}, input)
+      set({ draft: null, page: 'task-detail' })
+      set({ detail: await loadTaskDetail(created.task_id) })
+    })
+  },
+
+  async requestStart(taskId, kind, modelKey, decisionId) {
+    await get().work(async () => {
+      await bridge().call(
+        'requestStart',
+        { taskId },
+        {
+          client_request_id: crypto.randomUUID(),
+          kind,
+          ...(decisionId ? { decision_id: decisionId } : {}),
+          model_key: modelKey,
+        },
+      )
+      set({ detail: await loadTaskDetail(taskId) })
+    })
+  },
+
+  async releaseStart(requestId, basis) {
+    await get().work(async () => {
+      const trimmed = basis.trim()
+      if (!trimmed) throw new Error('放行依据必须填写。')
+      const taskId = get().detail?.task?.task_id
+      const outcome = await bridge().call('releaseStart', { requestId }, { basis: trimmed })
+      set({ detail: { ...(await loadTaskDetail(taskId)), release: outcome } })
+    })
+  },
+
+  async approveWrite(taskId) {
+    await get().work(async () => {
+      await bridge().call('approveWrite', { taskId })
+      set({ detail: await loadTaskDetail(taskId) })
+    })
+  },
+
+  async stopRun(runId) {
+    await get().work(async () => {
+      await bridge().call('stopRun', { runId })
+      const taskId = get().detail?.task?.task_id
+      if (taskId) set({ detail: await loadTaskDetail(taskId) })
+      else set({ busy: false })
+    })
+  },
+
+  async reviseTask(taskId, progress, spec) {
+    await get().work(async () => {
+      const updated = await bridge().call(
+        'reviseTask',
+        { taskId },
+        {
+          client_request_id: crypto.randomUUID(),
+          expected_task_version: progress.task_version,
+          spec,
+        },
+      )
+      set({ detail: { taskId, progress: updated }, page: 'task-revise' })
+    })
+  },
+
+  async recordDecision(input) {
+    await get().work(async () => {
+      const conclusion = input.conclusion.trim()
+      const basis = input.basis.trim()
+      if (!conclusion || !basis) throw new Error('结论与依据都必须填写。')
+      await bridge().call(
+        'recordDecision',
+        { taskId: input.taskId },
+        {
+          client_request_id: crypto.randomUUID(),
+          run_id: input.runId,
+          question: input.question.trim() || '',
+          conclusion,
+          basis,
+        },
+      )
+      set({ detail: await loadTaskDetail(input.taskId), page: 'task-detail' })
+    })
+  },
+
+  async acceptDelivery(input) {
+    await get().work(async () => {
+      await bridge().call(
+        'acceptDelivery',
+        { deliveryId: input.deliveryId },
+        {
+          expected_task_version: input.expectedTaskVersion,
+          accept_with_limits: input.acceptWithLimits,
+          note: input.note,
+        },
+      )
+      set({ detail: await bridge().call('deliveryReview', { deliveryId: input.deliveryId }) })
+    })
+  },
+
+  async openDeliveryReview(deliveryId) {
+    await get().work(async () => {
+      set({ detail: await bridge().call('deliveryReview', { deliveryId }), page: 'delivery-review' })
+    })
+  },
+
+  async publishKnowledge(candidateId, basis, reason) {
+    await get().work(async () => {
+      await bridge().call(
+        'publishKnowledge',
+        { candidateId },
+        {
+          approver: get().identity?.principal,
+          approved_at: new Date().toISOString(),
+          basis: basis.trim(),
+          reason: reason.trim(),
+        },
+      )
+      set({ detail: await bridge().call('knowledgeCandidate', { candidateId }) })
+    })
+  },
+
+  async revokeKnowledge(candidateId, basis, reason) {
+    await get().work(async () => {
+      await bridge().call(
+        'revokeKnowledge',
+        { candidateId },
+        {
+          approver: get().identity?.principal,
+          approved_at: new Date().toISOString(),
+          basis: basis.trim(),
+          reason: reason.trim(),
+        },
+      )
+      set({ detail: await bridge().call('knowledgeCandidate', { candidateId }) })
+    })
+  },
+
+  async createUpload(file, consent) {
+    await get().work(async () => {
+      await bridge().call('createUpload', {}, {
+        ...file,
+        content_type: 'application/octet-stream',
+        consent,
+      })
+      set({ uploadFile: null, page: 'materials' })
+      set({ detail: (await bridge().call('uploads')).items })
+    })
+  },
+
+  async revokeUpload(uploadId, reason) {
+    await get().work(async () => {
+      await bridge().call('revokeUpload', { uploadId }, { reason: reason.trim() })
+      const item = get().detail
+      set({
+        detail: { ...item, deletions: await bridge().call('deletions', { uploadId }) },
+        page: 'material-detail',
+      })
+    })
+  },
+
+  async downloadOriginal(uploadId, filename) {
+    await get().work(async () => {
+      const saved = await bridge().downloadUpload(uploadId, filename)
+      if (saved.saved) set({ detail: { ...get().detail, savedAs: saved.filename } })
+    })
+  },
+
+  async openMaterialDetail(uploadId) {
+    await get().work(async () => {
+      const upload = await bridge().call('upload', { uploadId })
+      const deletions = await bridge().call('deletions', { uploadId })
+      set({ page: 'material-detail', detail: { ...upload, deletions } })
+    })
+  },
+
+  async chooseUploadFile() {
+    try {
+      const file = await bridge().chooseUpload()
+      set({ uploadFile: file })
+    } catch (error) {
+      set({ error: (error as Error).message || String(error) })
+    }
+  },
+
+  async chooseFolderPath() {
+    return (await bridge().chooseFolder()) || ''
+  },
+
+  async proposeWrite(projectId, relativePath, expectedDigest, content) {
+    await get().work(async () => {
+      const proposal = await bridge().call('proposal', { projectId }, {
+        client_request_id: crypto.randomUUID(),
+        relative_path: relativePath,
+        expected_digest: expectedDigest,
+        content,
+      })
+      set({ detail: { proposal }, page: 'write-review' })
+    })
+  },
+
+  async applyProposal(proposalId) {
+    await get().work(async () => {
+      const receipt = await bridge().call('applyProposal', { proposalId })
+      set({ detail: { receipt }, page: 'write-receipt' })
+    })
+  },
+
+  async testProvider(input) {
+    await get().work(async () => {
+      const result = await bridge().call('testProvider', {}, input)
+      set({ settings: { ...get().settings, providerTest: result } })
+    })
+  },
+
+  async saveCredential(input) {
+    await get().work(async () => {
+      const saved = await bridge().call('setCredential', {}, { ...input, persist: false })
+      const settings = get().settings
+      set({
+        settings: {
+          ...settings,
+          providerTest: { ok: true, models: [], error: '', latency_ms: 0, saved },
+        },
+      })
+      const draft = settings.drafts[settings.providerKey]
+      if (draft) {
+        set({
+          settings: {
+            ...get().settings,
+            drafts: { ...get().settings.drafts, [settings.providerKey]: { ...draft, apiKey: '' } },
+          },
+        })
+      }
+      await get().loadModels()
+    })
+  },
+
+  async clearCredential(provider) {
+    await get().work(async () => {
+      await bridge().call('clearCredential', { provider })
+      set({ settings: { ...get().settings, providerTest: null } })
+      await get().loadModels()
+    })
+  },
+
+  async testModel(input) {
+    await get().work(async () => {
+      const result = await bridge().call('testModel', {}, input)
+      set({ settings: { ...get().settings, modelTest: result } })
+    })
+  },
+
+  async registerModel(input) {
+    await get().work(async () => {
+      const created = await bridge().call('registerModel', {}, input)
+      set({
+        settings: {
+          ...get().settings,
+          modelTest: { ok: true, reply: `已加入模型列表：${created.model || created.key}`, latency_ms: 0 },
+        },
+      })
+      await get().loadModels()
+      get().setModelKey(created.key || '')
+    })
+  },
+
+  // ---------------------------------------------------------------- 启动
+  async bootstrap() {
+    try {
+      bridge().onStream((payload) => {
+        // 主进程推来的会话状态：内容或状态变了就更新消息区。
+        const state = get()
+        if (!payload) return
+        if (payload.type === 'conversation' && payload.payload) {
+          const data = payload.payload
+          if (!state.conversation || data.conversation_id !== state.conversation.conversation_id) return
+          set({ detail: data, busy: isBusy(data.status) })
+          void get().loadApprovals(data.conversation_id)
+        }
+      })
+    } catch {
+      /* 推送不可用时退回轮询 */
+    }
+    try {
+      const info = await bridge().runtimeInfo()
+      if (info?.updateHint) set({ updateHint: info.updateHint })
+      if (info?.startupError) set({ error: info.startupError })
+      const session = await bridge().launchSession()
+      if (session?.token && session?.tenant) {
+        const epoch = get().epoch
+        const profile = await bridge().connect({ tenant: session.tenant, token: session.token })
+        if (epoch !== get().epoch) {
+          await bridge().disconnect()
+          return
+        }
+        set({ identity: profile, page: 'projects' })
+        const result = await bridge().call('projects')
+        set({ projects: result.items, projectsCursor: result.next_cursor })
+        await get().loadModels()
+        return
+      }
+    } catch (error) {
+      const message = (error as Error).message || String(error)
+      if (!/AUTH_EXPIRED/.test(message)) {
+        set({ error: message.replace(/^Error invoking remote method '[^']+': Error: /, '') })
+      }
+    }
+  },
+}))
+
+// 任务详情一次取齐：任务本体、运行、进度、推进请求与已落档的人的结论。
+export async function loadTaskDetail(taskId: string) {
+  return {
+    task: await bridge().call('task', { taskId }),
+    runs: (await bridge().call('runs', { taskId })).items,
+    progress: await bridge().call('progress', { taskId }),
+    starts: await bridge().call('startRequests', { taskId }),
+    decisions: await bridge().call('taskDecisions', { taskId }),
+  }
+}

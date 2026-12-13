@@ -1,0 +1,31 @@
+{
+  "name": "one-agent-workbench-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "One Agent 工作台界面（React + TypeScript + Tailwind v4 + radix-ui）",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.577.0",
+    "radix-ui": "^1.6.7",
+    "react": "~19.2.9",
+    "react-dom": "~19.2.9",
+    "tailwind-merge": "^3.7.3",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "~19.2.18",
+    "@types/react-dom": "~19.2.7",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2"
+  }
+}

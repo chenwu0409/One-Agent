@@ -64,9 +64,22 @@ let generation = 0;
 let selectedFolder = null;
 let workbenchWindow = null;
 
+// --------------------------------------------------------------------------
+// 界面入口
+//
+// 新界面是 React 版（desktop/ui，Vite 构建产物在 desktop/ui/dist/index.html）；
+// 旧界面（desktop/renderer）先留着并存，方便随时回退。
+// 优先加载新界面，没构建过就回退到旧界面。
+// --------------------------------------------------------------------------
+function rendererEntry() {
+  const built = path.join(__dirname, 'ui', 'dist', 'index.html');
+  if (fsSync.existsSync(built)) return built;
+  return path.join(__dirname, 'renderer', 'index.html');
+}
+
 function assertRenderer(event) {
   if (!workbenchWindow || event.sender !== workbenchWindow.webContents ||
-      event.senderFrame?.url !== pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).href) {
+      event.senderFrame?.url !== pathToFileURL(rendererEntry()).href) {
     throw new Error('Only the workbench window may call this operation');
   }
 }
@@ -472,7 +485,7 @@ function createWindow() {
     },
   });
   workbenchWindow = win;
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.loadFile(rendererEntry());
   win.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));

@@ -496,3 +496,108 @@ Electron 扩展 smoke 通过（16 屏）。**全仓回归正在跑**，结果见
 - 不改 M0–M4 的目标、契约、验收与判定读数；不改租户隔离模型；不新增数据库表、不改 `user_version`。
 - 不删既有测试来让回归变绿；旧测试与新口径冲突时**只改读身份的权限范围并登记依据**。
 - 不把"没测"写成"通过"，不把"实现完成"写成"目标达成"。
+
+## 十一、2026-12-13 界面 VI 调研与本机启动排查（本轮新增，接上文）
+
+### 11.1 所有者对会话标签页的具体意见（待实施）
+
+关闭按钮**悬停才出现**；标签页**更宽**（让 × 不紧挨窗口标题，避免误点）；
+**当前会话用深灰整块底**，不要下方一条粗线。
+这三点已对照 OpenCode 源码核实，OpenCode 的做法是：关闭按钮默认透明（悬停/键盘聚焦才出现）、
+标签固定宽 224px（最小 28px、高 28px、圆角 6px）、当前会话用 overlay-pressed 叠出整块深灰底。
+
+### 11.2 OpenCode 界面用的是哪一套
+
+**自研**，不是现成通用框架：SolidJS + Tailwind v4 + Kobalte + 自研组件库 @opencode/ui（MIT），
+外加自研令牌（CSS 变量 --v2-*）与 JSON 主题、自研图标与动效。
+详细对照与三条路线的可行性评估见 WB/UI-VI-调研与可行性.md（该文件已落盘，含成本、风险与建议顺序）。
+
+### 11.3 本机把工作台起起来的正确姿势
+
+- 必须用**分支代码**：PYTHONPATH=F:\projects\oneagent-ui\src（.pth 默认指向 main 工作区的旧代码）；
+  **真实数据目录** AP_HOME=F:\projects\oneagent\.agent；模型密钥只从环境变量读
+  （MINIMAX_API_KEY_STARTER → 映射为 MINIMAX_API_KEY），**不打印、不落盘**。
+- 启动脚本：.scratch\start_desktop_local.ps1（用 Start-Process 拉起，输出重定向到
+  .scratch\start_desktop_local.out.log / .err.log；Electron 自己退出时无报错，只有
+  WSALookupServiceBegin failed with: 10108 这类 Windows 网络通知噪声）。
+- 后台发现信息：F:\projects\oneagent\.agent\runtime\workbench-runtime.json（端口、进程号、一次性令牌）。
+- **界面停在身份页 / 报"没有可用模型"＝ 这次实例没连上后台**（后台已不在或一次性令牌对不上），
+  不是模型或密钥的问题；用上面的姿势重起一次即可自动连上（实测：身份 desktop、模型目录 4 个来源、
+  16 个项目、标签页/面包屑/Markdown 排版全部正常）。
+- 想在运行中的界面上读真实状态（本轮用过）：electron . --remote-debugging-port=9333
+  ＋ Node 里的 CDP 脚本读 state 与 DOM。**注意**：界面里的 location.reload() 会被
+  desktop/main.cjs 的 will-navigate 拦截，所以"清本地存储再刷新"这条路走不通，要改状态得在页面里直接改。
+
+## 十二、2026-12-13 界面框架选型调研（本轮新增，接上文）
+
+### 12.1 结论（供接手者直接用）
+
+- 业界主流：**React ＋ TypeScript ＋ Vite ＋ Tailwind CSS v4 ＋ shadcn/ui（Radix 作无样式底座）**。
+  证据取自各仓库 `package.json`：Orca（React 19.2＋Tailwind 4＋radix-ui＋`@shadcn/lint`）、
+  Goose 桌面版（Electron 45＋React 19＋Tailwind 4＋一整套 `@radix-ui/*`）、
+  Cherry Studio（React 19＋Tailwind 4＋Radix）、Void（React 19＋Tailwind）、
+  Continue GUI（React 18＋Tailwind 3，老一代）、assistant-ui（React 19＋radix-ui）、
+  LobeChat（React 19＋Emotion，网页）、Open WebUI（Svelte 5＋Tailwind 4，网页）；
+  **OpenCode 是 SolidJS ＋ Kobalte 的异类**；**Codex 的 CLI 是 Rust、桌面 App 不开源**。
+  **Cline／Roo Code／Jan／AnythingLLM 未取到 `package.json`，未纳入结论。**
+- 我们的迁移难度：**业务逻辑与造 DOM 是分开的，IPC 与后台不动**；
+  已有 `desktop/smoke_ui.cjs`（50 屏断言）可作回归网；视图层重写约 2～4 人周，接线 2～3 人日，令牌表 1 人日。
+- 推荐：React 路线；分步为 **0 令牌表 → 1 接线 → 2 新旧并存先迁会话页 → 3 逐页迁 → 4 打包前纳入构建产物**，每步可停。
+- 全文：`WB/UI-框架选型调研.md`（与上一轮的 `WB/UI-VI-调研与可行性.md` 配套）。
+
+### 12.2 待所有者定的三件事
+
+1. 视图层选 **React（推荐）** 还是 **Vue**；
+2. 是否接受**引入构建步骤（Vite）**——这是拿到统一组件与令牌的门票，也是这条路的主要代价；
+3. 是否**先做第 0 步（令牌表）**——与选哪条路无关，建议先做。
+
+## 十三、2026-12-13 界面已换用 Orca 同款前端技术栈（本轮新增，接上文）
+
+### 13.1 一句话现状
+
+界面已经不再是原生 JS：新界面是**独立的前端工程 `desktop/ui/`**
+（React 19 ＋ TypeScript ＋ Vite ＋ Tailwind CSS v4 ＋ shadcn 写法 ＋ radix-ui 底座 ＋ zustand ＋ lucide-react），
+**旧界面原样保留**，没构建过就自动回退旧界面。
+
+### 13.2 接手者必须知道的几件事
+
+- **新界面工程位置**：`desktop/ui/`，**有自己的 `package.json` 与 `node_modules`**。
+  `desktop/node_modules` 是指向主工作区的 **Junction**，**新依赖不要装进那里**。
+- **构建**：`cd desktop/ui; npm run build`（产物在 `desktop/ui/dist/`）；类型检查 `npm run typecheck`；
+  桌面侧也有快捷脚本 `cd desktop; npm run build:ui` / `npm run typecheck:ui` / `npm run dev:ui`。
+- **回退**：删掉 `desktop/ui/dist/` 再启动桌面端即回到旧界面（`desktop/main.cjs` 的 `rendererEntry()` 自动判断）。
+- **界面入口在 `desktop/main.cjs`**，不是 `renderer/app.js`；`preload.cjs` 的 IPC 桥**没有动过**。
+- **整套 VI 的落点**：`desktop/ui/src/index.css` 的**设计令牌表**（`@theme inline`，明暗两套）。
+  组件里**只写语义名、不写死色值**；要改配色就改这张表。
+- **会话标签页三条规格**：固定宽 224px；关闭按钮悬停/聚焦才出现；当前会话整块深灰底。
+  实现见 `desktop/ui/src/components/chat/tab-strip.tsx`。
+- **状态都在一个 store**：`desktop/ui/src/store/workbench.ts`（zustand）。
+  **派生值必须纯函数 ＋ `useMemo`**，别在 store 上返回新数组——那会让界面崩（本轮踩过）。
+- **Markdown 渲染**：仍是自写的 `desktop/ui/src/lib/markdown.ts`，**先转义再拼 HTML**，安全口径没变。
+
+### 13.3 怎么把界面跑起来验收
+
+```powershell
+# 1) 起一次性后台（每次跑验收前都要重启，用干净的临时数据目录）
+cd F:\projects\oneagent-ui
+$env:PYTHONDONTWRITEBYTECODE='1'; $env:PYTHONPATH='F:\projects\oneagent-ui\src'
+Start-Process -FilePath ".venv\Scripts\python.exe" -ArgumentList "desktop\smoke_backend.py" `
+  -WorkingDirectory "F:\projects\oneagent-ui" -WindowStyle Hidden
+
+# 2) 构建 + 跑窗口级验收（真起 Electron、不发模型请求）
+cd desktop\ui; npm run build; cd ..
+$env:ONE_AGENT_WORKBENCH_URL='http://127.0.0.1:8765'
+$env:ONE_AGENT_UI_EVIDENCE='F:\projects\oneagent-ui\.scratch\smoke-screens-react'
+npm run smoke:ui
+```
+
+- **PATH 里那个打不开的目录**（`…\OpenAI\Codex\bin`）起进程前要从 PATH 剔掉。
+- 后台**不重启**就会用上一轮的种子数据，上一轮已撤回/停止的东西会让断言失败。
+- 读数：**50 屏、50 张不同，全过**；证据 50 张已同步到 `WB/runtime-screens/`；
+  全仓 `pytest tests -q` **2188 passed、0 失败**（服务端未改）。
+
+### 13.4 未做与待定
+
+- **未部署**；改完必须**重启后台**再测（旧进程不含本轮改动）。
+- **旧界面暂不删**：等所有者在新界面上亲自复测通过后再删。
+- 所有者尚未亲自复测这轮界面改动；真实客户数据联调与人类第三方独立审核至今未发生。

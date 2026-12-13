@@ -1,6 +1,9 @@
 "use strict";
 
 // Local Electron integration check against smoke_backend.py. No model request is sent.
+//
+// 界面断言按新界面的稳定标记（data-testid）写，不靠易变的样式类名。
+// 新界面是 React 版（desktop/ui，构建产物 desktop/ui/dist/index.html）。
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
@@ -11,6 +14,18 @@ const {app, dialog} = require('electron');
 const output = process.env.ONE_AGENT_UI_EVIDENCE || path.join(__dirname, 'smoke-output');
 const backend = process.env.ONE_AGENT_WORKBENCH_URL || 'http://127.0.0.1:8000';
 const timeout = 15000;
+
+// 本脚本的断言是按**新界面**（React 版，desktop/ui）的稳定标记写的。
+// 没构建过新界面时，桌面端会回退到旧界面，断言会一路找不到标记、
+// 报错信息完全不指向真因。所以在这里先卡住并说清楚。
+const uiEntry = path.join(__dirname, 'ui', 'dist', 'index.html');
+if (!fsSync.existsSync(uiEntry)) {
+  console.error(
+    '[smoke] 找不到新界面的构建产物：' + uiEntry + '\n'
+    + '[smoke] 先构建再跑：cd desktop\\ui && npm install && npm run build\n'
+    + '[smoke] （不构建时桌面端会回退到旧界面，本脚本的断言是按新界面写的。）');
+  process.exit(2);
+}
 
 // 原生的目录选择框与保存框会弹出系统对话框并卡住自动化。
 // 这里在**验收脚本里**把它们换掉：产品代码的对话框路径一行没改，
@@ -57,7 +72,7 @@ async function settle(win) {
 // 每步之后检查界面上的错误提示：出错就立刻停下并说明是哪一步。
 async function assertNoError(win, label) {
   const message = await win.webContents.executeJavaScript(
-    "document.querySelector('.notice.error')?.textContent || ''", true);
+    "document.querySelector('[data-testid=\"notice\"][data-variant=\"error\"]')?.textContent || ''", true);
   if (message) throw new Error(`UI error after ${label}: ${message}`);
 }
 
@@ -67,8 +82,8 @@ async function assertNoError(win, label) {
 async function reveal(win, anchor) {
   const script = anchor
     ? `(() => {
-        const box = document.querySelector('.content');
-        const nodes = [...document.querySelectorAll('.content *')]
+        const box = document.querySelector('[data-testid="content"]');
+        const nodes = [...document.querySelectorAll('[data-testid="content"] *')]
           .filter(el => el.children.length === 0 && el.textContent.includes(${JSON.stringify(anchor)}));
         if (!nodes.length) return 'no-match';
         const target = nodes[nodes.length - 1];
@@ -88,7 +103,7 @@ async function reveal(win, anchor) {
             + ' scroll=' + Math.round(box.scrollTop) + '/' + Math.round(box.scrollHeight)
             + ' matches=' + nodes.length;
       })()`
-    : `(() => { const box = document.querySelector('.content'); if (box) box.scrollTop = 0; return 'ok'; })()`;
+    : `(() => { const box = document.querySelector('[data-testid="content"]'); if (box) box.scrollTop = 0; return 'ok'; })()`;
   const result = await win.webContents.executeJavaScript(script, true);
   if (result !== 'ok') throw new Error(`anchor not visible on screen: ${anchor} (${result})`);
 }
@@ -110,8 +125,11 @@ async function capture(win, name, shots, anchor = '') {
     await new Promise(resolve => setTimeout(resolve, 300));
     png = (await win.capturePage()).toPNG();
     const current = digestOf(png);
-    settled = current === digest && current !== previous;
     digest = current;
+    // 判定标准：这一帧必须与上一屏不同（否则就是抓到了旧帧）。
+    // 注意：页面上有动画时（"正在生成"的呼吸、跑着的会话转圈）两帧永远不会一样，
+    // 所以不能要求"连续两帧相同"——那会让带动画的页面永远抓不到图。
+    settled = attempt >= 1 && current !== previous;
   }
   if (!settled) throw new Error(`screen never settled into a fresh frame: ${name}`);
   shots.push({name, digest});
@@ -120,15 +138,26 @@ async function capture(win, name, shots, anchor = '') {
 }
 
 // 点侧栏：按可见文字找导航按钮。
-function nav(win, label) {
-  return win.webContents.executeJavaScript(
-    `[...document.querySelectorAll('nav button')].find(b => b.textContent === '${label}').click()`, true);
+// "项目文件 / 资料 / 知识"收在"更多"分组里，分组收起时这些按钮不在页面上——
+// 找不到就先展开"更多"再点（照人操作的样子）。
+async function nav(win, label) {
+  const found = await win.webContents.executeJavaScript(
+    `!![...document.querySelectorAll('nav button')].find(b => b.textContent === ${JSON.stringify(label)})`, true);
+  if (!found) {
+    await click(win, '更多');
+    await waitFor(win, "document.querySelector('[data-testid=\"more-toggle\"]')?.dataset.open === 'true'", 'more expanded');
+    await waitFor(win,
+      `!![...document.querySelectorAll('nav button')].find(b => b.textContent === ${JSON.stringify(label)})`,
+      `nav item ${label}`);
+  }
+  await win.webContents.executeJavaScript(
+    `[...document.querySelectorAll('nav button')].find(b => b.textContent === ${JSON.stringify(label)}).click()`, true);
 }
 
 // 点某一行的按钮：先按文字定位行，再点行内指定按钮。
 function rowAction(win, rowText, buttonText) {
   return win.webContents.executeJavaScript(`(() => {
-    const row = [...document.querySelectorAll('.cardrow')].find(r => r.textContent.includes('${rowText}'));
+    const row = [...document.querySelectorAll('[data-testid="list-row"]')].find(r => r.textContent.includes('${rowText}'));
     if (!row) throw new Error('row not found: ${rowText}');
     const target = [...row.querySelectorAll('button')].find(b => b.textContent === '${buttonText}');
     if (!target) throw new Error('button not found: ${buttonText} in ${rowText}');
@@ -138,24 +167,71 @@ function rowAction(win, rowText, buttonText) {
 
 // 点按钮：按可见文字找（同名按钮只有一个时才用）。
 function click(win, label) {
-  return win.webContents.executeJavaScript(
-    `[...document.querySelectorAll('button')].find(b => b.textContent === '${label}').click()`, true);
+  return win.webContents.executeJavaScript(`(() => {
+    const buttons = [...document.querySelectorAll('button')];
+    const target = buttons.find(b => b.textContent === ${JSON.stringify(label)});
+    if (!target) throw new Error('button not found: ' + ${JSON.stringify(label)}
+      + ' | visible: ' + buttons.map(b => b.textContent.trim()).filter(Boolean).join(' / '));
+    target.click();
+  })()`, true);
 }
+
+// 在指定范围里点按钮（对话框里同名按钮有多个时用）。
+function clickWithin(win, selector, label) {
+  return win.webContents.executeJavaScript(`(() => {
+    const scope = document.querySelector(${JSON.stringify(selector)});
+    if (!scope) throw new Error('scope not found: ${selector}');
+    const target = [...scope.querySelectorAll('button')].find(b => b.textContent === '${label}');
+    if (!target) throw new Error('button not found: ${label}');
+    target.click();
+  })()`);
+}
+
+// React 的受控输入：直接写 .value 不会触发它的 onChange，
+// 必须用原生 setter 写值、再派发 input 事件，界面才会真的收到。
+const SET_VALUE = `
+  const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+  setter.call(el, value);
+  el.dispatchEvent(new Event('input', {bubbles: true}));
+`;
 
 // 填一个带标签的输入框：按标签文字定位行，再写值。
 function fill(win, label, value) {
   return win.webContents.executeJavaScript(`(() => {
-    const row = [...document.querySelectorAll('label.formrow')].find(x => x.querySelector('span')?.textContent === '${label}');
+    const row = [...document.querySelectorAll('[data-testid="form-row"]')]
+      .find(x => x.querySelector('[data-testid="form-label"]')?.textContent === ${JSON.stringify(label)});
     if (!row) throw new Error('field not found: ${label}');
-    row.querySelector('input,textarea').value = ${JSON.stringify(value)};
+    const el = row.querySelector('input,textarea');
+    if (!el) throw new Error('control not found: ${label}');
+    const value = ${JSON.stringify(value)};
+    ${SET_VALUE}
+  })()`);
+}
+
+// 填一个按占位文字定位的输入框。
+function fillByPlaceholder(win, placeholder, value) {
+  return win.webContents.executeJavaScript(`(() => {
+    const el = document.querySelector('input[placeholder=${JSON.stringify(placeholder)}]');
+    if (!el) throw new Error('field not found: ${placeholder}');
+    const value = ${JSON.stringify(value)};
+    ${SET_VALUE}
   })()`);
 }
 
 // 用个人令牌登录（界面上真的填表单、真的点"验证并进入"）。
 async function login(win, tenant, token) {
   await win.webContents.executeJavaScript(`(() => {
-    const fields = document.querySelectorAll('input.field');
-    fields[0].value = ${JSON.stringify(tenant)}; fields[1].value = ${JSON.stringify(token)};
+    const fields = [...document.querySelectorAll('[data-testid="field"]')];
+    if (fields.length < 2) throw new Error('identity form fields not found');
+    const write = (el, value) => {
+      const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+      setter.call(el, value);
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+    };
+    write(fields[0], ${JSON.stringify(tenant)});
+    write(fields[1], ${JSON.stringify(token)});
     [...document.querySelectorAll('button')].find(button => button.textContent === '验证并进入').click();
   })()`);
 }
@@ -166,7 +242,7 @@ async function switchIdentity(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '身份与连接'", 'identity page');
   await click(win, '切换身份');
   await waitFor(win, "document.querySelector('h1')?.textContent === '身份与连接'"
-    + " && document.querySelector('input.field')", 'identity form');
+    + " && document.querySelector('[data-testid=\"field\"]')", 'identity form');
 }
 
 async function run(win) {
@@ -174,6 +250,13 @@ async function run(win) {
   const shots = [];
   win.show();
   win.focus();
+  // 清掉本机界面偏好（菜单收起状态、选中的模型等）再重载：
+  // 这一轮要验的是"第一次打开时是什么样"，不能让上一轮留在本机的偏好影响它。
+  await win.webContents.executeJavaScript(
+    "localStorage.removeItem('workbench.moreOpen'); localStorage.removeItem('workbench.sideCollapsed');"
+    + " localStorage.removeItem('workbench.modelKey'); true", true);
+  win.webContents.reload();
+  await new Promise(resolve => setTimeout(resolve, 1500));
   // 原生 confirm/alert 会弹出系统对话框并卡住自动化：这里固定为确认。
   // prompt() 在 Electron 里根本不支持（调用即抛错），所以把它改成"一调用就报错"：
   // 界面若再拿它取输入，这轮验收会当场失败，而不是偷偷点不出反应。
@@ -196,10 +279,8 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '新建项目与目录'", 'project setup');
   console.log('STEP project setup');
   await assertNoError(win, 'project setup');
-  await win.webContents.executeJavaScript(`(() => {
-    document.querySelector('input[placeholder="例如 客户访谈"]').value = '界面验收项目';
-    [...document.querySelectorAll('button')].find(b => b.textContent === '创建项目').click();
-  })()`);
+  await fillByPlaceholder(win, '例如 客户访谈', '界面验收项目');
+  await click(win, '创建项目');
   await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收项目'", 'project home');
   console.log('STEP project home');
   await assertNoError(win, 'project home');
@@ -209,13 +290,13 @@ async function run(win) {
   // -- 左栏里一般不用的入口收在"更多"里，默认收起 --------------------------------
   // 这是照 OpenCode 的做法来的：不是不要那些功能，只是不让它们占着左栏。
   assert.equal(await win.webContents.executeJavaScript(
-    "document.querySelector('.morebtn')?.textContent === '更多'"), true, 'more group button');
+    "document.querySelector('[data-testid=\"more-toggle\"]')?.textContent === '更多'"), true, 'more group button');
   assert.equal(await win.webContents.executeJavaScript(
-    "document.querySelector('.morebox')?.classList.contains('hidden')"), true, 'more group collapsed by default');
+    "document.querySelector('[data-testid=\"more-toggle\"]')?.dataset.open"), 'false', 'more group collapsed by default');
   await click(win, '更多');
-  await waitFor(win, "!document.querySelector('.morebox').classList.contains('hidden')", 'more expanded');
+  await waitFor(win, "document.querySelector('[data-testid=\"more-toggle\"]')?.dataset.open === 'true'", 'more expanded');
   assert.match(await win.webContents.executeJavaScript(
-    "document.querySelector('.morebox')?.textContent || ''"), /项目文件/, 'more group holds rare entries');
+    "document.querySelector('[data-testid=\"more-box\"]')?.textContent || ''"), /项目文件/, 'more group holds rare entries');
   console.log('STEP more group');
   await assertNoError(win, 'more group');
 
@@ -228,23 +309,23 @@ async function run(win) {
   await capture(win, '04-files-closed', shots);
   // "更多"收起回去：藏与不藏都听人的。
   await click(win, '更多');
-  await waitFor(win, "document.querySelector('.morebox').classList.contains('hidden')", 'more collapsed');
+  await waitFor(win, "document.querySelector('[data-testid=\"more-toggle\"]')?.dataset.open === 'false'", 'more collapsed');
 
   // -- 对话：同一项目的两条会话各自独立 -----------------------------------------
   await nav(win, '对话');
-  await waitFor(win, "document.querySelector('.chatmain')", 'chat');
+  await waitFor(win, "document.querySelector('[data-testid=\"chat-main\"]')", 'chat');
   console.log('STEP chat');
   await assertNoError(win, 'chat');
   // 左侧菜单可收起：**只收左栏**，会话窗口必须还在（契约 v14 第 14.1 节）。
   // 这条断言守的就是"收起菜单把会话窗口一起收走"那个缺陷。
   await click(win, '收起菜单');
-  await waitFor(win, "document.querySelector('.shell.sidecollapsed')"
-    + " && document.querySelector('.chatmain').getBoundingClientRect().width > 0"
-    + " && document.querySelector('.messages').getBoundingClientRect().width > 0",
+  await waitFor(win, "document.querySelector('[data-testid=\"shell\"]')?.dataset.collapsed === 'true'"
+    + " && document.querySelector('[data-testid=\"chat-main\"]').getBoundingClientRect().width > 0"
+    + " && document.querySelector('[data-testid=\"messages\"]').getBoundingClientRect().width > 0",
   'sidebar collapsed');
   await capture(win, '47-sidebar-collapsed', shots);
   await click(win, '展开菜单');
-  await waitFor(win, "!document.querySelector('.shell.sidecollapsed')", 'sidebar restored');
+  await waitFor(win, "document.querySelector('[data-testid=\"shell\"]')?.dataset.collapsed === 'false'", 'sidebar restored');
   console.log('STEP sidebar collapsed');
   await assertNoError(win, 'sidebar collapsed');
   // 设置页：能看模型目录、能加模型（契约 v12 第 12.2 节）。
@@ -255,17 +336,17 @@ async function run(win) {
   console.log('STEP settings');
   await assertNoError(win, 'settings');
   await nav(win, '对话');
-  await waitFor(win, "document.querySelector('.chatmain')", 'chat back');
+  await waitFor(win, "document.querySelector('[data-testid=\"chat-main\"]')", 'chat back');
   // 新建会话：点一下直接建（不用先填名字），显示占位名"新会话"。
   await click(win, '新建会话');
   await waitFor(win, "document.querySelector('textarea')"
-    + " && [...document.querySelectorAll('.listbtn')].some(b => b.textContent === '新会话')", 'conversation created');
+    + " && [...document.querySelectorAll('[data-testid=\"conversation-item\"]')].some(b => b.textContent === '新会话')", 'conversation created');
   console.log('STEP conversation created');
   await assertNoError(win, 'conversation created');
   // 改名：走界面里真实的输入框（不靠任何脚本替用户填 prompt）。
   await click(win, '重命名');
-  await waitFor(win, "[...document.querySelectorAll('label.formrow')].some(x => x.querySelector('span')?.textContent === '会话名称')", 'rename form');
-  await fill(win, '会话名称', '界面验收会话');
+  await waitFor(win, "document.querySelector('input[placeholder=\"例如 访谈纪要整理\"]')", 'rename form');
+  await fillByPlaceholder(win, '例如 访谈纪要整理', '界面验收会话');
   await click(win, '保存名称');
   await waitFor(win, "document.body.textContent.includes('界面验收会话')", 'conversation renamed');
   console.log('STEP conversation renamed');
@@ -273,19 +354,19 @@ async function run(win) {
   await capture(win, '05-chat', shots);
 
   await click(win, '新建会话');
-  await waitFor(win, "[...document.querySelectorAll('.listbtn')].filter(b => b.textContent === '新会话').length === 1", 'second conversation created');
+  await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-item\"]')].filter(b => b.textContent === '新会话').length === 1", 'second conversation created');
   console.log('STEP second conversation created');
   await assertNoError(win, 'second conversation created');
   await click(win, '重命名');
-  await waitFor(win, "[...document.querySelectorAll('label.formrow')].some(x => x.querySelector('span')?.textContent === '会话名称')", 'rename form second');
-  await fill(win, '会话名称', '界面验收会话二');
+  await waitFor(win, "document.querySelector('input[placeholder=\"例如 访谈纪要整理\"]')", 'rename form second');
+  await fillByPlaceholder(win, '例如 访谈纪要整理', '界面验收会话二');
   await click(win, '保存名称');
   await waitFor(win, "document.body.textContent.includes('界面验收会话二')", 'second conversation');
   console.log('STEP second conversation');
   await assertNoError(win, 'second conversation');
   // 回到第一条会话：正文标题跟着选中的那条换（不串台）。
   await win.webContents.executeJavaScript(`(() => {
-    [...document.querySelectorAll('.listbtn')].find(b => b.textContent === '界面验收会话').click();
+    [...document.querySelectorAll('[data-testid="conversation-item"]')].find(b => b.textContent === '界面验收会话').click();
   })()`);
   await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收会话'", 'first conversation selected');
   console.log('STEP first conversation selected');
@@ -293,51 +374,57 @@ async function run(win) {
   await capture(win, '06-second-conversation', shots);
 
   // -- 顶部会话标签页：同时开着两条会话，就有两枚标签页；点标签页能切回去 ----------
-  await waitFor(win, "document.querySelectorAll('.tab').length === 2", 'session tabs');
+  await waitFor(win, "document.querySelectorAll('[data-testid=\"tab\"]').length === 2", 'session tabs');
   console.log('STEP session tabs');
   await assertNoError(win, 'session tabs');
+  // 标签页规格：固定宽 224px；关闭按钮平时不显示（悬停或聚焦才出现）。
+  const tabWidth = await win.webContents.executeJavaScript(
+    "Math.round(document.querySelector('[data-testid=\"tab\"]').getBoundingClientRect().width)");
+  assert.equal(tabWidth, 224, 'session tab is 224px wide');
+  const closeOpacity = await win.webContents.executeJavaScript(
+    "getComputedStyle(document.querySelector('[data-testid=\"tab-close\"]')).opacity");
+  assert.equal(closeOpacity, '0', 'tab close button is hidden until hover');
   // 面包屑：写清"这是哪个项目里的哪条会话"。
-  const crumb = await win.webContents.executeJavaScript("document.querySelector('.crumb')?.textContent || ''");
+  const crumb = await win.webContents.executeJavaScript("document.querySelector('[data-testid=\"breadcrumb\"]')?.textContent || ''");
   assert.match(crumb, /界面验收项目/, 'breadcrumb shows project');
   assert.match(crumb, /界面验收会话/, 'breadcrumb shows conversation');
   // 点第二枚标签页：会话跟着换过去。
   await win.webContents.executeJavaScript(`(() => {
-    document.querySelectorAll('.tab .tablabel')[1].click();
+    document.querySelectorAll('[data-testid="tab-label"]')[1].click();
   })()`);
   await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收会话二'", 'tab switched');
   console.log('STEP tab switched');
   await assertNoError(win, 'tab switched');
   // 再点回第一枚：还是切得回去。
   await win.webContents.executeJavaScript(`(() => {
-    document.querySelectorAll('.tab .tablabel')[0].click();
+    document.querySelectorAll('[data-testid="tab-label"]')[0].click();
   })()`);
   await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收会话'", 'tab switched back');
   console.log('STEP tab switched back');
   await assertNoError(win, 'tab switched back');
   // 关掉一枚标签页：剩下一枚，界面还在。
   await win.webContents.executeJavaScript(`(() => {
-    document.querySelectorAll('.tab .tabclose')[1].click();
+    document.querySelectorAll('[data-testid="tab-close"]')[1].click();
   })()`);
-  await waitFor(win, "document.querySelectorAll('.tab').length === 1", 'tab closed');
+  await waitFor(win, "document.querySelectorAll('[data-testid=\"tab\"]').length === 1", 'tab closed');
   console.log('STEP tab closed');
   await assertNoError(win, 'tab closed');
   // 标签页的运行指示与滚动条样式：这两条是样式契约（v22 第 22 节），
   // 样式表里必须真的写着，不是"打算做"。
-  const styleSheet = await fs.readFile(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
-  assert.match(styleSheet, /::\-webkit-scrollbar-thumb\{[^}]*background:rgba\(/, 'scrollbar thumb is translucent');
-  assert.match(styleSheet, /\.tabspin\{[^}]*animation:tabspin/, 'running indicator animates');
+  const styleSheet = await fs.readFile(path.join(__dirname, 'ui', 'src', 'index.css'), 'utf8');
+  assert.match(styleSheet, /::\-webkit-scrollbar-thumb\s*\{[^}]*background:\s*rgb\(/, 'scrollbar thumb is translucent');
+  assert.match(styleSheet, /\.tab-spin\s*\{[^}]*animation:\s*tab-spin/, 'running indicator animates');
 
   await click(win, '核对任务草案');
   await waitFor(win, "document.querySelector('h1')?.textContent === '任务草案确认'", 'task draft');
   console.log('STEP task draft');
   await assertNoError(win, 'task draft');
-  await win.webContents.executeJavaScript(`(() => {
-    const value = (name, text) => { const row = [...document.querySelectorAll('label.formrow')].find(x => x.querySelector('span')?.textContent === name); row.querySelector('input,textarea').value = text; };
-    value('任务标题', '界面验收任务'); value('原要求', '整理一份验收清单');
-    value('目标', '得到可核对的清单'); value('验收要求（每行一项）', '清单可读取');
-    value('产物放在哪个文件', '验收清单.md');
-    [...document.querySelectorAll('button')].find(b => b.textContent === '确认建立任务').click();
-  })()`);
+  await fill(win, '任务标题', '界面验收任务');
+  await fill(win, '原要求', '整理一份验收清单');
+  await fill(win, '目标', '得到可核对的清单');
+  await fill(win, '验收要求（每行一项）', '清单可读取');
+  await fill(win, '产物放在哪个文件', '验收清单.md');
+  await click(win, '确认建立任务');
   await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收任务' && document.body.textContent.includes('任务已建立')", 'created task');
   console.log('STEP created task');
   await assertNoError(win, 'created task');
@@ -353,12 +440,9 @@ async function run(win) {
   console.log('STEP task revise');
   await assertNoError(win, 'task revise');
   await capture(win, '08-task-revise', shots);
-  await win.webContents.executeJavaScript(`(() => {
-    const field = (name) => { const row = [...document.querySelectorAll('label.formrow')].find(x => x.querySelector('span')?.textContent === name); return row.querySelector('textarea,input'); };
-    field('目标').value = '得到可核对的清单，并且留下一条新要求';
-    field('验收要求（每行一项）').value = '清单可读取\\n新增一条验收要求';
-    [...document.querySelectorAll('button')].find(b => b.textContent === '提交新版本').click();
-  })()`);
+  await fill(win, '目标', '得到可核对的清单，并且留下一条新要求');
+  await fill(win, '验收要求（每行一项）', '清单可读取\n新增一条验收要求');
+  await click(win, '提交新版本');
   await waitFor(win, "document.querySelector('h1')?.textContent === '修订任务要求' && document.body.textContent.includes('当前任务版本：2')", 'task revised');
   console.log('STEP task revised');
   await assertNoError(win, 'task revised');
@@ -404,9 +488,13 @@ async function run(win) {
   console.log('STEP file edit');
   await assertNoError(win, 'file edit');
   await win.webContents.executeJavaScript(`(() => {
-    const editor = document.querySelector('textarea.field');
+    const editor = document.querySelector('textarea[data-testid="field"]');
+    if (!editor) throw new Error('editor not found');
     // 每轮写入带唯一标记：后台是同一个临时目录，写同样的内容就没有差异了。
-    editor.value = '原始内容\\n新增一行：验收通过 ' + Date.now();
+    const proto = HTMLTextAreaElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+    setter.call(editor, '原始内容\\n新增一行：验收通过 ' + Date.now());
+    editor.dispatchEvent(new Event('input', {bubbles: true}));
     [...document.querySelectorAll('button')].find(b => b.textContent === '生成差异').click();
   })()`);
   await waitFor(win, "document.querySelector('h1')?.textContent === '写入核对' && document.body.textContent.includes('新增一行')", 'write review');
@@ -414,6 +502,9 @@ async function run(win) {
   await assertNoError(win, 'write review');
   await capture(win, '13-write-review', shots);
   await click(win, '确认本次写入');
+  // 写入前有一步确认（界面里的确认框，不是浏览器原生弹窗）。
+  await waitFor(win, "[role=\"dialog\"] && document.body.textContent.includes('确认写入')", 'write confirm');
+  await clickWithin(win, '[role="dialog"]', '确认写入');
   await waitFor(win, "document.querySelector('h1')?.textContent === '本次写入回执' && document.body.textContent.includes('applied')", 'write receipt');
   console.log('STEP write receipt');
   await assertNoError(win, 'write receipt');
@@ -534,8 +625,10 @@ async function run(win) {
   await capture(win, '28-delivery-review', shots);
   await fill(win, '限制或理由', '本轮验收通过');
   await click(win, '接受交付');
+  await waitFor(win, "[role=\"dialog\"] && document.body.textContent.includes('确认接受这一版交付')", 'delivery confirm');
+  await clickWithin(win, '[role="dialog"]', '确认接受');
   await waitFor(win, "document.querySelector('h1')?.textContent === '交付验收'"
-    + " && [...document.querySelectorAll('.panel')].some(p => p.querySelector('h2')?.textContent === '人的接受'"
+    + " && [...document.querySelectorAll('[data-testid=\"panel\"]')].some(p => p.querySelector('h2')?.textContent === '人的接受'"
     + " && p.textContent.includes('accepted'))", 'delivery accepted');
   console.log('STEP delivery accepted');
   await assertNoError(win, 'delivery accepted');
@@ -563,10 +656,8 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '新建项目与目录'", 'second project setup');
   console.log('STEP second project setup');
   await assertNoError(win, 'second project setup');
-  await win.webContents.executeJavaScript(`(() => {
-    document.querySelector('input[placeholder="例如 客户访谈"]').value = '隔离验收项目';
-    [...document.querySelectorAll('button')].find(b => b.textContent === '创建项目').click();
-  })()`);
+  await fillByPlaceholder(win, '例如 客户访谈', '隔离验收项目');
+  await click(win, '创建项目');
   await waitFor(win, "document.querySelector('h1')?.textContent === '隔离验收项目'", 'second project');
   console.log('STEP second project');
   await assertNoError(win, 'second project');
@@ -578,7 +669,7 @@ async function run(win) {
   await capture(win, '32-isolated-project', shots);
   // 换项目后会话也不混用：这里看不到上一个项目的会话。
   await nav(win, '对话');
-  await waitFor(win, "document.querySelector('.chatmain')", 'isolated chat');
+  await waitFor(win, "document.querySelector('[data-testid=\"chat-main\"]')", 'isolated chat');
   console.log('STEP isolated chat');
   await assertNoError(win, 'isolated chat');
   assert.doesNotMatch(await win.webContents.executeJavaScript("document.body.textContent"), /界面验收会话/);
@@ -697,6 +788,8 @@ async function run(win) {
   await fill(win, '批准依据', '本轮复核通过，人已确认');
   await fill(win, '发布/撤回原因', '在另一任务上验证通过，批准发布');
   await click(win, '批准发布');
+  await waitFor(win, "[role=\"dialog\"] && document.body.textContent.includes('批准发布')", 'publish confirm');
+  await clickWithin(win, '[role="dialog"]', '批准发布');
   await waitFor(win, "document.body.textContent.includes('已发布') && document.body.textContent.includes('人批准留档') && document.body.textContent.includes('smoke-admin')", 'published with approval record');
   console.log('STEP published with approval record');
   await assertNoError(win, 'published with approval record');
@@ -704,6 +797,8 @@ async function run(win) {
   await fill(win, '批准依据', '发现反例，人已确认');
   await fill(win, '发布/撤回原因', '反例已确认，撤回该条经验');
   await click(win, '撤回经验');
+  await waitFor(win, "[role=\"dialog\"] && document.body.textContent.includes('撤回经验')", 'revoke knowledge confirm');
+  await clickWithin(win, '[role="dialog"]', '撤回经验');
   await waitFor(win, "document.body.textContent.includes('已撤回') && document.body.textContent.includes('人批准留档')", 'revoked with approval record');
   console.log('STEP revoked with approval record');
   await assertNoError(win, 'revoked with approval record');
@@ -718,32 +813,32 @@ async function run(win) {
   console.log('STEP approval project');
   await assertNoError(win, 'approval project');
   await nav(win, '对话');
-  await waitFor(win, "document.querySelector('.chatmain')", 'approval chat');
-  await waitFor(win, "[...document.querySelectorAll('.listbtn')].some(b => b.textContent === '待批会话')",
+  await waitFor(win, "document.querySelector('[data-testid=\"chat-main\"]')", 'approval chat');
+  await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-item\"]')].some(b => b.textContent === '待批会话')",
     'approval conversation listed');
   await win.webContents.executeJavaScript(`(() => {
-    [...document.querySelectorAll('.listbtn')].find(b => b.textContent === '待批会话').click();
+    [...document.querySelectorAll('[data-testid="conversation-item"]')].find(b => b.textContent === '待批会话').click();
   })()`);
-  await waitFor(win, "document.querySelector('.approvalcard')"
+  await waitFor(win, "document.querySelector('[data-testid=\"approval-card\"]')"
     + " && document.body.textContent.includes('这一步等你批')", 'approval card');
   console.log('STEP approval card');
   await assertNoError(win, 'approval card');
   await capture(win, '49-approval-card', shots, '这一步等你批');
   // 模型回复按 Markdown 排版：粗体与表格要看得见，不能把 `**` 和 `|` 原样摆出来。
-  await waitFor(win, "document.querySelector('.msg.agent .body strong')"
-    + " && document.querySelector('.msg.agent .body table.mdtable')", 'markdown rendered');
+  await waitFor(win, "document.querySelector('[data-testid=\"message\"][data-role=\"agent\"] [data-testid=\"message-body\"] strong')"
+    + " && document.querySelector('[data-testid=\"message\"][data-role=\"agent\"] [data-testid=\"message-body\"] table.mdtable')", 'markdown rendered');
   const agentText = await win.webContents.executeJavaScript(
-    "document.querySelector('.msg.agent .body')?.textContent || ''");
+    "document.querySelector('[data-testid=\"message\"][data-role=\"agent\"] [data-testid=\"message-body\"]')?.textContent || ''");
   assert.doesNotMatch(agentText, /\*\*|\| ---/, 'markdown marks are not shown raw');
   console.log('STEP markdown rendered');
   await assertNoError(win, 'markdown rendered');
   // 批一次：结论给回去，后台从断点接着跑，卡片随之消失。
   await win.webContents.executeJavaScript(`(() => {
-    const card = document.querySelector('.approvalcard');
+    const card = document.querySelector('[data-testid="approval-card"]');
     if (!card) throw new Error('approval card not found');
     [...card.querySelectorAll('button')].find(b => b.textContent === '允许一次').click();
   })()`);
-  await waitFor(win, "!document.querySelector('.approvalcard')", 'approval decided');
+  await waitFor(win, "!document.querySelector('[data-testid=\"approval-card\"]')", 'approval decided');
   console.log('STEP approval decided');
   await assertNoError(win, 'approval decided');
   await capture(win, '50-approval-decided', shots);

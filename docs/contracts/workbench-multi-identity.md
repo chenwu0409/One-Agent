@@ -1,6 +1,15 @@
-# 工作台与多身份（后台口径）v22
+# 工作台与多身份（后台口径）v23
 
-> 2026-12-13 最新增量（v22）：**界面照 OpenCode 工作台模仿一套**（见第二十二节）——
+> 2026-12-13 最新增量（v23）：**界面换用 Orca 同款前端技术栈**（见第二十三节）——
+> 所有者 2026-12-13 的原话：「我不想用原生 JS……有没有一套通用性较强的，大家都在用的，
+> 且我们现状前端代码迁移过去更容易修改的 UI / CSS 框架？你可以去看看 Codex、Orca 等知名的
+> Agent 或 ADE，先做调研，我们再决定。」随后拍板：「参考 Orca 的前端技术框架做改造」、
+> 「你可以从 Github 上下载 Orca 源码，用源码级阅读来规范你做 One Agent 界面规范」。
+> 本节把四件事定死：①**技术栈**（React ＋ TypeScript ＋ Vite ＋ Tailwind v4 ＋ shadcn 写法 ＋ radix-ui 底座）；
+> ②**设计令牌表是唯一取值来源**；③**会话标签页三条规格**（固定宽 224px／关闭按钮悬停才出现／当前页整块深灰底）；
+> ④**新旧并存、随时可回退**。
+
+> 2026-12-13 增量（v22）：**界面照 OpenCode 工作台模仿一套**（见第二十二节）——
 > 所有者 2026-12-13 的五条原话：①「我已把Github 改成了Public……」（仓库口径见
 > [持续集成流水线契约](ci-pipeline.md)与 README，不在本节）；②「会话的滚动条在最右侧，
 > 且做成半透明的样式，不更多地打扰用户。另外，LLM的回复，是做了样式化的，比如重点信息会粗体，
@@ -1377,5 +1386,87 @@ OpenCode 用 `marked` 解析、再用 DOMPurify 消毒（都在客户端）；
 
 **仍未验收**：所有者尚未亲自在界面上复测这轮界面改动；
 真实客户数据联调与人类第三方独立审核至今未发生。
+
+## 第二十三节、界面换用 Orca 同款前端技术栈（v23 新增）
+
+**为什么**：所有者 2026-12-13 原话：「我不想用原生 JS……有没有一套通用性较强的，大家都在用的，
+且我们现状前端代码迁移过去更容易修改的 UI / CSS 框架？你可以去看看 Codex、Orca 等知名的 Agent 或 ADE，
+先做调研，我们再决定。」调研后拍板：「参考 Orca 的前端技术框架做改造」、
+「你可以从 Github 上下载 Orca 源码，用源码级阅读来规范你做 One Agent 界面规范」。
+
+**调研结论**（证据取自各仓库 `package.json`，非印象）：业界主流是
+「**React ＋ TypeScript ＋ Vite ＋ Tailwind CSS v4 ＋ shadcn/ui 写法（Radix 作无样式可访问底座）**」。
+Orca 用的正是这一套（React 19.2 ＋ Tailwind 4 ＋ radix-ui ＋ zustand ＋ lucide-react ＋ Vite 8）；
+Goose 桌面版、Cherry Studio、Void 也都在这一套；**OpenCode 是 SolidJS ＋ Kobalte ＋ 自研组件库的异类**；
+**Codex 的桌面 App 不开源**，没有可照抄的界面栈。
+
+### 23.1 技术栈五条纪律
+
+| 条 | 纪律 |
+| --- | --- |
+| 一 | **视图层用 React ＋ TypeScript ＋ Vite ＋ Tailwind CSS v4**；组件按 shadcn/ui 的写法自建（cva ＋ `radix-ui/slot` ＋ `cn` 合并类名），底座用 `radix-ui` 作无样式可访问基座。 |
+| 二 | **状态放一个 zustand store**（`desktop/ui/src/store/workbench.ts`）；派生值（如模型选项）必须是**纯函数 ＋ `useMemo`**，不得挂在 store 上返回新数组——每次渲染都换新数组会让界面崩。 |
+| 三 | **后台、对外 API 契约、授权与执行口径一律不动**；`preload.cjs` 的 IPC 桥与 `main.cjs` 的路由白名单保持原样。 |
+| 四 | **界面不依赖原生弹窗**：Electron 里 `prompt()` 会抛错，改名等一律走界面内控件。 |
+| 五 | **可停可回退**：新旧界面并存（见 23.4），每一页都能单独退回旧实现。 |
+
+### 23.2 设计令牌表是唯一取值来源
+
+- 令牌表落在 `desktop/ui/src/index.css` 的 `@theme inline`（与 Orca 同一做法）；
+  组件里**只写语义名**（`bg-background`／`text-muted-foreground`／`border-border`），**不写具体色值**——
+  将来换肤只改这张表。
+- 覆盖：基础色板（背景／前景／卡片／浮层）、品牌与强调、次级面（侧栏／输入条／气泡底）、
+  线条与控件、语义色（危险／成功／警告／提示）、两级阴影；圆角统一 `--radius: 0.5rem`。
+- **明暗两套**：`:root` 与 `.dark` 各一份（`@custom-variant dark (&:is(.dark *))`），切换靠 class，
+  不在组件里写两套样式。
+
+### 23.3 会话标签页三条规格（所有者意见的正式口径）
+
+所有者 2026-12-13 原话：「OpenCode 顶部的会话Tab，鼠标移上去才会显示x，表示可以关闭，
+Tab是一个较大的宽度，这样x就不会紧挨着窗口名称，让用户切换窗口时误点。
+当前会话的样式会显示深灰色，而不是现在下方有一条粗线」。
+
+| 条 | 规格 |
+| --- | --- |
+| 一 | **关闭按钮平时不显示**，鼠标悬停在这一页上、或键盘聚焦到它时才出现（`opacity-0` ＋ `group-hover`／`focus-visible`）。 |
+| 二 | **标签固定宽 224px**，不随标题长短伸缩；标题右侧给关闭按钮留位，× 不紧挨标题。 |
+| 三 | **当前会话是整块深灰底**，不是下方压一条粗线。 |
+
+落点：`desktop/ui/src/components/chat/tab-strip.tsx`。
+
+### 23.4 新旧并存与回退口径
+
+- 旧界面（`desktop/renderer/`，原生 JS）**保留不动**，随时可回退。
+- `desktop/main.cjs` 的 `rendererEntry()`：优先加载 `desktop/ui/dist/index.html`；
+  **没构建过就自动回退旧界面**。
+- 因此"新界面起不来"的处置办法是删掉构建产物（`desktop/ui/dist/`）再启动，不是回滚代码。
+- 依赖与构建产物**不入库**（`.gitignore` 已加 `node_modules/` 与 `desktop/ui/dist/`）。
+- 新界面工程放在 `desktop/ui/`，**有独立的 `package.json` 与 `node_modules`**
+  （`desktop/node_modules` 是指向主工作区的 Junction，新依赖不装进那里）。
+
+### 23.5 落点
+
+| 事项 | 落点 |
+| --- | --- |
+| 新界面工程 | `desktop/ui/`（Vite ＋ React ＋ TypeScript ＋ Tailwind v4） |
+| 设计令牌 | `desktop/ui/src/index.css`（`@theme inline` ＋ 明暗两套） |
+| 状态 | `desktop/ui/src/store/workbench.ts`（zustand 单 store） |
+| 通用组件 | `desktop/ui/src/components/ui/*`（button／input／textarea／select／card／badge／label／separator／tabs／tooltip／dialog／switch／checkbox／dropdown-menu／scroll-area／progress） |
+| 页面 | `desktop/ui/src/pages/*`（身份／项目／对话／任务／交付／待决定／资料／文件／知识／设置） |
+| Markdown 渲染 | `desktop/ui/src/lib/markdown.ts`（仍是"先转义再拼 HTML"，安全口径不变） |
+| 界面入口 | `desktop/main.cjs` 的 `rendererEntry()` |
+| 构建与类型检查 | `desktop/package.json` 的 `build:ui`／`typecheck:ui`／`dev:ui` |
+
+### 23.6 回归与读数
+
+- 窗口级验收（`desktop/smoke_ui.cjs`，真起 Electron、不发模型请求）：
+  **50 屏、50 张不同，全过**。脚本按新 DOM 重写：按 `data-testid` 断言、
+  受控输入用原生 setter 写值、收在"更多"里的入口先展开分组再进、
+  清本地存储后重新加载以保证"首次打开"的口径、每屏必须与上一屏不同。
+- `npm --prefix ui run typecheck` 通过；`npm --prefix ui run build` 通过。
+- 全仓 `pytest tests -q`：**2188 passed、0 失败**（14 分 32 秒；本轮只动界面与验收脚本，服务端未改）。
+- 证据截图：`docs/eval/one-agent-upgrade/WB/runtime-screens/`（50 张）。
+- **仍未验收**：所有者尚未亲自在新界面上复测；
+  真实客户数据联调与人类第三方独立审核至今未发生。
 
 

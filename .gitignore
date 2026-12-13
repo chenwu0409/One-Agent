@@ -35,6 +35,9 @@ desktop/smoke-output/
 
 # 第二个本地虚拟环境（隔离复现用；与 .venv/ 同类，不入库）
 .venv312/
+# 前端依赖与构建产物（desktop/ui 是 React 界面；依赖不入库，构建产物随打包步骤生成）
+node_modules/
+desktop/ui/dist/
 # 本地模型切换临时脚本（个人工具，与本仓无关）
 .sop_tmp_switch_m3.py
 

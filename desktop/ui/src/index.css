@@ -1,0 +1,275 @@
+@import 'tailwindcss';
+
+/* 暗色方案（与 Orca 同一套做法：用 class 切换，不在组件里写两套）。 */
+@custom-variant dark (&:is(.dark *));
+
+/* --------------------------------------------------------------------------
+   设计令牌（VI 落地）
+   --------------------------------------------------------------------------
+   这里是整套界面的唯一取值来源：颜色、圆角、字号、间距、阴影都从这里出。
+   组件里只写语义名（bg-background / text-muted-foreground / border-border…），
+   不写具体色值——将来换肤只改这张表。
+   -------------------------------------------------------------------------- */
+:root {
+  --radius: 0.5rem;
+
+  /* 基础色板 */
+  --background: #ffffff;
+  --foreground: #14233b;
+  --card: #ffffff;
+  --card-foreground: #14233b;
+  --popover: #ffffff;
+  --popover-foreground: #14233b;
+
+  /* 品牌与强调 */
+  --primary: #174cb2;
+  --primary-foreground: #ffffff;
+  --accent: #eef4ff;
+  --accent-foreground: #174cb2;
+
+  /* 次级面（侧栏、输入条、气泡底） */
+  --secondary: #f1f4fa;
+  --secondary-foreground: #344763;
+  --muted: #f7f9fd;
+  --muted-foreground: #71809a;
+
+  /* 线条与控件 */
+  --border: #e1e7f0;
+  --input: #cbd7e7;
+  --ring: #174cb2;
+
+  /* 语义色 */
+  --destructive: #a84d31;
+  --destructive-foreground: #ffffff;
+  --success: #1c765c;
+  --warning: #a5670a;
+  --warning-surface: #fffaf0;
+  --warning-border: #f0d9a8;
+  --info: #2056af;
+  --info-surface: #e7f0ff;
+
+  /* 阴影：只保留两级，够用且不脏 */
+  --shadow-float: 0 1px 3px rgb(22 42 80 / 0.03);
+  --shadow-overlay: 0 8px 28px rgb(22 42 80 / 0.12);
+}
+
+.dark {
+  --background: #0f172a;
+  --foreground: #e6ecf7;
+  --card: #131c30;
+  --card-foreground: #e6ecf7;
+  --popover: #16203a;
+  --popover-foreground: #e6ecf7;
+  --primary: #6ea1ff;
+  --primary-foreground: #0b1220;
+  --accent: #1c2a45;
+  --accent-foreground: #cfe0ff;
+  --secondary: #1b2537;
+  --secondary-foreground: #c8d3e6;
+  --muted: #141d31;
+  --muted-foreground: #93a1b8;
+  --border: #243149;
+  --input: #33405a;
+  --ring: #6ea1ff;
+  --destructive: #e0836a;
+  --destructive-foreground: #23120c;
+  --success: #5cc39c;
+  --warning: #e0a94f;
+  --warning-surface: #2a2314;
+  --warning-border: #4d3f1e;
+  --info: #8fb6ff;
+  --info-surface: #1a2740;
+  --shadow-float: 0 1px 3px rgb(0 0 0 / 0.4);
+  --shadow-overlay: 0 8px 28px rgb(0 0 0 / 0.55);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
+  --color-warning-border: var(--warning-border);
+  --color-info: var(--info);
+  --color-info-surface: var(--info-surface);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 8px);
+
+  --font-sans:
+    "Microsoft YaHei UI", "PingFang SC", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: Consolas, "Courier New", monospace;
+
+  --shadow-float: var(--shadow-float);
+  --shadow-overlay: var(--shadow-overlay);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* 滚动条：细、半透明，平时不抢视线（悬停才深一点）。
+     注意：不要给元素设 scrollbar-width / scrollbar-color——Chromium 一旦设了，
+     ::-webkit-scrollbar 那几条就整体失效，滚动条会变回默认样式。 */
+  @media (hover: hover) and (pointer: fine) {
+    ::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgb(20 35 59 / 0.16);
+      border-radius: 9999px;
+      border: 2px solid transparent;
+      background-clip: padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgb(20 35 59 / 0.34);
+    }
+    ::-webkit-scrollbar-thumb:active {
+      background: rgb(20 35 59 / 0.45);
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Markdown 排版：模型回复按 Markdown 排版（粗体、表格、列表、代码块都认）。
+   渲染器先转义再拼 HTML，原文里的 HTML 一律当文字显示，不会被执行。
+   -------------------------------------------------------------------------- */
+.mdp {
+  margin: 0 0 10px;
+  line-height: 1.75;
+}
+.mdh {
+  margin: 15px 0 8px;
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 700;
+}
+.mdlist {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+.mdlist li {
+  margin: 3px 0;
+}
+.mdquote {
+  border-left: 3px solid #cfd9ea;
+  margin: 10px 0;
+  padding: 3px 0 3px 12px;
+  color: #56657f;
+}
+.mdhr {
+  border: 0;
+  border-top: 1px solid #e9edf4;
+  margin: 15px 0;
+}
+.mdtable {
+  border-collapse: collapse;
+  margin: 10px 0 13px;
+  font-size: 14px;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.mdtable th,
+.mdtable td {
+  border: 1px solid #e3e9f2;
+  padding: 7px 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+.mdtable th {
+  background: #f5f8fd;
+  font-weight: 700;
+}
+.mdcode {
+  background: #f7f9fd;
+  border: 1px solid #e6ebf3;
+  border-radius: 9px;
+  padding: 12px 14px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 8px 0 12px;
+}
+.mdcode code {
+  font-family: var(--font-mono);
+}
+.mdbody code {
+  background: #eef2f8;
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-size: 13px;
+  font-family: var(--font-mono);
+}
+.mdbody a {
+  color: #1d4fab;
+}
+.mdbody strong {
+  color: #0f1e36;
+}
+
+/* 跑着的会话：名字右边一个转圈的小环。安安静静，但一眼看得出在跑。 */
+@keyframes tab-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.tab-spin {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid #c6cfdf;
+  border-top-color: #174cb2;
+  animation: tab-spin 1s linear infinite;
+  flex: 0 0 auto;
+}
+
+@keyframes soft-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.soft-pulse {
+  animation: soft-pulse 1.2s ease-in-out infinite;
+}

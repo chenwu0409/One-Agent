@@ -1241,4 +1241,90 @@ Agent Harness 只是需要规范 LLM 的流程，让他不跑偏。可以参考 
 - 没照抄 OpenCode 的地方（如实记）：它用 `marked`＋DOMPurify 与 APNG 指示图，
   我们用自写渲染器与 CSS 小转圈——理由是页面安全策略与数量规模，不是能力差距。
 
+## 界面换用 Orca 同款前端技术栈（2026-12-13）
+
+### 目标与依据
+
+所有者 2026-12-13 原话：「我不想用原生 JS……有没有一套通用性较强的，大家都在用的，
+且我们现状前端代码迁移过去更容易修改的 UI / CSS 框架？你可以去看看 Codex、Orca 等知名的 Agent 或 ADE，
+先做调研，我们再决定。」调研后拍板：「参考 Orca 的前端技术框架做改造」、
+「你可以从 Github 上下载 Orca 源码，用源码级阅读来规范你做 One Agent 界面规范」。
+
+本轮目标：把工作台界面从原生 JS 换成 Orca 同款技术栈
+（React 19 ＋ TypeScript ＋ Vite ＋ Tailwind CSS v4 ＋ shadcn 写法 ＋ radix-ui 底座 ＋ zustand ＋ lucide-react），
+并把所有者提的三条会话标签页规格落到界面上。
+
+### 架构归属
+
+- **视图层**：`desktop/ui/`（独立工程，独立 `package.json` 与 `node_modules`——
+  `desktop/node_modules` 是指向主工作区的 Junction，新依赖不装进那里）。
+- **后台（Python）、对外 API 契约、授权与执行口径**：**一律不动**。
+- **`preload.cjs` 的 IPC 桥与 `main.cjs` 的路由白名单**：**不动**，只改"加载哪个界面"。
+- **旧界面 `desktop/renderer/`**：**保留**，可随时回退。
+
+### 契约
+
+`docs/contracts/workbench-multi-identity.md` 升 **v23**，新增第二十三节：
+①技术栈五条纪律；②设计令牌表是唯一取值来源；③会话标签页三条规格；④新旧并存与回退口径。
+
+### 现状证据（开工前逐项核过）
+
+- **Orca 源码**（证据取自其 `package.json` 与目录结构，非印象）：React ~19.2.9、radix-ui ^1.6.7、
+  cva、clsx、tailwind-merge、tailwindcss ^4.3.5 ＋ @tailwindcss/vite、tw-animate-css、
+  zustand ^5.1.0、sonner、lucide-react ^0.577.0、vite ^8.4.2、electron-vite ^6；
+  源码结构 `src/renderer/src/**`（别名 `@/*`），通用组件在 `components/ui/*`
+  （cva ＋ `radix-ui/slot` ＋ `cn`），样式入口 `assets/main.css`
+  （`@import 'tailwindcss'` ＋ `@theme inline` ＋ `@custom-variant dark`），`cn` 在 `lib/class-names.ts`。
+- **我们现状**：`desktop/renderer/app.js` 约 2000 行、整页重绘、用 `el()/add()` 造 DOM；
+  `style.css` 12.4KB；`markdown.js` 自写；`preload.cjs` 是 IPC 桥；`main.cjs` 是 CJS；
+  **零构建零依赖**。
+- **迁移可行性**：业务逻辑（`state`／`api.call`／各页面函数）与"造 DOM"是分开的，
+  所以 **IPC 与后台完全不用动**；已有的**窗口级验收脚本（50 屏断言）正好当迁移的回归网**。
+- **难点**：整页重绘要改成组件状态；自写 Markdown 输出要走 `dangerouslySetInnerHTML`
+  （**安全口径不变**：先转义再拼 HTML）；表单改成受控组件后**顺带修掉"重绘丢表单值"那个老缺陷**。
+
+### 验收（这一轮做到什么算完成）
+
+1. 全部页面在新界面里可打开、可操作，**文案与行为与旧界面一致**；
+2. **会话标签页三条规格**落地：固定宽 224px、关闭按钮悬停/聚焦才出现、当前会话整块深灰底；
+3. **设计令牌表是唯一取值来源**，组件里只写语义名、不写死色值；
+4. **窗口级验收**（真起 Electron、不发模型请求）**50 屏、50 张不同，全过**；
+5. `npm --prefix ui run typecheck` 与 `npm --prefix ui run build` 通过；
+6. **旧界面保留且可回退**（删掉构建产物 `desktop/ui/dist/` 即自动回退）。
+
+### 权限
+
+- 已获授权：本地提交并推送本分支（PR #2 自动更新）。
+- 本轮**不做**：不部署、不做真实外部写入、不用真实客户数据、不改后台与对外契约。
+- 密钥只从环境变量读，**不打印、不落盘**。
+
+### 改了什么
+
+| 文件 | 改动 |
+| --- | --- |
+| `desktop/ui/`（新增工程） | Vite ＋ React ＋ TypeScript ＋ Tailwind v4 的界面工程：入口 `index.html`（保留页面安全策略）、`vite.config.ts`、`tsconfig.json` |
+| `desktop/ui/src/index.css` | **设计令牌表**（`@theme inline`）＋ 明暗两套 ＋ 半透明滚动条 ＋ Markdown 排版样式 ＋ 运行指示动画 |
+| `desktop/ui/src/store/workbench.ts` | zustand 单 store（全部页面状态与动作） |
+| `desktop/ui/src/lib/` | `utils.ts`（`cn`）、`markdown.ts`（先转义再拼 HTML，口径不变）、`bridge.ts`（IPC 桥） |
+| `desktop/ui/src/components/ui/*` | 通用组件：button／input／textarea／select／card／badge／label／separator／tabs／tooltip／dialog／switch／checkbox／dropdown-menu／scroll-area／progress |
+| `desktop/ui/src/components/{layout,chat,common}/*`、`src/pages/*` | 外壳、左栏、顶栏、标签页、消息区与全部页面 |
+| `desktop/main.cjs` | 新增 `rendererEntry()`：优先加载 `desktop/ui/dist/index.html`，**没构建过就回退旧界面** |
+| `desktop/smoke_ui.cjs` | 按新 DOM 重写：按 `data-testid` 断言、受控输入用原生 setter 写值、收在"更多"里的入口先展开分组、清本地存储后重新加载保证"首次打开"口径、每屏必须与上一屏不同 |
+| `desktop/package.json` | 新增 `build:ui`／`typecheck:ui`／`dev:ui` 脚本 |
+| `.gitignore` | 新增 `node_modules/` 与 `desktop/ui/dist/`（依赖与构建产物不入库） |
+
+### 验收读数（2026-12-13）
+
+- **窗口级验收**（`desktop/smoke_ui.cjs`，真起 Electron、不发模型请求）：
+  **50 屏、50 张不同，全过**；证据截图 50 张已同步到 `WB/runtime-screens/`。
+- `npm --prefix ui run typecheck`：**通过**；`npm --prefix ui run build`：**通过**。
+- 全仓 `pytest tests -q`：**2188 passed、0 失败**（14 分 32 秒；本轮只动界面与验收脚本，服务端未改，条数与上一轮相同）。
+
+### 未做与待定
+
+- **未部署**；改完必须**重启后台**再测（旧进程不含本轮改动）。
+- **旧界面暂不删**：等所有者在新界面上亲自复测通过后再删（删之前删掉构建产物即可回退）。
+- 所有者尚未亲自复测这轮界面改动。
+- 真实客户数据联调与人类第三方独立审核**至今未发生**。
+
 

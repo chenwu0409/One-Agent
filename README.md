@@ -115,9 +115,16 @@ Copy-Item .env.example .env
 ```powershell
 cd desktop
 npm install
-cd ..
+cd ui
+npm install
+npm run build
+cd ../..
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start_workbench.ps1
 ```
+
+桌面端自身装的是 Electron；界面是**另一个前端工程**（`desktop/ui`，React ＋ TypeScript ＋ Vite ＋ Tailwind），
+要先 `npm run build` 产出 `desktop/ui/dist` 才会用新界面。
+**没构建过就自动回退到旧界面**（`desktop/renderer`），所以旧界面随时能用、也能随时回退。
 
 这个脚本会先起后台（自动复用已经健康的后台），再开桌面窗口；关掉窗口时，它自己起的后台也会被关掉。
 
