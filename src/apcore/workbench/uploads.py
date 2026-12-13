@@ -63,6 +63,9 @@ class UploadedFile(Record):
     company_id: str
     group_id: str = ""
     task_id: str | None = None
+    #: 归属项目（契约 v24 第 24.3 节）：空＝个人草稿（没挂到任何项目）。
+    #: **这不是公开开关**——可见性仍按身份判定（见 `ownership.visible_to`）。
+    project_id: str = ""
     created_at: datetime
     #: 留存到期时间（在线 3 年）。
     retention_until: datetime
@@ -144,11 +147,15 @@ def _all_uploads(store: TaskStore) -> list[UploadedFile]:
 
 def create_upload(identity: Identity, *, filename: str, content: bytes,
                   consent: UploadConsent, content_type: str = "application/octet-stream",
-                  group_id: str = "", task_id: str | None = None) -> UploadedFile:
+                  group_id: str = "", task_id: str | None = None,
+                  project_id: str = "") -> UploadedFile:
     """上传一份材料。
 
     **缺同意凭据直接拒**：三要素（谁同意／依据什么／范围多大）缺一，
     文件不落盘、记录不落库。归属由服务端从身份推导，客户端不能指定归属主体。
+
+    **项目归属**（契约 v24 第 24.3 节）：可以挂到某个项目（挂的项目必须对调用方可见），
+    也可以不挂——不挂就是"个人草稿"。**挂项目不等于公开**：可见性仍按身份判定。
     """
     if not identity.can(contract.SCOPE_RUN):
         raise ServiceError(contract.ERROR_FORBIDDEN, "缺少权限：run")
@@ -159,6 +166,11 @@ def create_upload(identity: Identity, *, filename: str, content: bytes,
         from ..tasks import service as task_service
 
         task_service.require_task_visible(task_id, identity)
+    project_id = str(project_id or "").strip()
+    if project_id:
+        from .project_api import _visible_project
+
+        _visible_project(project_id, identity)
     missing = [name for name, value in (("consented_by", consent.consented_by),
                                          ("basis", consent.basis),
                                          ("scope", consent.scope)) if not str(value or "").strip()]
@@ -181,6 +193,7 @@ def create_upload(identity: Identity, *, filename: str, content: bytes,
         company_id=company_of(identity.tenant_id),
         group_id=group_id or "",
         task_id=task_id,
+        project_id=project_id,
         created_at=created_at,
         retention_until=_retention_until(created_at),
         consent=consent,
@@ -200,14 +213,21 @@ def create_upload(identity: Identity, *, filename: str, content: bytes,
     return record
 
 
-def list_uploads(identity: Identity, *, limit: int = 50, after: str | None = None) -> UploadPage:
-    """上传清单（服务端过滤：只返回调用方看得见的）。"""
+def list_uploads(identity: Identity, *, limit: int = 50, after: str | None = None,
+                 project_id: str | None = None) -> UploadPage:
+    """上传清单（服务端过滤：只返回调用方看得见的）。
+
+    **按项目筛**（契约 v24 第 24.3 节）：给了 `project_id` 就只回这个项目下的材料；
+    个人草稿（没挂项目）在不给筛选条件时一并列出——它是"我上传的"，不是"谁的"。
+    """
     if not identity.can(contract.SCOPE_READ):
         raise ServiceError(contract.ERROR_FORBIDDEN, "缺少权限：read")
     with tenant_scope(identity.tenant_id):
         store = _store()
         records = [item for item in _all_uploads(store)
                    if after is None or item.upload_id > after]
+    if project_id:
+        records = [item for item in records if item.project_id == project_id]
     visible = [item for item in records if visible_to(item.owner, identity)]
     items = visible[:limit]
     # 游标口径与既有分页一致：**还有下一页才给游标**（下一页从本页最后一条之后接着取，

@@ -51,6 +51,13 @@ class StartRequestView(Record):
     message: str = ""
     #: 这次启动钉住的模型（模型键）。空＝没钉（沿用任务上钉的／默认策略）。
     selected_model: str = ""
+    #: 放行留档（契约 v24 第 24.5 节）：谁放行的、依据是什么、后来自动往下跑了没有。
+    released_by: str = ""
+    release_basis: str = ""
+    auto_push: bool = False
+    auto_push_stage: str = ""
+    auto_push_note: str = ""
+    job_status: str = ""
 
 
 class ReleaseOutcome(Record):
@@ -94,14 +101,22 @@ def _message(request: StartRequest) -> str:
     return ""
 
 
-def _view(request: StartRequest, *, decision_available: bool = False) -> StartRequestView:
+def _view(request: StartRequest, *, decision_available: bool = False,
+          with_basis: bool = False) -> StartRequestView:
     return StartRequestView(
         request_id=request.request_id, task_id=request.task_id, kind=request.kind,
         status=request.status, requested_at=request.requested_at,
         waiting_for_release=request.status == "waiting_release",
         released_at=request.released_at, planning_job_id=request.planning_job_id,
         decision_available=decision_available, message=_message(request),
-        selected_model=getattr(request, "model_key", "") or "")
+        selected_model=getattr(request, "model_key", "") or "",
+        released_by=getattr(request, "released_by", "") or "",
+        # 放行依据是**放行人的内部过程**：只给有"人批准"权限的主体看（既有纪律不变）。
+        release_basis=(getattr(request, "release_basis", "") or "") if with_basis else "",
+        auto_push=bool(getattr(request, "auto_push", False)),
+        auto_push_stage=getattr(request, "auto_push_stage", "") or "",
+        auto_push_note=getattr(request, "auto_push_note", "") or "",
+        job_status=getattr(request, "job_status", "") or "")
 
 
 def _default_authorization(identity: Identity):
@@ -154,7 +169,10 @@ def list_starts(task_id: str, identity: Identity) -> tuple[StartRequestView, ...
         tasks._require_task_visible_by_id(store, task_id, identity)
         requests = list_start_requests(store, task_id)
         available = _decision_ids(store, task_id)
-    return tuple(_view(item, decision_available=bool(item.decision_id) or bool(available))
+    # 放行依据只给有"人批准"权限的主体（内部过程不外泄，既有纪律不变）。
+    with_basis = identity.can(contract.SCOPE_APPROVE)
+    return tuple(_view(item, decision_available=bool(item.decision_id) or bool(available),
+                       with_basis=with_basis)
                  for item in requests)
 
 
@@ -186,8 +204,12 @@ def release_start(request_id: str, body: ReleaseStartRequest, identity: Identity
         tasks._require_task_visible_by_id(store, request.task_id, identity)
         if request.status == "released":
             job = get_job(store, request.planning_job_id) if request.planning_job_id else None
+            # 已经放行过：把**当时落库的留档**原样带回来（不重新推演、不覆盖事实）。
             return _outcome(request, job, released_by=request.released_by,
-                            released_at=request.released_at, basis=request.release_basis)
+                            released_at=request.released_at, basis=request.release_basis,
+                            auto_push=bool(getattr(request, "auto_push", False)),
+                            stage=getattr(request, "auto_push_stage", "") or "",
+                            auto_push_note=getattr(request, "auto_push_note", "") or "")
         if request.status != "waiting_release":
             raise service.ServiceError(contract.ERROR_CONFLICT, "这条请求不在等待放行")
         # 模型来源：这次请求钉的 → 任务上钉的 → 租户默认授权写的 → 服务端默认。
@@ -220,9 +242,10 @@ def release_start(request_id: str, body: ReleaseStartRequest, identity: Identity
             store, task, revision, authorization, actor=identity.principal,
             model_key=model_key)
         if continuation is not None:
-            released = release_start_request(store, request.request_id,
-                                             released_by=identity.principal, basis=body.basis)
             stage, stage_label = auto_push.stage_of(continuation)
+            released = release_start_request(store, request.request_id,
+                                             released_by=identity.principal, basis=body.basis,
+                                             auto_push=True, auto_push_stage=stage_label)
             return ReleaseOutcome(
                 request=_view(released), released_by=identity.principal,
                 released_at=released.released_at, basis=body.basis,
@@ -239,7 +262,9 @@ def release_start(request_id: str, body: ReleaseStartRequest, identity: Identity
             job = get_job(store, ticket.job_id)
         released = release_start_request(store, request.request_id,
                                          released_by=identity.principal, basis=body.basis,
-                                         planning_job_id=job.job_id)
+                                         planning_job_id=job.job_id,
+                                         auto_push=False, auto_push_note=note,
+                                         job_status=getattr(job, "status", "") or "")
     return _outcome(released, job, released_by=identity.principal,
                     released_at=released.released_at, basis=body.basis,
                     auto_push=False, auto_push_note=note)

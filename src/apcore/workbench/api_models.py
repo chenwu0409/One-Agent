@@ -36,6 +36,8 @@ class CreateUploadRequest(Record):
     group_id: str = Field(default="", max_length=200)
     #: 关联的任务（可空）。
     task_id: str | None = Field(default=None, max_length=64)
+    #: 归属项目（可空）。空＝个人草稿；**不是公开开关**（契约 v24 第 24.3 节）。
+    project_id: str = Field(default="", max_length=64)
 
 
 class DeleteUploadRequest(Record):
@@ -65,6 +67,8 @@ class UploadView(Record):
     company_id: str
     group_id: str = ""
     task_id: str | None = None
+    #: 归属项目（空＝个人草稿）。
+    project_id: str = ""
     created_at: datetime
     #: 留存到期时间（在线 3 年）。
     retention_until: datetime

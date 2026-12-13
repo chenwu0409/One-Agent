@@ -42,8 +42,14 @@ MAX_READ_PATHS = 50
 def artifact_of(revision) -> str:
     """这条任务的产物放在哪个文件（相对工作区）。
 
-    产物路径记在验收要求里——那是唯一同时记着"要做什么"和"做完在哪"的地方。
+    产物路径记在**这一版要求**里——那是唯一同时记着"要做什么"和"做完在哪"的地方：
+    客户自己写的路径记在结构化验收检查里（`required_checks[*].path`）；
+    服务端按标题派生的默认落点记在 `artifact_path`（契约 v24 第 24.4 节）。
+    两条路取到的都要是**恰好一个**——一个都没有（没说）或多个（说不清）都算失败。
     """
+    direct = str(getattr(revision, "artifact_path", "") or "").strip()
+    if direct:
+        return direct
     checks = tuple(getattr(revision, "required_checks", ()) or ())
     paths = {str(item.path) for item in checks if str(item.path or "").strip()}
     if len(paths) != 1:

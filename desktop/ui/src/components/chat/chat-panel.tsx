@@ -6,7 +6,6 @@ import { mdToHtml } from '@/lib/markdown'
 import { bridge } from '@/lib/bridge'
 import { useWorkbench, modelOptionsOf, questionOf, type Question } from '@/store/workbench'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
 import { SmallText } from '@/components/common/blocks'
@@ -94,7 +93,6 @@ export function ChatPanel() {
   const busy = useWorkbench((s) => s.busy)
   const approvals = useWorkbench((s) => s.approvals)
   const draftText = useWorkbench((s) => s.draftText)
-  const renaming = useWorkbench((s) => s.renaming)
   const chatTask = useWorkbench((s) => s.chatTask)
   const modelKey = useWorkbench((s) => s.modelKey)
   const catalog = useWorkbench((s) => s.catalog)
@@ -102,15 +100,12 @@ export function ChatPanel() {
   const setModelKey = useWorkbench((s) => s.setModelKey)
   const setDraftText = useWorkbench((s) => s.setDraftText)
   const sendAsUser = useWorkbench((s) => s.sendAsUser)
-  const refresh = useWorkbench((s) => s.refresh)
-  const renameConversation = useWorkbench((s) => s.renameConversation)
   const startTaskDraft = useWorkbench((s) => s.startTaskDraft)
   const loadTaskDetail = useWorkbench((s) => s.loadTaskDetail)
   const setPage = useWorkbench((s) => s.switchPage)
 
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
   const stickRef = React.useRef(true)
-  const [renameValue, setRenameValue] = React.useState('')
   const [localDraft, setLocalDraft] = React.useState(draftText)
 
   const canRun = (identity?.scopes || []).includes('run')
@@ -152,49 +147,8 @@ export function ChatPanel() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-6 py-3">
-        {/* 刷新不再是必需动作（后台一有变化就自动上屏），这里只留一个兜底。 */}
-        <Button variant="outline" size="sm" onClick={() => void refresh()}>
-          立即刷新
-        </Button>
-        {conversation && canRun ? (
-          renaming === conversation.conversation_id ? (
-            <>
-              <Input
-                value={renameValue}
-                placeholder="例如 访谈纪要整理"
-                onChange={(event) => setRenameValue(event.target.value)}
-                className="h-9 w-56"
-              />
-              <Button
-                size="sm"
-                onClick={() => {
-                  setRenameValue('')
-                  void renameConversation(renameValue)
-                }}
-              >
-                保存名称
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => useWorkbench.setState({ renaming: null })}
-              >
-                取消
-              </Button>
-            </>
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setRenameValue(conversation.title || '')
-                useWorkbench.setState({ renaming: conversation.conversation_id })
-              }}
-            >
-              重命名
-            </Button>
-          )
-        ) : null}
+        {/* 刷新按钮撤掉了（所有者 2026-12-13 原话）：后台一有变化就自动上屏。
+            改名入口也撤掉了——点面包屑上的会话名就能改。 */}
         {conversation && canRun ? (
           <Button variant="outline" size="sm" onClick={() => void startTaskDraft()}>
             核对任务草案

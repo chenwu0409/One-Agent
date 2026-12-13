@@ -47,6 +47,9 @@ class RevisionSpec(Record):
     assumptions: tuple[Assumption, ...] = ()
     non_goals: tuple[str, ...] = ()
     required_checks: tuple[ArtifactRequirement, ...] = ()
+    #: 产物放在哪个文件（相对工作区）。契约 v24 第 24.4 节：没写时由服务端按标题派生，
+    #: 派生出来的路径**独立记在这里**——它不改变"结构化验收检查由客户自己给"的既有语义。
+    artifact_path: str = ""
 
     @field_validator("request_text", "objective")
     @classmethod

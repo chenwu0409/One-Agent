@@ -611,6 +611,7 @@ def _upload_view(record) -> UploadView:
         company_id=record.company_id,
         group_id=record.group_id,
         task_id=record.task_id,
+        project_id=getattr(record, "project_id", "") or "",
         created_at=record.created_at,
         retention_until=record.retention_until,
         consent=UploadConsentView(consented_by=record.consent.consented_by,
@@ -635,15 +636,17 @@ def create_upload_v3(body: CreateUploadRequest, request: Request):
     )
     record = wb_uploads.create_upload(identity, filename=body.filename, content=payload,
                                       content_type=body.content_type, consent=consent,
-                                      group_id=body.group_id, task_id=body.task_id)
+                                      group_id=body.group_id, task_id=body.task_id,
+                                      project_id=body.project_id)
     return _upload_view(record)
 
 
 @app.get("/v3/uploads", response_model=UploadPage, operation_id="listUploads")
 def list_uploads_v3(request: Request, limit: int = Query(50, ge=1, le=100),
-                    after: str | None = Query(None, max_length=64)):
+                    after: str | None = Query(None, max_length=64),
+                    project_id: str | None = Query(None, max_length=64)):
     identity = current_identity(request)
-    page = wb_uploads.list_uploads(identity, limit=limit, after=after)
+    page = wb_uploads.list_uploads(identity, limit=limit, after=after, project_id=project_id)
     return UploadPage(items=tuple(_upload_view(item) for item in page.items),
                       next_cursor=page.next_cursor)
 

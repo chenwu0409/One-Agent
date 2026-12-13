@@ -148,15 +148,39 @@ def test_progress_carries_stage_artifact_and_location(workspace):
     assert body["status_label"]
 
 
-def test_without_an_artifact_the_push_does_not_open_and_says_why(workspace):
-    """没有产物路径就开不了自动推进——但界面要写明为什么，不静默。"""
+def test_without_an_artifact_the_server_picks_a_default_and_the_push_opens(workspace):
+    """没写产物放在哪时，**服务端派一个默认落点**（契约 v24 第 24.4 节）。
+
+    所有者 2026-12-13 实测报「放行后没有自动推进：没有说清产物放在哪个文件，验收没有对象」，
+    并说「既然项目已指定了项目目录了，就应该默认放在项目目录下」——
+    目录本来就自动，缺的只是文件名。这里盯住：留空也会派默认名、自动推进照样开。
+    """
     http, _root = workspace
     project_id = _project(http)
     task_id = _task(http, project_id, artifact="", request_id="push-task-no-artifact")
     outcome = _release(http, task_id, request_id="start-no-artifact")
+    assert outcome["auto_push"] is True, outcome
+    assert _continuations(task_id)
+    response = http.get(f"/v3/workbench/tasks/{task_id}/progress", headers=_headers(CUSTOMER_TOKEN))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    # 派出来的默认名是"一眼看得懂"的名字，不是隐藏动作。
+    assert body["artifact_path"] == "交付-把访谈纪要整理出来.md"
+
+
+def test_a_task_without_a_project_cannot_push_and_says_why(workspace):
+    """任务没落到项目上就没有目录——开不了自动推进时要说清楚为什么，不静默。"""
+    http, _root = workspace
+    response = http.post("/v3/tasks", headers=_headers(CUSTOMER_TOKEN), json={
+        "client_request_id": "push-task-no-project", "title": "没有项目的任务",
+        "artifact_path": "",
+        "spec": {"request_text": "整理访谈纪要", "objective": "产出一份纪要",
+                 "criteria": ("纪要文件已生成",)}})
+    assert response.status_code in (200, 201), response.text
+    task_id = response.json()["task_id"]
+    outcome = _release(http, task_id, request_id="start-no-project")
     assert outcome["auto_push"] is False
-    assert "产物" in outcome["auto_push_note"]
-    assert _continuations(task_id) == []
+    assert "项目" in outcome["auto_push_note"]
 
 
 def test_artifact_path_creates_the_verification_object(workspace):

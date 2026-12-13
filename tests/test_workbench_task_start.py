@@ -134,6 +134,37 @@ def test_release_by_approver_creates_the_plan_and_files_the_record(workspace):
     assert "basis" not in listing[0]
 
 
+def test_release_record_stays_visible_after_reopening_the_task(workspace):
+    """放行留档**持久可见**（契约 v24 第 24.5 节）。
+
+    所有者实测发现：「放行留档」只在放行那一瞬间看得见，关掉页面再打开整块消失——
+    当时为什么没往下跑也就查不到了。这里盯住：重新打开任务详情，留档还在。
+    """
+    http, _tenant_obj, _root = workspace
+    task_id = _create_task(http)
+    request = http.post(f"/v3/workbench/tasks/{task_id}/start-requests",
+                        headers=_headers(CUSTOMER_TOKEN),
+                        json={"client_request_id": "start-1", "kind": "start"}).json()
+    response = http.post(f"/v3/workbench/start-requests/{request['request_id']}/release",
+                         headers=_headers(APPROVER_TOKEN), json={"basis": "客户已确认范围"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    # 重新打开任务详情：留档仍然在（谁放行的、何时、依据、自动推进结果）。
+    listing = http.get(f"/v3/workbench/tasks/{task_id}/start-requests",
+                        headers=_headers(APPROVER_TOKEN)).json()
+    assert len(listing) == 1
+    record = listing[0]
+    assert record["released_by"] == body["released_by"]
+    assert record["released_at"]
+    assert record["release_basis"] == "客户已确认范围"
+    assert record["auto_push"] == body["auto_push"]
+    assert record["job_status"] == body["job_status"]
+    # 依据是放行人的内部过程：没有"人批准"权限的客户看不到这一段。
+    customer_view = http.get(f"/v3/workbench/tasks/{task_id}/start-requests",
+                             headers=_headers(CUSTOMER_TOKEN)).json()
+    assert customer_view[0]["release_basis"] == ""
+
+
 def test_start_request_is_idempotent_per_task_version(workspace):
     """同一任务的同一版本重复请求，不会排队出第二个作业。"""
     http, _tenant_obj, _root = workspace

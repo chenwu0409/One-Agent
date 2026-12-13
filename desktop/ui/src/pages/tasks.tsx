@@ -1,7 +1,7 @@
 import * as React from 'react'
 
 import { bridge } from '@/lib/bridge'
-import { useWorkbench, modelOptionsOf } from '@/store/workbench'
+import { useWorkbench, modelOptionsOf, defaultArtifactName } from '@/store/workbench'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -24,12 +24,25 @@ export function TasksPage() {
   const nextCursor = useWorkbench((s) => s.nextCursor)
   const more = useWorkbench((s) => s.more)
   const loadTaskDetail = useWorkbench((s) => s.loadTaskDetail)
+  const startStandaloneTaskDraft = useWorkbench((s) => s.startStandaloneTaskDraft)
   // 列表页拿到的必须是数组：切页瞬间 detail 可能还是详情对象。
   const items: any[] = Array.isArray(detail) ? detail : []
+  const canRun = (identity?.scopes || []).includes('run')
 
   return (
     <>
-      <Section title="我的任务" subtitle={project ? `当前项目：${project.name}` : '全部可见项目'} />
+      <Section
+        title="我的任务"
+        subtitle={project ? `当前项目：${project.name}` : '全部可见项目'}
+      />
+      {canRun ? (
+        <div className="mb-3">
+          <Button onClick={() => startStandaloneTaskDraft()}>新建任务</Button>
+          <SmallText>
+            任务不用先从对话里长出来：直接说清要什么、什么算做完、产物写到哪里，就能立项。
+          </SmallText>
+        </div>
+      ) : null}
       {!items.length ? <Empty message="当前范围没有任务。" /> : null}
       {items.map((item) => (
         <ListRow
@@ -105,6 +118,25 @@ function PushPanel({ detail }: { detail: any }) {
           </SmallText>
           {item.selected_model ? <SmallText>这次用模型：{item.selected_model}</SmallText> : null}
           {item.released_at ? <SmallText>已放行：{item.released_at}</SmallText> : null}
+          {item.released_at ? (
+            <div className="mt-2 rounded border border-border bg-muted/40 px-3 py-2">
+              <strong className="block text-[13px] font-semibold">放行留档</strong>
+              <SmallText>
+                放行人 {item.released_by || ''}　放行时间 {item.released_at}
+              </SmallText>
+              {item.release_basis ? <SmallText>依据 {item.release_basis}</SmallText> : null}
+              <SmallText>
+                规划作业 {item.planning_job_id || ''}　状态 {item.job_status || ''}
+              </SmallText>
+              <SmallText>
+                {item.auto_push
+                  ? `放行后已自动往下推进：${item.auto_push_stage || '已开始'}（后台自己往前跑，不用再点"执行"）`
+                  : item.auto_push_note
+                    ? `放行后没有自动推进：${item.auto_push_note}`
+                    : '这次放行没有留下自动推进的记录（当时还没有这项记录）。'}
+              </SmallText>
+            </div>
+          ) : null}
         </div>
       ))}
       {decisions.length ? (
@@ -169,9 +201,13 @@ export function TaskDetailPage() {
   const project = useWorkbench((s) => s.project)
   const approveWrite = useWorkbench((s) => s.approveWrite)
   const stopRun = useWorkbench((s) => s.stopRun)
+  const stopContinuation = useWorkbench((s) => s.stopContinuation)
+  const resumeContinuation = useWorkbench((s) => s.resumeContinuation)
   const loadTaskDetail = useWorkbench((s) => s.loadTaskDetail)
   const [stopRunId, setStopRunId] = React.useState('')
   const canRun = (identity?.scopes || []).includes('run')
+  // 恢复要绑一次人的结论——结论本身是有"人批准"权限的人给的，所以恢复也归这一层。
+  const canApprove = (identity?.scopes || []).includes('approve')
   const task = detail?.task
 
   if (!task) {
@@ -187,6 +223,8 @@ export function TaskDetailPage() {
   const artifact = task.artifact_path || detail?.progress?.artifact_path || ''
   const where = task.artifact_location || detail?.progress?.artifact_location || ''
   const pendingWrite = detail?.progress?.pending_write_path || ''
+  const continuations: any[] = detail?.continuations || []
+  const latest = continuations[0]
 
   return (
     <>
@@ -252,14 +290,43 @@ export function TaskDetailPage() {
 
       <PushPanel detail={detail} />
 
+      {latest ? (
+        <Panel
+          title="这次推进"
+          description={
+            latest.enabled
+              ? '事情正在自己往前走。暂停＝停掉后续派发；已经在途的动作仍需核对实际结果。'
+              : latest.disposition === 'needs_decision'
+                ? '这件事在等你处理：先在「待我决定」里给出结论，再回来恢复。'
+                : '这次推进已经停掉了。要继续做事，重新提一次启动请求并放行。'
+          }
+        >
+          {canRun && latest.enabled ? (
+            <Button variant="outline" onClick={() => void stopContinuation(latest.continuation_id)}>
+              暂停这次推进
+            </Button>
+          ) : null}
+          {canApprove && latest.disposition === 'needs_decision' ? (
+            <Button variant="outline" onClick={() => void resumeContinuation(latest.continuation_id)}>
+              恢复这次推进
+            </Button>
+          ) : null}
+        </Panel>
+      ) : null}
+
       {canRun ? (
         <Button
           variant="outline"
           onClick={() => {
-            useWorkbench.setState({
-              detail: { taskId: task.task_id, progress: detail.progress },
-              page: 'task-revise',
-            })
+            // 现取一次任务详情再进修订页：不靠界面里缓存的那份进度，
+            // 免得中途某次推送把进度冲掉，修订页就填不出原要求。
+            void (async () => {
+              const loaded = await loadTaskDetail(task.task_id)
+              useWorkbench.setState({
+                detail: { ...loaded, taskId: task.task_id },
+                page: 'task-revise',
+              })
+            })()
           }}
         >
           修订任务要求
@@ -341,46 +408,97 @@ export function TaskDraftPage() {
   const [objective, setObjective] = React.useState(draft?.objective || '')
   const [criteria, setCriteria] = React.useState(draft?.criteria || '')
   const [constraints, setConstraints] = React.useState(draft?.constraints || '')
-  const [artifact, setArtifact] = React.useState('')
+  // 产物落点：默认给一个能直接用的名字（相对项目目录），人能改，但不逼人先想文件名。
+  const [artifact, setArtifact] = React.useState(defaultArtifactName(draft?.title || ''))
+  const [artifactTouched, setArtifactTouched] = React.useState(false)
 
-  if (!draft || draft.conversationId !== conversation?.conversation_id) {
+  // 独立建任务时没有会话（对话只是任务的讨论区）；从对话起草时必须还是那条会话。
+  const standalone = !!draft && !draft.conversationId
+  const mismatched = !!draft && !!draft.conversationId && draft.conversationId !== conversation?.conversation_id
+
+  // 标题改了，默认文件名跟着改（人已经自己改过就不动）。
+  React.useEffect(() => {
+    if (artifactTouched) return
+    setArtifact(defaultArtifactName(title))
+  }, [title, artifactTouched])
+
+  if (!draft || mismatched) {
     return (
       <>
-        <Section title="任务草案确认" subtitle={`项目：${project?.name || ''} · 确认前不会创建正式任务`} />
+        <Section title="新建任务" subtitle={`项目：${project?.name || ''} · 确认前不会创建正式任务`} />
         <Notice message="当前会话已切换，请回到对应会话重新核对。" />
+      </>
+    )
+  }
+
+  if (!project) {
+    return (
+      <>
+        <Section title="新建任务" subtitle="确认前不会创建正式任务" />
+        <Notice message="先选一个项目再建立任务：任务要落在项目上，产物才有地方放。" />
       </>
     )
   }
 
   return (
     <>
-      <Section title="任务草案确认" subtitle={`项目：${project?.name || ''} · 确认前不会创建正式任务`} />
+      <Section
+        title="新建任务"
+        subtitle={`项目：${project.name} · 确认前不会创建正式任务`}
+      />
       <Panel
-        title="核对委托内容"
-        description="请按原话填写可验证的目标与验收要求；这里不会猜测未说出的条件。"
+        title="把委托说清楚"
+        description="只填必须由你定的几件事：要什么、什么算做完、做完写到哪里。其余的界面替你填好。"
       >
         <FormRow label="任务标题">
-          <Input value={title} onChange={(event) => setTitle(event.target.value)} />
+          <Input
+            value={title}
+            placeholder="例如 整理客户访谈纪要"
+            onChange={(event) => setTitle(event.target.value)}
+          />
         </FormRow>
         <FormRow label="原要求">
-          <Input value={request} onChange={(event) => setRequest(event.target.value)} />
+          <Input
+            value={request}
+            placeholder="把委托原话说一遍"
+            onChange={(event) => setRequest(event.target.value)}
+          />
         </FormRow>
         <FormRow label="目标">
-          <Input value={objective} onChange={(event) => setObjective(event.target.value)} />
+          <Input
+            value={objective}
+            placeholder="要拿到什么结果"
+            onChange={(event) => setObjective(event.target.value)}
+          />
         </FormRow>
-        <FormRow label="验收要求（每行一项）">
-          <Textarea value={criteria} onChange={(event) => setCriteria(event.target.value)} />
+        <FormRow label="验收要求（每行一条，写清什么算做完）">
+          <Textarea
+            value={criteria}
+            placeholder={'例如 纪要里每条结论都有出处\n例如 不超过三千字'}
+            onChange={(event) => setCriteria(event.target.value)}
+          />
+          <SmallText>每一条验收要求会配一次"要人来核对"的检查——这就是验收要看的对象。</SmallText>
         </FormRow>
-        <FormRow label="限制（每行一项，可空）">
-          <Textarea value={constraints} onChange={(event) => setConstraints(event.target.value)} />
+        <FormRow label="限制（每行一条，可空）">
+          <Textarea
+            value={constraints}
+            placeholder={'例如 不得外传\n例如 只用指定模型'}
+            onChange={(event) => setConstraints(event.target.value)}
+          />
         </FormRow>
         <ModelPicker label="这件事用哪个模型" />
-        <FormRow label="产物放在哪个文件">
+        <FormRow label="做完写到哪里（相对项目目录）">
           <Input
             value={artifact}
-            placeholder="例如 交付-访谈纪要.md（相对项目目录；没绑目录就放在这个项目自己的默认目录）"
-            onChange={(event) => setArtifact(event.target.value)}
+            placeholder="例如 交付-访谈纪要.md"
+            onChange={(event) => {
+              setArtifact(event.target.value)
+              setArtifactTouched(true)
+            }}
           />
+          <SmallText>
+            已经给你填好了一个默认名字：放在这个项目的目录里。不填的话任务就停在这一步，不会自己往下跑。
+          </SmallText>
         </FormRow>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -393,8 +511,8 @@ export function TaskDraftPage() {
               void createTask({
                 client_request_id: draft.requestId,
                 title: title.trim(),
-                project_id: project?.project_id,
-                origin_conversation_id: draft.conversationId,
+                project_id: project.project_id,
+                origin_conversation_id: standalone ? undefined : draft.conversationId,
                 model_key: modelKey || '',
                 artifact_path: artifact.trim(),
                 spec: {
@@ -408,8 +526,8 @@ export function TaskDraftPage() {
           >
             确认建立任务
           </Button>
-          <Button variant="outline" onClick={() => void switchPage('chat')}>
-            返回继续澄清
+          <Button variant="outline" onClick={() => void switchPage(standalone ? 'tasks' : 'chat')}>
+            {standalone ? '返回任务列表' : '返回继续澄清'}
           </Button>
         </div>
       </Panel>

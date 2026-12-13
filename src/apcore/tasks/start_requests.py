@@ -56,6 +56,13 @@ class StartRequest(Record):
     #: 这次启动钉住的模型（模型键）。空＝没钉，沿用任务上钉的／默认策略。
     model_key: str = ""
     declined_reason: str = ""
+    #: 放行之后**自动往下推**了没有（契约 v21 第二十一节、v24 第 24.5 节）。
+    #: 这三行**落库**：关掉页面再打开任务详情，仍然看得见当时的结果与原因。
+    auto_push: bool = False
+    auto_push_stage: str = ""
+    auto_push_note: str = ""
+    #: 放行时规划作业的状态（人话来自后台，界面不自己翻译）。
+    job_status: str = ""
 
 
 def _start_row(conn, request_id: str):
@@ -207,8 +214,16 @@ def release_start_request(
     released_by: str,
     basis: str,
     planning_job_id: str | None = None,
+    auto_push: bool = False,
+    auto_push_stage: str = "",
+    auto_push_note: str = "",
+    job_status: str = "",
 ) -> StartRequest:
-    """Mark a request released and file who released it, when, and on what basis."""
+    """Mark a request released and file who released it, when, and on what basis.
+
+    **自动推进的结果与原因也一起落库**（契约 v24 第 24.5 节）：放行留档不能只在
+    放行那一瞬间看得到——关掉页面再打开，仍然要能看到"当时为什么没往下跑"。
+    """
     with store._connection(write=True) as conn:
         request = _start_row(conn, request_id)
         if request.status == "released":
@@ -217,7 +232,9 @@ def release_start_request(
             raise Conflict("start request is not waiting for release")
         released = request.model_copy(update={
             "status": "released", "released_by": released_by, "released_at": store._now(),
-            "release_basis": basis, "planning_job_id": planning_job_id})
+            "release_basis": basis, "planning_job_id": planning_job_id,
+            "auto_push": auto_push, "auto_push_stage": auto_push_stage,
+            "auto_push_note": auto_push_note, "job_status": job_status})
         conn.execute("UPDATE start_requests SET data=? WHERE request_id=?",
                      (released.model_dump_json(), request_id))
         conn.execute("INSERT INTO events(task_id,object_id,kind,created_at) VALUES (?,?,?,?)",

@@ -343,11 +343,17 @@ async function run(win) {
     + " && [...document.querySelectorAll('[data-testid=\"conversation-item\"]')].some(b => b.textContent === '新会话')", 'conversation created');
   console.log('STEP conversation created');
   await assertNoError(win, 'conversation created');
-  // 改名：走界面里真实的输入框（不靠任何脚本替用户填 prompt）。
-  await click(win, '重命名');
-  await waitFor(win, "document.querySelector('input[placeholder=\"例如 访谈纪要整理\"]')", 'rename form');
-  await fillByPlaceholder(win, '例如 访谈纪要整理', '界面验收会话');
-  await click(win, '保存名称');
+  // 改名：入口在面包屑上（点会话名）。头部那枚「重命名」按钮已经撤掉了。
+  assert.equal(await win.webContents.executeJavaScript(
+    "!![...document.querySelectorAll('button')].find(b => b.textContent === '重命名')"), false,
+    'rename button is gone from the header');
+  await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"breadcrumb-name\"]').click()");
+  await waitFor(win, "!!document.querySelector('[data-testid=\"breadcrumb-rename\"]')", 'rename form');
+  await fillByPlaceholder(win, '会话名称', '界面验收会话');
+  await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"breadcrumb-rename\"]')"
+    + ".dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))");
   await waitFor(win, "document.body.textContent.includes('界面验收会话')", 'conversation renamed');
   console.log('STEP conversation renamed');
   await assertNoError(win, 'conversation renamed');
@@ -357,10 +363,13 @@ async function run(win) {
   await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-item\"]')].filter(b => b.textContent === '新会话').length === 1", 'second conversation created');
   console.log('STEP second conversation created');
   await assertNoError(win, 'second conversation created');
-  await click(win, '重命名');
-  await waitFor(win, "document.querySelector('input[placeholder=\"例如 访谈纪要整理\"]')", 'rename form second');
-  await fillByPlaceholder(win, '例如 访谈纪要整理', '界面验收会话二');
-  await click(win, '保存名称');
+  await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"breadcrumb-name\"]').click()");
+  await waitFor(win, "!!document.querySelector('[data-testid=\"breadcrumb-rename\"]')", 'rename form second');
+  await fillByPlaceholder(win, '会话名称', '界面验收会话二');
+  await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"breadcrumb-rename\"]')"
+    + ".dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))");
   await waitFor(win, "document.body.textContent.includes('界面验收会话二')", 'second conversation');
   console.log('STEP second conversation');
   await assertNoError(win, 'second conversation');
@@ -416,14 +425,14 @@ async function run(win) {
   assert.match(styleSheet, /\.tab-spin\s*\{[^}]*animation:\s*tab-spin/, 'running indicator animates');
 
   await click(win, '核对任务草案');
-  await waitFor(win, "document.querySelector('h1')?.textContent === '任务草案确认'", 'task draft');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '新建任务'", 'task draft');
   console.log('STEP task draft');
   await assertNoError(win, 'task draft');
   await fill(win, '任务标题', '界面验收任务');
   await fill(win, '原要求', '整理一份验收清单');
   await fill(win, '目标', '得到可核对的清单');
-  await fill(win, '验收要求（每行一项）', '清单可读取');
-  await fill(win, '产物放在哪个文件', '验收清单.md');
+  await fill(win, '验收要求（每行一条，写清什么算做完）', '清单可读取');
+  await fill(win, '做完写到哪里（相对项目目录）', '验收清单.md');
   await click(win, '确认建立任务');
   await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收任务' && document.body.textContent.includes('任务已建立')", 'created task');
   console.log('STEP created task');
@@ -464,6 +473,37 @@ async function run(win) {
   console.log('STEP start requested');
   await assertNoError(win, 'start requested');
   await capture(win, '11-start-requested', shots, '已请求推进，等有权的人放行');
+
+  // -- 任务独立新建：不用先从对话里长出来（契约 v24 第 24.1 节）------------------
+  await nav(win, '我的任务');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '我的任务'", 'tasks page for standalone');
+  assert.equal(await win.webContents.executeJavaScript(
+    "!![...document.querySelectorAll('button')].find(b => b.textContent === '新建任务')"), true,
+    'tasks page has a standalone create entry');
+  await click(win, '新建任务');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '新建任务'", 'standalone task draft');
+  console.log('STEP standalone task draft');
+  await assertNoError(win, 'standalone task draft');
+  // 表单只逼人填必须由人定的几件事；产物落点已经预填了默认名。
+  await fill(win, '任务标题', '独立建立的任务');
+  await fill(win, '原要求', '独立建一个任务');
+  await fill(win, '目标', '不用先聊天也能立项');
+  await fill(win, '验收要求（每行一条，写清什么算做完）', '任务落在项目上');
+  await waitFor(win,
+    "(() => { const row = [...document.querySelectorAll('[data-testid=\"form-row\"]')]"
+    + ".find(x => x.querySelector('[data-testid=\"form-label\"]')?.textContent === '做完写到哪里（相对项目目录）');"
+    + " return row?.querySelector('input')?.value === '交付-独立建立的任务.md'; })()",
+    'artifact path has a usable default');
+  await click(win, '确认建立任务');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '独立建立的任务'", 'standalone task created');
+  console.log('STEP standalone task created');
+  await assertNoError(win, 'standalone task created');
+  await capture(win, '51-standalone-task', shots);
+
+  // -- 界面上不再有「立即刷新」（契约 v24 第 24.7 节）：后台一有变化就自动上屏 ------
+  assert.equal(await win.webContents.executeJavaScript(
+    "!![...document.querySelectorAll('button')].find(b => b.textContent === '立即刷新')"), false,
+    'no manual refresh button anywhere in the UI');
 
   // -- 项目文件：预览 → 提出修改 → 差异核对 → 写入 → 再预览确认真的改了 ----------
   await nav(win, '项目');
@@ -553,6 +593,11 @@ async function run(win) {
   await waitFor(win, "document.body.textContent.includes('界面验收资料.csv')", 'upload file chosen');
   console.log('STEP upload file chosen');
   await assertNoError(win, 'upload file chosen');
+  // 资料挂项目（契约 v24 第 24.3 节）：上传时可以选归到哪个项目，也可以不挂（个人草稿）。
+  assert.equal(await win.webContents.executeJavaScript(
+    "!![...document.querySelectorAll('[data-testid=\"form-row\"]')]"
+    + ".find(x => x.querySelector('[data-testid=\"form-label\"]')?.textContent === '归到哪个项目')"), true,
+    'upload page lets you pick a project');
   await fill(win, '同意人', '客户法务');
   await fill(win, '同意依据', '客户书面同意邮件');
   await fill(win, '使用范围', '本轮复核');
@@ -709,6 +754,26 @@ async function run(win) {
   console.log('STEP auto push after release');
   await assertNoError(win, 'auto push after release');
   await capture(win, '36-approver-release', shots, '放行留档');
+
+  // -- 放行留档**持久可见**（契约 v24 第 24.5 节）：离开再回来仍然看得见 -----------
+  await nav(win, '我的任务');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '我的任务'", 'tasks reopened');
+  // 列表是异步取回来的：等这一行真的在页面上再点它。
+  await waitFor(win, "[...document.querySelectorAll('[data-testid=\"list-row\"]')]"
+    + ".some(r => r.textContent.includes('界面验收任务'))", 'task row visible again');
+  await rowAction(win, '界面验收任务', '详情');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收任务'", 'task detail reopened');
+  await waitFor(win, "document.body.textContent.includes('放行留档')"
+    + " && document.body.textContent.includes('smoke-admin')"
+    + " && document.body.textContent.includes('放行后已自动往下推进')", 'release record persisted');
+  console.log('STEP release record persisted');
+  await assertNoError(win, 'release record persisted');
+  await capture(win, '52-release-record-persisted', shots, '放行留档');
+
+  // -- 暂停／恢复露在界面上（契约 v24 第 24.6 节）---------------------------------
+  await waitFor(win, "document.body.textContent.includes('这次推进')", 'push panel visible');
+  console.log('STEP push panel visible');
+  await assertNoError(win, 'push panel visible');
 
   // -- 给出结论：结论落档（署名放行人），但不恢复旧运行 ---------------------------
   await nav(win, '待我决定');

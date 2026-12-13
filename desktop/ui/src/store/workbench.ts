@@ -132,6 +132,32 @@ export function isBusy(status: unknown) {
   return BUSY_STATUSES.includes(String(status || '').toLowerCase())
 }
 
+// 自动刷新（契约 v14 第 14.4 节、v24 第 24.7 节）：
+// 后台一有变化就上屏——**订阅推送**；订阅不成时退回定点轮询。
+// 这里只放"当前订阅的是哪条会话"和"轮询计时器"，状态本身仍在 store 里。
+let subscribedConversation = ''
+let pollTimer: number | null = null
+
+function stopPolling() {
+  if (pollTimer !== null) {
+    window.clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
+
+// 默认产物文件名（与后台同一口径：交付-<标题>.md）。界面先给一个能直接用的值，
+// 免得让人为了一个文件名手敲一串字。
+export function defaultArtifactName(title: string) {
+  // 与后台同一口径（`workbench/artifacts.py` 的 `default_artifact_name`）：
+  // 标题里的非法字符换掉、空白并成一个空格、首尾的点与空格去掉，最多 60 字。
+  const cleaned = String(title || '')
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/^[.\s]+|[.\s]+$/g, '')
+    .replace(/\s+/g, ' ')
+  return `交付-${(cleaned || '交付物').slice(0, 60)}.md`
+}
+
 // 界面偏好（菜单收起、选了哪个模型）只存在本机界面里，不随会话、不进后台。
 function readLocal(key: string) {
   try {
@@ -233,6 +259,8 @@ export interface WorkbenchActions {
   answerQuestion(question: Question, option: QuestionOption): Promise<void>
   decideApproval(approval: any, decision: string): Promise<void>
   loadApprovals(conversationId: string): Promise<void>
+  subscribeConversation(conversationId: string): Promise<void>
+  pollConversation(conversationId: string): void
   writeHabits(habits: Record<string, string>): void
   setDraftText(text: string): void
   loadTaskDetail(taskId: string): Promise<any>
@@ -241,6 +269,9 @@ export interface WorkbenchActions {
   createConversation(): Promise<void>
   renameConversation(title: string): Promise<void>
   startTaskDraft(): Promise<void>
+  startStandaloneTaskDraft(): void
+  stopContinuation(continuationId: string): Promise<void>
+  resumeContinuation(continuationId: string): Promise<void>
   createTask(input: any): Promise<void>
   requestStart(taskId: string, kind: string, modelKey: string, decisionId?: string): Promise<void>
   releaseStart(requestId: string, basis: string): Promise<void>
@@ -252,7 +283,7 @@ export interface WorkbenchActions {
   openDeliveryReview(deliveryId: string): Promise<void>
   publishKnowledge(candidateId: string, basis: string, reason: string): Promise<void>
   revokeKnowledge(candidateId: string, basis: string, reason: string): Promise<void>
-  createUpload(file: UploadFile, consent: { consented_by: string; basis: string; scope: string }): Promise<void>
+  createUpload(file: UploadFile, consent: { consented_by: string; basis: string; scope: string }, projectId?: string): Promise<void>
   revokeUpload(uploadId: string, reason: string): Promise<void>
   downloadOriginal(uploadId: string, filename: string): Promise<void>
   openMaterialDetail(uploadId: string): Promise<void>
@@ -365,7 +396,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       renaming: null,
     })
     if (
-      ['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge', 'settings'].includes(page)
+      ['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge', 'settings', 'upload'].includes(page)
     ) {
       await get().refresh()
     }
@@ -406,6 +437,11 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       }
       if (page === 'chat' || page === 'settings') {
         await get().loadModels()
+      }
+      if (page === 'upload') {
+        // 上传要能选"归到哪个项目"（契约 v24 第 24.3 节）：先把可见项目取回来。
+        const result = await call('projects')
+        if (epoch === get().epoch) set({ projects: result.items, projectsCursor: result.next_cursor })
       }
       if (page === 'chat' && projectId) {
         const result = await call('conversations', { projectId })
@@ -528,12 +564,49 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   async openConversation(conversation) {
     if (!conversation || !conversation.conversation_id) return
     const id = conversation.conversation_id
-    set({ conversation, draftText: '' })
+    // 打开会话＝回到会话页：会话的数据只往会话页的 `detail` 槽里写，
+    // 别把别的页面（比如任务详情）正在用的那一份冲掉。
+    set({ conversation, draftText: '', page: 'chat' })
     const detail = await bridge().call('messages', { conversationId: id })
     await get().loadApprovals(id)
     const busy = isBusy(detail?.status)
     set({ detail, busy, tabBusy: { ...get().tabBusy, [id]: busy } })
     get().ensureTab(conversation)
+    // 进会话就订阅：回复一产出就自动上屏，不用手点刷新（契约 v24 第 24.7 节）。
+    await get().subscribeConversation(id)
+  },
+
+  // ------------------------------------------------------ 自动刷新（订阅 + 兜底轮询）
+  async subscribeConversation(conversationId) {
+    const id = String(conversationId || '').trim()
+    if (!id) return
+    stopPolling()
+    subscribedConversation = id
+    try {
+      await bridge().stream(id)
+    } catch {
+      // 推送不可用：退回定点轮询，界面上照样不用手点刷新。
+      get().pollConversation(id)
+    }
+  },
+
+  pollConversation(conversationId) {
+    const id = String(conversationId || '').trim()
+    if (!id) return
+    stopPolling()
+    pollTimer = window.setInterval(async () => {
+      try {
+        const result = await bridge().call('messages', { conversationId: id })
+        if (get().conversation?.conversation_id !== id) return
+        // 同上：轮询回来的会话数据只在会话页写 `detail`（别把任务详情冲掉）。
+        if (get().page !== 'chat') return
+        const busy = isBusy(result?.status)
+        set({ detail: result, busy, tabBusy: { ...get().tabBusy, [id]: busy } })
+        if (!busy) stopPolling()
+      } catch {
+        /* 这一轮读不到就下一轮再试 */
+      }
+    }, 1500)
   },
 
   async more(page, cursor, projectId) {
@@ -591,6 +664,8 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       const detail = await bridge().call('messages', { conversationId })
       set({ detail, busy: true })
       await get().reloadConversations()
+      // 发出消息就订阅：这一轮回复回来会自动上屏。
+      await get().subscribeConversation(conversationId)
     })
   },
 
@@ -699,6 +774,64 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       constraints: '',
     }
     set({ draft, page: 'task-draft' })
+  },
+
+  // 任务独立新建（契约 v24 第 24.1 节）：不经过对话也能起一个任务。
+  startStandaloneTaskDraft() {
+    const project = get().project
+    if (!project) {
+      set({ error: '先选一个项目再建立任务：任务要落在项目上，产物才有地方放。' })
+      return
+    }
+    set({
+      draft: {
+        conversationId: '',
+        requestId: crypto.randomUUID(),
+        request_text: '',
+        title: '',
+        objective: '',
+        criteria: '',
+        constraints: '',
+      },
+      page: 'task-draft',
+    })
+  },
+
+  // 暂停这次推进（停掉后续派发；在途的动作仍需核对实际结果）。
+  async stopContinuation(continuationId) {
+    await get().work(async () => {
+      const taskId = get().detail?.task?.task_id
+      const item = await bridge().call('continuations', { taskId })
+      const current = (item || []).find((entry: any) => entry.continuation_id === continuationId)
+      await bridge().call(
+        'stopContinuation',
+        { continuationId },
+        {
+          client_request_id: crypto.randomUUID(),
+          expected_version: current?.version || 1,
+        },
+      )
+      if (taskId) set({ detail: await loadTaskDetail(taskId) })
+    })
+  },
+
+  // 恢复这次推进（只在"等你处理"且已给出结论之后可用）。
+  async resumeContinuation(continuationId) {
+    await get().work(async () => {
+      const taskId = get().detail?.task?.task_id
+      const item = await bridge().call('continuations', { taskId })
+      const current = (item || []).find((entry: any) => entry.continuation_id === continuationId)
+      await bridge().call(
+        'resumeContinuation',
+        { continuationId },
+        {
+          client_request_id: crypto.randomUUID(),
+          expected_version: current?.version || 1,
+          decision_ref: '界面上的恢复操作：主人在任务详情里点了恢复',
+        },
+      )
+      if (taskId) set({ detail: await loadTaskDetail(taskId) })
+    })
   },
 
   async createTask(input) {
@@ -839,12 +972,14 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
     })
   },
 
-  async createUpload(file, consent) {
+  async createUpload(file, consent, projectId) {
     await get().work(async () => {
       await bridge().call('createUpload', {}, {
         ...file,
         content_type: 'application/octet-stream',
         consent,
+        // 资料挂项目（契约 v24 第 24.3 节）：不挂就是个人草稿。
+        project_id: projectId || '',
       })
       set({ uploadFile: null, page: 'materials' })
       set({ detail: (await bridge().call('uploads')).items })
@@ -978,8 +1113,28 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
         if (payload.type === 'conversation' && payload.payload) {
           const data = payload.payload
           if (!state.conversation || data.conversation_id !== state.conversation.conversation_id) return
+          // `detail` 这一个槽会被不同页面共用（会话页放会话数据，任务页放任务数据）。
+          // 会话推送只准在会话页写这个槽——否则一条迟到的推送会把任务详情冲掉，
+          // 界面上就变成"任务进度取不到了"。
+          if (state.page !== 'chat') return
           set({ detail: data, busy: isBusy(data.status) })
           void get().loadApprovals(data.conversation_id)
+          return
+        }
+        if (payload.type === 'end') {
+          // 推送流到头了：稍后自动重订，界面上不用手点刷新。
+          stopPolling()
+          const id = subscribedConversation
+          if (!id) return
+          window.setTimeout(() => {
+            void get().subscribeConversation(id)
+          }, 1200)
+          return
+        }
+        if (payload.type === 'error') {
+          // 推送出错：退回定点轮询，事情照样自己往前走。
+          const id = subscribedConversation
+          if (id) get().pollConversation(id)
         }
       })
     } catch {
@@ -1012,7 +1167,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   },
 }))
 
-// 任务详情一次取齐：任务本体、运行、进度、推进请求与已落档的人的结论。
+// 任务详情一次取齐：任务本体、运行、进度、推进请求、已落档的人的结论、推进配置。
 export async function loadTaskDetail(taskId: string) {
   return {
     task: await bridge().call('task', { taskId }),
@@ -1020,5 +1175,6 @@ export async function loadTaskDetail(taskId: string) {
     progress: await bridge().call('progress', { taskId }),
     starts: await bridge().call('startRequests', { taskId }),
     decisions: await bridge().call('taskDecisions', { taskId }),
+    continuations: (await bridge().call('continuations', { taskId })) || [],
   }
 }

@@ -407,3 +407,42 @@ def test_upload_over_http_requires_consent_and_returns_business_fields(home):
         assert payload["retention_until"] > payload["created_at"]
         listed = http.get("/v3/uploads").json()
         assert payload["upload_id"] in {item["upload_id"] for item in listed["items"]}
+
+
+def test_upload_can_belong_to_a_project_and_be_filtered_by_it(home):
+    """资料挂项目（契约 v24 第 24.3 节）：挂项目不等于公开，可见性仍按身份。"""
+    from apcore import projects
+    from apcore.tenancy import tenant_scope
+
+    with tenant_scope("default"):
+        project = projects.create_project(name="资料归集项目", root="", allow_unbound=True)
+    body = {
+        "filename": "客户材料.csv",
+        "content_base64": base64.b64encode(b"amount\n1.00\n").decode(),
+        "content_type": "text/csv",
+        "consent": {"consented_by": "客户法务", "basis": "客户邮件确认", "scope": "本次对账复核"},
+        "project_id": project.id,
+    }
+    with TestClient(app) as http:
+        created = http.post("/v3/uploads", json=body)
+        assert created.status_code == 201, created.text
+        payload = created.json()
+        assert payload["project_id"] == project.id
+        listed = http.get("/v3/uploads", params={"project_id": project.id}).json()
+        assert payload["upload_id"] in {item["upload_id"] for item in listed["items"]}
+        other = http.get("/v3/uploads", params={"project_id": "别的项目"}).json()
+        assert payload["upload_id"] not in {item["upload_id"] for item in other["items"]}
+
+
+def test_upload_to_a_project_that_does_not_exist_is_refused(home):
+    """挂到不存在的项目上要明确拒绝，不能把材料挂到没影的事上。"""
+    body = {
+        "filename": "客户材料.csv",
+        "content_base64": base64.b64encode(b"amount\n1.00\n").decode(),
+        "content_type": "text/csv",
+        "consent": {"consented_by": "客户法务", "basis": "客户邮件确认", "scope": "本次对账复核"},
+        "project_id": "不存在的项目",
+    }
+    with TestClient(app) as http:
+        response = http.post("/v3/uploads", json=body)
+        assert response.status_code in (403, 404), response.text

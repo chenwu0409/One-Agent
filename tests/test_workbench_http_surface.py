@@ -29,8 +29,9 @@ INTERNAL_ENTRIES = [
     ("GET", "/v3/tasks/abc/review-automations"),
     ("GET", "/v3/tasks/abc/code-check-jobs"),
     ("GET", "/v3/tasks/abc/review-jobs"),
-    ("GET", "/v3/tasks/abc/continuations"),
     ("POST", "/v3/intake-sessions/abc/attempts"),
+    # 恢复一次推进＝绑定一次人的结论，那是有"人批准"权限的动作，客户侧不得驱动。
+    ("POST", "/v3/continuations/c1/resume"),
     ("POST", "/v3/knowledge/candidates/kc-1/publish"),
     ("POST", "/v3/workbench/start-requests/sr-1/release"),
     ("POST", "/v3/workbench/tasks/t1/decisions"),
@@ -48,6 +49,9 @@ CUSTOMER_ENTRIES = [
     ("GET", "/v3/workbench/projects/p1/files"),
     ("GET", "/v3/workbench/tasks/t1/start-requests"),
     ("GET", "/v3/workbench/tasks/t1/decisions"),
+    # 推进配置：客户要看得见"这次推进走到哪"，也要能按住暂停（契约 v24 第 24.6 节）。
+    ("GET", "/v3/tasks/t1/continuations"),
+    ("POST", "/v3/continuations/c1/stop"),
 ]
 
 

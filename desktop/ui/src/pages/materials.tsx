@@ -4,7 +4,7 @@ import { bridge } from '@/lib/bridge'
 import { useWorkbench } from '@/store/workbench'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Empty, FormRow, ListRow, Notice, Panel, Section } from '@/components/common/blocks'
+import { Empty, FormRow, ListRow, Notice, Panel, Section, SmallText } from '@/components/common/blocks'
 
 export function MaterialsPage() {
   const identity = useWorkbench((s) => s.identity)
@@ -50,9 +50,13 @@ export function UploadPage() {
   const uploadFile = useWorkbench((s) => s.uploadFile)
   const chooseUploadFile = useWorkbench((s) => s.chooseUploadFile)
   const createUpload = useWorkbench((s) => s.createUpload)
+  const project = useWorkbench((s) => s.project)
+  const projects = useWorkbench((s) => s.projects)
   const [person, setPerson] = React.useState('')
   const [basis, setBasis] = React.useState('')
   const [scope, setScope] = React.useState('')
+  // 资料挂项目（契约 v24 第 24.3 节）：默认挂当前项目；可以改成个人草稿（不挂）。
+  const [projectId, setProjectId] = React.useState(project?.project_id || '')
 
   return (
     <>
@@ -64,6 +68,23 @@ export function UploadPage() {
         <div className="text-[13px] text-muted-foreground">
           {uploadFile?.filename || '尚未选择文件'}
         </div>
+        <FormRow label="归到哪个项目">
+          <select
+            value={projectId}
+            onChange={(event) => setProjectId(event.target.value)}
+            className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
+          >
+            <option value="">不挂项目（个人草稿）</option>
+            {projects.map((item) => (
+              <option key={item.project_id} value={item.project_id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+          <SmallText>
+            挂到项目上，这份材料就归在那件事名下；不挂就是个人草稿（只有你看得见）。
+          </SmallText>
+        </FormRow>
         <FormRow label="同意人">
           <Input
             value={person}
@@ -95,7 +116,7 @@ export function UploadPage() {
               consented_by: person.trim(),
               basis: basis.trim(),
               scope: scope.trim(),
-            })
+            }, projectId)
           }}
         >
           上传并记录同意

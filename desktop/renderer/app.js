@@ -562,12 +562,20 @@ function tabStrip() {
   }
   return strip;
 }
-// 面包屑：项目名 / 会话名。
+// 面包屑：项目名 / 会话名。会话名可以点（契约 v24 第 24.7 节）——
+// 改名入口就在看到名字的地方，头部那枚「重命名」按钮已撤掉。
 function breadcrumb() {
   const node = el('div', 'crumb');
   node.append(el('span', 'crumbpart', state.project?.name || '未选择项目'));
   node.append(el('span', 'crumbsep', '›'));
-  node.append(el('span', 'crumbpart strong', state.conversation?.title || '会话'));
+  if (state.conversation) {
+    const name = el('span', 'crumbpart strong crumbname', state.conversation.title || '会话');
+    name.title = '点一下改会话名';
+    name.onclick = () => { state.renaming = state.conversation.conversation_id; render(); };
+    node.append(name);
+  } else {
+    node.append(el('span', 'crumbpart strong', '会话'));
+  }
   return node;
 }
 function more(page, cursor, projectId) {
@@ -726,8 +734,8 @@ function chatPage(content) {
     add(bar, el('span', 'smalltext', '对话只是澄清入口；确认目标后再建任务'));
     add(composer, row, bar);
     if (canRun()) add(main, composer);
-    // 刷新不再是必需动作（后台一有变化就自动上屏），这里只留一个兜底。
-    headActions.append(button('立即刷新', refresh));
+    // 「立即刷新」按钮撤掉了（契约 v24 第 24.7 节）：后台一有变化就自动上屏，
+    // 界面上不再给手点刷新的入口。
     // 改名在界面里自己填：Electron 不支持浏览器的 prompt()（调用即抛错、界面毫无反应）。
     if (canRun()) {
       if (state.renaming === state.conversation.conversation_id) {
@@ -747,7 +755,7 @@ function chatPage(content) {
           }), 'primary'),
           button('取消', () => { state.renaming = null; render(); }));
       } else {
-        headActions.append(button('重命名', () => { state.renaming = state.conversation.conversation_id; render(); }));
+        // 改名入口移到面包屑（点会话名）：这里不再放「重命名」按钮。
       }
     }
     if (canRun()) headActions.append(button('核对任务草案', () => {

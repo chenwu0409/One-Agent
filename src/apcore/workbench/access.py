@@ -75,6 +75,13 @@ def customer_route_allowed(method: str, path: str) -> bool:
         return method == "GET"
     if re.fullmatch(r"/v3/tasks/[^/]+/runs", path):
         return method == "GET"
+    # 推进配置：客户能读自己那条推进走到哪（界面据此显示"这次推进"）。
+    if re.fullmatch(r"/v3/tasks/[^/]+/continuations", path):
+        return method == "GET"
+    # 暂停＝停掉这次推进：与"停掉一次运行"同一性质，客户自己就能按住。
+    # 恢复不在这张白名单里——恢复要绑一次人的结论，那是有"人批准"权限的动作。
+    if re.fullmatch(r"/v3/continuations/[^/]+/stop", path):
+        return method == "POST"
     if re.fullmatch(r"/v3/runs/[^/]+", path):
         return method == "GET"
     if re.fullmatch(r"/v3/runs/[^/]+/stop", path):

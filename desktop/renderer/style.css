@@ -85,6 +85,9 @@
 .crumb{display:flex;align-items:center;gap:8px;padding:9px 2px 11px;font-size:13px;color:#6b7a92;border-bottom:1px solid #eef1f6;margin-bottom:12px;flex:0 0 auto}
 .crumbpart.strong{color:#14233b;font-weight:700}
 .crumbsep{color:#b6bfcd}
+/* 面包屑上的会话名可点：改名入口就在看到名字的地方（契约 v24 第 24.7 节）。 */
+.crumbname{cursor:pointer;border-radius:4px;padding:1px 4px}
+.crumbname:hover{background:#eef1f6}
 /* ④ 模型回复的 Markdown 排版 */
 .msg.agent .body{white-space:normal}
 .mdp{margin:0 0 10px;line-height:1.75}

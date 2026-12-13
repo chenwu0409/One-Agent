@@ -1,6 +1,48 @@
 # 工作台与多身份包：交接记录
 
-## 2026-12-13 第十轮：所有者实测五条意见的现状评估（当前；先于下方各段）
+## 2026-12-13 第十一轮：所有者拍板后的五条意见落地实施（当前；先于下方各段）
+
+**做了什么**：所有者对评估轮的四问拍板后（任务必须挂项目；会话保留为讨论区、可后补；
+资料挂项目、"公开"这一轮不做；暂停／恢复露在界面上），**这一轮把五条意见逐条实现并验收**。
+
+**契约**：`docs/contracts/workbench-multi-identity.md` 升 **v24**，新增第二十四节 24.1–24.7
+（任务与会话分开／归属统一／资料挂项目／产物默认落点／放行留档持久可见／暂停恢复上界面／补齐自动刷新）；
+`docs/contracts/README.md` 索引同步到 v24。
+
+**五条意见的落点（接手的人按这个找代码）**：
+1. **回复自动刷新、删「立即刷新」**——`desktop/ui/src/store/workbench.ts`（`subscribeConversation`／`pollConversation`／
+   `bridge().stream()` 调用点）；旧界面 `desktop/renderer/app.js` 同步撤掉按钮。
+2. **改名移到面包屑、删「重命名」**——`desktop/ui/src/pages/chat.tsx`（面包屑就地改输入框）＋
+   `desktop/ui/src/components/chat/chat-panel.tsx`（删按钮）；旧界面 `app.js`＋`style.css`（`.crumbname` 悬停样式）同步。
+3. **任务与会话分开**——`desktop/ui/src/pages/tasks.tsx`（任务页「新建任务」独立立项，默认产物名预填）、
+   `desktop/ui/src/store/workbench.ts`（`startStandaloneTaskDraft`）；后台仍允许无项目任务，桌面界面不提供该入口。
+4. **归属统一（资料挂项目）**——`desktop/ui/src/pages/materials.tsx`（「归到哪个项目」下拉）、
+   `src/apcore/workbench/uploads.py`（`project_id` 可空＝个人草稿，建档校验可见性，列表按项目筛）。
+5. **产物默认落点**——`src/apcore/tasks/service.py`（`default_artifact_path`／`_with_artifact_checks(explicit=)`）、
+   `src/apcore/tasks/models.py`（`RevisionSpec.artifact_path`）。
+6. **放行留档持久可见**——`src/apcore/tasks/start_requests.py`（放行记录落库）、
+   `src/apcore/workbench/task_start.py`（自动推进结果与原因一并留档）、列表按批准权限裁 `release_basis`。
+7. **暂停／恢复上界面**——`src/apcore/workbench/access.py`（客户可读推进配置、可暂停；**恢复不给客户**）、
+   `desktop/ui/src/pages/tasks.tsx`（暂停／恢复面板）。
+
+**本轮查出的新缺陷（已修，记住这条）**：`detail` 槽被会话页与任务页共用，
+**一条迟到的会话推送会把任务详情冲掉**，界面上变成"没有取到任务进度"。
+改法：推送与轮询**只在会话页**写该槽；`openConversation` 显式切回会话页；修订入口**现取**任务详情再进修订页。
+
+**读数**：窗口级验收（真起 Electron、不发模型请求）**52 屏、52 张不同，全过**（证据 `WB/runtime-screens/`，
+新增断言：面包屑改名、无「重命名」／「立即刷新」、任务页独立建任务并校验默认产物名 `交付-独立建立的任务.md`、
+资料页挂项目、放行留档离开再回来仍可见）；全仓 `pytest tests -q` **2192 passed、0 失败**（12 分 09 秒）；
+`npm --prefix desktop/ui run typecheck` 与 `run build` 通过；OpenAPI 快照已重导出。
+
+**两条本机环境事实（省得再踩）**：
+- 跑测试必须设 `$env:PYTHONPATH="F:\projects\oneagent-ui\src"`——本工作区的 `.venv` 是主工作区的 junction，
+  可编辑安装指向**主工作区旧代码**，不设则约 25 项另起子进程的回归假失败（基线同源失败 23 项）。
+- 窗口级验收**每轮前必须重启后台**（`desktop/smoke_backend.py` 是长驻进程，临时数据目录只在启动时新建），
+  否则上一轮的同名任务／资料行残留会选错行。
+
+**未做**：资料"公开"开关这一轮不做；未部署；所有者尚未亲自复测本轮改动。
+
+## 2026-12-13 第十轮：所有者实测五条意见的现状评估（先于下方各段）
 
 **做了什么**：所有者在新界面上实测后提了五条意见（不自动刷新、「立即刷新」按钮不需要、
 「重命名」按钮不需要改点面包屑、任务与会话分开、归属统一、以及「自检」任务放行后

@@ -303,7 +303,7 @@ def _store(identity: Identity, scope: str):
         raise ServiceError("task_storage_unavailable", "task storage unavailable") from exc
 
 
-def _with_artifact_checks(spec, artifact_path: str):
+def _with_artifact_checks(spec, artifact_path: str, *, explicit: bool = True):
     """按"产物放在哪个文件"派生结构化验收要求，并把这条写进任务要求。
 
     客户端只说**产物在哪**（这是客户自己的口径），**验收方法由服务端派生**——
@@ -314,6 +314,10 @@ def _with_artifact_checks(spec, artifact_path: str):
     就会自己挑一个文件名；推进配置的"允许写哪些文件"只认客户说的那个，
     两边对不上，任务会停在"方案要写的文件不在允许范围"。
     把这条写进要求，两边说的是同一件事。
+
+    **`explicit=False`（服务端自己派生的默认落点）**：只记路径、不派生结构化检查——
+    "客户自己写了产物在哪"与"服务端替客户派了一个默认名"是两件事，
+    后者不该把交付验收的口径改成"必须按派生的检查来交"。
     """
     from ..workbench.auto_push import checks_for_criteria
     from .continuation_models import relative_path
@@ -326,12 +330,33 @@ def _with_artifact_checks(spec, artifact_path: str):
     except ValueError as exc:
         raise ServiceError(contract.ERROR_INVALID,
                            f"产物路径不合法：{exc}") from exc
-    checks = checks_for_criteria(spec.criteria, normalized)
+    checks = (checks_for_criteria(spec.criteria, normalized) if explicit
+              else tuple(getattr(spec, "required_checks", ()) or ()))
     note = f"产物放在 {normalized}（相对工作区；没绑目录的项目放在这个项目自己的默认目录）"
     constraints = tuple(spec.constraints)
     if note not in constraints:
         constraints = constraints + (note,)
-    return spec.model_copy(update={"required_checks": checks, "constraints": constraints})
+    return spec.model_copy(update={"required_checks": checks, "constraints": constraints,
+                                   "artifact_path": normalized})
+
+
+def default_artifact_path(title: str, artifact_path: str) -> str:
+    """产物落点的默认值（契约 v24 第 24.4 节）。
+
+    **为什么要有默认值**：所有者 2026-12-13 实测报「放行后没有自动推进：没有说清产物放在
+    哪个文件，验收没有对象」——目录本来就自动（绑了目录用项目目录），缺的只是文件名。
+    让人手敲一个文件名，既没有判断依据，又会让任务卡在"方案已出，等待执行"。
+
+    **口径**：客户已经写了路径就照客户的（客户的口径优先）；没写就按标题派生
+    `交付-<标题>.md`（相对项目目录）。**不静默改成别的路径**——派生出来的名字是
+    一眼看得懂的名字，不是隐藏动作。
+    """
+    from ..workbench.artifacts import default_artifact_name
+
+    path = str(artifact_path or "").strip()
+    if path:
+        return path
+    return default_artifact_name(title)
 
 
 def create_task(request: CreateTaskRequest, identity: Identity) -> Task:
@@ -351,7 +376,9 @@ def create_task(request: CreateTaskRequest, identity: Identity) -> Task:
         if getattr(request, "model_key", None):
             from ..workbench.project_api import check_model_choice
             model_key = check_model_choice(request.model_key)
-        spec = _with_artifact_checks(request.spec, getattr(request, "artifact_path", "") or "")
+        artifact_given = str(getattr(request, "artifact_path", "") or "").strip()
+        artifact_path = default_artifact_path(request.title, artifact_given)
+        spec = _with_artifact_checks(request.spec, artifact_path, explicit=bool(artifact_given))
         return store.create_task(request.title, spec, project_id=request.project_id,
                                  client_request_id=request.client_request_id,
                                  owner=identity.principal,
