@@ -71,6 +71,36 @@
         "title": "Acceptance",
         "type": "object"
       },
+      "ActionView": {
+        "additionalProperties": false,
+        "description": "过程明细里的一项（契约 v25 第 25.3 节：Agent 做了什么）。",
+        "properties": {
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "default": "",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "title": "ActionView",
+        "type": "object"
+      },
       "ArtifactRequirement-Input": {
         "additionalProperties": false,
         "properties": {
@@ -456,6 +486,13 @@
       "ConversationMessage": {
         "additionalProperties": false,
         "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ActionView"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
           "content": {
             "title": "Content",
             "type": "string"
@@ -2976,6 +3013,14 @@
       "SendMessage": {
         "additionalProperties": false,
         "properties": {
+          "attachments": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Attachments",
+            "type": "array"
+          },
           "client_request_id": {
             "maxLength": 200,
             "minLength": 1,
@@ -2986,6 +3031,12 @@
             "maxLength": 20000,
             "minLength": 1,
             "title": "Content",
+            "type": "string"
+          },
+          "mode": {
+            "default": "build",
+            "maxLength": 20,
+            "title": "Mode",
             "type": "string"
           },
           "model": {

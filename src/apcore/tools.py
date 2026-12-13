@@ -738,12 +738,19 @@ def all_tools() -> list[Any]:
 #: （同一轮次不换条件，见 runcfg）。
 TOOL_SET_READONLY_NETWORK = "readonly_network"
 TOOL_SET_PROJECT = "project"
+#: Plan 模式（契约 v25 第 25.4 节）：只读——能看公开资料、能读项目文件，
+#: 但**不能**写文件、不能跑命令、不能委派。只出方案，不动手。
+TOOL_SET_PLAN = "plan"
 
 #: 具名工具集 → 工具清单。名字是稳定契约，凭据里记的就是它。
 TOOL_SETS: dict[str, tuple[Any, ...]] = {
     # "读回自己刚落盘的长内容"也在这一套里：没有它，模型拿到长页面就永远拿不到正文
     # （实测：取到 8 万字符的页面，只回了预览，模型只能一轮轮换代理空转）。
     TOOL_SET_READONLY_NETWORK: (http_fetch, web_search, weather_forecast, read_fetched),
+    TOOL_SET_PLAN: (
+        http_fetch, web_search, weather_forecast, read_fetched,
+        read_file, read_file_chunk,
+    ),
     TOOL_SET_PROJECT: tuple(all_tools()),
 }
 

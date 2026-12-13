@@ -352,16 +352,35 @@ def _check_gaps(req: RunRequest) -> None:
             )
 
 
+def _project_workspace(project) -> str:
+    """这一轮的工作根目录：**项目目录优先**。
+
+    口径（所有者 2026-12-13）：项目会话落成的文档应当落在项目目录里，
+    **不落在 One Agent 产品仓库目录**。所以：
+
+    | 项目 | 工作区 |
+    | --- | --- |
+    | 绑了目录的项目 | 项目目录本身 |
+    | 没绑目录的项目 | 该项目自己的默认目录（`文档/One Agent/<项目名>`） |
+
+    跟 `workbench.artifacts.workspace_for` 同一套口径——产物、续跑、文档
+    落一处，不各写各的。
+    """
+    from .workbench.artifacts import workspace_for
+
+    return workspace_for(project)
+
+
 def _resolve_workspace(
     run_id: str, req: RunRequest, identity: Identity
 ) -> tuple[str, str]:
     """这一轮的工作根目录（项目目录）。
 
-    返回 `(目录, 项目编号)`；目录为空表示用默认根（仓库本身）。
+    返回 `(目录, 项目编号)`；目录为空表示这一轮没有项目（用默认根）。
 
     口径：
     - 给了项目编号 → 必须真实存在；并把这条对话绑到这个项目上。
-    - 没给 → 沿用这条对话已经绑过的项目（续跑时目录不���，也不能悄悄换）。
+    - 没给 → 沿用这条对话已经绑过的项目（续跑时目录不变，也不能悄悄换）。
     - 一条对话不许换项目：换项目请另起一条对话。
     """
     from . import projects as projects_mod
@@ -385,7 +404,7 @@ def _resolve_workspace(
             projects_mod.bind_thread(run_id, project_id, tenant_id=tenant_id)
         except projects_mod.ProjectError as exc:
             raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
-        return project.root, project.id
+        return _project_workspace(project), project.id
 
     bound = projects_mod.project_of_thread(run_id, tenant_id=tenant_id)
     if not bound:
@@ -400,7 +419,7 @@ def _resolve_workspace(
             contract.ERROR_FORBIDDEN,
             "这个项目未绑定目录，文件、命令与工具能力不可用",
         )
-    return project.root, project.id
+    return _project_workspace(project), project.id
 
 
 def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
@@ -645,7 +664,7 @@ def resume_run(run_id: str, identity: Identity) -> RunResponse:
     if bound:
         project = projects_mod.get_project(bound, tenant_id=identity.tenant_id)
         if project is not None:
-            workspace = project.root
+            workspace = _project_workspace(project)
 
     try:
         state = resume_task(run_id, workspace=workspace)
@@ -679,12 +698,20 @@ def resume_run(run_id: str, identity: Identity) -> RunResponse:
 
 
 def list_approvals(thread_id: str | None, identity: Identity) -> list[ApprovalView]:
-    """本租户的待批清单。"""
+    """本租户的待批清单。
+
+    每条待批都带**可点的选项**（契约 v25）：后台按动作类别派生，
+    并把主人常用的那一项排在最前。
+    """
     require_scope(identity, contract.SCOPE_READ)
     from .approvals import pending
+    from .workbench import approval_habits, approval_options
 
     out: list[ApprovalView] = []
     for r in pending(thread_id):
+        tools = [i.tool for i in r.items]
+        category = approval_options.category_of_items(tools)
+        preferred = approval_habits.preferred(category)
         out.append(
             ApprovalView(
                 id=r.id,
@@ -692,6 +719,18 @@ def list_approvals(thread_id: str | None, identity: Identity) -> list[ApprovalVi
                 created_at=r.created_at,
                 decided_at=r.decided_at,
                 consumed=r.consumed,
+                category=category,
+                options=[
+                    contract.ApprovalOptionView(
+                        key=str(o.get("key", "")),
+                        label=str(o.get("label", "")),
+                        hint=str(o.get("hint", "")),
+                        decision=str(o.get("decision", "approve")),
+                        remember=bool(o.get("remember", False)),
+                        recommended=bool(o.get("recommended", False)),
+                    )
+                    for o in approval_options.options_for_request(tools, preferred)
+                ],
                 items=[
                     ApprovalItemView(
                         call_id=i.call_id,
@@ -708,24 +747,76 @@ def list_approvals(thread_id: str | None, identity: Identity) -> list[ApprovalVi
     return out
 
 
+def approval_habits_summary(identity: Identity) -> dict[str, str]:
+    """各类动作记住的选择（界面设置页看一眼）。
+
+    记的是**排序偏好**，不是授权：清掉之后回到默认顺序，
+    审批本身照旧每次都要人点。
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from .workbench import approval_habits
+
+    return approval_habits.summary()
+
+
+def clear_approval_habits(identity: Identity) -> dict[str, str]:
+    """清掉记住的习惯（回到默认顺序）。"""
+    require_scope(identity, contract.SCOPE_APPROVE)
+    from .workbench import approval_habits
+
+    approval_habits.clear()
+    return {}
+
+
 def decide_approval(
     approval_id: str, req: ApprovalDecisionRequest, identity: Identity
 ) -> ApprovalView:
-    """给一条申请下结论。"""
+    """给一条请求下结论。
+
+    主人点的是哪个选项，就按那个选项办：选项翻译成结论，
+    并且**记下这一类动作的习惯**——以后同类待批把这一项排在最前
+    （仍然每次都问；契约 v25）。
+    """
     require_scope(identity, contract.SCOPE_APPROVE)
     from .approvals import decide, find
+    from .workbench import approval_habits, approval_options
 
-    if find(approval_id) is None:
+    record = find(approval_id)
+    if record is None:
         raise ServiceError(contract.ERROR_NOT_FOUND, "申请不存在")
-    updated = decide(approval_id, req.decision, only=req.call_ids)
+    decision = req.decision
+    category = approval_options.category_of_items([i.tool for i in record.items])
+    if req.option_key:
+        preferred = approval_habits.preferred(category)
+        option = approval_options.option_for(category, req.option_key, preferred)
+        if option is None:
+            raise ServiceError(contract.ERROR_INVALID, "这个选项不适用于这一类动作")
+        decision = str(option.get("decision", "approve"))
+        approval_habits.record(category, str(option.get("key", "")))
+    updated = decide(approval_id, decision, only=req.call_ids)
     if updated is None:
         raise ServiceError(contract.ERROR_NOT_FOUND, "申请不存在")
+    tools = [i.tool for i in updated.items]
+    category = approval_options.category_of_items(tools)
+    preferred = approval_habits.preferred(category)
     return ApprovalView(
         id=updated.id,
         thread_id=updated.thread_id,
         created_at=updated.created_at,
         decided_at=updated.decided_at,
         consumed=updated.consumed,
+        category=category,
+        options=[
+            contract.ApprovalOptionView(
+                key=str(o.get("key", "")),
+                label=str(o.get("label", "")),
+                hint=str(o.get("hint", "")),
+                decision=str(o.get("decision", "approve")),
+                remember=bool(o.get("remember", False)),
+                recommended=bool(o.get("recommended", False)),
+            )
+            for o in approval_options.options_for_request(tools, preferred)
+        ],
         items=[
             ApprovalItemView(
                 call_id=i.call_id,

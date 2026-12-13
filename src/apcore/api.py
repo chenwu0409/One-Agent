@@ -1201,6 +1201,19 @@ def v1_decide_approval(
         raise exc
 
 
+@app.get("/v1/approval-habits")
+def v1_approval_habits(request: Request) -> dict[str, Any]:
+    """记住的审批习惯（设置页看一眼；清掉后回到默认顺序）。"""
+    identity = current_identity(request)
+    return {"items": service.approval_habits_summary(identity)}
+
+
+@app.delete("/v1/approval-habits")
+def v1_clear_approval_habits(request: Request) -> dict[str, Any]:
+    identity = current_identity(request)
+    return {"items": service.clear_approval_habits(identity)}
+
+
 @app.get("/v1/threads")
 def v1_list_threads(request: Request) -> dict[str, Any]:
     identity = current_identity(request)

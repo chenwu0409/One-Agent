@@ -5,14 +5,16 @@ checks the principal before reading a checkpoint or dispatching a model turn.
 """
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import Sequence
 
 from pydantic import Field
 
 from .. import contract, projects, service
 from ..records import Record
 from ..tenancy import Identity, require_scope
-from ..tools import TOOL_SET_PROJECT, TOOL_SET_READONLY_NETWORK
+from ..tools import TOOL_SET_PLAN, TOOL_SET_PROJECT, TOOL_SET_READONLY_NETWORK
+from . import process_view
 from .ownership import VIEW_INTERNAL, require_visible, resolve_view, visible_to
 from .views import customer_message_text
 
@@ -68,6 +70,14 @@ class SendMessage(Record):
     # 这一轮用目录里的哪个模型回答（可选）。只能选目录里已经有的模型，
     # 服务端逐次校验；不给＝按服务端既定策略取模型（契约 v12 第 12.2 节）。
     model: str = Field(default="", max_length=120)
+    #: 工作模式（契约 v25 第 25.4 节）：
+    #: - `build`：正常干活（读文件、查资料，必要时写文件——写文件仍然要人批）；
+    #: - `plan`：只出方案。只读工具集：不写文件、不跑命令、不委派。
+    #: 不认识的值当 `build`（安全方向：给能力只能按默认那套，不按更宽的那套）。
+    mode: str = Field(default="build", max_length=20)
+    #: 随这条消息带上的项目内文件（相对项目目录）。主人用输入框下方的
+    #: 「+」挑的附件；模型按路径自己读。
+    attachments: list[str] = Field(default_factory=list, max_length=20)
 
 
 class MessageReceipt(Record):
@@ -76,10 +86,26 @@ class MessageReceipt(Record):
     replayed: bool
 
 
+class ActionView(Record):
+    """过程明细里的一项（契约 v25 第 25.3 节：Agent 做了什么）。"""
+
+    #: `thinking`（思考）或 `tool`（工具动作）。
+    kind: str
+    #: 工具名或"思考"。
+    name: str
+    #: 参数摘要或结果摘要。
+    detail: str = ""
+    #: 状态（已发起／已完成／失败）。
+    status: str = ""
+
+
 class ConversationMessage(Record):
     role: str
     content: str
     truncated: bool = False
+    #: 这一段里 Agent 做过什么（默认收起，展开才看）。
+    #: **只给带"人批准"权限的内部主体**；客户身份拿不到这一栏。
+    actions: list[ActionView] = Field(default_factory=list)
 
 
 class ConversationMessages(Record):
@@ -247,10 +273,63 @@ def check_model_choice(model: str) -> str:
     return key
 
 
+def _attachment_paths(items: Sequence[str]) -> list[str]:
+    """附件必须是**项目目录里的相对路径**。
+
+    不给绝对路径、不给 `..`：附件是"指给模型看这个文件"，
+    不是"让它去动这台机器上的任何地方"。
+    """
+    out: list[str] = []
+    for raw in items or ():
+        name = str(raw or "").replace("\\", "/").strip()
+        if not name:
+            continue
+        rel = PurePosixPath(name)
+        if rel.is_absolute() or ":" in name or any(part in ("..", "") for part in rel.parts):
+            raise service.ServiceError(
+                contract.ERROR_INVALID, "附件必须是项目目录里的相对路径"
+            )
+        out.append("/".join(rel.parts))
+    return out
+
+
+def _task_text(content: str, attachments: Sequence[str]) -> str:
+    """这一轮给模型的话：主人的原话 + 附件清单。
+
+    **原话逐字不动**（`request_text` 仍是主人的原话），
+    附件清单只加在"这一轮要做什么"那一侧。
+    """
+    if not attachments:
+        return content
+    listed = "、".join(attachments)
+    return (
+        f"{content}\n\n"
+        f"（对方随这条消息附上了这些文件，请一并考虑；需要时用只读工具按路径读：{listed}）"
+    )
+
+
+def _tool_set_for(mode: str, use_project_files: bool) -> str:
+    """这一轮给模型哪一套工具。
+
+    | 模式 | 工具集 | 含义 |
+    | --- | --- | --- |
+    | `plan` | 只读（含读项目文件） | 只出方案：不写文件、不跑命令、不委派 |
+    | `build` | 只读联网 或 项目全套 | 正常干活（写文件仍然要人批） |
+    """
+    if mode == "plan":
+        return TOOL_SET_PLAN
+    return TOOL_SET_PROJECT if use_project_files else TOOL_SET_READONLY_NETWORK
+
+
 def send_message(conversation_id: str, body: SendMessage, identity: Identity) -> MessageReceipt:
     require_scope(identity, contract.SCOPE_RUN)
     item = _visible_conversation(conversation_id, identity)
     project = _visible_project(item["project_id"], identity)
+    # 模式：只认 `plan`；别的值按 `build`（给能力只能按默认那套）。
+    mode = "plan" if str(body.mode or "").strip().lower() == "plan" else "build"
+    attachments = _attachment_paths(body.attachments)
+    if attachments and not project.root:
+        raise service.ServiceError(contract.ERROR_FORBIDDEN, "项目未绑定目录，不能带附件")
     if body.use_project_files and not project.root:
         raise service.ServiceError(contract.ERROR_FORBIDDEN, "项目未绑定目录，文件能力已关闭")
     # 先校验再落库：目录里没有的模型不许发出去，也不许留下半条消息。
@@ -276,12 +355,13 @@ def send_message(conversation_id: str, body: SendMessage, identity: Identity) ->
     try:
         service.submit_run(
             contract.RunRequest(
-                task=body.content, request_text=body.content, thread_id=conversation_id,
+                task=_task_text(body.content, attachments),
+                request_text=body.content, thread_id=conversation_id,
                 project_id=item["project_id"],
                 # 对话链路默认就有只读联网能力（查天气、查资料自己就能查），
                 # 用户不必先指定接口或 MCP。开了项目文件才另给项目读写与命令。
                 tools=True,
-                tool_set=(TOOL_SET_PROJECT if body.use_project_files else TOOL_SET_READONLY_NETWORK),
+                tool_set=_tool_set_for(mode, bool(body.use_project_files) or bool(attachments)),
                 model=model_key or None,
                 # 对话口径：这是聊天，不是派下来的任务。
                 # 不套"目标达成才算做完"、不主动汇报任务账本、寒暄就简短回应。
@@ -342,18 +422,44 @@ def _conversation_items(
             raise
         raw, status = [], "new"
     items = []
-    for message in raw:
+    # 过程明细（"Agent 做了什么"）：只给带"人批准"权限的内部主体。
+    # 对外正文照旧裁剪——过程明细另立一栏，不混进正文（契约 v25 第 25.3 节）。
+    show_process = identity.can(contract.SCOPE_APPROVE)
+    parts = process_view.segments(raw)
+    pending: list[dict] = []
+    for index, message in enumerate(raw):
+        if message.get("type") == "tool":
+            # 工具结果已经并进发起它的那一段，不单独占一条。
+            continue
         if not _shows_on_screen(message):
+            # 思考过程被裁掉后整条没有正文：它的过程明细顺延到下一段，
+            # 否则主人展开也看不到"它当时想了什么"。
+            pending.extend(parts[index])
             continue
         content = (customer_message_text(message["content"]) if customer
                    else message_body(message["content"], identity))
         # 对外正文裁剪后可能什么都不剩（例如只有模型思考过程）——那就不占一条气泡。
         if not str(content or "").strip():
+            pending.extend(parts[index])
             continue
+        actions = pending + parts[index]
+        pending = []
+        if message.get("type") == "human":
+            # 人的新一句话 = 新一段开始：上一段的过程不串到这一段。
+            actions = []
         items.append(ConversationMessage(
             role="user" if message["type"] == "human" else "assistant",
             content=content,
             truncated=bool(message.get("truncated")),
+            actions=(
+                [ActionView(
+                    kind=str(a.get("kind", "")),
+                    name=str(a.get("name", "")),
+                    detail=str(a.get("detail", "")),
+                    status=str(a.get("status", "")),
+                ) for a in actions]
+                if show_process else []
+            ),
         ))
     return status, tuple(items)
 

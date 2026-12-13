@@ -1,6 +1,8 @@
 """Personal workbench project boundary and conversation dispatch checks."""
 from __future__ import annotations
 
+import pathlib
+
 import pytest
 from starlette.testclient import TestClient
 
@@ -266,6 +268,13 @@ def test_task_progress_and_decisions_are_project_scoped(clients, monkeypatch):
 
 
 def test_unbound_project_cannot_run_legacy_tools(tmp_path, monkeypatch):
+    """没绑目录的项目：**工具能力仍然关闭**，但落点不再是 One Agent 产品仓库。
+
+    两件事分开（契约 v25 第 25.5 节）：
+    - 工具能力：没绑目录就不给读写文件与命令——这条纪律不变；
+    - 落点：会话落成的文档落在该项目自己的默认目录（`文档/One Agent/<项目名>`），
+      **不落在 One Agent 产品仓库目录里**。
+    """
     from apcore import projects, service
 
     monkeypatch.setenv("AP_HOME", str(tmp_path / "home"))
@@ -277,6 +286,11 @@ def test_unbound_project_cannot_run_legacy_tools(tmp_path, monkeypatch):
             "thread-safe", contract.RunRequest(task="读文件", project_id=project.id, tools=True), identity,
         )
     assert exc.value.code == contract.ERROR_FORBIDDEN
-    assert service._resolve_workspace(
+    workspace, project_id = service._resolve_workspace(
         "thread-safe", contract.RunRequest(task="只讨论", project_id=project.id, tools=False), identity,
-    ) == ("", project.id)
+    )
+    assert project_id == project.id
+    # 落点是这个项目自己的默认目录，不是 One Agent 产品仓库。
+    assert workspace
+    assert pathlib.Path(workspace).name == "无目录"
+    assert "oneagent-ui" not in workspace.lower()

@@ -11,6 +11,22 @@ interface ProviderDraft {
   apiKey: string
 }
 
+// 记住的选择在界面上的说法（后台记的是类别与选项键）。
+const CATEGORY_LABELS: Record<string, string> = {
+  write: '写文件',
+  read: '读文件',
+  network: '联网取数',
+  external: '外部工具',
+  shell: '跑命令',
+  delegate: '开子 Agent',
+  other: '其它动作',
+}
+const OPTION_LABELS: Record<string, string> = {
+  allow_once: '允许这一次',
+  allow_remember: '允许，并记住这个习惯',
+  deny: '拒绝',
+}
+
 export function SettingsPage() {
   const catalog = useWorkbench((s) => s.catalog)
   const settings = useWorkbench((s) => s.settings)
@@ -19,6 +35,18 @@ export function SettingsPage() {
   const clearCredential = useWorkbench((s) => s.clearCredential)
   const testModel = useWorkbench((s) => s.testModel)
   const registerModel = useWorkbench((s) => s.registerModel)
+  const approvalHabits = useWorkbench((s) => s.approvalHabits)
+  const clearApprovalHabits = useWorkbench((s) => s.clearApprovalHabits)
+  const habits = useWorkbench((s) => s.habits)
+  const writeHabits = useWorkbench((s) => s.writeHabits)
+  const loadApprovalHabits = useWorkbench((s) => s.loadApprovalHabits)
+  const identity = useWorkbench((s) => s.identity)
+  // 审批习惯是内部流程的东西：没有"人批准"权限的身份不去问后台（问了会被拒）。
+  const canSeeHabits = (identity?.scopes || []).includes('approve')
+
+  React.useEffect(() => {
+    if (canSeeHabits) void loadApprovalHabits()
+  }, [canSeeHabits, loadApprovalHabits])
 
   const providers = catalog?.providers || []
   const options = providers.length
@@ -227,6 +255,36 @@ export function SettingsPage() {
             </div>
           )
         })}
+      </Panel>
+      {/* ---------------------------------------------------------- 记住的选择 */}
+      <Panel
+        title="记住的选择"
+        description="待批时你选过的那一项会被记住：以后同类待批把它排在最前，不再重复提醒。审批本身仍然每次都要你点一下。"
+      >
+        {Object.keys(approvalHabits).length ? (
+          Object.entries(approvalHabits).map(([category, key]) => (
+            <div key={category} className="text-[13px] text-muted-foreground">
+              {CATEGORY_LABELS[category] || category}：{OPTION_LABELS[key] || key}
+            </div>
+          ))
+        ) : (
+          <Empty message="还没有记住任何选择。" />
+        )}
+        {Object.keys(approvalHabits).length ? (
+          <Button variant="outline" onClick={() => void clearApprovalHabits()}>
+            清除记住的审批选择
+          </Button>
+        ) : null}
+        {Object.keys(habits).length ? (
+          <>
+            <div className="mt-2 text-[13px] text-muted-foreground">
+              提问习惯：{Object.keys(habits).length} 类
+            </div>
+            <Button variant="outline" onClick={() => writeHabits({})}>
+              清除记住的提问选择
+            </Button>
+          </>
+        ) : null}
       </Panel>
       <Notice message="密钥默认只留在后台内存里，后台一退出就没了；界面只显示掩码。" />
     </>

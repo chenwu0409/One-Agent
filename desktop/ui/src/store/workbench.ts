@@ -235,7 +235,13 @@ export interface WorkbenchState {
   tabBusy: Record<string, boolean>
   moreOpen: boolean
   habits: Record<string, string>
+  /** 后台记下的审批习惯（各类动作上次选了哪一项）。 */
+  approvalHabits: Record<string, string>
   chatTask: any
+  /** 工作模式：build（正常干活）／ plan（只出方案，不动手）。 */
+  mode: 'build' | 'plan'
+  /** 随这条消息带上的项目内文件（相对项目目录）。 */
+  attachments: string[]
 }
 
 export interface WorkbenchActions {
@@ -257,12 +263,18 @@ export interface WorkbenchActions {
   more(page: string, cursor: string, projectId?: string): Promise<void>
   sendAsUser(content: string): Promise<void>
   answerQuestion(question: Question, option: QuestionOption): Promise<void>
-  decideApproval(approval: any, decision: string): Promise<void>
+  decideApproval(approval: any, decision: string, optionKey?: string): Promise<void>
   loadApprovals(conversationId: string): Promise<void>
   subscribeConversation(conversationId: string): Promise<void>
   pollConversation(conversationId: string): void
   writeHabits(habits: Record<string, string>): void
+  loadApprovalHabits(): Promise<void>
+  clearApprovalHabits(): Promise<void>
   setDraftText(text: string): void
+  setMode(mode: 'build' | 'plan'): void
+  addAttachment(path: string): void
+  removeAttachment(path: string): void
+  clearAttachments(): void
   loadTaskDetail(taskId: string): Promise<any>
   // 各页面的具体动作
   createProject(input: { name: string; note: string; root: string | null }): Promise<void>
@@ -336,7 +348,11 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   tabBusy: {},
   moreOpen: readLocal('workbench.moreOpen') === '1',
   habits: readHabits(),
+  approvalHabits: {},
   chatTask: null,
+  // 模式记在本机：主人上次用哪种，默认就用哪种（不每次问）。
+  mode: (readLocal('workbench.mode') === 'plan' ? 'plan' : 'build') as 'build' | 'plan',
+  attachments: [],
 
   // ---------------------------------------------------------------- 基础动作
   async work(job) {
@@ -650,6 +666,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
     await get().work(async () => {
       const conversationId = get().conversation?.conversation_id
       if (!conversationId) throw new Error('还没有选会话')
+      const attachments = [...get().attachments]
       await bridge().call(
         'sendMessage',
         { conversationId },
@@ -658,9 +675,13 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
           content,
           use_project_files: false,
           model: get().modelKey || '',
+          // 模式与附件（契约 v25 第 25.4 节）：plan＝只出方案；
+          // 附件＝项目目录里的相对路径，模型按路径自己读。
+          mode: get().mode,
+          attachments,
         },
       )
-      set({ draftText: '' })
+      set({ draftText: '', attachments: [] })
       const detail = await bridge().call('messages', { conversationId })
       set({ detail, busy: true })
       await get().reloadConversations()
@@ -684,9 +705,13 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
     await get().sendAsUser(option.answer)
   },
 
-  async decideApproval(approval, decision) {
+  async decideApproval(approval, decision, optionKey) {
     await get().work(async () => {
-      await bridge().call('decideApproval', { approvalId: approval.id }, { decision })
+      await bridge().call(
+        'decideApproval',
+        { approvalId: approval.id },
+        optionKey ? { decision, option_key: optionKey } : { decision },
+      )
       await bridge().call('resumeRun', { runId: approval.thread_id })
       await get().loadApprovals(approval.thread_id)
       const detail = await bridge().call('messages', { conversationId: approval.thread_id })
@@ -705,8 +730,48 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
     set({ habits: next })
   },
 
+  // 审批习惯记在后台（本机数据目录）：设置页看一眼，也能一键清掉。
+  async loadApprovalHabits() {
+    try {
+      const result = await bridge().call('approvalHabits')
+      set({ approvalHabits: result?.items || {} })
+    } catch {
+      set({ approvalHabits: {} })
+    }
+  },
+
+  async clearApprovalHabits() {
+    await get().work(async () => {
+      await bridge().call('clearApprovalHabits')
+      set({ approvalHabits: {} })
+    })
+  },
+
   setDraftText(text) {
     set({ draftText: text })
+  },
+
+  // 工作模式：Build＝正常干活；Plan＝只出方案，不动手（不写文件、不跑命令）。
+  setMode(mode) {
+    const next = mode === 'plan' ? 'plan' : 'build'
+    writeLocal('workbench.mode', next)
+    set({ mode: next })
+  },
+
+  addAttachment(path) {
+    const value = String(path || '').trim()
+    if (!value) return
+    const current = get().attachments
+    if (current.includes(value)) return
+    set({ attachments: [...current, value] })
+  },
+
+  removeAttachment(path) {
+    set({ attachments: get().attachments.filter((item) => item !== path) })
+  },
+
+  clearAttachments() {
+    set({ attachments: [] })
   },
 
   async loadTaskDetail(taskId) {
@@ -1167,11 +1232,25 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   },
 }))
 
-// 任务详情一次取齐：任务本体、运行、进度、推进请求、已落档的人的结论、推进配置。
+// 任务详情一次取齐：任务本体、运行、进度、推进请求、已落档的人的结论、推进配置，
+// 以及**产出**（每个运行的交付与检查结论）——主人要能一眼看到"做完了什么"。
 export async function loadTaskDetail(taskId: string) {
+  const runs = (await bridge().call('runs', { taskId })).items
+  const outputs = await Promise.all(
+    runs.map(async (run: any) => {
+      try {
+        const deliveries = await bridge().call('deliveries', { runId: run.run_id })
+        return { run_id: run.run_id, deliveries: deliveries || [] }
+      } catch {
+        // 这一轮还没有交付记录：如实当成空，不让整页取不到。
+        return { run_id: run.run_id, deliveries: [] }
+      }
+    }),
+  )
   return {
     task: await bridge().call('task', { taskId }),
-    runs: (await bridge().call('runs', { taskId })).items,
+    runs,
+    outputs,
     progress: await bridge().call('progress', { taskId }),
     starts: await bridge().call('startRequests', { taskId }),
     decisions: await bridge().call('taskDecisions', { taskId }),

@@ -291,6 +291,18 @@ class ApprovalItemView(BaseModel):
     decision: str = ""  # approve / reject，空 = 还没批
 
 
+class ApprovalOptionView(BaseModel):
+    """待批的一项可选处置（契约 v25：待批要给选项，让主人点选）。"""
+
+    key: str
+    label: str
+    hint: str = ""
+    decision: Literal["approve", "reject"] = "approve"
+    #: 这一项是不是"记住的习惯"那一项（排在最前的那一项）。
+    remember: bool = False
+    recommended: bool = False
+
+
 class ApprovalView(BaseModel):
     """一条待批请求（一轮里所有需要审批的调用合成一条）。"""
 
@@ -300,6 +312,10 @@ class ApprovalView(BaseModel):
     decided_at: str = ""
     consumed: bool = False
     items: list[ApprovalItemView] = Field(default_factory=list)
+    #: 这条待批给主人哪些可点的选项（后台派生，界面照着摆按钮）。
+    options: list[ApprovalOptionView] = Field(default_factory=list)
+    #: 这一类动作（用于记习惯）。
+    category: str = ""
 
 
 class ApprovalDecisionRequest(BaseModel):
@@ -307,6 +323,8 @@ class ApprovalDecisionRequest(BaseModel):
 
     decision: Literal["approve", "reject"]
     call_ids: list[str] | None = None  # 只针对某几笔；不给则整条一个结论
+    #: 主人点的是哪个选项（后台据此翻译成结论并记下习惯）。
+    option_key: str | None = None
 
 
 class ThreadSummary(BaseModel):

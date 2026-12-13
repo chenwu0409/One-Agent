@@ -225,6 +225,37 @@ def test_no_workspace_falls_back_to_default_root(project_env, monkeypatch):
     assert tools._root() == get_settings().project_root
 
 
+# -- 落点：项目目录优先，不落进产品仓库（契约 v25 第 25.5 节）------------------
+
+
+def test_project_workspace_prefers_the_project_directory(project_env):
+    """绑了目录的项目：这一轮就在项目目录里干活。"""
+    from apcore import projects, service
+
+    root = project_env / "demo"
+    root.mkdir()
+    project = projects.create_project(name="演示", root=str(root))
+    workspace = service._project_workspace(project)
+    assert pathlib.Path(workspace) == root.resolve()
+
+
+def test_project_workspace_without_a_directory_is_not_the_product_repo(project_env, monkeypatch):
+    """没绑目录的项目：落该项目自己的默认目录，**不是** One Agent 产品仓库。"""
+    from apcore import projects, service
+    from apcore.settings import get_settings
+
+    # 默认目录在"用户目录"下：测试里把它指到临时目录，不碰主人真实的文档目录。
+    fake_home = project_env / "fake-home"
+    (fake_home / "Documents").mkdir(parents=True)
+    monkeypatch.setattr(pathlib.Path, "home", classmethod(lambda cls: fake_home))
+
+    project = projects.create_project(name="没绑目录的项目", root="", allow_unbound=True)
+    workspace = pathlib.Path(service._project_workspace(project))
+    assert workspace != get_settings().project_root.resolve()
+    assert get_settings().project_root.resolve() not in workspace.parents
+    assert workspace.name == "没绑目录的项目"
+
+
 # -- 选本地目录：调系统的文件夹选择框 --------------------------------------
 
 

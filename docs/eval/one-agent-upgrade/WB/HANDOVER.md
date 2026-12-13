@@ -1,5 +1,43 @@
 # 工作台与多身份包：交接记录
 
+## 2026-12-13 第十二轮：所有者追加八条意见落地实施（当前；先于下方各段）
+
+**做了什么**：所有者 2026-12-13 在上一轮基础上追加八条意见，本轮逐条实现并验收。
+
+**契约**：`docs/contracts/workbench-multi-identity.md` 升 **v25**，新增第二十五节 25.1–25.9；`docs/contracts/README.md` 索引同步到 v25。
+
+**八条的落点（接手的人按这个找代码）**：
+1. **待批给可点选项**——`src/apcore/workbench/approval_options.py`（后台按动作类别派生，一批里混了多类按最重的那类给；写文件类**不提供**"记住"；**不预选**）、`src/apcore/workbench/approval_habits.py`（本机偏好账本 `state/approval-habits.json`，可清）、`src/apcore/service.py`（`list_approvals`／`decide_approval` 挂选项）、`src/apcore/api.py`（`GET/DELETE /v1/approval-habits`）、`desktop/main.cjs`（两条新路由）。
+2. **工作台老是被关掉**——根因：**后台与界面同在一个控制台，工具 shell 的进程组被 Ctrl+C 连杀**。规避：**脱离控制台启动**——`scripts/start_workbench.ps1`（用 WMI `Win32_Process.Create` 起，不挂在当前控制台），或直接双击桌面上的启动脚本。
+3. **落点**——`src/apcore/workbench/artifacts.py::workspace_for`（项目目录优先；没绑目录用`文档/One Agent/<项目名>`）、`src/apcore/service.py::_project_workspace`（提交运行与续跑同源）；**不落进 One Agent 产品仓库目录**；**没绑目录的项目工具能力仍然关闭**（只改落点、不放宽能力）。
+4. **"Agent 做了什么"**——`src/apcore/workbench/process_view.py`（新增：思考／工具调用／工具结果）、`src/apcore/workbench/project_api.py`（`ConversationMessage.actions`，**只给带"人批准"权限的内部主体**）、`desktop/ui/src/components/chat/chat-panel.tsx`（`ProcessBlock`，**默认收起**）。
+5. **开 subagent 的条件**——现状口径写在契约 25.7：`delegate_task` 在沙箱里是**要审批**的；批了这一步之后这一轮**临时**获得"可写项目＋可委派"并**随子图收回**；子 Agent 继承父级的模型／授权／场景／工作目录／预算，**深度上限 1**，**拿不到人**（要人批准的那一步必须在父级停一次）。
+6. **审批卡片位置**——`desktop/ui/src/components/chat/chat-panel.tsx`（卡片紧挨输入框上沿；记住后不再重复解释提醒，只把该项排最前并标「（按你的习惯）」）。
+7. **「+」与模式**——`desktop/ui/src/components/chat/chat-panel.tsx`（`AttachmentPicker`、模式菜单）、`desktop/ui/src/store/workbench.ts`（`mode`／`attachments`）、`src/apcore/workbench/project_api.py`（`SendMessage.mode/attachments`、`_tool_set_for`）、`src/apcore/tools.py`（`TOOL_SET_PLAN`＝只读）、`src/apcore/memory/assemble.py`（`plan_mode` 口径）。
+8. **任务入口／进度／产出**——`desktop/ui/src/pages/tasks.tsx`（`NextStepPanel`／`ProgressPanel`／`OutputPanel`，推进记录移到下面）、`desktop/ui/src/store/workbench.ts`（`loadTaskDetail` 取产出）。
+
+**读数**：窗口级验收 **54 屏、54 张不同，全过**（证据 `WB/runtime-screens/`）；全仓 `pytest tests -q` **2209 passed、0 失败**（20 分 13 秒）；新回归三份共 15 passed；`npm --prefix desktop/ui run typecheck` 与 `run build` 通过；OpenAPI 快照已重导出、`--check` PASS。
+
+**本轮查出的两个验收脚本坑（省得再踩）**：
+- **每轮验收前必须重启一次性后台**（`desktop/smoke_backend.py` 是长驻进程，临时数据目录只在启动时新建），否则上一轮的同名资料行残留会选错行（表现为"调取原文"入口凭空消失）。
+- **radix 下拉菜单靠指针事件打开**，`element.click()` 不触发；验收脚本改派发完整指针事件序列（`pointerdown → mousedown → pointerup → mouseup → click`）。
+- **偶发**：本轮出现过一次"关掉一枚标签页"那一步超时（重跑即过，与本轮改动无关）。偶发就**重跑一轮并重启后台**，别急着改产品代码。
+
+**本机启动工作台的正确姿势（脱离控制台）**：
+```powershell
+# 一次性后台（供验收用）
+$env:PYTHONPATH = "F:\projects\oneagent-ui\src"
+Start-Process -FilePath ".\.venv\Scripts\python.exe" -ArgumentList "desktop\smoke_backend.py" `
+  -WorkingDirectory "F:\projects\oneagent-ui" -WindowStyle Hidden
+
+# 给所有者手动实测：脱离控制台起（否则 Ctrl+C 会连工作台一起杀掉）
+Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{
+  CommandLine = "powershell -NoProfile -ExecutionPolicy Bypass -File F:\projects\oneagent-ui\scripts\start_workbench.ps1"
+}
+```
+
+**未做**：资料"公开"开关这一轮不做；未部署；**工作台那条【待批】（FDE 调研落盘）仍待所有者本人拍板**；所有者尚未亲自复测本轮八条。
+
 ## 2026-12-13 第十一轮：所有者拍板后的五条意见落地实施（当前；先于下方各段）
 
 **做了什么**：所有者对评估轮的四问拍板后（任务必须挂项目；会话保留为讨论区、可后补；

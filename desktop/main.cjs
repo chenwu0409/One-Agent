@@ -113,6 +113,9 @@ function endpoint(name, params = {}) {
     // 待批清单与下结论：界面要能显示"这一步要你批"，并把结论给回去。
     approvals: ['GET', `/v1/approvals${query('thread_id')}`],
     decideApproval: ['POST', `/v1/approvals/${id('approvalId')}`],
+    // 记住的审批习惯（设置页看一眼；清掉后回到默认顺序）。
+    approvalHabits: ['GET', '/v1/approval-habits'],
+    clearApprovalHabits: ['DELETE', '/v1/approval-habits'],
     // 批完从断点继续跑（这一轮接着往下做，不重开一轮）。
     resumeRun: ['POST', `/v1/runs/${id('runId')}/resume`],
     tasks: ['GET', `/v3/tasks${clientQuery('project_id', 'after')}`],

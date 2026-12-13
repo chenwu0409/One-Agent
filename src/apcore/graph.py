@@ -64,7 +64,7 @@ from .settings import (
     turn_round_cap,
 )
 from .tool_gate import execute_one, plan as gate_plan, rejection_message, tool_map
-from .tools import TOOL_SET_PROJECT, all_tools, token_cost
+from .tools import TOOL_SET_PLAN, TOOL_SET_PROJECT, all_tools, token_cost
 from .trace import TraceWriter
 
 
@@ -370,9 +370,13 @@ def make_nodes(
     budget_task_id: str = "",
     constraint_scope: Literal["tenant", "task"] = "tenant",
     conversation: bool = False,
+    plan_mode: bool = False,
 ) -> dict[str, Any]:
     if constraint_scope not in ("tenant", "task"):
         raise ValueError("constraint scope must be tenant or task")
+    if tool_set == TOOL_SET_PLAN:
+        # Plan 模式由工具集本身决定：只读工具集＝这一轮只出方案。
+        plan_mode = True
     if tools_enabled and tools_override is None and tool_set:
         # 具名工具集：对话链路的默认能力（例如"只读联网"）。
         # **内置**工具按名字给：没进这一套的它就调不着，不靠提示词劝它别乱来。
@@ -692,6 +696,8 @@ def make_nodes(
             include_task_ledger=constraint_scope == "tenant",
             # 对话轮：口径不同（不套任务完成口径、不主动汇报账本）。
             conversation=conversation,
+            # Plan 模式：只出方案，不动手。
+            plan_mode=plan_mode,
         )
         key = force_model or route(report.total_tokens, history_depth=len(messages))
         try:
@@ -1180,6 +1186,7 @@ def make_nodes(
             goal=str(state.get("task", "") or ""),
             include_task_ledger=constraint_scope == "tenant",
             conversation=conversation,
+            plan_mode=plan_mode,
         )
         key = force_model or route(
             report.total_tokens, history_depth=len(state.get("messages", []))

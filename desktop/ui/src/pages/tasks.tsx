@@ -88,21 +88,14 @@ function ModelPicker({ label }: { label: string }) {
   )
 }
 
-// 推进面板：提出请求、等放行、放行留档都在这一块，文字用业务说法。
+// 推进面板：把"提出请求、等放行、放行留档"这些**记录**摆出来（文字用业务说法）。
+// 下一步该做什么，在上面那块「现在该你做什么」里——这里只管留档。
 function PushPanel({ detail }: { detail: any }) {
-  const identity = useWorkbench((s) => s.identity)
-  const taskId = detail.task.task_id
   const starts = detail.starts || []
   const decisions = detail.decisions || []
-  const requestStart = useWorkbench((s) => s.requestStart)
-  const releaseStart = useWorkbench((s) => s.releaseStart)
-  const [basis, setBasis] = React.useState('')
-  const canRun = (identity?.scopes || []).includes('run')
-  const canApprove = (identity?.scopes || []).includes('approve')
-  const waiting = starts.find((item: any) => item.status === 'waiting_release')
 
   return (
-    <Panel title="推进状态">
+    <Panel title="推进记录">
       {!starts.length ? (
         <SmallText>
           还没有提出过推进请求。提出请求只是请有权的人放行，事情不会自己跑起来。
@@ -112,6 +105,7 @@ function PushPanel({ detail }: { detail: any }) {
         <div key={item.request_id} className="mb-2 rounded-lg border border-border px-4 py-3">
           <strong className="block text-[15px] font-semibold">
             {item.kind === 'redo' ? '按新要求重做的请求' : '启动请求'}
+            {item.status === 'waiting_release' ? '（等放行）' : ''}
           </strong>
           <SmallText>
             {item.message || ''}　请求时间 {item.requested_at || ''}
@@ -144,39 +138,9 @@ function PushPanel({ detail }: { detail: any }) {
           已有人给出结论：{decisions.length} 条。结论落档后仍要再点一次"按新要求重做"，并由有权的人放行。
         </SmallText>
       ) : null}
-      {canRun ? (
-        <>
-          <ModelPicker label="这次推进用哪个模型" />
-          <Button onClick={() => void requestStart(taskId, 'start', useWorkbench.getState().modelKey)}>
-            提出启动请求
-          </Button>
-          {decisions.length ? (
-            <Button
-              variant="outline"
-              onClick={() =>
-                void requestStart(taskId, 'redo', useWorkbench.getState().modelKey, decisions[0].decision_id)
-              }
-            >
-              按新要求重做
-            </Button>
-          ) : null}
-        </>
-      ) : null}
-      {canApprove && waiting ? (
-        <>
-          <FormRow label="放行依据">
-            <Input
-              value={basis}
-              placeholder="为什么可以放行这次推进"
-              onChange={(event) => setBasis(event.target.value)}
-            />
-          </FormRow>
-          <Button onClick={() => void releaseStart(waiting.request_id, basis)}>放行这次推进</Button>
-        </>
-      ) : null}
       {detail.release ? (
         <div className="mt-3 border-t border-border pt-3">
-          <h3 className="mb-1.5 text-base font-semibold">放行留档</h3>
+          <h3 className="mb-1.5 text-base font-semibold">最近一次放行留档</h3>
           <SmallText>
             放行人 {detail.release.released_by || ''}　放行时间 {detail.release.released_at || ''}
           </SmallText>
@@ -191,6 +155,173 @@ function PushPanel({ detail }: { detail: any }) {
           </SmallText>
         </div>
       ) : null}
+    </Panel>
+  )
+}
+
+// 「现在该你做什么」：这件事的入口就这一块——
+// 主人不用在几个面板里找"在哪儿启动"（所有者 2026-12-13 的原话）。
+function NextStepPanel({ detail }: { detail: any }) {
+  const identity = useWorkbench((s) => s.identity)
+  const taskId = detail.task.task_id
+  const starts = detail.starts || []
+  const decisions = detail.decisions || []
+  const runs = detail.runs || []
+  const outputs = detail.outputs || []
+  const continuations = detail.continuations || []
+  const requestStart = useWorkbench((s) => s.requestStart)
+  const releaseStart = useWorkbench((s) => s.releaseStart)
+  const openDeliveryReview = useWorkbench((s) => s.openDeliveryReview)
+  const switchPage = useWorkbench((s) => s.switchPage)
+  const [basis, setBasis] = React.useState('')
+
+  const canRun = (identity?.scopes || []).includes('run')
+  const canApprove = (identity?.scopes || []).includes('approve')
+  const waiting = starts.find((item: any) => item.status === 'waiting_release')
+  const running = runs.find((item: any) =>
+    ['running', 'queued', 'starting', 'waiting_decision'].includes(String(item.state || '')),
+  )
+  const needsDecision = continuations[0]?.disposition === 'needs_decision'
+  const deliveries = outputs.flatMap((item: any) => item.deliveries || [])
+
+  let headline = '这件事还没有开始。'
+  let detailText = '点「提出启动请求」请有权的人放行——放行了它才会自己往下跑。'
+  if (waiting) {
+    headline = '已经有人提出启动请求，等你放行。'
+    detailText = '放行要写清依据；放行之后后台自己往前跑，不用再点「执行」。'
+  } else if (needsDecision) {
+    headline = '这件事在等你处理。'
+    detailText = '先在「待我决定」里给出结论，再回来恢复这次推进。'
+  } else if (running) {
+    headline = '事情正在跑。'
+    detailText = '下面「进度」和「产出」会随结果更新；不用守着刷新。'
+  } else if (deliveries.length) {
+    headline = '这件事已经跑完了。'
+    detailText = '产出在下面「产出」里，逐项核对后再接受。'
+  }
+
+  return (
+    <Panel title="现在该你做什么" description={headline}>
+      <SmallText>{detailText}</SmallText>
+      {waiting && canApprove ? (
+        <div className="mt-2">
+          <FormRow label="放行依据">
+            <Input
+              value={basis}
+              placeholder="为什么可以放行这次推进"
+              onChange={(event) => setBasis(event.target.value)}
+            />
+          </FormRow>
+          <Button data-testid="release-now" onClick={() => void releaseStart(waiting.request_id, basis)}>
+            放行这次推进
+          </Button>
+        </div>
+      ) : null}
+      {canRun ? (
+        <div className="mt-2 flex flex-wrap items-end gap-2">
+          {!waiting ? <ModelPicker label="这次推进用哪个模型" /> : null}
+          <Button
+            data-testid="request-start"
+            onClick={() => void requestStart(taskId, 'start', useWorkbench.getState().modelKey)}
+          >
+            提出启动请求
+          </Button>
+          {decisions.length ? (
+            <Button
+              variant="outline"
+              onClick={() =>
+                void requestStart(taskId, 'redo', useWorkbench.getState().modelKey, decisions[0].decision_id)
+              }
+            >
+              按新要求重做
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {needsDecision ? (
+        <Button variant="outline" onClick={() => void switchPage('decisions')}>
+          去「待我决定」给出结论
+        </Button>
+      ) : null}
+      {deliveries.map((item: any) => (
+        <Button
+          key={item.delivery_id}
+          variant="outline"
+          className="mt-2"
+          onClick={() => void openDeliveryReview(item.delivery_id)}
+        >
+          核对并接受这份产出
+        </Button>
+      ))}
+    </Panel>
+  )
+}
+
+// 进度：这件事走到哪一步了。
+function ProgressPanel({ detail }: { detail: any }) {
+  const task = detail.task
+  const progress = detail.progress || {}
+  const runs = detail.runs || []
+  const stage = task.push_stage_label || progress.push_stage_label || ''
+  const artifact = task.artifact_path || progress.artifact_path || ''
+  const where = task.artifact_location || progress.artifact_location || ''
+
+  return (
+    <Panel title="进度" description={`${taskStatusText(task)}　最近变化：${task.updated_at || '暂无'}`}>
+      {stage ? <SmallText>现在走到：{stage}</SmallText> : null}
+      <SmallText>已跑起来 {runs.length} 次　任务版本 {task.version}</SmallText>
+      {(progress.criteria || []).length ? (
+        <div className="mt-2">
+          <strong className="block text-[13px] font-semibold">验收要求</strong>
+          {(progress.criteria || []).map((item: string, index: number) => (
+            <div key={index} className="rounded-lg border border-border px-4 py-2 text-sm">
+              {item}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {artifact ? <SmallText>产物放在：{artifact}{where ? `（${where}）` : ''}</SmallText> : null}
+      {!runs.length ? (
+        <SmallText>还没有运行记录：任务只是立了项，事情还没开始跑。</SmallText>
+      ) : null}
+    </Panel>
+  )
+}
+
+// 产出：执行之后做出来的东西（交付、产物文件、检查结论）。
+function OutputPanel({ detail }: { detail: any }) {
+  const outputs = detail.outputs || []
+  const openDeliveryReview = useWorkbench((s) => s.openDeliveryReview)
+  const deliveries = outputs.flatMap((item: any) => item.deliveries || [])
+
+  return (
+    <Panel title="产出" description="执行之后做出来的东西；逐项核对后再接受。">
+      {!deliveries.length ? (
+        <SmallText>还没有产出：事情跑完并通过检查之后，这里会列出交付与产物文件。</SmallText>
+      ) : null}
+      {deliveries.map((item: any) => (
+        <div key={item.delivery_id} className="mb-2 rounded-lg border border-border px-4 py-3">
+          <strong className="block text-[15px] font-semibold">交付：{item.state}</strong>
+          {(item.artifacts || []).map((artifact: any, index: number) => (
+            <SmallText key={index}>
+              产物文件：{artifact.name}（{artifact.size_bytes} 字节）
+            </SmallText>
+          ))}
+          {(item.checks || []).map((check: any, index: number) => (
+            <SmallText key={index}>
+              检查 {check.criterion_id}：{check.verdict} {check.detail || ''}
+            </SmallText>
+          ))}
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-1.5"
+            onClick={() => void openDeliveryReview(item.delivery_id)}
+          >
+            核对并验收
+          </Button>
+        </div>
+      ))}
     </Panel>
   )
 }
@@ -219,9 +350,6 @@ export function TaskDetailPage() {
     )
   }
 
-  const stage = task.push_stage_label || detail?.progress?.push_stage_label || ''
-  const artifact = task.artifact_path || detail?.progress?.artifact_path || ''
-  const where = task.artifact_location || detail?.progress?.artifact_location || ''
   const pendingWrite = detail?.progress?.pending_write_path || ''
   const continuations: any[] = detail?.continuations || []
   const latest = continuations[0]
@@ -230,14 +358,13 @@ export function TaskDetailPage() {
     <>
       <Section title={task.title || '任务详情'} subtitle="任务状态来自后端记录" />
       <Panel title="任务" description={`编号 ${task.task_id} · 版本 ${task.version}`} />
-      <Panel
-        title="任务状态"
-        description={`${taskStatusText(task)}　最近变化：${task.updated_at || '暂无'}`}
-      />
+      {/* 入口、进度、产出放在最前面——主人先看到"现在该我做什么"，
+          再看它走到哪一步、做出来什么（所有者 2026-12-13 的原话）。 */}
+      <NextStepPanel detail={detail} />
+      <ProgressPanel detail={detail} />
+      <OutputPanel detail={detail} />
       <Panel title="原要求" description={detail?.progress?.request_text || '未取得原要求'} />
       <Panel title="目标" description={detail?.progress?.objective || '未取得目标'} />
-      {stage ? <Panel title="现在走到哪一步" description={stage} /> : null}
-      {artifact ? <Panel title="产物放在哪" description={`${artifact}${where ? `（${where}）` : ''}`} /> : null}
 
       {pendingWrite ? (
         <Panel title="要改文件了，先看一眼" description={`这次要写入：${pendingWrite}`}>

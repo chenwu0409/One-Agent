@@ -182,7 +182,7 @@ def seed_pending_approval_conversation(identity, project) -> str:
     后台有一条真实待批记录（走审批落盘那条路径，不手工改表），
     界面因此会出现可批卡片；批完那条记录就没有了。
     """
-    from langchain_core.messages import AIMessage, HumanMessage
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
     from langgraph.checkpoint.base import empty_checkpoint
 
     from apcore import approvals, projects
@@ -195,8 +195,18 @@ def seed_pending_approval_conversation(identity, project) -> str:
     conversation_id = conversation["conversation_id"]
     # 中间那条**带 Markdown 记号**（粗体、表格）：界面要把它排成看得懂的正文，
     # 而不是把 `**` 和 `|` 原样摆出来。
+    #
+    # 另外带一条"调过工具"的消息与它的结果：界面上要能展开看到
+    # 「Agent 做了什么」（契约 v25 第 25.3 节）。
     messages = [
         HumanMessage(content="帮我查一下广州今天的天气。"),
+        AIMessage(content="", tool_calls=[{
+            "name": "http_fetch",
+            "args": {"url": "https://api.open-meteo.com/v1/forecast"},
+            "id": "call-seed-weather",
+        }]),
+        ToolMessage(content="广州：多云，18℃", name="http_fetch",
+                    tool_call_id="call-seed-weather", status="success"),
         AIMessage(content=(
             "我先自己查了一下实时天气。\n\n"
             "**重点**：下午有雷阵雨，出门记得带伞。\n\n"

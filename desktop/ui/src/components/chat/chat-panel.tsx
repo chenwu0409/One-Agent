@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Square } from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus, Square } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { mdToHtml } from '@/lib/markdown'
@@ -8,6 +8,20 @@ import { useWorkbench, modelOptionsOf, questionOf, type Question } from '@/store
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { SmallText } from '@/components/common/blocks'
 import { RevealText } from './reveal-text'
 
@@ -27,7 +41,6 @@ function QuestionCard({ question }: { question: Question }) {
   const habits = useWorkbench((s) => s.habits)
   const answerQuestion = useWorkbench((s) => s.answerQuestion)
   const habit = habits[question.type] || ''
-  const rememberedLabel = (question.options || []).find((option) => option.key === habit)?.label || habit
 
   return (
     <div data-testid="question-card" className="mb-3 rounded-lg border border-border bg-card p-4">
@@ -49,13 +62,164 @@ function QuestionCard({ question }: { question: Question }) {
           )
         })}
       </div>
-      {habit ? (
-        <SmallText>
-          已记住：以后同类问题默认按「{rememberedLabel}」处理（可在设置里清除）。
-        </SmallText>
-      ) : null}
+      {habit ? null : (
+        <SmallText>选完就记下你的习惯；以后同类问题把这一项排在最前，不再重复提醒。</SmallText>
+      )}
       <SmallText>也可以直接在下面输入框里写一句话回答。</SmallText>
     </div>
+  )
+}
+
+// 「Agent 做了什么」：默认收起，展开才看（契约 v25 第 25.3 节）。
+// 内容来自后台给的这一段的过程明细：思考、读文件、Shell、检索……
+function ProcessBlock({ actions }: { actions: any[] }) {
+  const [open, setOpen] = React.useState(false)
+  if (!actions?.length) return null
+  const tools = actions.filter((item: any) => item.kind === 'tool').length
+  return (
+    <div data-testid="process-block" className="mt-2 border-t border-border/70 pt-2">
+      <button
+        type="button"
+        data-testid="process-toggle"
+        onClick={() => setOpen(!open)}
+        className="flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground hover:text-foreground"
+      >
+        {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+        做了什么（{actions.length} 步{tools ? `，其中 ${tools} 次工具操作` : ''}）
+      </button>
+      {open ? (
+        <div data-testid="process-detail" className="mt-2 space-y-1.5">
+          {actions.map((item: any, index: number) => (
+            <div key={index} className="rounded border border-border bg-background/70 px-2.5 py-1.5 text-[13px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-foreground">
+                  {item.kind === 'thinking' ? '思考' : item.name || '工具'}
+                </span>
+                {item.status ? (
+                  <span className="text-muted-foreground">{item.status}</span>
+                ) : null}
+              </div>
+              {item.detail ? (
+                <div className="mt-0.5 break-words text-muted-foreground">{item.detail}</div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i
+
+// 「+」里的挑文件：从当前项目的目录里挑（相对路径）。
+// 挑中的文件随消息一起给模型，模型按路径自己读。
+function AttachmentPicker({
+  open,
+  imagesOnly,
+  onClose,
+}: {
+  open: boolean
+  imagesOnly: boolean
+  onClose: () => void
+}) {
+  const project = useWorkbench((s) => s.project)
+  const addAttachment = useWorkbench((s) => s.addAttachment)
+  const [dir, setDir] = React.useState('')
+  const [items, setItems] = React.useState<any[]>([])
+  const [error, setError] = React.useState('')
+
+  const load = React.useCallback(
+    async (path: string) => {
+      if (!project?.project_id) return
+      try {
+        const result = await bridge().call('files', {
+          projectId: project.project_id,
+          path,
+        })
+        setItems(result?.items || [])
+        setDir(path || '')
+        setError('')
+      } catch (err) {
+        setItems([])
+        setError((err as Error)?.message || String(err))
+      }
+    },
+    [project?.project_id],
+  )
+
+  React.useEffect(() => {
+    if (open) void load('')
+  }, [open, load])
+
+  if (!project?.folder_bound) {
+    return (
+      <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>挑一个文件</DialogTitle>
+            <DialogDescription>当前项目没有绑定目录，不能挑项目里的文件。</DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{imagesOnly ? '挑一张图片' : '挑一个文件'}</DialogTitle>
+          <DialogDescription>
+            挑的是当前项目目录里的文件（{dir || '项目根目录'}）。它会随这条消息一起给模型。
+          </DialogDescription>
+        </DialogHeader>
+        {dir ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const parts = dir.split('/')
+              parts.pop()
+              void load(parts.join('/'))
+            }}
+          >
+            返回上级目录
+          </Button>
+        ) : null}
+        {error ? <SmallText>{error}</SmallText> : null}
+        <div className="max-h-[360px] space-y-1 overflow-auto">
+          {items
+            .filter((item: any) =>
+              imagesOnly
+                ? item.kind !== 'directory' && IMAGE_EXT.test(String(item.name || ''))
+                : true,
+            )
+            .map((item: any) => (
+              <button
+                key={item.relative_path}
+                type="button"
+                data-testid={`attach-${item.relative_path}`}
+                className="flex w-full items-center justify-between rounded border border-border px-3 py-2 text-left text-sm hover:bg-accent"
+                onClick={() => {
+                  if (item.kind === 'directory') {
+                    void load(item.relative_path)
+                    return
+                  }
+                  addAttachment(item.relative_path)
+                  onClose()
+                }}
+              >
+                <span className="truncate">{item.name}</span>
+                <span className="text-[13px] text-muted-foreground">
+                  {item.kind === 'directory' ? '目录' : '文件'}
+                </span>
+              </button>
+            ))}
+          {!items.length ? <SmallText>这个目录里没有可挑的文件。</SmallText> : null}
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -67,19 +231,42 @@ function ApprovalCard({ approval }: { approval: any }) {
         .map((item: any) => `${item.tool}：${item.summary || item.reason || '（没有说明）'}`)
         .join('\n')
     : '后台要你确认一步动作。'
+  // 选项由后台派生（契约 v25）：界面照着摆，不自己臆造。
+  const options: any[] = Array.isArray(approval.options) ? approval.options : []
 
   return (
     <div data-testid="approval-card" className="mb-3 rounded-lg border border-warning-border bg-warning-surface p-4">
       <div className="mb-1.5 text-xs font-extrabold tracking-wide text-warning">这一步等你批</div>
       <div className="mb-3 whitespace-pre-wrap leading-relaxed text-foreground">{text}</div>
-      <div className="mb-2 flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => void decideApproval(approval, 'approve')}>
-          允许一次
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => void decideApproval(approval, 'reject')}>
-          拒绝
-        </Button>
-      </div>
+      {options.length ? (
+        <div className="mb-2 flex flex-col gap-2" data-testid="approval-options">
+          {options.map((option: any) => (
+            <div key={option.key} className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant={option.recommended ? 'default' : 'outline'}
+                  data-testid={`approval-option-${option.key}`}
+                  onClick={() => void decideApproval(approval, option.decision || 'approve', option.key)}
+                >
+                  {option.label}
+                  {option.recommended ? '（按你的习惯）' : ''}
+                </Button>
+              </div>
+              {option.hint ? <SmallText>{option.hint}</SmallText> : null}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="mb-2 flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => void decideApproval(approval, 'approve')}>
+            允许一次
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => void decideApproval(approval, 'reject')}>
+            拒绝
+          </Button>
+        </div>
+      )}
       <SmallText>批完就从断点接着往下做，不用重开一轮。</SmallText>
     </div>
   )
@@ -99,6 +286,11 @@ export function ChatPanel() {
   const modelOptions = React.useMemo(() => modelOptionsOf(catalog), [catalog])
   const setModelKey = useWorkbench((s) => s.setModelKey)
   const setDraftText = useWorkbench((s) => s.setDraftText)
+  const mode = useWorkbench((s) => s.mode)
+  const setMode = useWorkbench((s) => s.setMode)
+  const attachments = useWorkbench((s) => s.attachments)
+  const removeAttachment = useWorkbench((s) => s.removeAttachment)
+  const [picker, setPicker] = React.useState({ open: false, imagesOnly: false })
   const sendAsUser = useWorkbench((s) => s.sendAsUser)
   const startTaskDraft = useWorkbench((s) => s.startTaskDraft)
   const loadTaskDetail = useWorkbench((s) => s.loadTaskDetail)
@@ -211,6 +403,9 @@ export function ChatPanel() {
                 {item.truncated ? (
                   <div className="mt-1 text-[13px] text-muted-foreground">（这段回复没有生成完）</div>
                 ) : null}
+                {!user && item.actions?.length ? (
+                  <ProcessBlock actions={item.actions} />
+                ) : null}
               </div>
             )
           })}
@@ -225,10 +420,56 @@ export function ChatPanel() {
             {approvals[0] ? <ApprovalCard approval={approvals[0]} /> : null}
             {canRun ? (
               <>
+                {attachments.length ? (
+                  <div className="mb-2 flex flex-wrap gap-2" data-testid="attachments">
+                    {attachments.map((path: string) => (
+                      <span
+                        key={path}
+                        data-testid="attachment-chip"
+                        className="flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[13px]"
+                      >
+                        {path}
+                        <button
+                          type="button"
+                          onClick={() => removeAttachment(path)}
+                          className="text-muted-foreground hover:text-foreground"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
                 <div className="flex items-end gap-3">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="icon" data-testid="composer-plus" title="加图片、加文件、切换模式">
+                        <Plus className="size-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-56">
+                      <DropdownMenuItem data-testid="menu-add-image" onSelect={() => setPicker({ open: true, imagesOnly: true })}>
+                        加图片
+                      </DropdownMenuItem>
+                      <DropdownMenuItem data-testid="menu-add-file" onSelect={() => setPicker({ open: true, imagesOnly: false })}>
+                        加文件
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem data-testid="menu-mode-build" onSelect={() => setMode('build')}>
+                        {mode === 'build' ? '● ' : '○ '}Build（正常干活）
+                      </DropdownMenuItem>
+                      <DropdownMenuItem data-testid="menu-mode-plan" onSelect={() => setMode('plan')}>
+                        {mode === 'plan' ? '● ' : '○ '}Plan（只出方案，不动手）
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                   <Textarea
                     value={localDraft}
-                    placeholder="描述目标，或回答 One Agent 的澄清问题"
+                    placeholder={
+                      mode === 'plan'
+                        ? '描述目标——这一轮只出方案，不动手'
+                        : '描述目标，或回答 One Agent 的澄清问题'
+                    }
                     onChange={(event) => setLocalDraft(event.target.value)}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -259,6 +500,12 @@ export function ChatPanel() {
                   )}
                 </div>
                 <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                  <span
+                    data-testid="mode-indicator"
+                    className="rounded border border-border bg-card px-2 py-0.5 text-[13px] font-bold text-foreground"
+                  >
+                    {mode === 'plan' ? 'Plan 模式：只出方案，不动手' : 'Build 模式：正常干活'}
+                  </span>
                   {modelOptions.length ? (
                     <>
                       <span className="text-[13px] font-bold text-foreground">模型</span>
@@ -287,6 +534,11 @@ export function ChatPanel() {
       ) : (
         <div className="px-6 py-10 text-center text-sm text-muted-foreground">选择会话或新建一条会话。</div>
       )}
+      <AttachmentPicker
+        open={picker.open}
+        imagesOnly={picker.imagesOnly}
+        onClose={() => setPicker({ open: false, imagesOnly: picker.imagesOnly })}
+      />
     </div>
   )
 }

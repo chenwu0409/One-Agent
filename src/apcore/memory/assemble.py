@@ -154,6 +154,7 @@ def build_payload(
     budget_note: str = "",
     include_task_ledger: bool = True,
     conversation: bool = False,
+    plan_mode: bool = False,
 ) -> tuple[list[BaseMessage], PayloadReport]:
     """装配最终送进模型的消息序列。顺序固定，前缀稳定，便于命中缓存。
 
@@ -171,6 +172,9 @@ def build_payload(
     口径不一样：不套用"目标达成才算做完"那套，不主动汇报任务账本，
     寒暄就简短回应。对话轮里最忌讳的是把一句"hello"答成一份项目状态汇报，
     还顺手在结尾写个【待批】——那是把聊天当成了任务。
+
+    plan_mode：这一轮是**Plan 模式**（只出方案，不动手）。工具集已经收成只读，
+    但仍要把口径说清楚：模型要给出可执行的方案，而不是"我这就去做"。
     """
     budget = budget_for(profile)
     report = PayloadReport()
@@ -219,6 +223,25 @@ def build_payload(
             )
         )
     )
+
+    if plan_mode:
+        # Plan 模式：只出方案，不动手。
+        # 工具集已经收成只读（写文件、跑命令、委派都调不着），
+        # 但口径也要说清楚——否则模型会写一份"我这就去做"的计划，
+        # 主人看了还以为已经做过了。
+        head.append(
+            SystemMessage(
+                content=(
+                    "以下是本轮的工作模式（Plan 模式）：\n"
+                    "- 这一轮**只出方案，不动手**：不写文件、不跑命令、不改任何东西；\n"
+                    "- 动手能力已经收起来了，调用了也不会执行；\n"
+                    "- 要给的是**可执行的方案**：要做什么、按什么顺序做、每步要什么、"
+                    "哪里需要人拍板；\n"
+                    "- 需要看事实就只读地看（公开资料、项目文件），看不全就如实说；\n"
+                    "- 不要在结尾写【待批】，除非确实需要人来拍板才能继续。"
+                )
+            )
+        )
 
     if goal:
         if conversation:

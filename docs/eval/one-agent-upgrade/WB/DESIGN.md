@@ -1417,4 +1417,77 @@ Agent Harness 只是需要规范 LLM 的流程，让他不跑偏。可以参考 
 - 所有者尚未亲自复测这轮改动。
 - 真实客户数据联调与人类第三方独立审核**至今未发生**。
 
+## 待批给选项、过程可见、模式与任务入口（2026-12-13）
 
+### 目标与依据
+
+所有者 2026-12-13 在上一轮实测之后追加八条意见（待批给选项并按习惯排序；工作台老是被关掉；项目会话落文档要落项目目录；对话窗口要能看 Agent 做了什么；开 subagent 有什么条件；审批选项弹在输入框正上方并记住选择；输入框加「+」与 Build／Plan 模式；不知道从哪儿启动、看不到进度与产出）。本轮把其中**能定成口径的**全部落地，并把"工作台被关"这条查清后写进交接记录。
+
+### 架构归属
+
+- **后台（Python）**：待批选项派生与本机习惯账本、过程明细整理、模式与附件校验、落点口径。
+- **新界面 `desktop/ui/`**：审批卡片位置与选项按钮、过程折叠块、输入框「+」与模式、任务详情三块。
+- **契约**：`docs/contracts/workbench-multi-identity.md` v25 第二十五节（25.1–25.9）。
+
+### 契约
+
+v25 第二十五节：25.1 待批给选项（后台派生、按最重类别、记住＝排序、写文件类不提供记住、不预选）；25.2 审批卡片在输入框正上方与"不再提醒"；25.3 对话窗口的"Agent 做了什么"（另立一栏、只给内部主体）；25.4 工作模式与「+」（Plan 落到只读工具集、附件只认相对路径）；25.5 落点：项目目录优先（**只改落点、不放宽能力**）；25.6 任务的入口／进度／产出；25.7 开子 Agent 的条件（现状口径）；25.8 实现落点；25.9 自动回归。
+
+### 现状证据（开工前逐项核过）
+
+- **待批卡片只有两枚固定按钮**（允许一次／拒绝），模型问了什么、要人拍板什么没有变成可点的选项。
+- **审批卡片原来在消息流里**，长回复会把它顶走，主人要批的事找不到。
+- **对话窗口只显示正文**，思考与工具动作都在检查点里但没上屏（正文裁剪口径本身是对的，不该改）。
+- **输入框只有文本框与模型选择**，没有附件、没有模式；`SendMessage` 也没有 mode／attachments 字段。
+- **任务详情把入口埋在下面**（"推进状态"面板里同时有提出请求与放行留档），产出在另一个页。
+- **工作台被关的根因**：后台与界面同在一个控制台，工具 shell 的进程组被 Ctrl+C 连杀。
+
+### 验收（这一轮做到什么算完成）
+
+1. 待批卡片上有**后台给的**可点选项，常用项排第一并标「（按你的习惯）」，**审批仍每次都要点**；
+2. 审批卡片紧挨**输入框上沿**；
+3. 每段助手回复下有**默认收起**的过程块，展开能看到思考与工具动作；
+4. 输入框旁有「+」：加图片／加文件／Build／Plan；Plan 模式这一轮**调不着**写文件与命令；
+5. 项目会话落成的文档**落在项目目录**（没绑目录＝项目自己的默认目录），**不落进产品仓库目录**；
+6. 任务详情第一块是「现在该你做什么」，另有「进度」「产出」，推进记录在下面；
+7. 窗口级验收 **54 屏、54 张不同，全过**；全仓 `pytest tests -q` **2209 passed、0 失败**；
+8. `npm --prefix desktop/ui run typecheck` 与 `run build` 通过；OpenAPI 快照重导出、`--check` PASS。
+
+### 权限
+
+- 已获授权：本地提交并推送本分支。
+- 本轮**不做**：不部署、不做真实外部写入、不用真实客户数据；资料"公开"开关这一轮不做。
+- 密钥只从环境变量读，**不打印、不落盘**。
+
+### 改了什么
+
+| 位置 | 改动 |
+| --- | --- |
+| `src/apcore/workbench/approval_options.py` | 新增：待批选项派生（按动作类别）与排序 |
+| `src/apcore/workbench/approval_habits.py` | 新增：本机偏好账本（`state/approval-habits.json`，可清） |
+| `src/apcore/workbench/process_view.py` | 新增：过程明细整理（思考／工具调用／工具结果） |
+| `src/apcore/workbench/project_api.py` | `ConversationMessage.actions`（只给内部主体）、`SendMessage.mode/attachments`、`_tool_set_for`／`_attachment_paths`／`_task_text` |
+| `src/apcore/contract.py` | `ApprovalOptionView` |
+| `src/apcore/service.py` | `list_approvals`／`decide_approval` 挂选项、审批习惯两个服务函数、`_project_workspace` |
+| `src/apcore/api.py` | `GET/DELETE /v1/approval-habits` |
+| `src/apcore/tools.py` | `TOOL_SET_PLAN`（只读工具集） |
+| `src/apcore/graph.py`、`src/apcore/memory/assemble.py` | Plan 模式落到工具集，并加"只出方案，不动手"的系统口径 |
+| `desktop/ui/src/components/chat/chat-panel.tsx` | 过程折叠块、附件选择、「+」与模式、审批卡片改用后台选项 |
+| `desktop/ui/src/store/workbench.ts` | `mode`／`attachments`、审批习惯、任务详情取产出 |
+| `desktop/ui/src/pages/tasks.tsx` | 入口／进度／产出三块，推进记录移入下方 |
+| `desktop/ui/src/pages/settings.tsx` | "记住的选择"面板 |
+| `desktop/main.cjs`、`desktop/smoke_backend.py`、`desktop/smoke_ui.cjs` | 两条新路由；待批会话加工具调用与结果；新增五处断言 |
+
+### 验收读数（2026-12-13）
+
+- **窗口级验收**：`desktop/smoke_ui.cjs` **54 屏、54 张不同，全过**；证据在 `WB/runtime-screens/`。
+- 全仓 `pytest tests -q`：**2209 passed、0 失败**（20 分 13 秒）。
+- 新回归：`tests/test_workbench_approval_options.py`、`tests/test_workbench_process_view.py`、`tests/test_workbench_conversation_mode.py` 共 **15 passed**；`tests/test_projects.py` 24 passed。
+- `npm --prefix desktop/ui run typecheck`：**通过**；`run build`：**通过**。
+- `scripts/export_workbench_openapi.py --check`：**PASS**；`scripts/check_development_docs.py`：**PASS**。
+
+### 未做与待定
+
+- 资料"公开"开关这一轮不做；未部署。
+- **工作台那条【待批】（FDE 调研落盘）仍待所有者本人拍板。**
+- 所有者尚未亲自在界面上复测本轮八条；真实客户数据联调与人类第三方独立审核至今未发生。

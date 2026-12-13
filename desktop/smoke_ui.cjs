@@ -209,6 +209,22 @@ function fill(win, label, value) {
   })()`);
 }
 
+// Radix 的下拉菜单靠**指针事件**打开与选择：直接 .click() 不会触发它。
+// 这里按真人的顺序派发一遍（按下 → 抬起 → 点击）。
+async function pointerClick(win, selector) {
+  return win.webContents.executeJavaScript(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) throw new Error('element not found: ' + ${JSON.stringify(selector)});
+    const opts = {bubbles: true, cancelable: true, button: 0, buttons: 1,
+                   pointerType: 'mouse', isPrimary: true, view: window};
+    el.dispatchEvent(new PointerEvent('pointerdown', opts));
+    el.dispatchEvent(new MouseEvent('mousedown', opts));
+    el.dispatchEvent(new PointerEvent('pointerup', {...opts, buttons: 0}));
+    el.dispatchEvent(new MouseEvent('mouseup', {...opts, buttons: 0}));
+    el.dispatchEvent(new MouseEvent('click', {...opts, buttons: 0}));
+  })()`);
+}
+
 // 填一个按占位文字定位的输入框。
 function fillByPlaceholder(win, placeholder, value) {
   return win.webContents.executeJavaScript(`(() => {
@@ -343,6 +359,25 @@ async function run(win) {
     + " && [...document.querySelectorAll('[data-testid=\"conversation-item\"]')].some(b => b.textContent === '新会话')", 'conversation created');
   console.log('STEP conversation created');
   await assertNoError(win, 'conversation created');
+  // 输入框旁的「+」：加图片、加文件、Build／Plan 模式（契约 v25 第 25.4 节）。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"composer-plus\"]')", 'composer plus');
+  await pointerClick(win, '[data-testid="composer-plus"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"menu-add-image\"]')"
+    + " && !!document.querySelector('[data-testid=\"menu-add-file\"]')"
+    + " && !!document.querySelector('[data-testid=\"menu-mode-plan\"]')", 'composer menu');
+  // 切到 Plan 模式：界面要说得清这一轮"只出方案，不动手"。
+  await pointerClick(win, '[data-testid="menu-mode-plan"]');
+  await waitFor(win, "document.querySelector('[data-testid=\"mode-indicator\"]')?.textContent.includes('Plan')",
+    'plan mode');
+  // 留一张证据图：模式指示器说清这一轮"只出方案，不动手"。
+  await capture(win, '49c-plan-mode', shots, 'Plan 模式');
+  await pointerClick(win, '[data-testid="composer-plus"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"menu-mode-build\"]')", 'composer menu again');
+  await pointerClick(win, '[data-testid="menu-mode-build"]');
+  await waitFor(win, "document.querySelector('[data-testid=\"mode-indicator\"]')?.textContent.includes('Build')",
+    'build mode');
+  console.log('STEP composer plus and mode');
+  await assertNoError(win, 'composer plus and mode');
   // 改名：入口在面包屑上（点会话名）。头部那枚「重命名」按钮已经撤掉了。
   assert.equal(await win.webContents.executeJavaScript(
     "!![...document.querySelectorAll('button')].find(b => b.textContent === '重命名')"), false,
@@ -438,7 +473,8 @@ async function run(win) {
   console.log('STEP created task');
   await assertNoError(win, 'created task');
   // 建任务时说了产物放在哪，详情里要看得见（放行之后才走得完，靠的就是这条）。
-  await waitFor(win, "document.body.textContent.includes('产物放在哪') && document.body.textContent.includes('验收清单.md')", 'artifact path shown');
+  // 产物落点现在摆在「进度」块里（契约 v25 第 25.6 节：入口／进度／产出三块）。
+  await waitFor(win, "document.body.textContent.includes('产物放在') && document.body.textContent.includes('验收清单.md')", 'artifact path shown');
   console.log('STEP artifact path shown');
   await assertNoError(win, 'artifact path shown');
   await capture(win, '07-task-detail', shots);
@@ -658,6 +694,12 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '交付验收任务' && document.body.textContent.includes('运行：ended')", 'delivery task detail');
   console.log('STEP delivery task detail');
   await assertNoError(win, 'delivery task detail');
+  // 入口、进度、产出三块都在任务详情最前面（契约 v25 第 25.6 节）。
+  await waitFor(win, "document.body.textContent.includes('现在该你做什么')"
+    + " && document.body.textContent.includes('产出')"
+    + " && document.body.textContent.includes('核对并验收')", 'task entry progress output');
+  console.log('STEP task entry progress output');
+  await assertNoError(win, 'task entry progress output');
   await rowAction(win, '运行：ended', '交付');
   await waitFor(win, "document.querySelector('h1')?.textContent === '交付与检查' && document.body.textContent.includes('criterion-1')", 'deliveries');
   console.log('STEP deliveries');
@@ -739,7 +781,9 @@ async function run(win) {
   console.log('STEP approver tasks');
   await assertNoError(win, 'approver tasks');
   await rowAction(win, '界面验收任务', '详情');
-  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收任务' && document.body.textContent.includes('推进状态')", 'approver task detail');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收任务'"
+    + " && document.body.textContent.includes('现在该你做什么')"
+    + " && document.body.textContent.includes('推进记录')", 'approver task detail');
   console.log('STEP approver task detail');
   await assertNoError(win, 'approver task detail');
   await waitFor(win, "document.body.textContent.includes('已请求推进，等有权的人放行')", 'approver sees waiting request');
@@ -888,7 +932,35 @@ async function run(win) {
     + " && document.body.textContent.includes('这一步等你批')", 'approval card');
   console.log('STEP approval card');
   await assertNoError(win, 'approval card');
+  // 待批要给**可点的选项**（契约 v25 第 25.1 节）：后台派生，界面照着摆。
+  await waitFor(win, "document.querySelectorAll('[data-testid=\"approval-options\"] button').length >= 2",
+    'approval options');
+  // 审批卡片弹在**输入框正上方**（紧挨输入框上沿），不放回消息流里（第 25.2 节）。
+  const approvalAbove = await win.webContents.executeJavaScript(`(() => {
+    const card = document.querySelector('[data-testid="approval-card"]');
+    const box = document.querySelector('textarea');
+    if (!card || !box) return false;
+    const a = card.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    return b.top >= a.bottom - 2 && (b.top - a.bottom) < 80;
+  })()`);
+  assert.equal(approvalAbove, true, 'approval card sits right above the input box');
+  console.log('STEP approval options');
+  await assertNoError(win, 'approval options');
   await capture(win, '49-approval-card', shots, '这一步等你批');
+  // 「Agent 做了什么」：默认收起，展开才看（第 25.3 节）。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"process-block\"]')"
+    + " && !document.querySelector('[data-testid=\"process-detail\"]')", 'process block collapsed');
+  await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"process-toggle\"]').click()");
+  await waitFor(win, "!!document.querySelector('[data-testid=\"process-detail\"]')"
+    + " && document.querySelector('[data-testid=\"process-detail\"]').textContent.includes('http_fetch')",
+    'process block expanded');
+  console.log('STEP process block');
+  await assertNoError(win, 'process block');
+  await capture(win, '49b-process-block', shots, 'http_fetch');
+  await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"process-toggle\"]').click()");
   // 模型回复按 Markdown 排版：粗体与表格要看得见，不能把 `**` 和 `|` 原样摆出来。
   await waitFor(win, "document.querySelector('[data-testid=\"message\"][data-role=\"agent\"] [data-testid=\"message-body\"] strong')"
     + " && document.querySelector('[data-testid=\"message\"][data-role=\"agent\"] [data-testid=\"message-body\"] table.mdtable')", 'markdown rendered');
@@ -898,10 +970,13 @@ async function run(win) {
   console.log('STEP markdown rendered');
   await assertNoError(win, 'markdown rendered');
   // 批一次：结论给回去，后台从断点接着跑，卡片随之消失。
+  // 点第一枚选项（后台给的"允许这一次"；选项键与文案都由后台定，界面不臆造）。
   await win.webContents.executeJavaScript(`(() => {
     const card = document.querySelector('[data-testid="approval-card"]');
     if (!card) throw new Error('approval card not found');
-    [...card.querySelectorAll('button')].find(b => b.textContent === '允许一次').click();
+    const option = card.querySelector('[data-testid^="approval-option-"]');
+    if (!option) throw new Error('approval option button not found');
+    option.click();
   })()`);
   await waitFor(win, "!document.querySelector('[data-testid=\"approval-card\"]')", 'approval decided');
   console.log('STEP approval decided');
