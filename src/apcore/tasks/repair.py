@@ -137,9 +137,14 @@ def _state_reason(store, cycle):
     except Conflict:
         return "continuation_requires_decision"
     project = projects.get_project(task.project_id) if task.project_id else None
-    if project is None or not Path(project.root).is_dir():
+    if project is None:
         return "project_unavailable"
-    if Path(project.root).resolve() != Path(cycle.execution_config.workspace).resolve():
+    from ..workbench.artifacts import workspace_root
+
+    root = workspace_root(project)
+    if root is None or not root.is_dir():
+        return "project_unavailable"
+    if root.resolve() != Path(cycle.execution_config.workspace).resolve():
         return "project_workspace_changed"
     return None
 

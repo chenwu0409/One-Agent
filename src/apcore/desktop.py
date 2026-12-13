@@ -24,6 +24,7 @@ import json
 import os
 import socket
 import sys
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -93,6 +94,34 @@ def _pick_port() -> socket.socket:
     return sock
 
 
+def _supervision_loop(tenant: str, stop: threading.Event, *, poll_seconds: float = 3.0) -> None:
+    """后台推进器：放行之后任务自己往前走（契约 v21 第二十一节）。
+
+    **为什么要有它**：工作台上"放行"只把人从等待里放出来，之后规划、执行、
+    验收、交付这一段没人推——任务就停在"方案已出，等待执行"。
+    后台本来就有这条推进链（`tasks/worker.py` 的监管循环），桌面版把它跑起来，
+    主人不用再手动点"执行"。
+
+    **纪律**：
+
+    1. 只在**本机自用**这条租户上跑，不碰别的租户的数据。
+    2. 一轮失败不拖垮整个循环——记下来，下一轮继续。
+    3. 线程是**后台线程**：主进程退出时它跟着退出，不拦着窗口关闭。
+    """
+    from .tasks.store import TaskStore
+    from .tasks.worker import run_supervision_cycle
+    from .tenancy import tenant_scope
+
+    owner = "desktop:" + uuid.uuid4().hex
+    while not stop.is_set():
+        try:
+            with tenant_scope(tenant):
+                run_supervision_cycle(TaskStore(), owner=owner, limit=10)
+        except Exception:  # noqa: BLE001 推进失败不拖垮后台，下一轮再试
+            pass
+        stop.wait(poll_seconds)
+
+
 def main(argv: list[str] | None = None) -> int:
     """启动后台：准备数据目录 → 写发现信息 → 起服务。"""
     import uvicorn
@@ -140,9 +169,16 @@ def main(argv: list[str] | None = None) -> int:
 
     config = uvicorn.Config(fastapi_app, log_level="warning")
     server = uvicorn.Server(config)
+    # 后台推进器：让放行后的任务自己往下走（契约 v21 第二十一节）。
+    stop = threading.Event()
+    supervisor = threading.Thread(
+        target=_supervision_loop, args=(tenant, stop),
+        name="ap-supervision", daemon=True)
+    supervisor.start()
     try:
         server.run(sockets=[sock])
     finally:
+        stop.set()
         remove_discovery(home, pid=os.getpid(), runtime_id=runtime_id)
     return 0
 

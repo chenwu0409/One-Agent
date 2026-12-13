@@ -18,6 +18,11 @@ class CreateTaskRequest(Record):
     #: 客户钉在任务上的模型（模型键）。留空＝不钉，按服务端既定策略取。
     #: 服务端会校验它在本租户模型目录里；目录里没有就明确拒绝（见契约第十三节）。
     model_key: str | None = Field(default=None, min_length=1, max_length=200)
+    #: 产物放在哪个文件（相对项目目录或默认产物目录）。
+    #: 给了它，服务端据此派生结构化验收要求——**验收要有对象**，
+    #: 放行之后这条任务才走得完"规划 → 执行 → 验收 → 交付"（契约 v21 第二十一节）。
+    #: 留空＝不派生；任务仍可建立，只是放行后停在"方案已出，等待执行"。
+    artifact_path: str = Field(default="", max_length=400)
 
 
 class ReviseTaskRequest(Record):

@@ -84,6 +84,14 @@ class TaskStatus(Record):
     finished: bool = False
     #: 最近一次变化的时间。
     updated_at: datetime | None = None
+    #: 自动推进现在到哪一步（机器读；没开自动推进就是空）。
+    push_stage: str = ""
+    #: 自动推进这一步的人话（界面直接显示）。
+    push_stage_label: str = ""
+    #: 产物放在哪个文件（相对工作区）；没有产物就是空。
+    artifact_path: str = ""
+    #: 产物落在哪个目录（人话：项目目录或用户目录下的默认产物目录）。
+    artifact_location: str = ""
 
 
 def _as_datetime(value: Any) -> datetime | None:
@@ -223,6 +231,47 @@ def _latest_event_time(store, task_id: str) -> datetime | None:
     return _as_datetime(row[0]) if row else None
 
 
+def push_facts(store, task) -> dict[str, str]:
+    """自动推进的事实：到哪一步了、产物放在哪。
+
+    **只按已落库的事实说话**：推进配置（`TaskContinuation`）里有没有规划作业、
+    有没有运行、有没有交付物，都是记着的；产物位置取自验收要求里记的产物路径。
+    """
+    from ..tasks.continuation import list_continuations
+    from . import auto_push
+
+    facts = {"push_stage": "", "push_stage_label": "", "artifact_path": "",
+             "artifact_location": ""}
+    try:
+        items = list_continuations(store, getattr(task, "task_id", ""))
+    except Exception:  # noqa: BLE001 读不到推进记录不算失败，退回"没开推进"
+        items = ()
+    revision_id = getattr(task, "current_revision_id", "")
+    if revision_id:
+        try:
+            revision = store.get_revision(revision_id)
+        except Exception:  # noqa: BLE001 同上
+            revision = None
+        if revision is not None:
+            artifact = auto_push.artifact_of(revision)
+            if artifact:
+                facts["artifact_path"] = artifact
+                facts["artifact_location"] = auto_push.artifact_location(task, artifact)
+    if not items:
+        return facts
+    item = items[0]
+    run = None
+    if getattr(item, "run_id", None):
+        try:
+            run = store.get_run(item.run_id)
+        except Exception:  # noqa: BLE001 读不到运行就按推进配置本身判
+            run = None
+    stage, label = auto_push.stage_of(item, run)
+    facts["push_stage"] = stage
+    facts["push_stage_label"] = label
+    return facts
+
+
 def status_in_store(store, task) -> TaskStatus:
     """按任务库里已有的事实算这条任务现在的处境。"""
     from ..tasks.planning_jobs import list_jobs
@@ -232,11 +281,31 @@ def status_in_store(store, task) -> TaskStatus:
     runs = store.list_runs(task_id, 50).items
     starts = list_start_requests(store, task_id)
     jobs = list_jobs(store, task_id)
-    return status_from_facts(
+    result = status_from_facts(
         runs=runs, starts=starts, jobs=jobs,
         task_created_at=getattr(task, "created_at", None),
         updated_at=_latest_event_time(store, task_id),
     )
+    facts = push_facts(store, task)
+    # 自动推进在跑的时候，状态说的是**这一段**：规划中／执行中／等你处理。
+    stage = facts["push_stage"]
+    if stage in {"planning", "executing", "enabled"}:
+        result = result.model_copy(update={
+            "status": STATUS_RUNNING, "status_label": STATUS_LABELS[STATUS_RUNNING],
+            "started": True, "finished": False,
+        })
+    elif stage == "waiting_decision":
+        result = result.model_copy(update={
+            "status": STATUS_WAITING_DECISION,
+            "status_label": STATUS_LABELS[STATUS_WAITING_DECISION],
+            "started": True, "finished": False,
+        })
+    elif stage == "delivered":
+        result = result.model_copy(update={
+            "status": STATUS_ENDED, "status_label": "已交付，待你核对",
+            "started": True, "finished": True,
+        })
+    return result.model_copy(update=facts)
 
 
 def status_for_task(task, identity: Identity) -> TaskStatus:

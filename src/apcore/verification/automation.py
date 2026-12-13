@@ -74,8 +74,12 @@ def _scope(store, conn, config, *, allow_unattached=False, parent_candidate=None
     if cancel.stop_requested(task.task_id):
         raise Conflict("stop_requested")
     project = projects.get_project(task.project_id) if task.project_id else None
-    if (project is None or task.project_id != config.project_id or not Path(project.root).is_dir()
-            or str(Path(project.root).resolve()) != config.workspace):
+    if project is None or task.project_id != config.project_id:
+        raise Conflict("project_workspace_changed")
+    from ..workbench.artifacts import workspace_root
+
+    root = workspace_root(project)
+    if root is None or not root.is_dir() or str(root.resolve()) != config.workspace:
         raise Conflict("project_workspace_changed")
 
 

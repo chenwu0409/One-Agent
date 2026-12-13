@@ -14,6 +14,18 @@ from .continuation_models import TaskContinuation, CreateContinuationRequest, Co
 
 SUPPORTED = {"read_file@v1", "write_file@v1", "read_file_chunk@v1", "summarize_sales_csv@v1"}
 
+#: 离线演练的计划写的是它自己的占位文件（one-agent-dry-plan-*.txt）。
+#: 演练不是真交付，占位文件不按"允许写哪些文件"卡——真跑的时候照旧卡。
+REHEARSAL_PREFIX = "one-agent-dry-plan-"
+
+
+def _within_scope(item, tool: str, path: str) -> bool:
+    """这次文件操作在不在推进配置允许的范围内。"""
+    allowed = item.policy.write_paths if tool == "write_file" else item.policy.read_paths
+    if path in allowed:
+        return True
+    return bool(item.policy.dry and path.startswith(REHEARSAL_PREFIX))
+
 
 def _context(store):
     if store.path != get_settings().task_db_path.resolve():
@@ -66,9 +78,14 @@ def _guard_facts(store, item):
     if cancel.stop_requested(item.task_id):
         return "stop_requested"
     project = projects.get_project(item.project_id)
-    if project is None or not Path(project.root).is_dir():
+    if project is None:
         return "project_unavailable"
-    if Path(project.root).resolve() != Path(item.workspace):
+    from ..workbench.artifacts import workspace_root
+
+    root = workspace_root(project)
+    if root is None or not root.is_dir():
+        return "project_unavailable"
+    if root.resolve() != Path(item.workspace).resolve():
         return "project_workspace_changed"
     from .ownership import owned_work
     with store._connection() as conn:
@@ -165,8 +182,14 @@ def create_continuation(store, task_id, request: CreateContinuationRequest, *, a
             raise ValueError("code check binding belongs to different task scope")
         validate_binding(store,binding)
     project = projects.get_project(task.project_id) if task.project_id else None
-    if project is None or not Path(project.root).is_dir():
+    if project is None:
         raise Conflict("continuation requires a registered project directory")
+    # 绑了目录就用目录本身；**没绑目录就用这个项目自己的默认产物目录**
+    # （按项目区分，放在用户目录下——所有者 2026-12-13 的口径）。
+    from ..workbench.artifacts import workspace_for
+
+    workspace = workspace_for(project)
+    Path(workspace).mkdir(parents=True, exist_ok=True)
     with store._connection(write=True) as conn:
         replay = store._replay(conn,operation,request.client_request_id,payload,TaskContinuation)
         if replay is not None:
@@ -184,7 +207,7 @@ def create_continuation(store, task_id, request: CreateContinuationRequest, *, a
                 return old
         now=store._now()
         item=TaskContinuation(continuation_id=uuid4().hex,task_id=task_id,revision_id=task.current_revision_id,
-            project_id=project.id,workspace=str(Path(project.root).resolve()),actor=actor,created_at=now,updated_at=now,
+            project_id=project.id,workspace=str(Path(workspace).resolve()),actor=actor,created_at=now,updated_at=now,
             version=1,policy=request.policy,enabled=False,disposition="active",reason_code="configured")
         from .planning_context import context_sources
         context_sources(store,item)  # Validate disclosure against the immutable method; no file read.
@@ -299,8 +322,7 @@ def assert_owned_dispatch(store, kind, identity, *, tool=None, args=None, preaut
             if preauth_id != item.effective_policy().execution_grant_ref:
                 raise Conflict("continuation execution grant changed")
             path=relative_path(args.get("path", ""))
-            allowed=item.policy.write_paths if tool=="write_file" else item.policy.read_paths
-            if path not in allowed:
+            if not _within_scope(item, tool, path):
                 raise Conflict("continuation file is outside approved scope")
     if conn is not None:
         return check(conn)
@@ -317,7 +339,7 @@ def _validate_plan(item, plan):
         if not isinstance(binding,LiteralInput) or not isinstance(binding.value,str):
             raise Conflict("dynamic_file_path_requires_decision")
         path=relative_path(binding.value)
-        if path not in (item.policy.write_paths if step.capability=="write_file" else item.policy.read_paths):
+        if not _within_scope(item, step.capability, path):
             raise Conflict("plan_file_scope_changed")
 
 

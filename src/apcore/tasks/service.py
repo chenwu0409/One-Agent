@@ -303,6 +303,37 @@ def _store(identity: Identity, scope: str):
         raise ServiceError("task_storage_unavailable", "task storage unavailable") from exc
 
 
+def _with_artifact_checks(spec, artifact_path: str):
+    """按"产物放在哪个文件"派生结构化验收要求，并把这条写进任务要求。
+
+    客户端只说**产物在哪**（这是客户自己的口径），**验收方法由服务端派生**——
+    客户端不选验收方法（契约第十二、十三节的纪律不变）。
+    路径不合法就明确拒绝，不静默改成一个别的路径。
+
+    **为什么还要写进要求**：规划模型只看得见任务要求。它不知道产物该落在哪，
+    就会自己挑一个文件名；推进配置的"允许写哪些文件"只认客户说的那个，
+    两边对不上，任务会停在"方案要写的文件不在允许范围"。
+    把这条写进要求，两边说的是同一件事。
+    """
+    from ..workbench.auto_push import checks_for_criteria
+    from .continuation_models import relative_path
+
+    path = str(artifact_path or "").strip()
+    if not path:
+        return spec
+    try:
+        normalized = relative_path(path)
+    except ValueError as exc:
+        raise ServiceError(contract.ERROR_INVALID,
+                           f"产物路径不合法：{exc}") from exc
+    checks = checks_for_criteria(spec.criteria, normalized)
+    note = f"产物放在 {normalized}（相对工作区；没绑目录的项目放在这个项目自己的默认目录）"
+    constraints = tuple(spec.constraints)
+    if note not in constraints:
+        constraints = constraints + (note,)
+    return spec.model_copy(update={"required_checks": checks, "constraints": constraints})
+
+
 def create_task(request: CreateTaskRequest, identity: Identity) -> Task:
     with _store(identity, contract.SCOPE_RUN) as store:
         if request.project_id is not None:
@@ -320,7 +351,8 @@ def create_task(request: CreateTaskRequest, identity: Identity) -> Task:
         if getattr(request, "model_key", None):
             from ..workbench.project_api import check_model_choice
             model_key = check_model_choice(request.model_key)
-        return store.create_task(request.title, request.spec, project_id=request.project_id,
+        spec = _with_artifact_checks(request.spec, getattr(request, "artifact_path", "") or "")
+        return store.create_task(request.title, spec, project_id=request.project_id,
                                  client_request_id=request.client_request_id,
                                  owner=identity.principal,
                                  group_id=getattr(request, "group_id", "") or "",

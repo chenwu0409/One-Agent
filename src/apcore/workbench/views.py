@@ -133,6 +133,14 @@ class TaskClientView(Record):
     finished: bool = False
     #: 最近一次变化的时间。
     updated_at: datetime | None = None
+    #: 自动推进现在到哪一步（机器读；没开自动推进就是空）。
+    push_stage: str = ""
+    #: 自动推进这一步的人话（界面直接显示）。
+    push_stage_label: str = ""
+    #: 产物放在哪个文件（相对工作区）。
+    artifact_path: str = ""
+    #: 产物落在哪个目录（项目目录或用户目录下的默认产物目录）。
+    artifact_location: str = ""
 
 
 class RunClientView(Record):
@@ -274,6 +282,10 @@ def task_view(task, identity: Identity, view: str, *, status=None) -> TaskClient
         started=status.started,
         finished=status.finished,
         updated_at=status.updated_at,
+        push_stage=getattr(status, "push_stage", "") or "",
+        push_stage_label=getattr(status, "push_stage_label", "") or "",
+        artifact_path=getattr(status, "artifact_path", "") or "",
+        artifact_location=getattr(status, "artifact_location", "") or "",
     )
 
 

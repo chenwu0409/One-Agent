@@ -116,10 +116,14 @@ def _state_reason(run, task, store=None):
 
 def _workspace(run, task):
     project = projects.get_project(task.project_id) if task.project_id else None
-    if project is None or not Path(project.root).is_dir():
+    if project is None:
         return None, "project_unavailable"
-    root = Path(project.root).resolve()
-    if run.execution_config is not None and root != Path(run.execution_config.workspace).resolve():
+    from ..workbench.artifacts import workspace_root
+
+    root = workspace_root(project)
+    if root is None or not root.is_dir():
+        return None, "project_unavailable"
+    if run.execution_config is not None and root.resolve() != Path(run.execution_config.workspace).resolve():
         return None, "project_workspace_changed"
     return root, None
 

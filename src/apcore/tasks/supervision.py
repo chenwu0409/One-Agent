@@ -157,9 +157,14 @@ def _decision(store, conn, run, task, actions, grant_id, verification=None,busin
     if run.status == RunStatus.WAITING_DECISION:
         return "needs_decision", code or "human_decision_required"
     project = projects.get_project(task.project_id) if task.project_id else None
-    if project is None or not Path(project.root).is_dir():
+    if project is None:
         return "replan", "project_unavailable"
-    if Path(project.root).resolve() != Path(run.execution_config.workspace).resolve():
+    from ..workbench.artifacts import workspace_root
+
+    root = workspace_root(project)
+    if root is None or not root.is_dir():
+        return "replan", "project_unavailable"
+    if root.resolve() != Path(run.execution_config.workspace).resolve():
         return "replan", "project_workspace_changed"
     grant = preauth.get(grant_id)
     if grant is None or not grant.active:

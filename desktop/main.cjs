@@ -110,6 +110,7 @@ function endpoint(name, params = {}) {
     startRequests: ['GET', `/v3/workbench/tasks/${id('taskId')}/start-requests`],
     requestStart: ['POST', `/v3/workbench/tasks/${id('taskId')}/start-requests`],
     releaseStart: ['POST', `/v3/workbench/start-requests/${id('requestId')}/release`],
+    approveWrite: ['POST', `/v3/workbench/tasks/${id('taskId')}/approve-write`],
     taskDecisions: ['GET', `/v3/workbench/tasks/${id('taskId')}/decisions`],
     recordDecision: ['POST', `/v3/workbench/tasks/${id('taskId')}/decisions`],
     decisions: ['GET', `/v3/workbench/decisions${query('project_id', 'after')}`],

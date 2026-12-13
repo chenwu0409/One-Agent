@@ -63,6 +63,7 @@ from .workbench import project_api as workbench_projects
 from .workbench import file_api as workbench_files
 from .workbench import task_projection as workbench_tasks
 from .workbench import task_start as workbench_start
+from .workbench import write_approval as workbench_writes
 from .workbench import api_models as workbench_start_models
 from .tasks.continuation_models import TaskContinuation, CreateContinuationRequest, ContinuationCommand, ResumeContinuationRequest
 from .verification.check_dispatch import CheckDispatchScopePreview
@@ -207,6 +208,22 @@ def list_workbench_decisions(request: Request, limit: int = Query(50, ge=1, le=1
                              project_id: str | None = Query(None, max_length=100)):
     return workbench_tasks.list_decisions(current_identity(request), limit=limit,
                                           after=after, project_id=project_id)
+
+
+@app.post("/v3/workbench/tasks/{task_id}/approve-write",
+          response_model=workbench_writes.WriteApprovalOutcome,
+          operation_id="approveWorkbenchTaskWrite")
+def approve_workbench_task_write(task_id: str, request: Request):
+    """主人点头：这条任务可以改文件了。
+
+    **口径**：改文件是唯一有外部副作用的动作，所以放行之后自动推进时，
+    写到文件前会停一次。批准只对这一条任务这一版有效，不是长期放行。
+    """
+    identity = current_identity(request)
+    require_scope(identity, contract.SCOPE_APPROVE)
+    task = task_service.get_task(task_id, identity)
+    with task_service._store(identity, contract.SCOPE_READ) as store:
+        return workbench_writes.approve_write(store, task, identity)
 
 
 @app.post("/v3/workbench/tasks/{task_id}/start-requests",

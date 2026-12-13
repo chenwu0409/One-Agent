@@ -54,7 +54,7 @@ class StartRequestView(Record):
 
 
 class ReleaseOutcome(Record):
-    """放行结果：放行留档（谁、何时、依据）与随之产生的规划作业。"""
+    """放行结果：放行留档（谁、何时、依据）与随之产生的推进。"""
 
     request: StartRequestView
     released_by: str = ""
@@ -63,6 +63,12 @@ class ReleaseOutcome(Record):
     planning_job_id: str | None = None
     plan_id: str | None = None
     job_status: str = ""
+    #: 放行之后**自动往下推**了没有（契约 v21 第二十一节）。
+    auto_push: bool = False
+    #: 自动推进现在到哪一步（人话）。
+    stage: str = ""
+    #: 自动推进没开成的原因（开成了就是空）。
+    auto_push_note: str = ""
 
 
 class HumanDecisionView(Record):
@@ -204,6 +210,23 @@ def release_start(request_id: str, body: ReleaseStartRequest, identity: Identity
                 raise service.ServiceError(contract.ERROR_INVALID, "这次重做没有指明人的结论")
             human = get_human_decision(store, request.decision_id)
             revision_id = _revise_with_decision(store, request.task_id, request.revision_id, human)
+        # 放行之后**自动往下推**（契约 v21 第二十一节）：能推就开自动推进，
+        # 规划由推进配置自己带起来——不再另起一个没人管的规划作业。
+        from . import auto_push
+
+        revision = store.get_revision(revision_id)
+        task = store.get_task(request.task_id)
+        continuation, note = auto_push.open_push(
+            store, task, revision, authorization, actor=identity.principal,
+            model_key=model_key)
+        if continuation is not None:
+            released = release_start_request(store, request.request_id,
+                                             released_by=identity.principal, basis=body.basis)
+            stage, stage_label = auto_push.stage_of(continuation)
+            return ReleaseOutcome(
+                request=_view(released), released_by=identity.principal,
+                released_at=released.released_at, basis=body.basis,
+                auto_push=True, stage=stage_label or "已开始推进", auto_push_note=note)
         ticket, job = create_job(store, request.task_id, CreatePlanningJobRequest(
             client_request_id="release:" + request.request_id,
             expected_revision_id=revision_id,
@@ -218,16 +241,20 @@ def release_start(request_id: str, body: ReleaseStartRequest, identity: Identity
                                          released_by=identity.principal, basis=body.basis,
                                          planning_job_id=job.job_id)
     return _outcome(released, job, released_by=identity.principal,
-                    released_at=released.released_at, basis=body.basis)
+                    released_at=released.released_at, basis=body.basis,
+                    auto_push=False, auto_push_note=note)
 
 
 def _outcome(request: StartRequest, job, *, released_by: str,
-             released_at: datetime | None, basis: str) -> ReleaseOutcome:
+             released_at: datetime | None, basis: str,
+             auto_push: bool = False, stage: str = "",
+             auto_push_note: str = "") -> ReleaseOutcome:
     return ReleaseOutcome(
         request=_view(request), released_by=released_by, released_at=released_at, basis=basis,
         planning_job_id=request.planning_job_id or "",
         plan_id=getattr(job, "plan_id", None) or "",
-        job_status=getattr(job, "status", "") or "")
+        job_status=getattr(job, "status", "") or "",
+        auto_push=auto_push, stage=stage, auto_push_note=auto_push_note)
 
 
 def record_decision(task_id: str, body: RecordHumanDecisionRequest,

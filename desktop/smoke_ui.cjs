@@ -284,11 +284,16 @@ async function run(win) {
     const value = (name, text) => { const row = [...document.querySelectorAll('label.formrow')].find(x => x.querySelector('span')?.textContent === name); row.querySelector('input,textarea').value = text; };
     value('任务标题', '界面验收任务'); value('原要求', '整理一份验收清单');
     value('目标', '得到可核对的清单'); value('验收要求（每行一项）', '清单可读取');
+    value('产物放在哪个文件', '验收清单.md');
     [...document.querySelectorAll('button')].find(b => b.textContent === '确认建立任务').click();
   })()`);
   await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收任务' && document.body.textContent.includes('任务已建立')", 'created task');
   console.log('STEP created task');
   await assertNoError(win, 'created task');
+  // 建任务时说了产物放在哪，详情里要看得见（放行之后才走得完，靠的就是这条）。
+  await waitFor(win, "document.body.textContent.includes('产物放在哪') && document.body.textContent.includes('验收清单.md')", 'artifact path shown');
+  console.log('STEP artifact path shown');
+  await assertNoError(win, 'artifact path shown');
   await capture(win, '07-task-detail', shots);
 
   // -- 任务修订：新要求形成新版本，旧运行不会自动继续 ----------------------------
@@ -557,6 +562,10 @@ async function run(win) {
   await waitFor(win, "document.body.textContent.includes('放行留档') && document.body.textContent.includes('smoke-admin')", 'released and filed');
   console.log('STEP released and filed');
   await assertNoError(win, 'released and filed');
+  // 放行之后任务自己往前推（这件事说了产物放在哪，推进才开得成）。
+  await waitFor(win, "document.body.textContent.includes('放行后已自动往下推进')", 'auto push after release');
+  console.log('STEP auto push after release');
+  await assertNoError(win, 'auto push after release');
   await capture(win, '36-approver-release', shots, '放行留档');
 
   // -- 给出结论：结论落档（署名放行人），但不恢复旧运行 ---------------------------

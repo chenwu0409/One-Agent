@@ -316,12 +316,18 @@ def _offline_model(store, job):
     from ..fake import ScriptedChatModel
     from .planning import LiteralInput, PlanProposal, SolutionOption, StepSelection, StepSpec
     revision = store.get_revision(job.revision_id)
+    # 演练写到**约定的产物路径**（客户说好的"做完放在哪个文件"）。
+    # 这样演练也是从头到尾真跑一遍：文件落在该落的地方，验收找得到它，
+    # 交付能记下来。没约定产物路径时才用演练自己的占位文件名。
+    checks = tuple(getattr(revision, "required_checks", ()) or ())
+    paths = sorted({str(item.path) for item in checks if str(item.path or "").strip()})
+    target = paths[0] if len(paths) == 1 else "one-agent-dry-plan-" + job.job_id + ".txt"
     proposal = PlanProposal(rationale="离线演练：生成占位报告，测试规划与执行入口，不证明原任务达成。",
         options=(SolutionOption(id="offline", approach="演练用本地文件工具", risks=("占位内容不等于业务交付",),
             verification_method="读取实际文件并独立检查；业务语义仍未验证", fallback="停止演练并查看记录"),),
         selected_option_id="offline", steps=(StepSpec(id="demo-report", objective="写出演练占位报告",
             capability="write_file", acceptance_ids=tuple(f"criterion-{i}" for i in range(1, len(revision.criteria)+1)),
-            inputs={"path":LiteralInput(value="one-agent-dry-plan-" + job.job_id + ".txt"),
+            inputs={"path":LiteralInput(value=target),
                     "content":LiteralInput(value="离线演练占位报告；不证明业务任务完成。\n原目标："+revision.objective)},
             selection=StepSelection(chosen_because="演练只需占位内容，写文件最直接")),))
     return ScriptedChatModel(script=[AIMessage(content=proposal.model_dump_json())])

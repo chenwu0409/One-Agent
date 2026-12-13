@@ -12,6 +12,8 @@ const state = {identity: null, page: 'identity', projects: [], projectsCursor: n
   catalog: null, modelKey: readLocal('workbench.modelKey') || '',
   // 会话区的界面状态：输入框内容放这里（重绘时不丢）、是否正在生成、问题卡的选中项。
   draftText: '', busy: false, pendingQuestion: null,
+  // 当前会话是不是已经转成任务了（转了就给一个"去任务里看"的入口）。
+  chatTask: null,
   // 这条会话当前等着人批的动作（后台挂在审批点上时的待批清单）。
   approvals: [],
   // 用户的选择习惯（按问题类型记一条"以后默认这样"）：只存在本机。
@@ -447,6 +449,11 @@ async function refresh() {
     if (page === 'chat' && projectId) {
       const result = await api.call('conversations', {projectId});
       if (epoch === state.epoch) { state.conversations = result.items; state.conversationsCursor = result.next_cursor; }
+      // 这条会话是不是已经转成任务了：转了就在会话里给一个入口，主人一眼能找到。
+      const taskResult = await api.call('tasks', {project_id: projectId});
+      if (epoch === state.epoch) {
+        state.chatTask = (taskResult.items || []).find(item => item.origin_conversation_id === conversationId) || null;
+      }
       if (conversationId) {
         const messages = await api.call('messages', {conversationId});
         if (epoch === state.epoch) { state.detail = messages; state.busy = isBusy(messages.status); }
@@ -481,6 +488,7 @@ function more(page, cursor, projectId) {
 }
 function setProject(project) {
   state.epoch++; state.project = project; state.conversation = null; state.conversations = []; state.detail = null;
+  state.chatTask = null;
   resetChatScroll();
   state.conversationsCursor = null; state.nextCursor = null;
   state.draft = null; state.uploadFile = null; state.newConversation = false; state.renaming = null;
@@ -542,6 +550,15 @@ function chatPage(content) {
     el('div', 'smalltext', `当前项目：${state.project?.name || ''} · 会话不会跨项目混用`));
   const headActions = el('div', 'chatheadactions');
   add(main, head, headActions);
+  // 已经转成任务了：会话里给一个入口，主人不用去"我的任务"里翻。
+  if (state.chatTask) {
+    const banner = el('div', 'cardrow');
+    add(banner, el('div', 'smalltext', `这件事已转成任务：${state.chatTask.title}`),
+      button('去任务里看', () => work(async () => {
+        state.page = 'task-detail'; state.detail = await loadTaskDetail(state.chatTask.task_id);
+      }), 'primary'));
+    add(main, banner);
+  }
   // 消息区自己滚动；输入区固定在会话窗口底部（契约 v12 第 12.1 节、v14 第 14.2 节）。
   const messages = el('div', 'messages');
   state.messagesBox = messages;
@@ -801,7 +818,9 @@ function taskDraftPage(content) {
   const constraintsArea = el('textarea', 'field'); constraintsArea.value = draft.constraints; constraintsWrap.replaceChild(constraintsArea, constraints);
   // 这件事用哪个模型：由客户在目录里已登记的模型中选，选了就钉在任务上。
   const [modelWrap, modelSelect] = taskModelPicker('这件事用哪个模型');
-  add(card, titleWrap, requestWrap, objectiveWrap, criteriaWrap, constraintsWrap, modelWrap,
+  // 产物放在哪个文件：填了它，任务放行之后才能自己跑到交付（验收要有对象）。
+  const [artifactWrap, artifact] = input('产物放在哪个文件', '例如 交付-访谈纪要.md（相对项目目录；没绑目录就放在这个项目自己的默认目录）');
+  add(card, titleWrap, requestWrap, objectiveWrap, criteriaWrap, constraintsWrap, modelWrap, artifactWrap,
     button('确认建立任务', () => work(async () => {
       const specs = criteriaArea.value.split('\n').map(x => x.trim()).filter(Boolean);
       if (!title.value.trim() || !request.value.trim() || !objective.value.trim() || !specs.length) {
@@ -811,6 +830,7 @@ function taskDraftPage(content) {
         client_request_id: draft.requestId, title: title.value.trim(),
         project_id: state.project.project_id, origin_conversation_id: draft.conversationId,
         model_key: modelSelect ? modelSelect.value : '',
+        artifact_path: artifact.value.trim(),
         spec: {request_text: request.value.trim(), objective: objective.value.trim(),
           criteria: specs, constraints: constraintsArea.value.split('\n').map(x => x.trim()).filter(Boolean)},
       });
@@ -897,7 +917,10 @@ function pushPanel(detail) {
     add(card, el('h2', '', '放行留档'),
       el('p', 'muted', `放行人 ${detail.release.released_by || ''}　放行时间 ${detail.release.released_at || ''}`),
       el('p', 'muted', `依据 ${detail.release.basis || ''}`),
-      el('p', 'muted', `规划作业 ${detail.release.planning_job_id || ''}　状态 ${detail.release.job_status || ''}`));
+      el('p', 'muted', `规划作业 ${detail.release.planning_job_id || ''}　状态 ${detail.release.job_status || ''}`),
+      el('p', 'muted', detail.release.auto_push
+        ? `放行后已自动往下推进：${detail.release.stage || '已开始'}（后台自己往前跑，不用再点"执行"）`
+        : `放行后没有自动推进：${detail.release.auto_push_note || '未开启'}`));
   }
   return card;
 }
@@ -908,6 +931,37 @@ function taskDetail(content) {
     panel('任务状态', `${taskStatusText(detail.task)}　最近变化：${detail.task.updated_at || '暂无'}`),
     panel('原要求', detail.progress?.request_text || '未取得原要求'),
     panel('目标', detail.progress?.objective || '未取得目标'));
+  // 自动推进到哪一步、产物落在哪：主人一眼看得见事情走到哪儿了。
+  const stage = detail.task.push_stage_label || detail.progress?.push_stage_label || '';
+  if (stage) add(content, panel('现在走到哪一步', stage));
+  const artifact = detail.task.artifact_path || detail.progress?.artifact_path || '';
+  if (artifact) {
+    const where = detail.task.artifact_location || detail.progress?.artifact_location || '';
+    add(content, panel('产物放在哪', `${artifact}${where ? `（${where}）` : ''}`));
+  }
+  // 改文件前停一次：主人点头，任务才真的写下去。
+  const pendingWrite = detail.progress?.pending_write_path || '';
+  if (pendingWrite) {
+    const card = panel('要改文件了，先看一眼', `这次要写入：${pendingWrite}`);
+    if (canRun()) {
+      card.append(button('批准这次写入', () => work(async () => {
+        await api.call('approveWrite', {taskId: detail.task.task_id});
+        state.detail = await loadTaskDetail(detail.task.task_id);
+      }), 'primary'));
+    }
+    add(content, card);
+  }
+  // 来源会话：这件事是从哪句话来的，能跳回去看当时的讨论。
+  if (detail.task.origin_conversation_id) {
+    add(content, button('回到当时的讨论', () => work(async () => {
+      const conversations = await api.call('conversations', {projectId: state.project.project_id});
+      const found = (conversations.items || []).find(item => item.conversation_id === detail.task.origin_conversation_id);
+      if (!found) { state.error = '找不到当时的会话了。'; render(); return; }
+      state.conversation = found; state.page = 'chat';
+      state.detail = await api.call('messages', {conversationId: found.conversation_id});
+      paintMessages();
+    })));
+  }
   // 客户钉在任务上的模型：规划与执行都用它（没钉＝按服务端既定策略取）。
   if (detail.task.selected_model) {
     add(content, panel('这件事用哪个模型', detail.task.selected_model));
@@ -989,6 +1043,18 @@ function decisionDetailPage(content) {
   const item = state.detail;
   add(content, section('决定详情', item?.title || ''), panel('待回答的问题', item?.question || ''));
   add(content, panel('处理边界', '此运行正在等待业务决定。若原任务要求有误，可修订任务；原运行不会自动恢复，仍需有权处理的人核对后续计划。'));
+  // 要改文件这一种：主人点头就写下去，不必再写一段结论。
+  if (item?.kind === 'write_approval' && item?.approvable) {
+    const card = panel('要改文件了，先看一眼', item?.detail || '这次要写入的文件见上。');
+    card.append(button('批准这次写入', () => work(async () => {
+      await api.call('approveWrite', {taskId: item.task_id});
+      state.detail = await loadTaskDetail(item.task_id);
+      state.page = 'task-detail';
+    }), 'primary'));
+    add(content, card);
+    add(content, notice('批准只对这一条任务的这一版有效，不是长期放行；批完任务会自己接着往下跑。'));
+    return;
+  }
   if (canApprove()) {
     const card = el('div', 'panel');
     add(card, el('h2', '', '给出结论'));

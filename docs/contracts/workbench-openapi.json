@@ -747,6 +747,12 @@
       "CreateTaskRequest": {
         "additionalProperties": false,
         "properties": {
+          "artifact_path": {
+            "default": "",
+            "maxLength": 400,
+            "title": "Artifact Path",
+            "type": "string"
+          },
           "client_request_id": {
             "maxLength": 200,
             "minLength": 1,
@@ -2348,8 +2354,18 @@
       },
       "ReleaseOutcome": {
         "additionalProperties": false,
-        "description": "放行结果：放行留档（谁、何时、依据）与随之产生的规划作业。",
+        "description": "放行结果：放行留档（谁、何时、依据）与随之产生的推进。",
         "properties": {
+          "auto_push": {
+            "default": false,
+            "title": "Auto Push",
+            "type": "boolean"
+          },
+          "auto_push_note": {
+            "default": "",
+            "title": "Auto Push Note",
+            "type": "string"
+          },
           "basis": {
             "default": "",
             "title": "Basis",
@@ -2401,6 +2417,11 @@
           },
           "request": {
             "$ref": "#/components/schemas/StartRequestView"
+          },
+          "stage": {
+            "default": "",
+            "title": "Stage",
+            "type": "string"
           }
         },
         "required": [
@@ -3206,6 +3227,16 @@
         "additionalProperties": false,
         "description": "任务（对外视图）。",
         "properties": {
+          "artifact_location": {
+            "default": "",
+            "title": "Artifact Location",
+            "type": "string"
+          },
+          "artifact_path": {
+            "default": "",
+            "title": "Artifact Path",
+            "type": "string"
+          },
           "company_id": {
             "title": "Company Id",
             "type": "string"
@@ -3255,6 +3286,16 @@
               }
             ],
             "title": "Project Id"
+          },
+          "push_stage": {
+            "default": "",
+            "title": "Push Stage",
+            "type": "string"
+          },
+          "push_stage_label": {
+            "default": "",
+            "title": "Push Stage Label",
+            "type": "string"
           },
           "selected_model": {
             "default": "",
@@ -3320,9 +3361,24 @@
       "TaskDecision": {
         "additionalProperties": false,
         "properties": {
+          "approvable": {
+            "default": false,
+            "title": "Approvable",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
+            "type": "string"
+          },
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "kind": {
+            "default": "",
+            "title": "Kind",
             "type": "string"
           },
           "question": {
@@ -3417,6 +3473,16 @@
       "TaskProgress": {
         "additionalProperties": false,
         "properties": {
+          "artifact_location": {
+            "default": "",
+            "title": "Artifact Location",
+            "type": "string"
+          },
+          "artifact_path": {
+            "default": "",
+            "title": "Artifact Path",
+            "type": "string"
+          },
           "constraints": {
             "items": {
               "type": "string"
@@ -3451,6 +3517,11 @@
             ],
             "title": "Origin Conversation Id"
           },
+          "pending_write_path": {
+            "default": "",
+            "title": "Pending Write Path",
+            "type": "string"
+          },
           "project_id": {
             "anyOf": [
               {
@@ -3462,6 +3533,11 @@
             ],
             "title": "Project Id"
           },
+          "push_stage_label": {
+            "default": "",
+            "title": "Push Stage Label",
+            "type": "string"
+          },
           "request_text": {
             "title": "Request Text",
             "type": "string"
@@ -3472,6 +3548,16 @@
             },
             "title": "Runs",
             "type": "array"
+          },
+          "status": {
+            "default": "not_started",
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "default": "已建立，尚未启动",
+            "title": "Status Label",
+            "type": "string"
           },
           "task_id": {
             "title": "Task Id",
