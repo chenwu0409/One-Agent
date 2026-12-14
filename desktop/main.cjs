@@ -422,6 +422,16 @@ ipcMain.handle('workbench:preview-local-file', async (event, rawPath) => {
   };
 });
 
+ipcMain.handle('workbench:check-external-url', async (event, rawUrl) => {
+  assertRenderer(event);
+  // 内置浏览器（契约 v30 第 30.5 节）：面板里直接开网页之前，
+  // 先按同一把尺子量一遍——只 http/https、只公开地址，本机与内网不放进来。
+  const url = new URL(String(rawUrl || '').trim());
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('只支持 http/https 网址');
+  if (!isPublicHost(url.hostname)) throw new Error('这个地址是本机或内网，不在面板里打开');
+  return {ok: true, url: url.toString()};
+});
+
 ipcMain.handle('workbench:preview-url', async (event, rawUrl) => {
   assertRenderer(event);
   const url = new URL(String(rawUrl || '').trim());
@@ -618,6 +628,10 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // 内置浏览器：右侧面板里直接开网页（契约 v30 第 30.5 节）。
+      // 开的地址先经主进程量过（只 http/https、只公开地址）；
+      // webview 自己不带 preload、不带 node 权限，它只是个"看网页"的地方。
+      webviewTag: true,
     },
   });
   workbenchWindow = win;

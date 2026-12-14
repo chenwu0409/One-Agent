@@ -159,8 +159,35 @@ function PushPanel({ detail }: { detail: any }) {
   )
 }
 
-// 「现在该你做什么」：这件事的入口就这一块——
-// 主人不用在几个面板里找"在哪儿启动"（所有者 2026-12-13 的原话）。
+// 推进卡在人话：后台给的是机器用的原因码，这里翻成主人能看懂的一句话。
+//
+// **为什么要翻**：主人看到"plan_file_scope_changed"没法判断要不要自己动手。
+// 有的卡点根本不需要人做决定（系统自己能恢复），
+// 有的卡点必须人来拍板（授权不够、结论没给）——两者的处置完全不同，
+// 说清楚比说"卡住了"有用得多。
+function blockerText(reasonCode: string) {
+  const table: Record<string, string> = {
+    plan_file_scope_changed:
+      '推进计划里要读一个不在本次授权范围内的文件（多半是它自己刚写出来的产物）。这不需要你做决定——点「恢复这次推进」它会自己接着跑。',
+    authorization_required: '这一步需要你的授权才能继续。请在下面给出结论并放行。',
+    authorization_unavailable: '授权记录现在读不到，需要你来确认后才能继续。',
+    execution_requires_decision: '执行到某一步需要你拍板。请在「待我决定」里给出结论，再回来恢复。',
+    planning_authorization_mismatch: '规划用的模型授权跟这次推进对不上，需要你重新放行一次。',
+    review_authorization_unavailable: '验收环节的授权读不到，需要你确认。',
+    task_budget_exhausted: '这件事的预算用完了。继续要你先放开预算上限。',
+    planning_model_unavailable: '规划要用的模型现在调不通，需要你换一个模型再放行一次。',
+    planning_context_stale: '规划用的上下文已经过期，需要重新规划一次。',
+    planning_result_pending: '规划结果还没落定，稍等一下它会自己继续。',
+    project_workspace_changed: '项目的工作目录变了，需要你确认后再继续。',
+    prior_revision_actions_unresolved: '上一版要求的动作还有没收尾的，需要先处理完。',
+  }
+  if (table[reasonCode]) return table[reasonCode]
+  if (!reasonCode) return '这件事停住了，需要你处理之后才能继续。'
+  return '这件事停住了，原因需要你看一下后台记录；处理完再点「恢复这次推进」。'
+}
+
+// 这些卡点不需要人做决定——点「恢复这次推进」系统自己能接着跑。
+const SELF_RESOLVABLE = new Set(['plan_file_scope_changed', 'planning_result_pending'])
 function NextStepPanel({ detail }: { detail: any }) {
   const identity = useWorkbench((s) => s.identity)
   const taskId = detail.task.task_id
@@ -173,6 +200,7 @@ function NextStepPanel({ detail }: { detail: any }) {
   const releaseStart = useWorkbench((s) => s.releaseStart)
   const openDeliveryReview = useWorkbench((s) => s.openDeliveryReview)
   const switchPage = useWorkbench((s) => s.switchPage)
+  const resumeContinuation = useWorkbench((s) => s.resumeContinuation)
   const [basis, setBasis] = React.useState('')
 
   const canRun = (identity?.scopes || []).includes('run')
@@ -182,6 +210,8 @@ function NextStepPanel({ detail }: { detail: any }) {
     ['running', 'queued', 'starting', 'waiting_decision'].includes(String(item.state || '')),
   )
   const needsDecision = continuations[0]?.disposition === 'needs_decision'
+  const blockerReason = String(continuations[0]?.reason_code || '')
+  const selfResolvable = needsDecision && SELF_RESOLVABLE.has(blockerReason)
   const deliveries = outputs.flatMap((item: any) => item.deliveries || [])
 
   let headline = '这件事还没有开始。'
@@ -190,8 +220,8 @@ function NextStepPanel({ detail }: { detail: any }) {
     headline = '已经有人提出启动请求，等你放行。'
     detailText = '放行要写清依据；放行之后后台自己往前跑，不用再点「执行」。'
   } else if (needsDecision) {
-    headline = '这件事在等你处理。'
-    detailText = '先在「待我决定」里给出结论，再回来恢复这次推进。'
+    headline = selfResolvable ? '这件事卡住了，你点一下就能接着跑。' : '这件事在等你处理。'
+    detailText = blockerText(blockerReason)
   } else if (running) {
     headline = '事情正在跑。'
     detailText = '下面「进度」和「产出」会随结果更新；不用守着刷新。'
@@ -239,9 +269,25 @@ function NextStepPanel({ detail }: { detail: any }) {
         </div>
       ) : null}
       {needsDecision ? (
-        <Button variant="outline" onClick={() => void switchPage('decisions')}>
-          去「待我决定」给出结论
-        </Button>
+        selfResolvable ? (
+          // 这一类卡点不需要人做决定——主人点一下，系统自己接着跑
+          // （契约 v30 第 30.1 节）。
+          canApprove ? (
+            <Button
+              data-testid="resume-continuation"
+              onClick={() => void resumeContinuation(continuations[0]?.continuation_id)}
+            >
+              恢复这次推进
+            </Button>
+          ) : (
+            <SmallText>这件事卡住了，但恢复操作要由有「人批准」权限的人来点。</SmallText>
+          )
+        ) : (
+          // 这一类卡点必须人来拍板：先把结论给了，才谈得上恢复。
+          <Button variant="outline" onClick={() => void switchPage('decisions')}>
+            去「待我决定」给出结论
+          </Button>
+        )
       ) : null}
       {deliveries.map((item: any) => (
         <Button
@@ -340,6 +386,28 @@ export function TaskDetailPage() {
   // 恢复要绑一次人的结论——结论本身是有"人批准"权限的人给的，所以恢复也归这一层。
   const canApprove = (identity?.scopes || []).includes('approve')
   const task = detail?.task
+
+  // 任务详情自己会刷新（契约 v30 第 30.1 节）：
+  // 这件事往往在后台自己往前跑，主人盯着一张静止的页面，
+  // 只看到"卡住了"却不知道它已经跑到哪一步——只能反复手动刷新。
+  // 这里每隔几秒取一次最新状态；事情结束之后就不取了。
+  React.useEffect(() => {
+    const taskId = task?.task_id
+    if (!taskId) return
+    const timer = window.setInterval(async () => {
+      const state = useWorkbench.getState()
+      // 页面已经切走了就别再写（别把别的页面的数据冲掉）。
+      if (state.page !== 'task-detail') return
+      try {
+        const loaded = await loadTaskDetail(taskId)
+        if (useWorkbench.getState().page !== 'task-detail') return
+        useWorkbench.setState({ detail: loaded })
+      } catch {
+        // 这一轮读不到就下一轮再试：读不到不是"出错"，页面照旧显示已知的内容。
+      }
+    }, 4000)
+    return () => window.clearInterval(timer)
+  }, [task?.task_id, loadTaskDetail])
 
   if (!task) {
     return (

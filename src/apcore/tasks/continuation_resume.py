@@ -18,7 +18,7 @@ RESOLVABLE={"prior_revision_actions_unresolved","task_has_unowned_work","project
     "task_budget_exhausted","planning_model_unavailable","planning_context_stale","owned_work_unavailable",
     "continuation_control_unavailable","code_check_binding_unavailable","planning_not_dispatched",
     "review requires effective explicit model authorization","budget_reconciliation_or_capacity","review_outcome_requires_decision",
-    "code_check_reconciliation_required","planning_result_pending"}
+    "code_check_reconciliation_required","planning_result_pending","plan_file_scope_changed"}
 
 
 @dataclass(frozen=True)

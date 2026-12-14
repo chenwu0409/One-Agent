@@ -497,6 +497,16 @@
             "title": "Content",
             "type": "string"
           },
+          "elapsed_seconds": {
+            "default": 0.0,
+            "title": "Elapsed Seconds",
+            "type": "number"
+          },
+          "model": {
+            "default": "",
+            "title": "Model",
+            "type": "string"
+          },
           "role": {
             "title": "Role",
             "type": "string"

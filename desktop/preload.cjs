@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('workbench', Object.freeze({
   // 右侧预览面板：看本机已落盘的文本文件、看公开网页（契约 v29 第 29.3 节）。
   previewLocalFile: (path) => ipcRenderer.invoke('workbench:preview-local-file', path),
   previewUrl: (url) => ipcRenderer.invoke('workbench:preview-url', url),
+  // 内置浏览器：先问主进程这个网址能不能在面板里打开（只 http/https、只公开地址）。
+  checkExternalUrl: (url) => ipcRenderer.invoke('workbench:check-external-url', url),
   openExternal: (url) => ipcRenderer.invoke('workbench:open-external', url),
   // 主进程拉起的后台带来的一次性身份：界面直接用它连上，用户不用手抄令牌。
   launchSession: () => ipcRenderer.invoke('workbench:launch-session'),

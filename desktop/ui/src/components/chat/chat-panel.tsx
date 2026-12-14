@@ -1,10 +1,10 @@
 import * as React from 'react'
-import { ArrowDown, ChevronDown, ChevronRight, Plus, Square } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Square } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { mdToHtml } from '@/lib/markdown'
 import { bridge } from '@/lib/bridge'
-import { useWorkbench, modelOptionsOf, questionOf, type Question } from '@/store/workbench'
+import { useWorkbench, modelOptionsOf, questionsOf, type PendingQuestion } from '@/store/workbench'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
@@ -28,44 +28,132 @@ import { RevealText } from './reveal-text'
 // 揭示过的内容不重复揭示；键里带会话，换一条会话重新揭示。
 const revealedKeys = new Set<string>()
 
-function pendingQuestionOf(items: any[]): Question | null {
+function pendingQuestionsOf(items: any[]): PendingQuestion[] {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
-    if (item.role !== 'assistant') return null
-    return questionOf(item.content)
+    if (item.role !== 'assistant') return []
+    return questionsOf(item.content)
   }
-  return null
+  return []
 }
 
-function QuestionCard({ question }: { question: Question }) {
+// Agent 向人提问的窗口：卡片式（契约 v31 第 31.2 条，照所有者给的参考图）。
+// 卡片里有：计数（N / M 个问题）→ 问题正文 → 单选列表（推荐的排最前）
+// → 自己写答案的输入框 → 「忽略」。
+function QuestionCard({ questions }: { questions: PendingQuestion[] }) {
   const habits = useWorkbench((s) => s.habits)
-  const answerQuestion = useWorkbench((s) => s.answerQuestion)
-  const habit = habits[question.type] || ''
+  const sendAsUser = useWorkbench((s) => s.sendAsUser)
+  const writeHabits = useWorkbench((s) => s.writeHabits)
+  const [index, setIndex] = React.useState(0)
+  const [answers, setAnswers] = React.useState<string[]>([])
+  const [own, setOwn] = React.useState('')
+
+  // 换了一条要问的内容：回到第一题，之前答的作废。
+  const topic = questions.map((item) => item.text).join('\u0001')
+  React.useEffect(() => {
+    setIndex(0)
+    setAnswers([])
+    setOwn('')
+  }, [topic])
+
+  const current = questions[Math.min(index, questions.length - 1)]
+  if (!current) return null
+  const habit = habits[current.type] || ''
+  // 记住过的那一项排最前（契约 v25 第 25.1 条：记住只影响排序）。
+  const options = current.options
+    .filter((option) => !option.needsText)
+    .slice()
+    .sort((a, b) => (a.key === habit ? -1 : b.key === habit ? 1 : 0))
+
+  const advance = (answer: string) => {
+    const next = answers.slice()
+    next[index] = answer
+    if (index < questions.length - 1) {
+      // 还有下一题：先收着这一题的答案，**不急着发**（免得 Agent 拿到半截答案）。
+      setAnswers(next)
+      setIndex(index + 1)
+      setOwn('')
+      return
+    }
+    void sendAsUser(next.filter(Boolean).join('\n'))
+  }
+
+  const choose = (option: (typeof options)[number]) => {
+    if (option.remember) writeHabits({ ...habits, [current.type]: option.key })
+    advance(option.answer)
+  }
+
+  const submitOwn = () => {
+    const text = own.trim()
+    if (!text) {
+      useWorkbench.setState({ error: '先写下你要回答的话。' })
+      return
+    }
+    advance(text)
+  }
 
   return (
-    <div data-testid="question-card" className="mb-3 rounded-lg border border-border bg-card p-4">
-      <div className="mb-1.5 text-xs font-extrabold tracking-wide text-info">需要你拍板</div>
-      <div className="mb-3 whitespace-pre-wrap leading-relaxed text-foreground">{question.question}</div>
-      <div className="mb-2 flex flex-wrap gap-2">
-        {question.options.map((option) => {
-          const remembered = Boolean(habit) && habit === option.key
-          return (
-            <Button
-              key={option.key}
-              variant={remembered ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => void answerQuestion(question, option)}
-            >
-              {option.label}
-              {remembered ? '（已记住）' : ''}
-            </Button>
-          )
-        })}
+    <div data-testid="question-card" className="mb-3 rounded-xl border border-border bg-card p-4 shadow-float">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <span data-testid="question-counter" className="text-[13px] font-semibold text-muted-foreground">
+          {index + 1} / {questions.length} 个问题
+        </span>
+        {questions.length > 1 ? (
+          <span className="text-[13px] text-muted-foreground">答完这一题接着看下一题</span>
+        ) : null}
       </div>
-      {habit ? null : (
-        <SmallText>选完就记下你的习惯；以后同类问题把这一项排在最前，不再重复提醒。</SmallText>
-      )}
-      <SmallText>也可以直接在下面输入框里写一句话回答。</SmallText>
+      <div data-testid="question-text" className="mb-3 whitespace-pre-wrap leading-relaxed text-foreground">
+        {current.text}
+      </div>
+      <div className="mb-2 text-[13px] font-semibold text-muted-foreground">Select one answer</div>
+      <div data-testid="question-options" className="mb-3 flex flex-col gap-1.5">
+        {options.map((option, position) => (
+          <button
+            key={option.key}
+            type="button"
+            data-testid={`question-option-${option.key}`}
+            onClick={() => choose(option)}
+            className="flex items-start gap-2.5 rounded-lg border border-border px-3 py-2 text-left text-[14px] text-foreground transition-colors hover:bg-accent"
+          >
+            <span className="mt-0.5 text-[12px] text-muted-foreground">{position + 1}</span>
+            <span className="flex-1">{option.label}</span>
+            {option.key === habit ? (
+              <span className="shrink-0 text-[12px] text-muted-foreground">（推荐）</span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+      <div className="mb-2 flex items-center gap-2">
+        <input
+          data-testid="question-own-answer"
+          value={own}
+          onChange={(event) => setOwn(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              submitOwn()
+            }
+          }}
+          placeholder="Type your own answer.."
+          className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-[14px] text-foreground outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        />
+        <Button size="sm" variant="outline" data-testid="question-send" onClick={submitOwn}>
+          发送
+        </Button>
+      </div>
+      <div className="mb-1 flex items-center gap-3">
+        <button
+          type="button"
+          data-testid="question-ignore"
+          onClick={() => advance('忽略这个问题。')}
+          className="text-[13px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+        >
+          忽略
+        </button>
+        {habit ? null : (
+          <SmallText>选完就记下你的习惯；以后同类问题把这一项排在最前，不再重复提醒。</SmallText>
+        )}
+      </div>
     </div>
   )
 }
@@ -291,24 +379,28 @@ function ApprovalCard({ approval }: { approval: any }) {
   const options: any[] = Array.isArray(approval.options) ? approval.options : []
 
   return (
-    <div data-testid="approval-card" className="mb-3 rounded-lg border border-warning-border bg-warning-surface p-4">
-      <div className="mb-1.5 text-xs font-extrabold tracking-wide text-warning">这一步等你批</div>
+    <div data-testid="approval-card" className="mb-3 rounded-xl border border-warning-border bg-warning-surface p-4 shadow-float">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <span className="text-[13px] font-extrabold tracking-wide text-warning">这一步等你批</span>
+        {options.length ? <span className="text-[13px] text-muted-foreground">Select one answer</span> : null}
+      </div>
       <div className="mb-3 whitespace-pre-wrap leading-relaxed text-foreground">{text}</div>
       {options.length ? (
-        <div className="mb-2 flex flex-col gap-2" data-testid="approval-options">
-          {options.map((option: any) => (
+        <div className="mb-2 flex flex-col gap-1.5" data-testid="approval-options">
+          {options.map((option: any, position: number) => (
             <div key={option.key} className="flex flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant={option.recommended ? 'default' : 'outline'}
-                  data-testid={`approval-option-${option.key}`}
-                  onClick={() => void decideApproval(approval, option.decision || 'approve', option.key)}
-                >
+              <button
+                type="button"
+                data-testid={`approval-option-${option.key}`}
+                onClick={() => void decideApproval(approval, option.decision || 'approve', option.key)}
+                className="flex items-start gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-left text-[14px] text-foreground transition-colors hover:bg-accent"
+              >
+                <span className="mt-0.5 text-[12px] text-muted-foreground">{position + 1}</span>
+                <span className="flex-1">
                   {option.label}
                   {option.recommended ? '（按你的习惯）' : ''}
-                </Button>
-              </div>
+                </span>
+              </button>
               {option.hint ? <SmallText>{option.hint}</SmallText> : null}
             </div>
           ))}
@@ -439,7 +531,7 @@ export function ChatPanel() {
     await sendAsUser(content)
   }
 
-  const question = conversation ? pendingQuestionOf(items) : null
+  const questions = conversation ? pendingQuestionsOf(items) : []
 
   return (
     <div data-testid="chat-main" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background shadow-float">
@@ -448,8 +540,24 @@ export function ChatPanel() {
           把地方让给正文才是正经事。 */}
 
       {chatTask ? (
-        <div className="flex items-center justify-between gap-4 border-b border-border bg-muted/60 px-6 py-3">
-          <SmallText>这件事已转成任务：{chatTask.title}</SmallText>
+        <div
+          data-testid="chat-task-banner"
+          data-stuck={chatTask.push_stage === 'waiting_decision' ? 'true' : 'false'}
+          className={cn(
+            'flex items-center justify-between gap-4 border-b border-border px-6 py-3',
+            chatTask.push_stage === 'waiting_decision' ? 'bg-warning-surface' : 'bg-muted/60',
+          )}
+        >
+          {/* 卡住时要把话说清楚（契约 v30 第 30.1 节）：
+              任务停在"等你处理"上，光有一句"已转成任务"是看不出来的。 */}
+          <SmallText>
+            {chatTask.push_stage === 'waiting_decision'
+              ? `这件事卡住了，等你处理：${chatTask.title}`
+              : `这件事已转成任务：${chatTask.title}`}
+            {chatTask.push_stage_label && chatTask.push_stage !== 'waiting_decision'
+              ? `（${chatTask.push_stage_label}）`
+              : ''}
+          </SmallText>
           <Button
             size="sm"
             onClick={() => {
@@ -459,7 +567,7 @@ export function ChatPanel() {
               })()
             }}
           >
-            去任务里看
+            {chatTask.push_stage === 'waiting_decision' ? '去处理' : '去任务里看'}
           </Button>
         </div>
       ) : null}
@@ -474,42 +582,65 @@ export function ChatPanel() {
             const reveal = last && item.content.length > 24 && !revealedKeys.has(key)
             if (reveal) revealedKeys.add(key)
             const user = item.role === 'user'
+            // 用时与模型名（契约 v30 第 30.6 节）：量不到就不显示，不拿别的数凑。
+            const elapsed = Number(item.elapsed_seconds || 0)
+            const modelName = String(item.model || '')
             return (
               <div
                 key={key}
                 data-testid="message"
                 data-role={user ? 'user' : 'agent'}
                 className={cn(
-                  'mb-2.5 rounded-lg px-3 py-2.5 leading-relaxed',
+                  'mb-4 leading-relaxed',
+                  // 用户说的话：浅蓝／浅灰底的一块，右对齐（Codex／OpenCode 的做法）。
+                  // Agent 说的话：**不装框、不加底色**，就是一段开放式的信息流。
                   user
-                    ? 'ml-auto max-w-[min(82%,64ch)] border border-border bg-accent/60'
-                    : 'border border-border bg-muted',
+                    ? 'ml-auto max-w-[min(82%,64ch)] rounded-xl bg-accent/70 px-4 py-2.5'
+                    : 'w-full',
                 )}
               >
-                <div className="mb-1 text-xs font-bold text-muted-foreground">
-                  {user ? '我' : 'One Agent'}
-                </div>
-                {/* 思考与工具调用排在**最终答复之前**（契约 v28 第 28.1 节）：
-                    读答复的人是顺着"想了什么 → 做了什么 → 说了什么"读的——
-                    过程摆在结果后面，等于先看结论、再回头找依据。 */}
-                {!user && item.actions?.length ? (
-                  <ProcessBlock actions={item.actions} />
-                ) : null}
-                {reveal ? (
-                  <RevealText text={item.content} />
-                ) : user ? (
-                  <div className="whitespace-pre-wrap">{item.content}</div>
+                {user ? (
+                  <div className="whitespace-pre-wrap text-[14px] text-foreground">{item.content}</div>
                 ) : (
-                  <div
-                    data-testid="message-body"
-                    className="mdbody"
-                    onClick={onBodyClick}
-                    dangerouslySetInnerHTML={{ __html: mdToHtml(item.content) }}
-                  />
+                  <>
+                    {/* 思考与工具调用排在**最终答复之前**（契约 v28 第 28.1 节）：
+                        读答复的人是顺着"想了什么 → 做了什么 → 说了什么"读的——
+                        过程摆在结果后面，等于先看结论、再回头找依据。 */}
+                    {item.actions?.length ? <ProcessBlock actions={item.actions} /> : null}
+                    {reveal ? (
+                      <RevealText text={item.content} />
+                    ) : (
+                      <div
+                        data-testid="message-body"
+                        className="mdbody"
+                        onClick={onBodyClick}
+                        dangerouslySetInnerHTML={{ __html: mdToHtml(item.content) }}
+                      />
+                    )}
+                    {item.truncated ? (
+                      <div className="mt-1 text-[13px] text-muted-foreground">（这段回复没有生成完）</div>
+                    ) : null}
+                    {/* 用时与模型：贴在回复的最下面（OpenCode 的做法）。
+                        鼠标移上去就看得更清楚（平时是淡淡的，不抢正文的位）。 */}
+                    {elapsed > 0 || modelName ? (
+                      <div
+                        data-testid="message-meta"
+                        className="mt-1.5 flex items-center gap-2 text-[12px] text-muted-foreground opacity-70 transition-opacity hover:opacity-100"
+                      >
+                        {elapsed > 0 ? (
+                          <span data-testid="message-elapsed">
+                            {elapsed < 60
+                              ? `用时 ${elapsed.toFixed(1)} 秒`
+                              : `用时 ${Math.floor(elapsed / 60)} 分 ${Math.round(elapsed % 60)} 秒`}
+                          </span>
+                        ) : null}
+                        {modelName ? (
+                          <span data-testid="message-model">{modelName}</span>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </>
                 )}
-                {item.truncated ? (
-                  <div className="mt-1 text-[13px] text-muted-foreground">（这段回复没有生成完）</div>
-                ) : null}
               </div>
             )
           })}
@@ -537,7 +668,7 @@ export function ChatPanel() {
       {conversation ? (
         <div className="border-t border-border bg-muted/40 px-6 py-4">
           <div className="mx-auto w-full max-w-[744px]">
-            {question ? <QuestionCard question={question} /> : null}
+            {questions.length ? <QuestionCard questions={questions} /> : null}
             {approvals[0] ? <ApprovalCard approval={approvals[0]} /> : null}
             {/* Plan 模式下它在等你批：写文件得先切到 Build（契约 v29 第 29.1 节）。 */}
             {waitingInPlan ? (
@@ -578,36 +709,10 @@ export function ChatPanel() {
                     ))}
                   </div>
                 ) : null}
-                <div className="flex items-end gap-3">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" size="icon" data-testid="composer-plus" title="加图片、加文件、切换模式">
-                        <Plus className="size-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="w-64">
-                      <DropdownMenuItem data-testid="menu-add-from-computer" onSelect={() => void attachFromComputer()}>
-                        从电脑选文件（任意路径）
-                      </DropdownMenuItem>
-                      <DropdownMenuItem data-testid="menu-add-from-clipboard" onSelect={() => void attachFromClipboard()}>
-                        粘贴剪贴板里的图片/文件
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem data-testid="menu-add-image" onSelect={() => setPicker({ open: true, imagesOnly: true })}>
-                        从项目里挑图片
-                      </DropdownMenuItem>
-                      <DropdownMenuItem data-testid="menu-add-file" onSelect={() => setPicker({ open: true, imagesOnly: false })}>
-                        从项目里挑文件
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem data-testid="menu-mode-build" onSelect={() => setMode('build')}>
-                        {mode === 'build' ? '● ' : '○ '}Build（正常干活）
-                      </DropdownMenuItem>
-                      <DropdownMenuItem data-testid="menu-mode-plan" onSelect={() => setMode('plan')}>
-                        {mode === 'plan' ? '● ' : '○ '}Plan（只出方案，不动手）
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                {/* 输入区：**一个大框**（契约 v31 第 31.1 条，照所有者给的参考图）。
+                    「＋」、模式牌、模型选择**都摆在框里**——让人一眼看出操作区就在这块框内；
+                    发送是**一枚图标按钮**：框里没内容时它淡着不点，有内容时变成可点的发送箭头。 */}
+                <div data-testid="composer-frame" className="rounded-xl border border-border bg-card p-2 shadow-float">
                   <Textarea
                     value={localDraft}
                     placeholder={
@@ -644,71 +749,122 @@ export function ChatPanel() {
                         void send()
                       }
                     }}
-                    className="min-h-[74px] max-h-[240px] flex-1"
+                    className="min-h-[104px] max-h-[320px] w-full resize-none border-0 bg-transparent px-2 py-1.5 text-[14px] shadow-none focus-visible:border-transparent focus-visible:ring-0"
                   />
-                  {busy ? (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        void (async () => {
-                          await useWorkbench.getState().work(async () => {
-                            bridge
-                            await bridge().call('stopRun', { runId: conversation.conversation_id })
-                            useWorkbench.setState({ busy: false })
-                          })
-                        })()
-                      }}
-                    >
-                      <Square className="size-3.5" />
-                      停止
-                    </Button>
-                  ) : (
-                    <Button onClick={() => void send()}>发送</Button>
-                  )}
-                  {/* 「核对任务草案」放在**发送按钮右侧**（契约 v27 第 27.4 节）：
-                      它是"把这段对话变成一件要做的事"的动作，
-                      摆在输入框这一排才顺手——原来在窗口顶上单独一行，人得先看它。 */}
-                  {conversation && canRun ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      data-testid="chat-task-draft"
-                      onClick={() => void startTaskDraft()}
-                    >
-                      核对任务草案
-                    </Button>
-                  ) : null}
-                </div>
-                <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 px-1">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" data-testid="composer-plus" title="加图片、加文件、切换模式">
+                        <Plus className="size-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-64">
+                      <DropdownMenuItem data-testid="menu-add-from-computer" onSelect={() => void attachFromComputer()}>
+                        从电脑选文件（任意路径）
+                      </DropdownMenuItem>
+                      <DropdownMenuItem data-testid="menu-add-from-clipboard" onSelect={() => void attachFromClipboard()}>
+                        粘贴剪贴板里的图片/文件
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem data-testid="menu-add-image" onSelect={() => setPicker({ open: true, imagesOnly: true })}>
+                        从项目里挑图片
+                      </DropdownMenuItem>
+                      <DropdownMenuItem data-testid="menu-add-file" onSelect={() => setPicker({ open: true, imagesOnly: false })}>
+                        从项目里挑文件
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem data-testid="menu-mode-build" onSelect={() => setMode('build')}>
+                        {mode === 'build' ? '● ' : '○ '}Build（正常干活）
+                      </DropdownMenuItem>
+                      <DropdownMenuItem data-testid="menu-mode-plan" onSelect={() => setMode('plan')}>
+                        {mode === 'plan' ? '● ' : '○ '}Plan（只出方案，不动手）
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                   {/* 模式牌子**点一下就切**（Plan ⇄ Build），而且是**这条会话自己的**模式
-                      （契约 v28 第 28.3 节）：不用去「＋」菜单里翻。 */}
+                      （契约 v28 第 28.3 条）：不用去「＋」菜单里翻。 */}
                   <button
                     type="button"
                     data-testid="mode-indicator"
                     title="切换 Plan／Build 模式（这条会话自己的）"
                     onClick={() => setMode(mode === 'plan' ? 'build' : 'plan')}
-                    className="rounded border border-border bg-card px-2 py-0.5 text-[13px] font-bold text-foreground transition-colors hover:bg-accent"
+                    className="flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[13px] font-bold text-foreground transition-colors hover:bg-accent"
                   >
                     {mode === 'plan' ? 'Plan 模式：只出方案，不动手' : 'Build 模式：正常干活'}
+                    <ChevronDown className="size-3.5" />
                   </button>
                   {modelOptions.length ? (
-                    <>
-                      <span className="text-[13px] font-bold text-foreground">模型</span>
-                      <Select
-                        value={modelKey || modelOptions[0].key}
-                        onChange={(event) => setModelKey(event.target.value)}
-                        className="h-9 w-auto max-w-[420px]"
-                      >
-                        {modelOptions.map((option) => (
-                          <option key={option.key} value={option.key}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </>
+                    <Select
+                      value={modelKey || modelOptions[0].key}
+                      onChange={(event) => setModelKey(event.target.value)}
+                      data-testid="composer-model"
+                      className="h-8 w-auto max-w-[320px] text-[13px]"
+                    >
+                      {modelOptions.map((option) => (
+                        <option key={option.key} value={option.key}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </Select>
                   ) : (
                     <SmallText>模型目录还没取到，可在设置里添加模型。</SmallText>
                   )}
+                    <div className="ml-auto flex items-center gap-2">
+                      {conversation && canRun ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          data-testid="chat-task-draft"
+                          onClick={() => void startTaskDraft()}
+                        >
+                          核对任务草案
+                        </Button>
+                      ) : null}
+                      {busy ? (
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          data-testid="composer-stop"
+                          title="停止这一轮"
+                          aria-label="停止这一轮"
+                          onClick={() => {
+                            void (async () => {
+                              await useWorkbench.getState().work(async () => {
+                                bridge
+                                await bridge().call('stopRun', { runId: conversation.conversation_id })
+                                useWorkbench.setState({ busy: false })
+                              })
+                            })()
+                          }}
+                        >
+                          <Square className="size-3.5" />
+                        </Button>
+                      ) : (
+                        <Button
+                          size="icon"
+                          data-testid="composer-send"
+                          data-state={localDraft.trim() ? 'ready' : 'idle'}
+                          title="发送（Ctrl+Enter）"
+                          aria-label="发送"
+                          disabled={!localDraft.trim()}
+                          onClick={() => void send()}
+                          className={cn(
+                            'rounded-full',
+                            localDraft.trim()
+                              ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                              : 'bg-muted text-muted-foreground',
+                          )}
+                        >
+                          <ArrowUp className="size-4" />
+                        </Button>
+                      )}
+                    </div>
+                  {/* 「核对任务草案」摆在**发送那一侧**（契约 v27 第 27.4 条）。 */}
+                  </div>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  {/* 模式牌子**点一下就切**（Plan ⇄ Build），而且是**这条会话自己的**模式
+                      （契约 v28 第 28.3 节）：不用去「＋」菜单里翻。 */}
                   <SmallText>Ctrl+Enter 发送</SmallText>
                   <SmallText>对话只是澄清入口；确认目标后再建任务</SmallText>
                 </div>

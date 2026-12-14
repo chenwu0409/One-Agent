@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -612,6 +613,88 @@ def write_file(path: str, content: str, purpose: str = "") -> str:
     return f"已写入 {target}，sha={sha}，已登记产物（verified=false）"
 
 
+def _child_env() -> dict[str, str]:
+    """给子进程一份"输出用 UTF-8"的环境（契约 v30 第 30.3 节）。
+
+    **为什么**：Windows 的命令行默认按本机代码页输出（这台机器是 GBK/936）。
+    于是命令里带中文路径、输出里带中文，到模型那里就是乱码——
+    模型看不懂就会以为路径不对，转而去怪"终端编码"，把时间花在做错的事情上。
+
+    这里给 **Python 子进程**明确 UTF-8（模型自己写的脚本多半是 Python）；
+    命令行自身（cmd 内建命令）的输出由 `_decode_output` 兜底。
+    """
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    return env
+
+
+def _decode_output(raw: bytes | None) -> str:
+    """把子进程输出解成文本：先按 UTF-8，不行再按本机代码页。
+
+    **为什么不全按 UTF-8 解**：cmd 内建命令（`dir`、`echo`）按代码页输出，
+    硬按 UTF-8 解会把中文变成一堆问号；反过来 Python 子进程已经按 UTF-8 输出了，
+    按代码页解同样会花。两种都试一遍，哪种解得出就用哪种。
+    """
+    if not raw:
+        return ""
+    for encoding in ("utf-8", "mbcs", "gbk"):
+        try:
+            return raw.decode(encoding)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
+@tool
+def stage_file(path: str) -> str:
+    """把项目里的文件复制成一份"纯英文名"的副本，返回副本的项目内相对路径。
+
+    **什么时候用**：文件路径里带中文（或别的非 ASCII 字符）时，
+    很多第三方库在 Windows 上根本打不开这种路径——
+    OpenCV 的 `imread` 会返回 None（于是 `img.shape` 报 NoneType 的错），
+    看着像"中文路径不能用"，其实是那些库只认 ASCII 路径。
+    先复制一份英文名的副本，它们就能正常读了。
+
+    副本放在项目里的 `.scratch/staged/` 下（临时区，不是交付物）；
+    原来的文件不动，副本也不登记成产物。
+
+    参数：
+    - path：项目内的文件路径（相对项目目录，或项目目录下的绝对路径）
+
+    返回：副本的项目内相对路径（正斜杠），以及一句"原来路径已经是纯英文名、无需复制"的话。
+    """
+    try:
+        source = _safe_path(path)
+    except Exception as exc:  # noqa: BLE001 路径不合法就说清楚，不抛给模型
+        return f"文件路径不合法：{exc}"
+    if not source.exists():
+        return f"文件不存在：{source}"
+    if source.is_dir():
+        return f"这是一个目录，不能复制成单文件：{source}"
+    root = _root().resolve()
+    relative = source.resolve().relative_to(root).as_posix() if source.resolve().is_relative_to(root) else ""
+    ascii_name = source.name.isascii()
+    if ascii_name:
+        return f"这个文件名已经是纯英文名，不用复制：{relative or source.name}"
+    stem = "".join(ch if (ch.isascii() and (ch.isalnum() or ch in "._-")) else "_" for ch in source.stem)
+    stem = stem.strip("._-") or "file"
+    suffix = source.suffix if source.suffix.isascii() else ""
+    folder = root / ".scratch" / "staged"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"{stem}{suffix}"
+    index = 1
+    while target.exists():
+        index += 1
+        target = folder / f"{stem}-{index}{suffix}"
+    target.write_bytes(source.read_bytes())
+    staged = target.relative_to(root).as_posix()
+    return (
+        f"已复制成纯英文名的副本：{staged}（原文件 {relative or source.name} 未改动）。"
+        "用这个副本的路径去跑那些打不开中文路径的库。"
+    )
+
+
 @tool
 def run_shell(command: str, timeout_seconds: int = 120) -> str:
     """在项目目录执行受控命令。危险命令会被拦截；超长输出自动落盘。
@@ -621,6 +704,10 @@ def run_shell(command: str, timeout_seconds: int = 120) -> str:
     - 退出码用 `%ERRORLEVEL%`，`$?` 是 bash 的写法，在这里没有意义；
     - 带查询串的 URL（`?a=1&b=2`）要整体加引号，`&` 在引号里才不会被拆开；
     - 想按 URL 取数据，用 `http_fetch` 工具更省事（不走命令行，不会被引号坑）。
+
+    **路径里带中文时**：先用 `stage_file` 把文件复制成纯英文名的副本，
+    再用那份副本的路径——不少第三方库在 Windows 上打不开中文路径
+    （OpenCV 的 imread 会直接返回 None），命令本身没问题，是那些库的问题。
     """
     from .sandbox import deny_command_hit
 
@@ -639,14 +726,14 @@ def run_shell(command: str, timeout_seconds: int = 120) -> str:
             shell=True,
             cwd=str(_root()),
             capture_output=True,
-            text=True,
             timeout=timeout_seconds,
-            encoding="utf-8",
-            errors="replace",
+            env=_child_env(),
         )
     except subprocess.TimeoutExpired:
         return f"命令超时（>{timeout_seconds}s），已终止。建议拆小步骤。"
-    out = (proc.stdout or "") + (("\n[stderr]\n" + proc.stderr) if proc.stderr else "")
+    stdout = _decode_output(proc.stdout)
+    stderr = _decode_output(proc.stderr)
+    out = stdout + (("\n[stderr]\n" + stderr) if stderr else "")
     hint = ""
     if proc.returncode != 0 and _bash_isms(command):
         hint = (
@@ -720,6 +807,7 @@ def all_tools() -> list[Any]:
     return [
         read_file,
         write_file,
+        stage_file,
         run_shell,
         http_fetch,
         web_search,

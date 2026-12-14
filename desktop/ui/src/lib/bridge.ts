@@ -51,6 +51,8 @@ export interface WorkbenchBridge {
   // 右侧预览面板：看本机已落盘的文本文件、看公开网页（契约 v29 第 29.3 节）。
   previewLocalFile(path: string): Promise<LocalFilePreview>
   previewUrl(url: string): Promise<UrlPreview>
+  // 内置浏览器：开之前先问主进程这个地址能不能开（只 http/https、只公开地址）。
+  checkExternalUrl(url: string): Promise<{ ok: boolean; url: string }>
   openExternal(url: string): Promise<{ opened: boolean }>
   launchSession(): Promise<{ token?: string; tenant?: string } | null>
   stream(conversationId: string): Promise<void>

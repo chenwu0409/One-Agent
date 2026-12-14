@@ -108,6 +108,35 @@ export const QUESTION_OPTIONS: Record<string, QuestionOption[]> = {
   ],
 }
 
+// Agent 一次可能要人拍板**好几件事**（契约 v31 第 31.2 条）：
+// 提问卡片按「N / M 个问题」把这些问题一个一个摆出来，答完一题看下一题。
+export interface PendingQuestion {
+  type: string
+  text: string
+  options: QuestionOption[]
+}
+
+// 从一条助手回复里拆出"要人回答的问题"：
+// - 正文里带问号的段落，**两段及以上**时按"好几个问题"拆开；
+// - 否则整条正文就是**一个问题**（Agent 常常先摆要点、最后一句才问）。
+export function questionsOf(content: string): PendingQuestion[] {
+  const text = String(content || '')
+  const mark = text.match(/【(待批|待确认)】\s*$/)
+  if (!mark) return []
+  const body = text.replace(/【(待批|待确认)】\s*$/, '').trim()
+  if (!body) return []
+  const type = /授权|联网|网络|工具|权限|外部接口|访问/.test(body)
+    ? 'authorization'
+    : /补充|提供|材料|上传/.test(body)
+      ? 'material'
+      : 'approval'
+  const options = QUESTION_OPTIONS[type] || QUESTION_OPTIONS.approval
+  const blocks = body.split(/\n{2,}/).map((block) => block.trim()).filter(Boolean)
+  const asked = blocks.filter((block) => /[?？]/.test(block))
+  const texts = asked.length >= 2 ? asked : [body]
+  return texts.map((item) => ({ type, text: item, options }))
+}
+
 export function questionOf(content: string): Question | null {
   const text = String(content || '')
   const mark = text.match(/【(待批|待确认)】\s*$/)

@@ -233,6 +233,41 @@ def seed_pending_approval_conversation(identity, project) -> str:
     return conversation_id
 
 
+def seed_question_conversation(identity, project) -> str:
+    """备好一条**一次问好几件事**的会话：提问卡片的证据材料（契约 v31 第 31.2 条）。
+
+    Agent 的这一条回复里带两个问句——界面要按「N / M 个问题」把问题一个一个摆出来，
+    而不是把两段话糊成一张卡。
+    """
+    from langchain_core.messages import AIMessage, HumanMessage
+    from langgraph.checkpoint.base import empty_checkpoint
+
+    from apcore import projects
+    from apcore.checkpoint.store import get_store
+
+    conversation = projects.create_conversation(
+        project_id=project.id, owner=identity.principal, title="提问会话",
+        client_request_id="seed-conv-question", tenant_id="smoke")
+    conversation_id = conversation["conversation_id"]
+    messages = [
+        HumanMessage(content="帮我把这次的验收口径定下来。"),
+        AIMessage(content=(
+            "动手之前有两件事要你拍板。\n\n"
+            "第一，这次核对覆盖哪个时间范围？\n\n"
+            "第二，验收清单放到哪个目录下？\n\n"
+            "你定完这两条我就开工。【待批】")),
+    ]
+    checkpoint = empty_checkpoint()
+    checkpoint["channel_values"] = {"messages": messages}
+    checkpoint["channel_versions"] = {"messages": "1"}
+    checkpoint["versions_seen"] = {}
+    checkpoint["id"] = str(uuid.uuid4())
+    config = {"configurable": {"thread_id": conversation_id, "checkpoint_ns": ""}}
+    store = get_store()
+    store.saver.put(config, checkpoint, {}, {"messages": "1"})
+    return conversation_id
+
+
 def seed_running_conversation(identity, project) -> str:
     """备好一条**正在做**的会话：这一轮只有动作，正文还没出来。
 
@@ -339,6 +374,8 @@ def seed(home: Path, scopes: tuple[str, ...]) -> None:
             name="待批验收项目", root="", tenant_id="smoke", owner=approver.principal,
             allow_unbound=True, client_request_id="seed-project-approval")
         seed_pending_approval_conversation(approver, approval_project)
+        # 提问卡片的证据：一条一次问好几件事的会话。
+        seed_question_conversation(approver, approval_project)
         # 右侧预览面板的证据：一条正文里放着落盘路径与公开网址的会话。
         seed_preview_conversation(approver, approval_project, folder)
         # 「正在做什么」实时块的证据：一条正在做、正文还没出来的会话。

@@ -10,6 +10,7 @@ compress 在每次进模型前跑一次预算检查，这是"不撞窗口"的闸
 """
 from __future__ import annotations
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Any, Literal, Sequence, TypedDict
 
@@ -113,6 +114,13 @@ class AgentState(TypedDict, total=False):
     run_credentials: dict[str, Any]
     # 约束台账的扫描进度：已经扫到第几条消息（下一轮从这儿往后扫）
     promoted_upto: int
+    # 本轮（主人这一条指令）是从什么时候开始的（秒级时间戳）。
+    # 用来给每条 Agent 回复标"用了几秒"——主人想知道的正是"等这么久，值不值"。
+    turn_started_at: float
+    # 上一条消息是什么时候落下的（秒级时间戳）。
+    # 每条 Agent 回复的"用时"＝从上一条消息到现在——这一段里模型想了多久、
+    # 工具跑了多久，一并算进去（主人等的就是这一段）。
+    last_message_at: float
     # 熔断计数：工具连续失败、模型连续报错、压缩连续没收益
     tool_failures: dict[str, int]
     model_errors: int
@@ -136,6 +144,40 @@ def _ai_text(message: Any) -> str:
     if isinstance(content, str):
         return content
     return str(content)
+
+
+def _model_display_name(model_key: str) -> str:
+    """模型键（`m27`）换成人看得懂的名字（`MiniMax-M2.7`）。"""
+    if not model_key:
+        return ""
+    try:
+        from .models import get_spec
+
+        spec = get_spec(model_key)
+    except Exception:  # noqa: BLE001  取不到配置就退回键本身，不影响回复
+        return model_key
+    return getattr(spec, "display_name", "") or model_key
+
+
+def _stamp_reply(message: Any, *, elapsed_seconds: float, model_key: str) -> Any:
+    """给一条 Agent 回复盖上"用时"与"用的哪个模型"。
+
+    **为什么记在这条消息上**：主人问的是"这条回复等了多久、是谁写的"。
+    这两个数只有产生这条回复的那一刻才知道——
+    事后从别处推是推不准的（推出来的数就是假数，不该给主人看）。
+
+    记在 `response_metadata` 里：它随 checkpoint 落盘，重启后还在。
+    """
+    if message is None:
+        return message
+    meta = dict(getattr(message, "response_metadata", None) or {})
+    meta["apcore_elapsed_seconds"] = round(max(0.0, float(elapsed_seconds or 0.0)), 3)
+    meta["apcore_model"] = str(meta.get("model_name") or "") or _model_display_name(model_key)
+    try:
+        message.response_metadata = meta
+    except Exception:  # noqa: BLE001  盖不上也不影响回复本身
+        pass
+    return message
 
 
 def _budget_note(turn_rounds: int, turn_total: int, total_cap: int | None = None) -> str:
@@ -680,6 +722,8 @@ def make_nodes(
             auto_continues = 0
             segments = 0
             continuation = ""
+            # 主人刚开口：这一轮从现在起算（契约 v30 第 30.6 节）。
+            turn_started_at = time.time()
         else:
             turn_rounds = int(state.get("turn_rounds", 0) or 0)
             turn_total = int(state.get("turn_total_rounds", 0) or 0)
@@ -688,12 +732,14 @@ def make_nodes(
             continuation = str(state.get("continuation", "") or "")
             if "turn_rounds" not in state:
                 turn_rounds = int(state.get("tool_rounds", 0) or 0)
+            turn_started_at = float(state.get("turn_started_at", 0.0) or 0.0)
         turn_patch = {
             "turn_rounds": turn_rounds,
             "turn_total_rounds": turn_total,
             "auto_continues": auto_continues,
             "segments": segments,
             "continuation": continuation,
+            "turn_started_at": turn_started_at,
         }
         payload, report = build_payload(
             messages,
@@ -766,6 +812,13 @@ def make_nodes(
         # 模型说「要人来拍板」（【待批】）：这一轮就在这儿等主人。
         # 记进状态，服务层据此报「等待你处理」，页面据此提示主人回话。
         waiting = _needs_human(_ai_text(ai))
+        # 这条回复"等了很久"是真的吗：这一轮从主人开口到现在过了多久
+        # （模型想了多久、工具跑了多久，都算在里面——主人等的就是这一段）。
+        _stamp_reply(
+            ai,
+            elapsed_seconds=(time.time() - turn_started_at) if turn_started_at else 0.0,
+            model_key=key,
+        )
         return {
             "messages": [ai],
             "step": int(state.get("step", 0)) + 1,
@@ -1327,6 +1380,13 @@ def make_nodes(
         # 记账：收尾这一轮同样算钱
         patch = modelcall.record_node_usage(
             key, obs.NODE_FINALIZE, outcome.usage, int(report.total_tokens)
+        )
+        # 收尾这段也是主人等的一部分：用时照样标上（契约 v30 第 30.6 节）。
+        turn_started_at = float(state.get("turn_started_at", 0.0) or 0.0)
+        _stamp_reply(
+            ai,
+            elapsed_seconds=(time.time() - turn_started_at) if turn_started_at else 0.0,
+            model_key=key,
         )
         return {
             "messages": [ai],

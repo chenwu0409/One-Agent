@@ -351,6 +351,12 @@ class MessageView(BaseModel):
     truncated: bool = False
     tool_calls: list[dict[str, Any]] = Field(default_factory=list)
     name: str | None = None
+    #: 这一条是哪个模型写的（契约 v30 第 30.6 节）。
+    #: 界面上跟在回复下面显示，让主人知道这句话是谁说的。
+    model: str = ""
+    #: 这一条用了几秒（从模型开始答到答完）。
+    #: 没有这个数就不显示——**不猜**。
+    elapsed_seconds: float = 0.0
 
 
 class ThreadState(BaseModel):

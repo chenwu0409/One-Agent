@@ -37,6 +37,10 @@ tools:
     reason: "会改动项目文件，需要人工确认"
     grant: write          # 已获"可改项目"授权时放行（由上级委派带来）
 
+  stage_file:
+    action: allow
+    reason: "只把项目里的文件复制成纯英文名的副本放在 .scratch 临时区，不改原文件，也不是交付物"
+
   run_shell:
     action: dynamic        # 按命令是否只读分流
     reason: "命令按是否只读分流"

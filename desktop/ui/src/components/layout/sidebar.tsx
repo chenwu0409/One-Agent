@@ -8,6 +8,7 @@ import {
   ListChecks,
   MessagesSquare,
   MoreHorizontal,
+  PanelLeft,
   Paperclip,
   Scale,
   Settings,
@@ -58,6 +59,68 @@ function NavButton({
 }
 
 /**
+ * 侧栏顶上的那一小块（契约 v30 第 30.4 节）。
+ *
+ * **收起菜单的按钮就放在这里**（原来在窗口顶上占一整行）。
+ * 顶栏那一行去掉以后，会话窗口直接多出 52px 的高度——
+ * 所有者要的就是"省地方，把地方留给会话"。
+ *
+ * 项目名与身份也跟着搬到这里：顶栏没了，这两样不能跟着没。
+ */
+function SidebarHead({ collapsed }: { collapsed: boolean }) {
+  const toggleSide = useWorkbench((s) => s.toggleSide)
+  const sideCollapsed = useWorkbench((s) => s.sideCollapsed)
+  const project = useWorkbench((s) => s.project)
+  const identity = useWorkbench((s) => s.identity)
+
+  const label = sideCollapsed ? '展开菜单' : '收起菜单'
+
+  if (collapsed) {
+    return (
+      <button
+        type="button"
+        title={label}
+        aria-label={label}
+        data-testid="sidebar-toggle"
+        onClick={toggleSide}
+        className="mb-1 flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      >
+        <PanelLeft className="size-4" />
+      </button>
+    )
+  }
+
+  return (
+    <div className="mb-2 flex flex-col gap-1.5 border-b border-border pb-2">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          title={label}
+          aria-label={label}
+          data-testid="sidebar-toggle"
+          onClick={toggleSide}
+          className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          <PanelLeft className="size-4" />
+        </button>
+        <span
+          data-testid="sidebar-project"
+          className="truncate text-[13px] font-bold text-foreground"
+        >
+          {project?.name || '未选择项目'}
+        </span>
+      </div>
+      <span
+        data-testid="sidebar-identity"
+        className="truncate pl-10 text-[12px] text-muted-foreground"
+      >
+        {identity ? `${identity.principal} · ${identity.tenant}` : '未连接'}
+      </span>
+    </div>
+  )
+}
+
+/**
  * 侧栏。
  *
  * **收起时留一条图标栏**（契约 v27 第 27.1 节）：收起只是为了给右边让地方，
@@ -87,6 +150,7 @@ export function Sidebar() {
         data-testid="sidebar-rail"
         className="flex min-h-0 w-full flex-col items-center gap-1 overflow-auto border-r border-border bg-muted px-1.5 py-4"
       >
+        <SidebarHead collapsed />
         {MAIN_MENU.map(([target, label, Icon]) => (
           <button
             key={target}
@@ -156,6 +220,7 @@ export function Sidebar() {
 
   return (
     <nav className="flex min-h-0 flex-col gap-1 overflow-auto border-r border-border bg-muted px-2.5 py-4">
+      <SidebarHead collapsed={false} />
       {MAIN_MENU.map(([target, label, Icon]) => (
         <NavButton key={target} active={page === target} onClick={() => go(target)}>
           <Icon className="size-4 shrink-0" />

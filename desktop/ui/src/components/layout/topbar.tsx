@@ -1,33 +1,11 @@
-import { PanelLeft } from 'lucide-react'
-
-import { useWorkbench } from '@/store/workbench'
-import { Button } from '@/components/ui/button'
-
-export function Topbar() {
-  const sideCollapsed = useWorkbench((s) => s.sideCollapsed)
-  const toggleSide = useWorkbench((s) => s.toggleSide)
-  const project = useWorkbench((s) => s.project)
-  const identity = useWorkbench((s) => s.identity)
-
-  return (
-    // 顶部**不摆产品名**（契约 v27 第 27.2 节）：窗口标题已经写着产品名，
-    // 顶上再摆一遍只是占地方——这里只留收起按钮、当前项目与当前身份。
-    <header className="flex h-[52px] shrink-0 items-center gap-4 border-b border-border px-4">
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={toggleSide}
-        title={sideCollapsed ? '展开菜单' : '收起菜单'}
-        aria-label={sideCollapsed ? '展开菜单' : '收起菜单'}
-      >
-        <PanelLeft className="size-4" />
-        {sideCollapsed ? '展开菜单' : '收起菜单'}
-      </Button>
-      <div className="flex-1" />
-      <span className="text-sm text-muted-foreground">{project?.name || '未选择项目'}</span>
-      <span className="rounded-md border border-border bg-card px-3 py-1.5 text-sm text-foreground">
-        {identity ? `${identity.principal} · ${identity.tenant}` : '未连接'}
-      </span>
-    </header>
-  )
-}
+// 窗口顶部那一行已经撤掉（契约 v30 第 30.4 节）。
+//
+// 原来这里摆着「收起菜单」按钮、项目名与身份。这一行占着 52px 高度，
+// 会话窗口就少一截——所有者要的是"省地方，把地方留给会话"。
+//
+// 现在：收起菜单的按钮在**左侧菜单栏的顶上**（`sidebar.tsx` 的 `SidebarHead`），
+// 项目名与身份也跟着搬到了那里。
+//
+// 保留这个文件是为了让"顶栏"这件事在代码里留个记录：
+// 谁再想在顶上加一行东西，得先想清楚它值不值 52px。
+export {}

@@ -20,8 +20,19 @@ REHEARSAL_PREFIX = "one-agent-dry-plan-"
 
 
 def _within_scope(item, tool: str, path: str) -> bool:
-    """这次文件操作在不在推进配置允许的范围内。"""
-    allowed = item.policy.write_paths if tool == "write_file" else item.policy.read_paths
+    """这次文件操作在不在推进配置允许的范围内。
+
+    **读回自己写出的产物算在范围内**（契约 v30 第 30.1 节）：
+    计划里很常见的一步是"写完再读回来核对"。如果产物本身不在可读范围里，
+    整件事就会停在"等你处理"——而这一类卡住**本来不需要人做任何决定**，
+    人点一下"恢复"也只会再撞同一堵墙。
+    读的范围因此包含"这次被允许写的那些文件"：不扩大任何文件的可写面。
+
+    """
+    if tool == "write_file":
+        allowed = item.policy.write_paths
+    else:
+        allowed = tuple(item.policy.read_paths) + tuple(item.policy.write_paths)
     if path in allowed:
         return True
     return bool(item.policy.dry and path.startswith(REHEARSAL_PREFIX))

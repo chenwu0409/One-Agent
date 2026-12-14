@@ -2,7 +2,6 @@ import * as React from 'react'
 
 import { cn } from '@/lib/utils'
 import { useWorkbench } from '@/store/workbench'
-import { Topbar } from '@/components/layout/topbar'
 import { Sidebar } from '@/components/layout/sidebar'
 import { PreviewPane } from '@/components/layout/preview-pane'
 import { Notice } from '@/components/common/blocks'
@@ -104,7 +103,8 @@ export default function App() {
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-background">
-      <Topbar />
+      {/* 窗口顶上那一行撤掉了（契约 v30 第 30.4 节）：
+          收起菜单的按钮在左侧菜单栏顶上，会话窗口因此多出 52px 高度。 */}
       <div
         data-testid="shell"
         data-collapsed={sideCollapsed ? 'true' : 'false'}

@@ -1,6 +1,49 @@
 # 工作台与多身份包：交接记录
+## 2026-12-14 第十七轮：所有者第四轮实测反馈两条（当前；先于下方各段）
+**做了什么**：所有者 2026-12-14 在界面上提了两条：①「输入框做成大框」——`+`、模式牌、模型选择**都摆在框内**，发送改成**图标按钮**（没内容时淡着点不动，有内容时变成可点的发送箭头）；②「提问窗口按参考图改卡片式」——顶部**「N / M 个问题」计数**、问题正文、**「Select one answer」单选列表**、**「Type your own answer..」自填输入**、**「忽略」**。
+**契约**：`docs/contracts/workbench-multi-identity.md` 升 **v31**，新增第三十一节 31.1–31.4；`docs/contracts/README.md` 索引同步（v30→v31）。
+**两条的落点（接手的人按这个找代码）**：
+1. **输入区大框**——`desktop/ui/src/components/chat/chat-panel.tsx`：输入区是一块 `data-testid="composer-frame"` 的**大框**（上半是能写多行的输入区，下半是**框内的操作行**：「＋」`composer-plus`、模式牌 `mode-indicator`、模型选择 `composer-model`、「核对任务草案」`chat-task-draft`、发送 `composer-send` **全在框里**）；发送是**一枚图标按钮且有两态**：**空态 `data-state="idle"`（淡色、点不动）**、**有内容 `data-state="ready"`（实心、可点）**，运行中换成**停止方块** `composer-stop`。
+2. **提问卡片**——同上文件（`QuestionCard`：`question-counter`／`question-text`／`question-options`／`question-own-answer`／`question-send`／`question-ignore`）＋`desktop/ui/src/store/workbench.ts`（`questionsOf()`、`PendingQuestion`）。**多题口径**：正文**按空行分块**，**带问号的块 ≥2** 时拆成好几个问题，否则整条正文算一个问题；**一题一题答**，**最后一题答完才把这一轮全部答案一次性发给后台**。
+3. **审批卡片同步卡片化**——同上文件（`ApprovalCard`）：编号＋说明，**「批准／拒绝」的语义不变**，**没有「忽略」**。
+4. **验收材料**——`desktop/smoke_backend.py::seed_question_conversation`（造一条一次问两件事的会话）、`desktop/smoke_ui.cjs`（大框与发送两态、消息样子、提问卡片计数与「答完一题进下一题」的断言）。
+**接手的人要知道的三件**：
+- **「N / M 个问题」不是装饰**：M 是真的问题个数（按空行分块数带问号的块）；选项**由后台给**，界面不臆造；**记住过的习惯排最前**（只影响排序，不跳过审批）。
+- **多题不是一题一次请求**：答到最后一题才**一次性**发给后台——中途不发，免得 Agent 拿到半截答案。
+- **发送按钮两态**：空的时候那枚箭头是**淡的、点不动**（别拿它当"发送失败"）；写了字才变成实心可点。运行中那枚换成**停止方块**。
+**本轮验收脚本新增的两个门禁（接手的人要知道）**：
+- **窗口被别的窗口盖住时，Chromium 会跳过重画**：DOM 已经变了，抓出来的证据图却还是旧的那一帧（曾出现「提问卡片在 DOM 里、证据图上却没有」）。现在抓图前把窗口**置顶并叫醒**，抓完再数一数**那一块里有多少深色像素**——少了就是没画出来，验收当场失败。
+- **「DOM 里有」不等于「屏幕上有」**：提问卡片与大框都加了两条断言——一是**位置**（在窗口可视区内、发送按钮在框内），二是**像素**（证据图那一块真的有内容）。
+**读数**：`npm --prefix desktop/ui run typecheck` 与 `run build` 通过；**窗口级验收 65 屏／65 张不同，全过**；第三轮那批后端回归 `tests/test_workbench_round3_visibility.py` **8 项全过**；**全仓回归 `pytest tests -q` 2231 项全过、0 失败**（按 `PYTHONPATH=F:\projects\oneagent-ui\src` 跑；不设这个变量时，子进程会用到 `.venv` 的 `.pth` 指向的**主工作区旧代码**，于是会冒出一批「子进程类」失败——那是环境问题，不是本轮改动）。
+- **仍未验收**：**所有者尚未亲自在界面上复测本轮两条**；第三轮那条「命令白名单常驻授权」仍属**建议／待拍板**，没有落地。
 
-## 2026-12-14 第十五轮：所有者第二轮实测反馈五条（当前；先于下方各段）
+## 2026-12-14 第十六轮：所有者第三轮实测反馈六条（当前；先于下方各段）
+
+**做了什么**：所有者 2026-12-14 第三轮在界面上提了六条：任务启动、进度、介入都要看得见；「Shell 每次都弹窗」，要「允许并记住这个习惯」；中文路径不能用；收起菜单要移到侧栏；右侧要内置浏览器；会话窗口排版照 Codex／OpenCode（用户的话打浅蓝／灰底，Agent 返回是开放式信息流，并显示用时与用的模型）。
+
+**契约**：`docs/contracts/workbench-multi-identity.md` 升 **v30**，新增第三十节 30.1–30.8；`docs/contracts/README.md` 索引同步到 v30。
+
+**六条的落点（接手的人按这个找代码）**：
+1. **任务看得见（这一条查实是真缺口）**——机制本来就有（放行后自动推进），那条任务真的停住是因为**计划校验把"读回自己刚写出的产物"判成越界**，而界面上没有可点的处理办法。三处改动：
+   - `src/apcore/tasks/continuation.py`（`_within_scope`：**读范围并入本次写范围**——写出去的文件紧接着能读回来，仍限这次推进自己写的那些）；
+   - `src/apcore/tasks/continuation_resume.py`（`RESOLVABLE` 加上 `plan_file_scope_changed`，原先点「恢复」会被后台拒掉）；
+   - `desktop/ui/src/pages/tasks.tsx`（`blockerText` 把机器原因码翻成**人话**，并分两类：**不需要人决定的**给一枚可点的 `data-testid="resume-continuation"`「恢复这次推进」，**必须人拍板的**才指向「待我决定」；`TaskDetailPage` 里**每 4 秒自动刷新**一次，页面切走就停）；
+   - `desktop/ui/src/components/chat/chat-panel.tsx`（会话窗口里的任务横幅）。
+2. **审批习惯**——**口径不变**：「记住这个习惯」**只影响排序，不跳过审批**（v25 第 25.1／25.2 条）。**命令类常驻授权是新能力，本轮没落地**，只给了**建议／待拍板**（只读命令前缀白名单；写文件／改配置／装依赖／对外发送仍每次问；记进本机偏好账本、可一键清掉）。
+3. **中文路径**——路径本身**允许中文**；坏的是两处实现：`src/apcore/tools.py`（**子进程输出先按 UTF-8 解、再按本机编码 mbcs／GBK 兜底**，并给子进程显式设 `PYTHONUTF8=1`／`PYTHONIOENCODING=utf-8`）、新增 `stage_file` 工具（**把文件复制成纯英文名副本**到工作区暂存目录，因为图像库在 Windows 上读不了非 ASCII 路径）；`config/sandbox.yaml` 登记 `stage_file: allow`。仍要如实说明：`run_shell` 仍是 Windows 命令解释器语义；直接按文本读二进制仍会乱码。
+4. **收起菜单移到侧栏**——`desktop/ui/src/components/layout/sidebar.tsx`（`SidebarHead`：收起开关、项目名、身份**都在侧栏顶**）、`desktop/ui/src/components/layout/topbar.tsx`（**整行清空**）、`desktop/ui/src/app.tsx`（**不再挂 `<Topbar />`**）。
+5. **右侧内置浏览器**——`desktop/ui/src/components/layout/embedded-browser.tsx`（新件，Electron `<webview>`）、`desktop/ui/src/components/layout/preview-pane.tsx`（网址**默认走内置浏览器**，另留「只看文字」页签与「用浏览器打开」）、`desktop/main.cjs`（`webviewTag: true`、`workbench:check-external-url`：**只 http/https、拒本机与内网、20 秒超时**，与既有 `preview-url` 同一把尺子）、`desktop/preload.cjs`、`desktop/ui/src/lib/bridge.ts`。
+6. **会话排版与用时、模型**——`desktop/ui/src/components/chat/chat-panel.tsx`（**用户的消息＝右对齐的浅蓝／浅灰底块、不带标签**；**Agent 的消息＝不装框不加底色、开放式信息流**；**用时与模型名贴在回复最下面**，平时淡淡、悬停加深）；数据来自 `src/apcore/graph.py`（`_stamp_reply`：在**产生那条回复的那一刻**把用时与模型名盖在消息的 `response_metadata` 上）、`src/apcore/webui.py`（`_message_view` 读出）、`src/apcore/contract.py`（`MessageView` 加 `model`／`elapsed_seconds`）、`src/apcore/workbench/project_api.py`（`ConversationMessage` 透传）。
+
+**接手的人要知道的三件事**：
+- **用时与模型不是事后推的**：这两个数只有产生那条回复的那一刻才知道，**推出来的数就是假数**——所以**量不到就不显示，也不拿别的数凑**。用时＝这一轮从主人开口到这条回复出来的整段时间（模型想了多久、工具跑了多久都算在里面）。
+- **「恢复这次推进」不是万能钥匙**：只有**不需要人做决定**的那类卡点才给这枚按钮；**必须人拍板的**（授权不够、结论没给）仍然指向「待我决定」——恢复要绑一次人的结论，所以也要有「人批准」权限才点得了。
+- **命令白名单还没做**：「Shell 每次都弹窗」这条**没有落地**，只给了建议。**等所有者拍板**再动。
+
+**读数**：`npm --prefix desktop/ui run typecheck` 与 `run build` 通过；窗口级验收与后端回归的读数见 [STATUS.md](../STATUS.md) 本轮条目。
+- **仍未验收**：所有者尚未亲自在界面上复测本轮六条；真实客户数据联调与人类第三方独立审核至今未发生。
+
+## 2026-12-14 第十五轮：所有者第二轮实测反馈五条（先于下方各段）
 
 **做了什么**：所有者 2026-12-14 第二轮在界面上提了五条：思考与工具调用要排在最终结果之前；往上翻时贴着输入框上方浮出一枚往下的箭头；每条会话自带 Plan／Build 模式、随时能切；Agent 在 Plan 模式下要写文件时的权限申请通道与「提示切到 Build」；已落盘文档与公开网址可点击、在右侧面板预览。
 

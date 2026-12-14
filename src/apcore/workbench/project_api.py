@@ -106,6 +106,10 @@ class ConversationMessage(Record):
     #: 这一段里 Agent 做过什么（默认收起，展开才看）。
     #: **只给带"人批准"权限的内部主体**；客户身份拿不到这一栏。
     actions: list[ActionView] = Field(default_factory=list)
+    #: 这条回复是哪个模型写的（空 = 不知道，就不显示）。
+    model: str = ""
+    #: 这条回复等了多久（秒）。0 = 没量到，不显示。
+    elapsed_seconds: float = 0.0
 
 
 class ConversationMessages(Record):
@@ -461,6 +465,10 @@ def _conversation_items(
             role="user" if message["type"] == "human" else "assistant",
             content=content,
             truncated=bool(message.get("truncated")),
+            # 这条回复是哪个模型写的、等了多久（契约 v30 第 30.6 节）。
+            # 量不到就留空——界面不显示，也不拿别的数凑。
+            model=str(message.get("model") or ""),
+            elapsed_seconds=float(message.get("elapsed_seconds") or 0.0),
             actions=(
                 [ActionView(
                     kind=str(a.get("kind", "")),

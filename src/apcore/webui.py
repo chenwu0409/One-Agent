@@ -95,12 +95,20 @@ def _message_view(message: Any) -> dict[str, Any]:
         {"name": tc.get("name"), "args": tc.get("args")}
         for tc in (getattr(message, "tool_calls", None) or [])
     ]
+    # 这条回复是哪个模型写的、等了多久（契约 v30 第 30.6 节）。
+    # 记在消息自己的 response_metadata 里——产生这条回复的那一刻才知道，
+    # 事后推是推不准的。读不到就留空：界面不显示，也不猜。
+    meta = getattr(message, "response_metadata", None)
+    meta = meta if isinstance(meta, dict) else {}
+    elapsed = meta.get("apcore_elapsed_seconds")
     return {
         "type": getattr(message, "type", "unknown"),
         "content": content[:MAX_CONTENT_CHARS],
         "truncated": truncated,
         "tool_calls": tool_calls,
         "name": getattr(message, "name", None),
+        "model": str(meta.get("apcore_model") or meta.get("model_name") or ""),
+        "elapsed_seconds": float(elapsed) if isinstance(elapsed, (int, float)) else 0.0,
     }
 
 

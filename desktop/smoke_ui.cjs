@@ -84,7 +84,10 @@ async function reveal(win, anchor) {
     ? `(() => {
         const box = document.querySelector('[data-testid="content"]');
         const nodes = [...document.querySelectorAll('[data-testid="content"] *')]
-          .filter(el => el.children.length === 0 && el.textContent.includes(${JSON.stringify(anchor)}));
+          // 只含文字的节点；也接受"文字 + 几个图标"的那种（图标不算文字层）。
+          .filter(el => el.textContent.includes(${JSON.stringify(anchor)})
+            && (el.children.length === 0
+              || [...el.children].every(c => c.tagName.toLowerCase() === 'svg')));
         if (!nodes.length) return 'no-match';
         const target = nodes[nodes.length - 1];
         target.scrollIntoView({block: 'center'});
@@ -114,6 +117,13 @@ async function reveal(win, anchor) {
 // 一直做不到就失败（宁可报错，也不留一张拍错的图）。
 async function capture(win, name, shots, anchor = '') {
   await reveal(win, anchor);
+  // 把窗口拉到前台再抓：窗口被别的窗口盖住时，Chromium 会**不再为新出现的内容重新画**，
+  // 于是 DOM 已经变了、屏幕上的那一帧却还是旧的——抓出来的证据图会"少一块"。
+  try {
+    win.setAlwaysOnTop(true);
+    win.show();
+    win.focus();
+  } catch { /* 拿不到焦点就照旧抓 */ }
   const previous = shots.length ? shots[shots.length - 1].digest : null;
   const digestOf = bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex');
   let png = null;
@@ -134,7 +144,29 @@ async function capture(win, name, shots, anchor = '') {
   if (!settled) throw new Error(`screen never settled into a fresh frame: ${name}`);
   shots.push({name, digest});
   await fs.writeFile(path.join(output, `${name}.png`), png);
-  return digest;
+  return png;
+}
+
+// 证据图里**那一块真的有东西**：DOM 断言过了不等于屏幕上画出来了
+// （窗口被别的窗口盖住时，Chromium 会跳过重画，抓出来的图会少一块）。
+// 这里数一数那一块里有多少"深色像素"（文字与边框），少就是没画出来。
+function inkIn(png, region, scale) {
+  const {nativeImage} = require('electron');
+  const image = nativeImage.createFromBuffer(png);
+  const size = image.getSize();
+  const bitmap = image.toBitmap();
+  const x0 = Math.max(0, Math.round(region.left * scale));
+  const y0 = Math.max(0, Math.round(region.top * scale));
+  const x1 = Math.min(size.width, Math.round((region.left + region.width) * scale));
+  const y1 = Math.min(size.height, Math.round((region.top + region.height) * scale));
+  let ink = 0;
+  for (let y = y0; y < y1; y += 1) {
+    for (let x = x0; x < x1; x += 1) {
+      const i = (y * size.width + x) * 4;
+      if (bitmap[i + 2] < 190 || bitmap[i + 1] < 190 || bitmap[i] < 190) ink += 1;
+    }
+  }
+  return {ink, area: Math.max(1, (x1 - x0) * (y1 - y0)), size};
 }
 
 // 点侧栏：按可见文字找导航按钮。
@@ -334,7 +366,13 @@ async function run(win) {
   await assertNoError(win, 'chat');
   // 左侧菜单可收起：**只收左栏**，会话窗口必须还在（契约 v14 第 14.1 节）。
   // 这条断言守的就是"收起菜单把会话窗口一起收走"那个缺陷。
-  await click(win, '收起菜单');
+  // 收起菜单的按钮在**左侧菜单栏顶上**（图标按钮，契约 v30 第 30.4 节）：
+  // 按标记点，别按文字点（它没有文字，只有一个图标）。
+  // 侧栏顶上这一块同时摆着收起开关、项目名与当前身份。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"sidebar-toggle\"]')"
+    + " && !!document.querySelector('[data-testid=\"sidebar-project\"]')"
+    + " && !!document.querySelector('[data-testid=\"sidebar-identity\"]')", 'sidebar head');
+  await pointerClick(win, '[data-testid="sidebar-toggle"]');
   await waitFor(win, "document.querySelector('[data-testid=\"shell\"]')?.dataset.collapsed === 'true'"
     + " && document.querySelector('[data-testid=\"chat-main\"]').getBoundingClientRect().width > 0"
     + " && document.querySelector('[data-testid=\"messages\"]').getBoundingClientRect().width > 0",
@@ -343,7 +381,13 @@ async function run(win) {
   await waitFor(win, "!!document.querySelector('[data-testid=\"sidebar-rail\"]')"
     + " && document.querySelectorAll('[data-testid=\"rail-nav\"]').length >= 6", 'sidebar rail');
   await capture(win, '47-sidebar-collapsed', shots);
-  await click(win, '展开菜单');
+  // 窗口顶部那一行已经撤掉（契约 v30 第 30.4 节）：收起开关与项目名在侧栏顶上。
+  assert.equal(await win.webContents.executeJavaScript(
+    "!!document.querySelector('header')"), false,
+    'the window top row is gone');
+  // 收起后图标栏顶上仍然摆着那枚开关（点它能展开）。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"sidebar-toggle\"]')", 'sidebar toggle in rail');
+  await pointerClick(win, '[data-testid="sidebar-toggle"]');
   await waitFor(win, "document.querySelector('[data-testid=\"shell\"]')?.dataset.collapsed === 'false'", 'sidebar restored');
   console.log('STEP sidebar collapsed');
   await assertNoError(win, 'sidebar collapsed');
@@ -387,6 +431,72 @@ async function run(win) {
     + ".some(o => o.textContent === '新会话')", 'conversation switcher');
   console.log('STEP conversation created');
   await assertNoError(win, 'conversation created');
+  // -- 输入区是**一个大框**（契约 v31 第 31.1 条）：＋、模式牌、模型、发送图标都在框内 ----
+  await waitFor(win, "!!document.querySelector('[data-testid=\"composer-frame\"]')", 'composer frame');
+  const composerParts = await win.webContents.executeJavaScript(`(() => {
+    const frame = document.querySelector('[data-testid="composer-frame"]');
+    if (!frame) return 'no-frame';
+    const inside = id => !!frame.querySelector('[data-testid="' + id + '"]');
+    const missing = ['composer-plus', 'mode-indicator', 'composer-send', 'chat-task-draft']
+      .filter(id => !inside(id));
+    return missing.length ? 'missing:' + missing.join(',') : 'ok';
+  })()`);
+  assert.equal(composerParts, 'ok', 'composer frame holds the add button, mode badge, send button and task draft');
+  // 模型选择也在框内（有模型目录时才有这一枚；没有就只说框内其余几样，别硬凑）。
+  const modelInside = await win.webContents.executeJavaScript(`(() => {
+    const frame = document.querySelector('[data-testid="composer-frame"]');
+    const select = document.querySelector('[data-testid="composer-model"]');
+    if (!select) return 'no-model-select';
+    return frame.contains(select) ? 'ok' : 'outside';
+  })()`);
+  assert.notEqual(modelInside, 'outside', 'model picker sits inside the composer frame');
+  // 发送是**一枚图标按钮**：空的时候淡着不点，写了字才变成可点的发送箭头。
+  assert.equal(await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"composer-send\"]')?.dataset.state"), 'idle',
+    'send button starts idle and unclickable');
+  await win.webContents.executeJavaScript(`(() => {
+    const box = document.querySelector('[data-testid="composer-frame"] textarea');
+    if (!box) throw new Error('composer textarea not found');
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(box, '写点内容看看发送按钮');
+    box.dispatchEvent(new Event('input', {bubbles: true}));
+  })()`);
+  await waitFor(win, "document.querySelector('[data-testid=\"composer-send\"]')?.dataset.state === 'ready'"
+    + " && !document.querySelector('[data-testid=\"composer-send\"]').disabled", 'send button ready');
+  // 发送按钮**在框里、也在窗口里**（不许被挤出可视区）。
+  const sendBox = await win.webContents.executeJavaScript(`(() => {
+    const frame = document.querySelector('[data-testid="composer-frame"]');
+    const send = document.querySelector('[data-testid="composer-send"]');
+    if (!frame || !send) return null;
+    const f = frame.getBoundingClientRect();
+    const s = send.getBoundingClientRect();
+    return {insideFrame: s.left >= f.left - 1 && s.right <= f.right + 1,
+            onScreen: s.left >= 0 && s.right <= window.innerWidth + 1
+              && s.top >= 0 && s.bottom <= window.innerHeight + 1,
+            rect: {left: Math.round(f.left), top: Math.round(f.top),
+                   w: Math.round(f.width), h: Math.round(f.height)}};
+  })()`);
+  assert.ok(sendBox && sendBox.insideFrame, 'the send button sits inside the composer frame');
+  assert.ok(sendBox && sendBox.onScreen, 'the send button is on screen');
+  const composerShot = await capture(win, '52-composer-frame', shots);
+  // 证据图里那个大框**真的有内容**（不只是 DOM 里有）。
+  const composerInk = inkIn(composerShot, {left: sendBox.rect.left, top: sendBox.rect.top,
+    width: sendBox.rect.w, height: sendBox.rect.h},
+    require('electron').nativeImage.createFromBuffer(composerShot).getSize().width
+      / await win.webContents.executeJavaScript('window.innerWidth'));
+  assert.ok(composerInk.ink > composerInk.area * 0.005,
+    'the composer frame is really painted on the screen: ' + JSON.stringify(composerInk));
+  // 把字擦掉：这一轮不真的发消息（不发模型请求）。
+  await win.webContents.executeJavaScript(`(() => {
+    const box = document.querySelector('[data-testid="composer-frame"] textarea');
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(box, '');
+    box.dispatchEvent(new Event('input', {bubbles: true}));
+  })()`);
+  await waitFor(win, "document.querySelector('[data-testid=\"composer-send\"]')?.dataset.state === 'idle'",
+    'send button back to idle');
+  console.log('STEP composer frame');
+  await assertNoError(win, 'composer frame');
   // 输入框旁的「+」：加图片、加文件、从电脑任意路径选文件、粘贴剪贴板、
   // Build／Plan 模式（契约 v25 第 25.4 节、v26 第 26.3 节）。
   await waitFor(win, "!!document.querySelector('[data-testid=\"composer-plus\"]')", 'composer plus');
@@ -1012,6 +1122,77 @@ async function run(win) {
   assert.match(await win.webContents.executeJavaScript("document.body.textContent"), /不能再发布或撤回/);
   await capture(win, '44-knowledge-revoked', shots, '人批准留档');
 
+  // -- 提问窗口是**卡片式**的（契约 v31 第 31.2 条）：计数、正文、单选列表、
+  //    自己写答案的输入框、「忽略」 ------------------------------------------------
+  await nav(win, '项目');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'approver project list for questions');
+  await rowAction(win, '待批验收项目', '进入项目');
+  await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-item\"]')].some(b => b.textContent === '提问会话')",
+    'question conversation listed');
+  await win.webContents.executeJavaScript(`(() => {
+    [...document.querySelectorAll('[data-testid="conversation-item"]')].find(b => b.textContent === '提问会话').click();
+  })()`);
+  await waitFor(win, "!!document.querySelector('[data-testid=\"question-card\"]')", 'question card');
+  // 计数口径：「N / M 个问题」——两个问句就是两个问题。
+  assert.match(await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"question-counter\"]')?.textContent || ''"),
+    /^1 \/ 2 个问题$/, 'question card shows N / M 个问题');
+  // 正文摆出来了，「Select one answer」摆在正文下面。
+  const questionShape = await win.webContents.executeJavaScript(`(() => {
+    const card = document.querySelector('[data-testid="question-card"]');
+    if (!card) return 'no-card';
+    const text = card.querySelector('[data-testid="question-text"]')?.textContent || '';
+    const options = card.querySelectorAll('[data-testid="question-options"] button').length;
+    const own = !!card.querySelector('[data-testid="question-own-answer"]');
+    const ignore = !!card.querySelector('[data-testid="question-ignore"]');
+    const select = card.textContent.includes('Select one answer');
+    return {text, options, own, ignore, select};
+  })()`);
+  assert.match(questionShape.text, /时间范围/, 'question text is shown');
+  assert.ok(questionShape.options >= 2, 'question card offers a single-choice list');
+  assert.equal(questionShape.own, true, 'question card has a type-your-own field');
+  assert.equal(questionShape.ignore, true, 'question card has an ignore entry');
+  assert.equal(questionShape.select, true, 'question card labels the choice list');
+  // 卡片要**真的在窗口里看得见**：DOM 里有还不够——
+  // 界面摆在框里、却被挤出可视区的那种，DOM 断言一样会通过。
+  const cardVisible = await win.webContents.executeJavaScript(`(() => {
+    const card = document.querySelector('[data-testid="question-card"]');
+    if (!card) return {ok: false, why: 'no-card'};
+    const r = card.getBoundingClientRect();
+    return {
+      ok: r.width > 100 && r.height > 40 && r.top >= 0 && r.left >= 0
+        && r.bottom <= window.innerHeight + 1 && r.right <= window.innerWidth + 1,
+      rect: {top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height)},
+      win: {w: window.innerWidth, h: window.innerHeight},
+    };
+  })()`);
+  assert.equal(cardVisible.ok, true,
+    'the question card is really on screen: ' + JSON.stringify(cardVisible));
+  // 让新画出来的那一块真的落到屏幕上再抓图（后台窗口的渲染会被节流）。
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  const questionShot = await capture(win, '53-question-card', shots, 'Select one answer');
+  // 证据图里那一块**真的有内容**（不只是 DOM 里有）。
+  const cardRect = {left: cardVisible.rect.left, top: cardVisible.rect.top,
+    width: cardVisible.rect.w, height: cardVisible.rect.h};
+  const shotWidth = require('electron').nativeImage.createFromBuffer(questionShot).getSize().width;
+  const cssWidth = await win.webContents.executeJavaScript('window.innerWidth');
+  const shotScale = shotWidth / cssWidth;
+  const cardInk = inkIn(questionShot, cardRect, shotScale);
+  assert.ok(cardInk.ink > cardInk.area * 0.01,
+    'the question card is really painted on the screen: ' + JSON.stringify(cardInk));
+  // 答完第一题接着看下一题（两题都答完才一次性把答案发给后台）。
+  await win.webContents.executeJavaScript(`(() => {
+    const card = document.querySelector('[data-testid="question-card"]');
+    const option = card.querySelector('[data-testid^="question-option-"]');
+    if (!option) throw new Error('question option not found');
+    option.click();
+  })()`);
+  await waitFor(win, "/^2 \\/ 2 个问题$/.test(document.querySelector('[data-testid=\"question-counter\"]')?.textContent || '')",
+    'question card moved to the second question');
+  console.log('STEP question card');
+  await assertNoError(win, 'question card');
+  await capture(win, '54-question-card-second', shots, 'Select one answer');
+
   // -- 可批入口：会话停在待批上时，界面给出可批卡片；批完这条就没了 ---------------
   await nav(win, '项目');
   await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'approver project list');
@@ -1029,6 +1210,22 @@ async function run(win) {
     + " && document.body.textContent.includes('这一步等你批')", 'approval card');
   console.log('STEP approval card');
   await assertNoError(win, 'approval card');
+  // 消息的样子（契约 v30 第 30.3 节）：用户说的话右对齐、浅底；Agent 的话不加底色。
+  const messageLook = await win.webContents.executeJavaScript(`(() => {
+    const user = document.querySelector('[data-testid="message"][data-role="user"]');
+    const agent = document.querySelector('[data-testid="message"][data-role="agent"]');
+    if (!user || !agent) return 'missing';
+    const ub = getComputedStyle(user).backgroundColor;
+    const ab = getComputedStyle(agent).backgroundColor;
+    const transparent = value => value === 'rgba(0, 0, 0, 0)' || value === 'transparent';
+    return {userTinted: !transparent(ub), agentPlain: transparent(ab),
+            userRight: user.getBoundingClientRect().left > agent.getBoundingClientRect().left};
+  })()`);
+  assert.equal(messageLook.userTinted, true, 'the user message has a light background');
+  assert.equal(messageLook.agentPlain, true, 'the agent message has no background');
+  assert.equal(messageLook.userRight, true, 'the user message is right-aligned');
+  console.log('STEP message look');
+  await assertNoError(win, 'message look');
   // 待批要给**可点的选项**（契约 v25 第 25.1 节）：后台派生，界面照着摆。
   await waitFor(win, "document.querySelectorAll('[data-testid=\"approval-options\"] button').length >= 2",
     'approval options');
@@ -1149,12 +1346,21 @@ async function run(win) {
   await capture(win, '49h-preview-file', shots, '验收报告');
   // 公开网址 → 面板里看到网页正文（取不到时也要说清原因，不装没看见）。
   await pointerClick(win, '[data-testid="message-body"] a[data-preview-url]');
+  // 公开网址默认用**内置浏览器**打开（契约 v30 第 30.5 节）：
+  // 面板里要么是真网页（内置浏览器那一格），要么明说为什么开不了。
   await waitFor(win, "!!document.querySelector('[data-testid=\"preview-pane\"]')"
-    + " && ((document.querySelector('[data-testid=\"preview-content\"]')?.textContent || '').length > 0"
+    + " && (!!document.querySelector('[data-testid=\"preview-browser-wrap\"]')"
     + " || !!document.querySelector('[data-testid=\"preview-error\"]'))", 'url preview');
   console.log('STEP url preview');
   await assertNoError(win, 'url preview');
   await capture(win, '49j-preview-url', shots);
+  // 「只看文字」那一页签还在：纯文字那一版没被去掉，只是换了个页签。
+  await pointerClick(win, '[data-testid="preview-mode"]');
+  await waitFor(win, "document.querySelector('[data-testid=\"preview-mode\"]')?.textContent === '用网页打开'",
+    'preview switched to text');
+  await waitFor(win, "((document.querySelector('[data-testid=\"preview-content\"]')?.textContent || '').length > 0"
+    + " || !!document.querySelector('[data-testid=\"preview-error\"]'))", 'preview text mode');
+  await capture(win, '49k-preview-url-text', shots);
   // 面板能收起：不该一直占着地方。
   await pointerClick(win, '[data-testid="preview-close"]');
   await waitFor(win, "!document.querySelector('[data-testid=\"preview-pane\"]')", 'preview closed');
@@ -1212,6 +1418,10 @@ async function run(win) {
 }
 
 app.on('browser-window-created', (_event, win) => {
+  // 窗口在后台跑（这台机器上还有别的窗口在前台）：Chromium 会**节流后台窗口的渲染**，
+  // 于是 DOM 已经变了、屏幕上的那一帧却还是旧的——抓出来的证据图会"少一块"。
+  // 这里把后台节流关掉：验收要的是屏幕上真的有那一块。
+  win.webContents.setBackgroundThrottling(false);
   win.webContents.on('console-message', (_event, _level, message) => {
     console.log(`[renderer] ${message}`);
   });
