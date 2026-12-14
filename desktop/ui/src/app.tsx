@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { ChevronLeft } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useWorkbench } from '@/store/workbench'
@@ -94,7 +95,12 @@ export default function App() {
   const updateHint = useWorkbench((s) => s.updateHint)
   const sideCollapsed = useWorkbench((s) => s.sideCollapsed)
   // 右侧预览面板开着时，第三栏让出来给内容看（契约 v29 第 29.3 节）。
-  const previewOpen = useWorkbench((s) => Boolean(s.previewPane))
+  // 面板里可以同时开多个窗口；收起只是不看内容，窗口都还在
+  // （契约 v33 第 33.4 条）。
+  const previewPanes = useWorkbench((s) => s.previewPanes)
+  const previewCollapsed = useWorkbench((s) => s.previewCollapsed)
+  const togglePreviewCollapsed = useWorkbench((s) => s.togglePreviewCollapsed)
+  const previewOpen = (previewPanes?.length || 0) > 0
   const chatPage = page === 'chat'
 
   React.useEffect(() => {
@@ -112,8 +118,11 @@ export default function App() {
           'grid min-h-0 flex-1',
           // 收起时**留一条图标栏**（不是整条藏掉）：收起只是为了给右边让地方，
           // 入口一个都不能少（契约 v27 第 27.1 节）。
+          // 右侧同理：面板收起后留一条窄边，上面的图标随状态变（v33 第 33.4 条）。
           previewOpen
-            ? (sideCollapsed ? 'grid-cols-[52px_1fr_420px]' : 'grid-cols-[240px_1fr_420px]')
+            ? (sideCollapsed
+              ? (previewCollapsed ? 'grid-cols-[52px_1fr_48px]' : 'grid-cols-[52px_1fr_420px]')
+              : (previewCollapsed ? 'grid-cols-[240px_1fr_48px]' : 'grid-cols-[240px_1fr_420px]'))
             : (sideCollapsed ? 'grid-cols-[52px_1fr]' : 'grid-cols-[240px_1fr]'),
         )}
       >
@@ -132,7 +141,25 @@ export default function App() {
           {updateHint ? <Notice message={updateHint} /> : null}
           <PageBody />
         </main>
-        {previewOpen ? <PreviewPane /> : null}
+        {previewOpen ? (
+          previewCollapsed ? (
+            // 收起：留一条窄边，上面的图标是"展开"（点一下面板就回来）。
+            <div className="flex min-h-0 flex-col items-center border-l border-border bg-background py-2">
+              <button
+                type="button"
+                title="展开右侧面板"
+                aria-label="展开右侧面板"
+                data-testid="preview-expand"
+                onClick={() => togglePreviewCollapsed()}
+                className="rounded border border-border bg-card p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <ChevronLeft className="size-4" />
+              </button>
+            </div>
+          ) : (
+            <PreviewPane />
+          )
+        ) : null}
       </div>
     </div>
   )

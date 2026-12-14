@@ -1361,8 +1361,27 @@ async function run(win) {
   await waitFor(win, "((document.querySelector('[data-testid=\"preview-content\"]')?.textContent || '').length > 0"
     + " || !!document.querySelector('[data-testid=\"preview-error\"]'))", 'preview text mode');
   await capture(win, '49k-preview-url-text', shots);
-  // 面板能收起：不该一直占着地方。
-  await pointerClick(win, '[data-testid="preview-close"]');
+  // 面板能同时开多个窗口（契约 v33 第 33.4 条）：路径一格、网址一格，互不顶掉。
+  await waitFor(win, "document.querySelectorAll('[data-testid=\"preview-window\"]').length === 2",
+    'two preview windows');
+  console.log('STEP preview windows');
+  await assertNoError(win, 'preview windows');
+  await capture(win, '49l-preview-two-windows', shots);
+  // 面板是"收起／展开"，不是"关闭"：收起后留一条窄边，图标变成"展开"，窗口都还在。
+  await pointerClick(win, '[data-testid="preview-collapse"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"preview-expand\"]')"
+    + " && !document.querySelector('[data-testid=\"preview-pane\"]')", 'preview collapsed');
+  await pointerClick(win, '[data-testid="preview-expand"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"preview-pane\"]')"
+    + " && document.querySelectorAll('[data-testid=\"preview-window\"]').length === 2", 'preview expanded');
+  console.log('STEP preview collapse and expand');
+  await assertNoError(win, 'preview collapse and expand');
+  await capture(win, '49m-preview-expanded', shots);
+  // 每一格自己关：关掉一格，另一格照旧开着。
+  await pointerClick(win, '[data-testid="preview-close-window"]');
+  await waitFor(win, "document.querySelectorAll('[data-testid=\"preview-window\"]').length === 1",
+    'one preview window left');
+  await pointerClick(win, '[data-testid="preview-close-window"]');
   await waitFor(win, "!document.querySelector('[data-testid=\"preview-pane\"]')", 'preview closed');
 
   // -- 「正在做什么」实时显示（契约 v26 第 26.1 节）：默认收起，点开才看 ---------

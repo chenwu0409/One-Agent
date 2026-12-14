@@ -38,6 +38,7 @@ PATHS = (
     "/v3/workbench/conversations/{conversation_id}/rename",
     "/v3/workbench/projects/{project_id}/files",
     "/v3/workbench/projects/{project_id}/files/preview",
+    "/v3/workbench/projects/{project_id}/files/image",
     "/v3/workbench/projects/{project_id}/file-proposals",
     "/v3/workbench/file-proposals/{proposal_id}",
     "/v3/workbench/file-proposals/{proposal_id}/apply",

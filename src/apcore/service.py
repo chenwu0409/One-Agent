@@ -708,6 +708,7 @@ def list_approvals(thread_id: str | None, identity: Identity) -> list[ApprovalVi
     from .workbench import approval_habits, approval_options
 
     out: list[ApprovalView] = []
+    standing = approval_habits.standing_categories()
     for r in pending(thread_id):
         tools = [i.tool for i in r.items]
         category = approval_options.category_of_items(tools)
@@ -720,6 +721,7 @@ def list_approvals(thread_id: str | None, identity: Identity) -> list[ApprovalVi
                 decided_at=r.decided_at,
                 consumed=r.consumed,
                 category=category,
+                standing=sorted(standing),
                 options=[
                     contract.ApprovalOptionView(
                         key=str(o.get("key", "")),
@@ -806,6 +808,7 @@ def decide_approval(
         decided_at=updated.decided_at,
         consumed=updated.consumed,
         category=category,
+        standing=sorted(approval_habits.standing_categories()),
         options=[
             contract.ApprovalOptionView(
                 key=str(o.get("key", "")),

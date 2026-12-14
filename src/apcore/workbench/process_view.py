@@ -65,7 +65,10 @@ def _thinking_of(message: dict[str, Any]) -> list[dict[str, Any]]:
         text = block.strip()
         if text:
             out.append({"kind": "thinking", "name": "思考", "detail": _clip(text), "status": ""})
-    tail = _OPEN_THINK.search(content)
+    # 没闭合的思考块：先把**已闭合**的那些整段摘掉，剩下的开头才是"未闭合"的那一段。
+    # （不先摘的话，同一段思考会被数两遍——界面上就是"思考过程打印两遍"，
+    #   那是所有者 2026-12-14 反馈的现象。）
+    tail = _OPEN_THINK.search(_THINK_BLOCK.sub("", content))
     if tail is not None and tail.group(1).strip():
         out.append(
             {"kind": "thinking", "name": "思考", "detail": _clip(tail.group(1)), "status": ""}

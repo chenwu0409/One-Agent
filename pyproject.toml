@@ -21,11 +21,17 @@ dependencies = [
   "PyYAML>=6.0.4,<7",
   # 对外 SDK 的 HTTP 客户端（跨进程调用）
   "httpx>=0.28,<1",
+  # 读文档与读图（契约 v32 第 32.3／32.4 条）：
+  #   pypdf  抽 PDF 正文；Pillow 读图片的宽高与像素。
+  "pypdf>=5,<8",
+  "Pillow>=10",
 ]
 
 [project.optional-dependencies]
 api = ["fastapi>=0.165,<1", "uvicorn>=0.54,<1"]
 dev = ["pytest>=9.2,<10"]
+# 看得见图里的文字（本地 OCR）：装了它 read_image 才能把图里的字读出来。
+vision = ["rapidocr-onnxruntime>=1.2.3,<2"]
 
 [project.scripts]
 ap = "apcore.cli:main"

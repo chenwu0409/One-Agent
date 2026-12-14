@@ -29,6 +29,8 @@ export interface LocalFilePreview {
   path: string
   content: string
   truncated: boolean
+  /** 图片时给 data URL（界面直接摆图）；不是图片就是空串。 */
+  dataUrl?: string
 }
 
 export interface UrlPreview {

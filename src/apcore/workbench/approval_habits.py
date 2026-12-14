@@ -1,21 +1,28 @@
-"""记住主人在审批上的选择：只存在本机，用来把常用项排在最前（契约 v25）。
+"""记住主人在审批上的选择：排序偏好 ＋ **同类免审的常驻授权**（契约 v32 第 32.1 条）。
 
 **记的是什么**：每一类动作（写文件／读文件／联网／外部工具／命令……），
-主人上一次选了哪个选项。下一条同类待批出来时，把那一项排到第一位。
+主人上一次选了哪个选项；以及主人是否给这一类**点了「允许，并记住这个习惯」**。
 
-**不记的是什么**：不记授权本身。"记住"不等于"以后都别问"——
-写文件每一次仍然要停一次（既有纪律，见契约 v21 第二十一节）。
+**记住＝什么**（v32 第 32.1 条，取代 v25 第 25.1／25.2 条「只影响排序」的旧口径）：
+主人给某一类点了「记住」之后，**同一类动作的后续待批直接放行，不再弹审批**。
+
+**不记的是什么**：不记授权**范围**——记的是"这一类免审"，不是"这个文件免审"。
+命中高危命令的动作**照样直接拒**（`sandbox.py` 的 deny 优先于这里的放行）。
 
 **存在哪**：数据目录下的 `state/approval-habits.json`——本机本租户，
-不进云、不同步；主人可以一键清掉（清掉后回到默认顺序）。
+不进云、不同步；主人可以一键清掉（清掉后回到"每次都问"）。
 """
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 STATE_FILE = "approval-habits.json"
+
+#: 「记住」这个选项的键（写在这里是为了不和 approval_options 循环引用）。
+ALLOW_REMEMBER = "allow_remember"
 
 
 def state_path() -> Path:
@@ -44,7 +51,11 @@ def _save(data: dict[str, Any]) -> None:
 
 
 def record(category: str, option_key: str) -> None:
-    """记一笔：这一类动作，主人选了哪个选项。"""
+    """记一笔：这一类动作，主人选了哪个选项。
+
+    选的是**「允许，并记住这个习惯」**时，**这一类的常驻免审同时生效**
+    （契约 v32 第 32.1 条）：之后同类动作直接放行，不再弹审批。
+    """
     if not category or not option_key:
         return
     data = _load()
@@ -57,8 +68,33 @@ def record(category: str, option_key: str) -> None:
     counts[option_key] = int(counts.get(option_key, 0) or 0) + 1
     entry["counts"] = counts
     entry["last"] = option_key
+    if option_key == ALLOW_REMEMBER:
+        # 常驻免审：这一类以后不再逐条问。
+        entry["auto"] = True
+        entry["auto_since"] = datetime.now().isoformat(timespec="seconds")
+    elif entry.get("auto") and option_key != ALLOW_REMEMBER:
+        # 主人又改主意了（选了"只放行这一次"或"拒绝"）：这一类恢复成每次都问。
+        entry["auto"] = False
+        entry.pop("auto_since", None)
     data[category] = entry
     _save(data)
+
+
+def standing(category: str) -> bool:
+    """这一类动作是不是已经记住了「以后不问」。"""
+    entry = _load().get(str(category))
+    if not isinstance(entry, dict):
+        return False
+    return bool(entry.get("auto"))
+
+
+def standing_categories() -> dict[str, str]:
+    """已经记住免审的类别 → 记住的时间（界面用来显示"哪几类以后不问"）。"""
+    out: dict[str, str] = {}
+    for category, entry in _load().items():
+        if isinstance(entry, dict) and entry.get("auto"):
+            out[str(category)] = str(entry.get("auto_since") or "")
+    return out
 
 
 def preferred(category: str) -> str:
@@ -95,8 +131,11 @@ def summary() -> dict[str, str]:
 
 
 def clear() -> None:
-    """清掉记住的习惯（回到默认顺序）。"""
+    """清掉记住的习惯（排序偏好与常驻免审一起清掉，回到每次都问）。"""
     _save({})
 
 
-__all__ = ["STATE_FILE", "clear", "preferred", "record", "state_path", "summary"]
+__all__ = [
+    "ALLOW_REMEMBER", "STATE_FILE", "clear", "preferred", "record", "standing",
+    "standing_categories", "state_path", "summary",
+]

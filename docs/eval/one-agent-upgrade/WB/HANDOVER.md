@@ -1,4 +1,31 @@
 # 工作台与多身份包：交接记录
+## 2026-12-14 第十九轮：所有者第六轮实测两条与第五轮追加的两问（当前；先于下方各段）
+**做了什么**：所有者 2026-12-14 提了四问：①「这是你读一个 word 文档向我申请的权限，这是对的吗？我不是已经同意了 Shell 权限吗？」；②「你的思考过程会重复打印两遍，这是打印和显示问题吗？」；③「我给了一个 pdf 文件，点击正文的 pdf 链接，右侧打不开」；④「点击正文的文件链接，打开右侧侧边栏，应该有一个收缩和打开的图标，根据状态变化图标会变化，而不是关闭。因为右侧侧边栏可以同时打开多个文件或网站 url 窗口，针对每个窗口可以关闭。」
+**契约**：`docs/contracts/workbench-multi-identity.md` 升 **v33**，新增第三十三节 33.1–33.7；`docs/contracts/README.md` 索引同步（v32→v33）。
+**四问的落点（接手的人按这个找代码）**：
+1. **读文档不弹审批**——`config/sandbox.yaml`（`read_document`／`read_image` 登记为 `action: allow`）、`src/apcore/tools.py`（两个只读工具）。**为什么以前会弹**：那时**没有**读文档的工具，模型只能跑命令解 docx，而命令属"要人批"那一类；旧口径的「记住」又只排序不跳过。
+2. **思考只印一遍**——`src/apcore/workbench/process_view.py` 的 `_thinking_of()`：**先把已闭合的思考块整段 `sub` 掉**，剩下的开头才是"没闭合"的那一段（先前两段逻辑各数一遍，同一段被数两遍）。
+3. **正文里的文件链接点得开**——`desktop/ui/src/lib/markdown.ts`（反引号里的路径与指向本机文件的 Markdown 链接都做成可点的）、`src/apcore/workbench/file_api.py`（`preview_file` 按类型分派：文本／PDF·Word 抽正文／图片给 data URL；`_preview_target` 认**项目内的绝对路径**，项目外一律拒）、`src/apcore/api.py`（预览路径长度上限 500→1000）、`src/apcore/document_text.py`（**共享的抽正文模块**，Agent 与界面同一把尺子）。
+4. **右侧多窗口**——`desktop/ui/src/store/workbench.ts`（`previewPanes: PreviewPane[]`、`previewCollapsed`、`addPreviewPane()`／`updatePreviewPane()`／`closePreviewPane(id)`／`togglePreviewCollapsed()`）、`desktop/ui/src/components/layout/preview-pane.tsx`（每格 `data-testid="preview-window"`、单独关闭 `preview-close-window`、面板顶 `preview-collapse`、图片 `preview-image`、说明 `preview-note`）、`desktop/ui/src/app.tsx`（右侧栏 420px↔48px 窄边，收起后 `preview-expand` 是展开图标）。
+**接手的人要知道的四件**：
+- **收起不是关掉**：面板收起后窗口**都还在**，只是右侧留一条 48px 的窄边，图标从"收起"变成"展开"。
+- **预览失败会退回本机读**：绝对路径在后台读不到（多半是文件不在当前项目目录里）时，前端会退回**本机自己读**——相对路径不退回（相对路径读不到就是真读不到）。
+- **抽不出文字就说抽不出**：扫描件／纯图片 PDF 给的是"没有文字层"的说明，不是乱码。
+- **项目边界不破**：后台只认**项目内**的文件（绝对路径会换算成相对路径）；项目外一律拒。
+**读数**：新回归 `tests/test_workbench_round6_preview_thinking.py` **10 项全过**；第五轮那批回归与 `tests/test_workbench_files.py` 定向合跑全过；前端 `typecheck` 与 `build` 通过；**窗口级验收 67 屏／67 张不同，全过**（新增断言：两格预览并存 → 收起（出现 `preview-expand`）→ 展开 → 关一格剩一格 → 关最后一格面板消失；新增抓图 `49l-preview-two-windows`、`49m-preview-expanded`）；`scripts/export_workbench_openapi.py --check` PASS（39 条路径）。
+- **仍未验收**：**所有者尚未亲自在界面上复测本轮改动**；真实客户数据联调与人类第三方独立审核至今未发生；未部署、未推送。
+
+## 2026-12-14 第十八轮：所有者第五轮实测反馈四条（先于下方各段）
+**做了什么**：所有者 2026-12-14 提了四条：①「记住我的选择，后续的同类审批就不再需要我审核了」；②「上传图片的缩略图显示在输入框的上方，类似 OpenCode 的方式」；③「刚我发的图片让你识别，你返回看不到图片内容……本地读取附件时因中文路径编码问题失败」；④「上传了 pdf 文件……受本轮工具调用上限限制，我未能把 PDF 内的正文抽取出来」。
+**契约**：`docs/contracts/workbench-multi-identity.md` 升 **v32**，新增第三十二节 32.1–32.7；`docs/contracts/README.md` 索引同步（v31→v32）。
+**四条的落点（接手的人按这个找代码）**：
+1. **记住＝后续同类免审**——`src/apcore/workbench/approval_habits.py`（`record` 遇 `allow_remember` 就置常驻授权；按动作类别各记各的）、`src/apcore/workbench/approval_options.py`（写文件这一类也提供「允许，并记住」）、`config/sandbox.yaml`（高危命令仍直接拒）、`desktop/ui/src/pages/settings.tsx`（一键清空 `state/approval-habits.json`）。**旧口径作废**：v25 的「记住只影响排序、不跳过审批」不再成立。
+2. **附件缩略图摆在输入框上方**——`desktop/ui/src/components/chat/chat-panel.tsx`、`desktop/ui/src/store/workbench.ts`（`attachmentThumbs`、`loadAttachmentThumb()`）；图片显示小图、其它文件显示文件牌。
+3. **看得见图**——`src/apcore/tools.py` 的 `read_image`（本机 OCR 出图里的字）、`stage_file` 改成**看整条相对路径**（目录名带中文也复制副本）。**真因有两条**：先前根本没有看图的工具；图像库在 Windows 上打不开非 ASCII 路径。
+4. **读得懂文档**——`src/apcore/tools.py` 的 `read_document`（PDF／Word／文本抽正文）、`config/budgets.yaml`（对话轮工具调用额度 8→16、30→40）、`run_shell` 的提示补上管道覆盖退出码／`more` 不是 cmd 命令／stderr 可见。
+**读数**：新回归 `tests/test_workbench_round5_attachments_approval.py` 全过；前端 `typecheck` 与 `build` 通过。
+- **仍未验收**：所有者尚未亲自在界面上复测这轮改动。
+
 ## 2026-12-14 第十七轮：所有者第四轮实测反馈两条（当前；先于下方各段）
 **做了什么**：所有者 2026-12-14 在界面上提了两条：①「输入框做成大框」——`+`、模式牌、模型选择**都摆在框内**，发送改成**图标按钮**（没内容时淡着点不动，有内容时变成可点的发送箭头）；②「提问窗口按参考图改卡片式」——顶部**「N / M 个问题」计数**、问题正文、**「Select one answer」单选列表**、**「Type your own answer..」自填输入**、**「忽略」**。
 **契约**：`docs/contracts/workbench-multi-identity.md` 升 **v31**，新增第三十一节 31.1–31.4；`docs/contracts/README.md` 索引同步（v30→v31）。

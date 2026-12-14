@@ -180,8 +180,23 @@ def import_workbench_project_attachment(project_id: str, body: workbench_files.I
 
 @app.get("/v3/workbench/projects/{project_id}/files/preview", response_model=workbench_files.FilePreview,
          operation_id="previewWorkbenchProjectFile")
-def preview_workbench_project_file(project_id: str, request: Request, path: str = Query(..., max_length=500)):
+def preview_workbench_project_file(project_id: str, request: Request, path: str = Query(..., max_length=1000)):
+    """预览项目里的一个文件（契约 v33 第 33.5 条）。
+
+    路径给**项目内相对路径**或**项目内的绝对路径**都认（后者换算成相对路径）；
+    文本给正文，PDF／Word 抽正文，图片给 data URL。
+    """
     return workbench_files.preview_file(project_id, path, current_identity(request))
+
+
+@app.get("/v3/workbench/projects/{project_id}/files/image", response_model=workbench_files.ImagePreview,
+         operation_id="previewWorkbenchProjectImage")
+def preview_workbench_project_image(project_id: str, request: Request, path: str = Query(..., max_length=500)):
+    """项目里的一张图（附件缩略图用，契约 v32 第 32.2 条）。
+
+    回的是 data URL：界面直接贴，不用再走一趟本地文件。
+    """
+    return workbench_files.preview_image(project_id, path, current_identity(request))
 
 
 @app.post("/v3/workbench/projects/{project_id}/file-proposals",
@@ -1217,9 +1232,18 @@ def v1_decide_approval(
 
 @app.get("/v1/approval-habits")
 def v1_approval_habits(request: Request) -> dict[str, Any]:
-    """记住的审批习惯（设置页看一眼；清掉后回到默认顺序）。"""
+    """记住的审批习惯（设置页看一眼）。
+
+    `items`＝各类动作上次选了哪一项；`standing`＝主人点了「记住」的类别
+    （这一类以后不再逐条问，契约 v32 第 32.1 条）。
+    """
     identity = current_identity(request)
-    return {"items": service.approval_habits_summary(identity)}
+    from .workbench import approval_habits
+
+    return {
+        "items": service.approval_habits_summary(identity),
+        "standing": approval_habits.standing_categories(),
+    }
 
 
 @app.delete("/v1/approval-habits")

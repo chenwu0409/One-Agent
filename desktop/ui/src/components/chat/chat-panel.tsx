@@ -437,6 +437,7 @@ export function ChatPanel() {
   const mode = useWorkbench((s) => s.mode)
   const setMode = useWorkbench((s) => s.setMode)
   const attachments = useWorkbench((s) => s.attachments)
+  const attachmentThumbs = useWorkbench((s) => s.attachmentThumbs)
   const removeAttachment = useWorkbench((s) => s.removeAttachment)
   const attachFromComputer = useWorkbench((s) => s.attachFromComputer)
   const attachFromClipboard = useWorkbench((s) => s.attachFromClipboard)
@@ -689,24 +690,42 @@ export function ChatPanel() {
             ) : null}
             {canRun ? (
               <>
+                {/* 附件：缩略图摆在**输入框的上方**（OpenCode 的方式，契约 v32 第 32.2 条）。
+                    图片显示小图，其它文件显示文件牌，每个带一枚 ×（移除）。 */}
                 {attachments.length ? (
-                  <div className="mb-2 flex flex-wrap gap-2" data-testid="attachments">
-                    {attachments.map((path: string) => (
-                      <span
-                        key={path}
-                        data-testid="attachment-chip"
-                        className="flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[13px]"
-                      >
-                        {path}
-                        <button
-                          type="button"
-                          onClick={() => removeAttachment(path)}
-                          className="text-muted-foreground hover:text-foreground"
+                  <div className="mb-2 flex flex-wrap items-end gap-2" data-testid="attachments">
+                    {attachments.map((path: string) => {
+                      const thumb = attachmentThumbs[path]
+                      const name = path.split('/').pop() || path
+                      return (
+                        <div
+                          key={path}
+                          data-testid="attachment-chip"
+                          data-thumb={thumb ? '1' : '0'}
+                          className="relative flex max-w-[220px] items-center gap-2 rounded-lg border border-border bg-card p-1.5 text-[13px]"
                         >
-                          ×
-                        </button>
-                      </span>
-                    ))}
+                          {thumb ? (
+                            <img
+                              src={thumb}
+                              alt={name}
+                              data-testid="attachment-thumb"
+                              className="size-12 shrink-0 rounded object-cover"
+                            />
+                          ) : null}
+                          <span className="truncate pr-4" title={path}>
+                            {name}
+                          </span>
+                          <button
+                            type="button"
+                            data-testid="attachment-remove"
+                            onClick={() => removeAttachment(path)}
+                            className="absolute right-1 top-1 text-muted-foreground hover:text-foreground"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      )
+                    })}
                   </div>
                 ) : null}
                 {/* 输入区：**一个大框**（契约 v31 第 31.1 条，照所有者给的参考图）。

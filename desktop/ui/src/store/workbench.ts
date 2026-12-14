@@ -161,6 +161,40 @@ export function isBusy(status: unknown) {
   return BUSY_STATUSES.includes(String(status || '').toLowerCase())
 }
 
+// 右侧预览面板：每格窗口的编号（关哪一格靠它）。
+let previewSeq = 0
+
+/** 开一格新的预览窗口（契约 v33 第 33.4 条：同时开多个，互不顶掉）。 */
+function addPreviewPane(state: WorkbenchState, seed: Partial<PreviewPane>): PreviewPane {
+  previewSeq += 1
+  const pane: PreviewPane = {
+    id: `preview-${previewSeq}`,
+    kind: 'file',
+    title: '',
+    target: '',
+    content: '',
+    truncated: false,
+    loading: true,
+    error: '',
+    ...seed,
+  }
+  useWorkbench.setState({
+    previewPanes: [...state.previewPanes, pane],
+    previewCollapsed: false,
+  })
+  return pane
+}
+/** 把内容写回某一格窗口。 */
+function updatePreviewPane(
+  panes: PreviewPane[],
+  id: string,
+  patch: Partial<PreviewPane>,
+) {
+  useWorkbench.setState({
+    previewPanes: panes.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+  })
+}
+
 // 自动刷新（契约 v14 第 14.4 节、v24 第 24.7 节）：
 // 后台一有变化就上屏——**订阅推送**；订阅不成时退回定点轮询。
 // 这里只放"当前订阅的是哪条会话"和"轮询计时器"，状态本身仍在 store 里。
@@ -250,9 +284,16 @@ export interface SettingsState {
   modelTest: any
 }
 
-/** 右侧预览面板正在看的东西（契约 v29 第 29.3 节）。 */
+/**
+ * 右侧预览面板里开着的一个窗口（契约 v33 第 33.4 条）。
+ *
+ * 面板里可以**同时开多个窗口**（几个文件、几个网址各占一格），
+ * 每个窗口自己有关闭按钮；面板本身另有收缩／展开（不是关闭）。
+ */
 export interface PreviewPane {
-  /** `file`：已落盘的文档；`url`：公开网页。 */
+  /** 这一格的编号（关掉哪一格靠它）。 */
+  id: string
+  /** `file`：已落盘的文件；`url`：公开网页。 */
   kind: 'file' | 'url'
   /** 面板顶上显示的名字（文件名或网页标题）。 */
   title: string
@@ -262,6 +303,10 @@ export interface PreviewPane {
   truncated: boolean
   loading: boolean
   error: string
+  /** 图片预览：data URL（界面直接摆图）。 */
+  dataUrl?: string
+  /** 补充说明（例如"这份 PDF 没抽出文字，可能是扫描件"）。 */
+  note?: string
 }
 
 export interface WorkbenchState {
@@ -295,6 +340,8 @@ export interface WorkbenchState {
   habits: Record<string, string>
   /** 后台记下的审批习惯（各类动作上次选了哪一项）。 */
   approvalHabits: Record<string, string>
+  /** 已经记住「以后不问」的类别（契约 v32 第 32.1 条）。 */
+  approvalStanding: Record<string, string>
   chatTask: any
   /** 工作模式：build（正常干活）／ plan（只出方案，不动手）。 */
   mode: 'build' | 'plan'
@@ -307,8 +354,22 @@ export interface WorkbenchState {
   conversationModes: Record<string, 'build' | 'plan'>
   /** 随这条消息带上的项目内文件（相对项目目录）。 */
   attachments: string[]
-  /** 右侧预览面板：正在看的东西（没有就 null）。 */
-  previewPane: PreviewPane | null
+  /**
+   * 附件的缩略图（相对路径 → data URL）。
+   *
+   * 口径（契约 v32 第 32.2 条）：缩略图摆在**输入框上方**，
+   * 图片显示小图、其它文件显示文件牌；这条路与模型无关——给人看的图不必经过模型。
+   */
+  attachmentThumbs: Record<string, string>
+  /**
+   * 右侧预览面板：同时开着几个窗口（契约 v33 第 33.4 条）。
+   *
+   * 以前这里只有一个窗口：点第二个文件会把第一个顶掉。
+   * 现在点开新文件／新网址是**另开一格**，每格自己关。
+   */
+  previewPanes: PreviewPane[]
+  /** 面板收起／展开（收起只是不看内容，窗口都还在）。 */
+  previewCollapsed: boolean
 }
 
 export interface WorkbenchActions {
@@ -343,11 +404,15 @@ export interface WorkbenchActions {
   openPreviewPath(path: string): Promise<void>
   /** 在右侧面板里看一个公开网页。 */
   openPreviewUrl(url: string): Promise<void>
-  /** 收起右侧面板。 */
-  closePreview(): void
+  /** 关掉右侧面板里的**某一格**（其它窗口不受影响）。 */
+  closePreviewPane(id: string): void
+  /** 面板收起／展开（图标随状态变；收起不是关掉，窗口都还在）。 */
+  togglePreviewCollapsed(): void
   addAttachment(path: string): void
   removeAttachment(path: string): void
   clearAttachments(): void
+  /** 取一张附件的缩略图（data URL；不是图片就取不到）。 */
+  loadAttachmentThumb(path: string): Promise<void>
   /** 把电脑上的文件收进项目目录，变成一条附件（相对路径）。 */
   importAttachment(input: { filename: string; content_base64: string }): Promise<void>
   /** 从电脑任意路径挑一个文件当附件。 */
@@ -428,14 +493,17 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   moreOpen: readLocal('workbench.moreOpen') === '1',
   habits: readHabits(),
   approvalHabits: {},
+  approvalStanding: {},
   chatTask: null,
   // 模式记在本机：主人上次用哪种，默认就用哪种（不每次问）。
   mode: (readLocal('workbench.mode') === 'plan' ? 'plan' : 'build') as 'build' | 'plan',
   // 每条会话各自的模式（契约 v28 第 28.3 节）。
   conversationModes: readConversationModes(),
   attachments: [],
-  // 右侧预览面板：默认不占地方（契约 v29 第 29.3 节）。
-  previewPane: null,
+  attachmentThumbs: {},
+  // 右侧预览面板：默认不占地方（契约 v29 第 29.3 节；多格见 v33 第 33.4 条）。
+  previewPanes: [],
+  previewCollapsed: false,
 
   // ---------------------------------------------------------------- 基础动作
   async work(job) {
@@ -779,7 +847,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
           attachments,
         },
       )
-      set({ draftText: '', attachments: [] })
+      set({ draftText: '', attachments: [], attachmentThumbs: {} })
       const detail = await bridge().call('messages', { conversationId })
       set({ detail, busy: true })
       await get().reloadConversations()
@@ -832,16 +900,19 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   async loadApprovalHabits() {
     try {
       const result = await bridge().call('approvalHabits')
-      set({ approvalHabits: result?.items || {} })
+      set({
+        approvalHabits: result?.items || {},
+        approvalStanding: result?.standing || {},
+      })
     } catch {
-      set({ approvalHabits: {} })
+      set({ approvalHabits: {}, approvalStanding: {} })
     }
   },
 
   async clearApprovalHabits() {
     await get().work(async () => {
       await bridge().call('clearApprovalHabits')
-      set({ approvalHabits: {} })
+      set({ approvalHabits: {}, approvalStanding: {} })
     })
   },
 
@@ -871,89 +942,85 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
 
   // ---------------------------------------------------------------- 右侧预览面板
   //
-  // 点回复里的落盘路径或公开网址 → 右侧面板里看内容（契约 v29 第 29.3 节）。
+  // 点回复里的落盘路径或公开网址 → 右侧面板里**另开一格**看内容
+  // （契约 v29 第 29.3 节；多格并存见契约 v33 第 33.4 条）。
   async openPreviewPath(target) {
     const raw = String(target || '').trim()
     if (!raw) return
-    const pane: PreviewPane = {
+    const pane = addPreviewPane(get(), {
       kind: 'file',
       title: raw.split(/[\\/]/).pop() || raw,
       target: raw,
-      content: '',
-      truncated: false,
-      loading: true,
-      error: '',
-    }
-    set({ previewPane: pane })
+    })
     try {
-      if (/^[a-zA-Z]:[\\/]/.test(raw) || raw.startsWith('\\\\')) {
-        // 绝对路径：本机自己读（这是主人自己点开的文件）。
-        const result = await bridge().previewLocalFile(raw)
-        set({
-          previewPane: {
-            ...pane,
-            title: result.path.split(/[\\/]/).pop() || result.path,
-            content: result.content || '',
-            truncated: !!result.truncated,
-            loading: false,
-          },
-        })
-        return
-      }
-      // 项目内相对路径：走后台的预览接口（路径要留在项目目录里）。
       const projectId = get().project?.project_id
-      if (!projectId) throw new Error('还没有选项目，看不了项目里的文件')
-      const result = await bridge().call('preview', {
-        projectId,
-        path: raw.replace(/\\/g, '/'),
-      })
-      set({
-        previewPane: {
-          ...pane,
-          title: result.relative_path || raw,
-          content: result.content || '',
-          truncated: false,
-          loading: false,
-        },
+      // 项目内的路径（相对或绝对）都走后台：PDF、Word、图片它都认。
+      if (projectId) {
+        try {
+          const result = await bridge().call('preview', {
+            projectId,
+            path: raw.replace(/\\/g, '/'),
+          })
+          updatePreviewPane(get().previewPanes, pane.id, {
+            title: result.relative_path || raw,
+            content: result.content || '',
+            dataUrl: result.data_url || '',
+            note: result.note || '',
+            truncated: false,
+            loading: false,
+          })
+          return
+        } catch (backendError) {
+          // 后台读不了（多半是这个文件不在当前项目目录里）：
+          // 绝对路径就退回本机自己读——主人自己点开的文件，看得见就行。
+          if (!/^[a-zA-Z]:[\\/]/.test(raw) && !raw.startsWith('\\\\')) throw backendError
+        }
+      }
+      // 没有项目：只能本机自己读（这是主人自己点开的文件）。
+      const result = await bridge().previewLocalFile(raw)
+      updatePreviewPane(get().previewPanes, pane.id, {
+        title: result.path.split(/[\\/]/).pop() || result.path,
+        content: result.content || '',
+        dataUrl: result.dataUrl || '',
+        truncated: !!result.truncated,
+        loading: false,
       })
     } catch (error) {
       const message = (error as Error)?.message || String(error)
-      set({ previewPane: { ...pane, loading: false, error: message } })
+      updatePreviewPane(get().previewPanes, pane.id, { loading: false, error: message })
     }
   },
 
   async openPreviewUrl(target) {
     const raw = String(target || '').trim()
     if (!raw) return
-    const pane: PreviewPane = {
+    const pane = addPreviewPane(get(), {
       kind: 'url',
       title: raw,
       target: raw,
-      content: '',
-      truncated: false,
-      loading: true,
-      error: '',
-    }
-    set({ previewPane: pane })
+    })
     try {
       const result = await bridge().previewUrl(raw)
-      set({
-        previewPane: {
-          ...pane,
-          title: result.title || raw,
-          content: result.content || '',
-          truncated: !!result.truncated,
-          loading: false,
-        },
+      updatePreviewPane(get().previewPanes, pane.id, {
+        title: result.title || raw,
+        content: result.content || '',
+        truncated: !!result.truncated,
+        loading: false,
       })
     } catch (error) {
       const message = (error as Error)?.message || String(error)
-      set({ previewPane: { ...pane, loading: false, error: message } })
+      updatePreviewPane(get().previewPanes, pane.id, { loading: false, error: message })
     }
   },
 
-  closePreview() {
-    set({ previewPane: null })
+  // 关掉**某一格**：别的窗口照旧开着（契约 v33 第 33.4 条）。
+  closePreviewPane(id) {
+    set({ previewPanes: get().previewPanes.filter((item) => item.id !== id) })
+  },
+
+  // 面板收起／展开：收起只是不看内容，窗口都还在（再点一下就回来）。
+  togglePreviewCollapsed() {
+    set({ previewCollapsed: !get().previewCollapsed })
   },
 
   addAttachment(path) {
@@ -962,14 +1029,36 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
     const current = get().attachments
     if (current.includes(value)) return
     set({ attachments: [...current, value] })
+    // 图片附件顺手取一张缩略图（摆在输入框上方，契约 v32 第 32.2 条）。
+    void get().loadAttachmentThumb(value)
   },
 
   removeAttachment(path) {
-    set({ attachments: get().attachments.filter((item) => item !== path) })
+    const thumbs = { ...get().attachmentThumbs }
+    delete thumbs[path]
+    set({
+      attachments: get().attachments.filter((item) => item !== path),
+      attachmentThumbs: thumbs,
+    })
   },
 
   clearAttachments() {
-    set({ attachments: [] })
+    set({ attachments: [], attachmentThumbs: {} })
+  },
+
+  async loadAttachmentThumb(path) {
+    const projectId = get().project?.project_id
+    const value = String(path || '').trim()
+    if (!projectId || !value) return
+    if (!/\.(png|jpe?g|gif|webp|bmp)$/i.test(value)) return
+    try {
+      const result = await bridge().call('projectImage', { projectId, path: value })
+      const dataUrl = String(result?.data_url || '')
+      if (!dataUrl) return
+      set({ attachmentThumbs: { ...get().attachmentThumbs, [value]: dataUrl } })
+    } catch {
+      // 取不到缩略图不打扰主人：附件照样能发出去（显示成文件牌就行）。
+    }
   },
 
   async importAttachment(input) {

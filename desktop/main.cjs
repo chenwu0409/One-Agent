@@ -147,6 +147,8 @@ function endpoint(name, params = {}) {
     files: ['GET', `/v3/workbench/projects/${id('projectId')}/files${query('path')}`],
     importAttachment: ['POST', `/v3/workbench/projects/${id('projectId')}/attachments`],
     preview: ['GET', `/v3/workbench/projects/${id('projectId')}/files/preview?path=${encodeURIComponent(String(params.path || ''))}`],
+    // 附件缩略图：项目内相对路径 → data URL（契约 v32 第 32.2 条）。
+    projectImage: ['GET', `/v3/workbench/projects/${id('projectId')}/files/image?path=${encodeURIComponent(String(params.path || ''))}`],
     proposal: ['POST', `/v3/workbench/projects/${id('projectId')}/file-proposals`],
     getProposal: ['GET', `/v3/workbench/file-proposals/${id('proposalId')}`],
     applyProposal: ['POST', `/v3/workbench/file-proposals/${id('proposalId')}/apply`],
@@ -366,6 +368,16 @@ ipcMain.handle('workbench:download-upload', async (event, uploadId, filename) =>
 // 面板一次最多显示这么多字符：够看一份文档，又不至于把窗口卡住。
 const PREVIEW_MAX_CHARS = 200000;
 
+// 本机兜底预览：图片后缀 → MIME（图片直接给 data URL，界面摆图）。
+const LOCAL_IMAGE_MIME = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
+};
+
 function isPublicHost(hostname) {
   // 只看公开网页：本机与内网地址不在面板里打开（别把内网页面拉回来显示）。
   const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
@@ -411,9 +423,23 @@ ipcMain.handle('workbench:preview-local-file', async (event, rawPath) => {
   if (!path.isAbsolute(target)) throw new Error('只支持绝对路径');
   const stat = await fs.stat(target).catch(() => null);
   if (!stat || !stat.isFile()) throw new Error('文件不存在');
-  if (stat.size > 4 * 1024 * 1024) throw new Error('文件太大，右侧面板只看不大的文本文件');
+  if (stat.size > 8 * 1024 * 1024) throw new Error('文件太大，右侧面板摆不下');
   const buffer = await fs.readFile(target);
-  if (buffer.includes(0)) throw new Error('这是二进制文件，右侧面板只显示文本');
+  // 图片：直接给 data URL，界面摆图（契约 v33 第 33.4 条）。
+  const mime = LOCAL_IMAGE_MIME[path.extname(target).toLowerCase()];
+  if (mime) {
+    return {
+      path: target,
+      content: '',
+      truncated: false,
+      dataUrl: `data:${mime};base64,${buffer.toString('base64')}`,
+    };
+  }
+  if (buffer.includes(0)) {
+    // 项目内的文件由后台读（PDF／Word 都能抽正文）；这里只是本机兜底，
+    // 只能读文本——说清楚，别让人以为是"文件坏了"。
+    throw new Error('这是二进制文件，本机兜底只能读文本；项目目录里的 PDF／Word 由后台抽正文');
+  }
   const content = buffer.toString('utf8');
   return {
     path: target,

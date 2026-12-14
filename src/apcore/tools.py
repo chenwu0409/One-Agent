@@ -11,7 +11,7 @@ import hashlib
 import os
 import re
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from langchain_core.tools import tool
@@ -650,11 +650,15 @@ def _decode_output(raw: bytes | None) -> str:
 def stage_file(path: str) -> str:
     """把项目里的文件复制成一份"纯英文名"的副本，返回副本的项目内相对路径。
 
-    **什么时候用**：文件路径里带中文（或别的非 ASCII 字符）时，
+    **什么时候用**：文件**路径**里带中文（或别的非 ASCII 字符）时，
     很多第三方库在 Windows 上根本打不开这种路径——
     OpenCV 的 `imread` 会返回 None（于是 `img.shape` 报 NoneType 的错），
     看着像"中文路径不能用"，其实是那些库只认 ASCII 路径。
     先复制一份英文名的副本，它们就能正常读了。
+
+    **判定看的是整条路径，不只是文件名**（契约 v32 第 32.3 条）：
+    `附件/图片.png` 里的**目录名**是中文——只查文件名会把它漏过去，
+    于是后面用图像库打开就报"打不开这个文件"。
 
     副本放在项目里的 `.scratch/staged/` 下（临时区，不是交付物）；
     原来的文件不动，副本也不登记成产物。
@@ -662,7 +666,7 @@ def stage_file(path: str) -> str:
     参数：
     - path：项目内的文件路径（相对项目目录，或项目目录下的绝对路径）
 
-    返回：副本的项目内相对路径（正斜杠），以及一句"原来路径已经是纯英文名、无需复制"的话。
+    返回：副本的项目内相对路径（正斜杠），以及一句"整条路径已经是纯英文名、无需复制"的话。
     """
     try:
         source = _safe_path(path)
@@ -674,9 +678,11 @@ def stage_file(path: str) -> str:
         return f"这是一个目录，不能复制成单文件：{source}"
     root = _root().resolve()
     relative = source.resolve().relative_to(root).as_posix() if source.resolve().is_relative_to(root) else ""
-    ascii_name = source.name.isascii()
-    if ascii_name:
-        return f"这个文件名已经是纯英文名，不用复制：{relative or source.name}"
+    # 整条相对路径的**每一段**都要是 ASCII：目录名是中文也算。
+    parts = PurePosixPath(relative).parts if relative else (source.name,)
+    ascii_path = all(part.isascii() for part in parts)
+    if ascii_path:
+        return f"这条路径已经是纯英文名，不用复制：{relative or source.name}"
     stem = "".join(ch if (ch.isascii() and (ch.isalnum() or ch in "._-")) else "_" for ch in source.stem)
     stem = stem.strip("._-") or "file"
     suffix = source.suffix if source.suffix.isascii() else ""
@@ -693,6 +699,199 @@ def stage_file(path: str) -> str:
         f"已复制成纯英文名的副本：{staged}（原文件 {relative or source.name} 未改动）。"
         "用这个副本的路径去跑那些打不开中文路径的库。"
     )
+
+
+def _ascii_copy(source: Path) -> Path:
+    """把文件复制成一份纯英文名的副本（给打不开中文路径的库用）。"""
+    root = _root().resolve()
+    stem = "".join(ch if (ch.isascii() and (ch.isalnum() or ch in "._-")) else "_" for ch in source.stem)
+    stem = stem.strip("._-") or "file"
+    suffix = source.suffix if source.suffix.isascii() else ""
+    folder = root / ".scratch" / "staged"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"{stem}{suffix}"
+    index = 1
+    while target.exists():
+        index += 1
+        target = folder / f"{stem}-{index}{suffix}"
+    target.write_bytes(source.read_bytes())
+    return target
+
+
+#: 图里能读出来的文字最多给多少（够看清内容，又不至于把上下文塞满）。
+OCR_MAX_CHARS = 6000
+
+
+@tool
+def read_image(path: str) -> str:
+    """读一张图片：回它的宽高与格式，并把**图里的文字**读出来。
+
+    **为什么要有这个工具**：当前接入的模型是**文本模型**——
+    附件只给它一个路径文本，它"看不到"图。以前它只能去试 `cv2.imread`，
+    而图像库在 Windows 上打不开中文路径（附件目录名 `附件/` 就是中文），
+    于是它回一句"看不到图片内容"，主人白等一场。
+
+    **现在怎么读**：本机做 OCR，把**图里的字**读出来给模型看，
+    同时给出图片的宽高与格式（图是截图、是照片还是图表，先有个数）。
+
+    参数：
+    - path：项目内的图片路径（相对项目目录即可，例如 `附件/image-2.png`）
+
+    返回：图片尺寸与格式 ＋ 图里读出来的文字（读不出字就如实说"这张图里没有文字"）。
+    """
+    try:
+        target = _safe_path(path)
+    except Exception as exc:  # noqa: BLE001
+        return f"图片路径不合法：{exc}"
+    if not target.exists():
+        return f"文件不存在：{target}"
+    if target.is_dir():
+        return f"这是一个目录，不是图片：{target}"
+    try:
+        from PIL import Image
+    except ImportError:
+        return (
+            "本机没有装图片读取库（Pillow），读不了图。"
+            "请先装上 Pillow，或改用只读文本的工具。"
+        )
+    try:
+        with Image.open(target) as image:
+            width, height = image.size
+            fmt = str(image.format or target.suffix.lstrip(".")).upper()
+            image.load()
+    except Exception as exc:  # noqa: BLE001 打不开就说清楚
+        return f"这个文件打不开当图片看：{exc}"
+    head = f"图片：{fmt}，{width} × {height} 像素。"
+    text = ""
+    try:
+        text = _ocr_text(target)
+    except Exception as exc:  # noqa: BLE001 OCR 失败不掩盖图片本身的信息
+        return f"{head}\n（本机 OCR 引擎没跑起来：{exc}。图片本身已读到，尺寸如上。）"
+    if not text:
+        return f"{head}\n图里没有读出文字（这张图可能没有文字，或字太小）。"
+    if len(text) > OCR_MAX_CHARS:
+        text = text[:OCR_MAX_CHARS] + "\n（后面还有内容，被截断了）"
+    return f"{head}\n图里的文字：\n{text}"
+
+
+def _ocr_text(target: Path) -> str:
+    """用本机的 OCR 引擎把图里的字读出来（读不出就返回空串）。"""
+    try:
+        import numpy as np
+        from PIL import Image
+        from rapidocr_onnxruntime import RapidOCR
+    except ImportError:
+        return ""
+    # 走内存里的像素，不走文件路径：中文路径在图像库里经常打不开。
+    with Image.open(target) as image:
+        array = np.array(image.convert("RGB"))
+    engine = RapidOCR()
+    result, _elapsed = engine(array)
+    if not result:
+        return ""
+    lines: list[str] = []
+    for item in result:
+        try:
+            text = str(item[1]).strip()
+        except (IndexError, TypeError):
+            continue
+        if text:
+            lines.append(text)
+    return "\n".join(lines)
+
+
+@tool
+def read_document(path: str, max_chars: int = MAX_INLINE) -> str:
+    """读一份文档的正文（PDF／Word／文本），只读、不改任何东西。
+
+    **为什么要有这个工具**：PDF 的正文**不是**用命令去"解"出来的——
+    以前模型只能自己拼 `python -c` 加多行引号去解，报错被管道吞掉、
+    退出码被管道最后一段覆盖成 0，模型看到的是"成功但没输出"，
+    于是反复重试，最后撞上"本轮工具调用上限"。
+    本机已经装了 PDF 与 OCR 库，只是没有工具去调它们。
+
+    支持的格式：
+    - **PDF**：按页抽正文（`pypdf`）；
+    - **DOCX**：按段落抽正文（不依赖外部程序）；
+    - **TXT／MD／CSV／JSON 等**：按 UTF-8 读文本。
+
+    参数：
+    - path：项目内的文档路径（相对项目目录即可）
+    - max_chars：最多给多少字符（超出的部分会落盘，可用 `read_fetched` 续读）
+
+    返回：抽出来的正文 ＋ 一句话说明这是什么文件。
+    """
+    try:
+        target = _safe_path(path)
+    except Exception as exc:  # noqa: BLE001
+        return f"文档路径不合法：{exc}"
+    if not target.exists():
+        return f"文件不存在：{target}"
+    if target.is_dir():
+        return f"这是一个目录，不是文档：{target}"
+    suffix = target.suffix.lower()
+    try:
+        if suffix == ".pdf":
+            text = _pdf_text(target)
+            kind = "PDF"
+        elif suffix in (".docx", ".doc"):
+            if suffix == ".doc":
+                return (
+                    "这是老版 Word（.doc）文件，本机读不了。"
+                    "请让主人另存为 .docx 或 PDF 再读。"
+                )
+            text = _docx_text(target)
+            kind = "Word"
+        elif suffix in (".xlsx", ".xls", ".pptx"):
+            return (
+                f"这是表格或演示文稿（{suffix}），这个工具只读 PDF／Word／文本。"
+                "请主人另存为 PDF 或文本文件。"
+            )
+        else:
+            text = _plain_text(target)
+            kind = "文本"
+    except Exception as exc:  # noqa: BLE001 解不出来就说清楚，不抛给模型
+        return f"这份文档没能读出来：{type(exc).__name__}: {exc}"
+    text = (text or "").strip()
+    if not text:
+        return (
+            f"这份{kind}文件里**没有抽出文字**（可能是扫描件或纯图片）。"
+            "可以改用 read_image 对页面截图做 OCR，或请主人把正文贴过来。"
+        )
+    total = len(text)
+    if total > max_chars:
+        spill = _spill(f"read-{hashlib.sha1(text.encode()).hexdigest()[:10]}.txt", text)
+        return (
+            f"[{kind} 正文已落盘] {target} 共 {total} 字符，完整内容: {spill}\n"
+            "注意：不能从以下预览判断全文。\n"
+            + _preview(text, limit=max_chars)
+        )
+    return f"[{kind}] {target}（{total} 字符）\n{text}"
+
+
+def _plain_text(target: Path) -> str:
+    """按 UTF-8 读文本（读不出就按本机代码页再试一次）。"""
+    from . import document_text
+
+    return document_text.plain_text(target)
+
+
+def _pdf_text(target: Path) -> str:
+    """抽 PDF 正文（按页分开，页与页之间空一行）。"""
+    from . import document_text
+
+    return document_text.pdf_text(target)
+
+
+def _docx_text(target: Path) -> str:
+    """抽 Word（.docx）正文：docx 就是个 zip，正文在 word/document.xml 里。
+
+    按段落抽（`</w:p>` 就是段落结尾），段落之间空一行——
+    不按段落抽的话，整篇会连成一大坨，模型读起来很难受。
+    """
+    from . import document_text
+
+    return document_text.docx_text(target)
 
 
 @tool
@@ -741,6 +940,26 @@ def run_shell(command: str, timeout_seconds: int = 120) -> str:
             "（用 `&&`），退出码用 `%ERRORLEVEL%`（`$?` 在这里无效）。"
             "取网页数据建议直接用 http_fetch 工具。"
         )
+    # 管道这一条要说明白（契约 v32 第 32.4 条）：
+    # 管道里**前面几段的错会被吞掉**，退出码取的是**最后一段**的——
+    # 模型看着"退出码 0、又没有输出"，会以为成功，接着反复重试。
+    if "|" in command:
+        notes = [
+            "\n[提示] 命令里有管道：退出码是**管道最后一段**的，"
+            "前面某一段出错时可能既没有输出也没有非零退出码——"
+            "看不到输出时不要当成成功，换个做法查一次。"
+        ]
+        lowered = command.lower()
+        for word in ("more", "tail", "less", "grep"):
+            if f"| {word}" in lowered or f"|{word}" in lowered:
+                notes.append(
+                    f"\n[提示] `{word}` 不是这台机器的命令行命令（Windows 用 cmd），"
+                    "接在管道后面容易把输出吞掉；直接看输出就好。"
+                )
+                break
+        if stderr:
+            notes.append("\n[注意] 上面 [stderr] 里有内容：这一段命令**报错了**，别当成成功。")
+        hint += "".join(notes)
     if len(out) > MAX_INLINE:
         spill = _spill(f"shell-{hashlib.sha1(out.encode()).hexdigest()[:10]}.log", out)
         return (
@@ -808,6 +1027,8 @@ def all_tools() -> list[Any]:
         read_file,
         write_file,
         stage_file,
+        read_image,
+        read_document,
         run_shell,
         http_fetch,
         web_search,
@@ -837,7 +1058,7 @@ TOOL_SETS: dict[str, tuple[Any, ...]] = {
     TOOL_SET_READONLY_NETWORK: (http_fetch, web_search, weather_forecast, read_fetched),
     TOOL_SET_PLAN: (
         http_fetch, web_search, weather_forecast, read_fetched,
-        read_file, read_file_chunk,
+        read_file, read_file_chunk, read_image, read_document,
     ),
     TOOL_SET_PROJECT: tuple(all_tools()),
 }

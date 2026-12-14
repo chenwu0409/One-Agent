@@ -36,6 +36,7 @@ export function SettingsPage() {
   const testModel = useWorkbench((s) => s.testModel)
   const registerModel = useWorkbench((s) => s.registerModel)
   const approvalHabits = useWorkbench((s) => s.approvalHabits)
+  const approvalStanding = useWorkbench((s) => s.approvalStanding)
   const clearApprovalHabits = useWorkbench((s) => s.clearApprovalHabits)
   const habits = useWorkbench((s) => s.habits)
   const writeHabits = useWorkbench((s) => s.writeHabits)
@@ -259,8 +260,18 @@ export function SettingsPage() {
       {/* ---------------------------------------------------------- 记住的选择 */}
       <Panel
         title="记住的选择"
-        description="待批时你选过的那一项会被记住：以后同类待批把它排在最前，不再重复提醒。审批本身仍然每次都要你点一下。"
+        description="待批时你点了「允许，并记住这个习惯」的那一类，以后就不再逐条问你（直接放行，并在过程里标明是按你的习惯放行的）。点错了就一键清掉，回到每次都问。"
       >
+        {Object.keys(approvalStanding).length ? (
+          <>
+            <div className="text-[13px] text-muted-foreground">已经记住、不再逐条问的类别：</div>
+            {Object.entries(approvalStanding).map(([category, since]) => (
+              <div key={category} className="text-[13px] text-muted-foreground" data-testid="approval-standing">
+                {CATEGORY_LABELS[category] || category}：以后不再逐条问{since ? `（自 ${since} 起）` : ''}
+              </div>
+            ))}
+          </>
+        ) : null}
         {Object.keys(approvalHabits).length ? (
           Object.entries(approvalHabits).map(([category, key]) => (
             <div key={category} className="text-[13px] text-muted-foreground">
@@ -270,7 +281,7 @@ export function SettingsPage() {
         ) : (
           <Empty message="还没有记住任何选择。" />
         )}
-        {Object.keys(approvalHabits).length ? (
+        {Object.keys(approvalHabits).length || Object.keys(approvalStanding).length ? (
           <Button variant="outline" onClick={() => void clearApprovalHabits()}>
             清除记住的审批选择
           </Button>

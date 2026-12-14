@@ -8,8 +8,9 @@
 三条纪律：
 
 1. **选项由后台派生**，前台不臆造——界面只负责把后台给的选项摆出来。
-2. **"记住"只影响排序，不跳过审批**：记住＝以后这类待批把这一项排在最前，
-   仍然每次都问。写文件这一类**不提供**"记住"（既有纪律：写文件每次都要停一次）。
+2. **"记住"＝以后同类不再问**（契约 v32 第 32.1 条）：
+   主人点了这一项，**这一类动作的后续待批直接放行，不再弹审批**；
+   记在本机，可一键清掉。（v25 第 25.1／25.2 条「只影响排序」的旧口径已作废。）
 3. **不预选**：没有任何一项是默认勾上的；主人点哪一项就是哪一项。
 """
 from __future__ import annotations
@@ -42,6 +43,22 @@ _CATEGORY_BY_TOOL = {
 ALLOW_ONCE = "allow_once"
 ALLOW_REMEMBER = "allow_remember"
 DENY = "deny"
+
+#: 各类动作的中文名（界面与日志里说得清楚）。
+CATEGORY_LABELS = {
+    CATEGORY_WRITE: "写文件",
+    CATEGORY_READ: "读文件",
+    CATEGORY_NETWORK: "联网取数",
+    CATEGORY_EXTERNAL: "外部工具",
+    CATEGORY_SHELL: "跑命令",
+    CATEGORY_DELEGATE: "派子任务",
+    CATEGORY_OTHER: "其它动作",
+}
+
+
+def category_label(category: str) -> str:
+    """这一类动作叫什么（给界面与提示用）。"""
+    return CATEGORY_LABELS.get(str(category), "这一类动作")
 
 
 def category_of(tool: str) -> str:
@@ -85,18 +102,13 @@ def _option(key: str, label: str, hint: str, decision: str, remember: bool = Fal
 
 def base_options(category: str) -> list[dict[str, Any]]:
     """这一类动作默认给哪些选项（还没排过序、没标推荐）。"""
-    if category == CATEGORY_WRITE:
-        return [
-            _option(ALLOW_ONCE, "允许这一次（只写这个文件）",
-                    "只放行这一次；以后要写文件仍然会停一次问你。", "approve"),
-            _option(DENY, "拒绝这次写入",
-                    "不写这个文件，把原因告诉模型。", "reject"),
-        ]
+    label = category_label(category)
     return [
         _option(ALLOW_ONCE, "允许这一次",
-                "只放行这一次。", "approve"),
+                "只放行这一次；以后这一类仍然会停下来问你。", "approve"),
         _option(ALLOW_REMEMBER, "允许，并记住这个习惯",
-                "以后这类待批把这一项排在最前；仍然每次都问你。", "approve", remember=True),
+                f"以后**{label}**这一类直接放行，不再逐条问你（可在设置里一键清掉）。",
+                "approve", remember=True),
         _option(DENY, "拒绝",
                 "不这么做，把原因告诉模型。", "reject"),
     ]
@@ -142,7 +154,7 @@ def options_for_request(tools: Sequence[str], preferred: str = "") -> list[dict[
 __all__ = [
     "ALLOW_ONCE", "ALLOW_REMEMBER", "DENY",
     "CATEGORY_WRITE", "CATEGORY_READ", "CATEGORY_NETWORK", "CATEGORY_EXTERNAL",
-    "CATEGORY_SHELL", "CATEGORY_DELEGATE", "CATEGORY_OTHER",
-    "base_options", "category_of", "category_of_items", "option_for", "options_for_request",
-    "ordered_options",
+    "CATEGORY_SHELL", "CATEGORY_DELEGATE", "CATEGORY_OTHER", "CATEGORY_LABELS",
+    "base_options", "category_label", "category_of", "category_of_items",
+    "option_for", "options_for_request", "ordered_options",
 ]

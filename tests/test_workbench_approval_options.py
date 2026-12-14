@@ -1,10 +1,12 @@
-"""待批的选项、按习惯排序，以及"记住"的落账（契约 v25 第 25.1、25.2 节）。
+"""待批的选项、按习惯排序，以及"记住"的落账（契约 v25 第 25.1、25.2 节；v32 第 32.1 条改写）。
 
 这一组守住三件事：
 
 1. **选项由后台派生**：按动作类别给，一批里混了多类时按最重的那类给；
-2. **记住＝排序，不跳过审批**：主人常用的那项排第一并标出来，审批仍然每次都要人点；
-3. **写文件这一类不提供"记住"**：写文件每次都要停一次（v21 第二十一节）。
+2. **记住＝以后同类不再问**（v32 第 32.1 条）：主人点了「允许，并记住这个习惯」，
+   这一类动作的后续待批**直接放行、不再弹审批**（v25 旧口径「只排序不跳过」已作废）；
+3. **写文件这一类也提供"记住"**（v32 第 32.1 条第 3 项）：主人点了才生效，
+   没点就照旧每次都问；**高危命令仍直接拒**（记住不放行拒绝）。
 """
 from __future__ import annotations
 
@@ -38,11 +40,11 @@ def test_mixed_batch_uses_the_heaviest_category():
     assert category == approval_options.CATEGORY_WRITE
     options = approval_options.options_for_request(["read_file", "write_file"])
     keys = [item["key"] for item in options]
-    assert approval_options.ALLOW_REMEMBER not in keys, "写文件不提供「记住」"
+    assert approval_options.ALLOW_REMEMBER in keys, "写文件这一类也提供「允许，并记住」"
 
 
-def test_remember_marks_but_does_not_skip():
-    """非写类可以记：记住的那项排第一并标出来，但选项一个都不少。"""
+def test_remembered_choice_stays_at_the_front_and_is_marked():
+    """记住过的那一项排第一并标出来，但选项一个都不少。"""
     category = approval_options.CATEGORY_NETWORK
     approval_habits.record(category, approval_options.DENY)
     options = approval_options.ordered_options(category, approval_habits.preferred(category))
@@ -51,12 +53,18 @@ def test_remember_marks_but_does_not_skip():
     assert len(options) == 3
 
 
-def test_write_category_never_offers_remember():
-    """写文件：只给"允许这一次"与"拒绝"。"""
+def test_write_category_offers_remember_too():
+    """写文件：允许这一次／允许并记住／拒绝，三项都在（v32 第 32.1 条第 3 项）。"""
     options = approval_options.base_options(approval_options.CATEGORY_WRITE)
     keys = [item["key"] for item in options]
-    assert keys == [approval_options.ALLOW_ONCE, approval_options.DENY]
-    assert not any(item["remember"] for item in options)
+    assert keys == [
+        approval_options.ALLOW_ONCE,
+        approval_options.ALLOW_REMEMBER,
+        approval_options.DENY,
+    ]
+    remember = next(item for item in options if item["key"] == approval_options.ALLOW_REMEMBER)
+    assert remember["remember"] is True
+    assert "不再逐条问" in remember["hint"], remember["hint"]
 
 
 def test_habits_record_and_clear():

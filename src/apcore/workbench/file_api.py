@@ -41,10 +41,37 @@ class FileList(Record):
 
 
 class FilePreview(Record):
+    """预览一个文件：正文、是什么类型、必要时带图。
+
+    **为什么多这几个字段**：所有者 2026-12-14 反馈"点正文里的 PDF 链接，右侧打不开"——
+    以前这里只认 UTF-8 文本，PDF／Word／图片一律回"看不了"。
+    现在按文件类型给不同的东西：文本给正文，文档抽正文（抽不出就说抽不出），
+    图片给 data URL（界面直接摆图）。
+    """
+
     project_id: str
     relative_path: str
     content: str
     digest: str
+    #: text（文本）｜document（PDF／Word 等文档）｜image（图片）。
+    kind: str = "text"
+    #: 图片时给 data URL（界面直接贴）。
+    data_url: str = ""
+    #: 补充说明（例如"这份 PDF 没抽出文字，可能是扫描件"）。
+    note: str = ""
+    #: PDF 页数（读不出来就是 0）。
+    pages: int = 0
+    size_bytes: int = 0
+
+
+class ImagePreview(Record):
+    """一张图片（附件缩略图用）：给的是 data URL，界面直接就能贴。"""
+
+    project_id: str
+    relative_path: str
+    mime: str
+    size_bytes: int
+    data_url: str
 
 
 class ImportAttachment(Record):
@@ -155,13 +182,148 @@ def _read_text(path: Path) -> tuple[str, str]:
     return text, hashlib.sha256(content).hexdigest()
 
 
+#: 预览时一份文档最大多少字节（20 MB 够看，再大就该走别的方式了）。
+MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
+#: 预览时一张图最大多少字节（8 MB）。
+MAX_PREVIEW_IMAGE_BYTES = 8 * 1024 * 1024
+#: 预览正文最多给多少字（再长界面也看不完，截断并说明）。
+MAX_PREVIEW_CHARS = 200_000
+
+#: 图片后缀 → MIME（缩略图与预览共用）。
+_IMAGE_MIME = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".bmp": "image/bmp",
+}
+
+
+def _preview_target(root: Path, raw: str) -> tuple[Path, str]:
+    """预览用的路径解析：**项目内的绝对路径**也认。
+
+    所有者 2026-12-14 的原话是"我上传了一个 pdf，点击正文的 pdf 链接，右侧打不开"——
+    正文里摆的往往是绝对路径（`F:\\项目\\附件\\简历.pdf`）。这里把绝对路径换算成
+    项目内相对路径：落在项目目录里就认，落在外面一律拒（项目边界不能破）。
+    """
+    name = str(raw or "").strip()
+    if not name:
+        raise service.ServiceError(contract.ERROR_INVALID, "路径必须是项目内相对路径")
+    looks_absolute = bool(re.match(r"^[A-Za-z]:[\\/]", name)) or name.startswith("\\\\")
+    if looks_absolute:
+        try:
+            resolved = Path(name).resolve()
+        except OSError as exc:
+            raise service.ServiceError(contract.ERROR_INVALID, "路径不合法") from exc
+        if not resolved.is_relative_to(root):
+            raise service.ServiceError(contract.ERROR_FORBIDDEN, "这个文件不在当前项目目录里")
+        relative = resolved.relative_to(root).as_posix()
+        if not relative:
+            raise service.ServiceError(contract.ERROR_INVALID, "路径必须是项目内相对路径")
+        # 绝对路径这一条同样要走一遍控制路径检查（.env、运行状态那些不许碰）。
+        try:
+            check_project_path(resolved, write=False)
+        except FileAccessDenied as exc:
+            raise service.ServiceError(contract.ERROR_FORBIDDEN, exc.reason_code) from exc
+        return resolved, relative
+    return _target(root, name)
+
+
 def preview_file(project_id: str, relative_path: str, identity: Identity) -> FilePreview:
+    """预览项目里的一个文件：文本给正文，PDF／Word 抽正文，图片给图。"""
+    from .. import document_text
+
+    root = _root(project_id, identity)
+    target, rel = _preview_target(root, relative_path)
+    if not rel or not target.is_file():
+        raise service.ServiceError(contract.ERROR_NOT_FOUND, "文件不存在")
+    size = target.stat().st_size
+    suffix = target.suffix.lower()
+    # ① 图片：直接给 data URL，界面摆图。
+    mime = _IMAGE_MIME.get(suffix, "")
+    if mime:
+        if size > MAX_PREVIEW_IMAGE_BYTES:
+            raise service.ServiceError(contract.ERROR_INVALID, "图片太大，右侧面板摆不下")
+        payload = base64.b64encode(target.read_bytes()).decode("ascii")
+        return FilePreview(
+            project_id=project_id, relative_path=rel, content="",
+            digest=hashlib.sha256(target.read_bytes()).hexdigest(),
+            kind="image", data_url=f"data:{mime};base64,{payload}",
+            note="", size_bytes=size,
+        )
+    # ② 文档：PDF／Word 抽正文；抽不出就如实说抽不出（不拿乱码充数）。
+    if suffix in (".pdf", ".docx"):
+        if size > MAX_DOCUMENT_BYTES:
+            raise service.ServiceError(contract.ERROR_INVALID, "这份文档太大，右侧面板读不了")
+        try:
+            kind_label, text = document_text.extract(target)
+        except Exception as exc:  # noqa: BLE001 解不出来就说清楚，不把异常甩给界面
+            raise service.ServiceError(
+                contract.ERROR_INVALID, f"这份文档没能读出来：{type(exc).__name__}: {exc}"
+            ) from exc
+        text = (text or "").strip()
+        note = ""
+        pages = 0
+        if suffix == ".pdf":
+            pages = document_text.pdf_pages(target)
+        if not text:
+            note = "这份文档里没有抽出文字（可能是扫描件或纯图片）。"
+        if len(text) > MAX_PREVIEW_CHARS:
+            text = text[:MAX_PREVIEW_CHARS]
+            note = (note + " " if note else "") + "（内容太长，只显示前面一部分）"
+        return FilePreview(
+            project_id=project_id, relative_path=rel, content=text,
+            digest=hashlib.sha256(target.read_bytes()).hexdigest(),
+            kind="document", note=note, pages=pages, size_bytes=size,
+        )
+    # ③ 文本：按 UTF-8 读；二进制（老 doc、xlsx 之类）说清楚读不了。
+    if size > MAX_TEXT_BYTES:
+        raise service.ServiceError(contract.ERROR_INVALID, "仅支持不超过 256 KB 的文本文件")
+    content = target.read_bytes()
+    if b"\x00" in content[:4096]:
+        if suffix == ".doc":
+            raise service.ServiceError(
+                contract.ERROR_INVALID, "这是老版 Word（.doc）文件，本机读不了；请另存为 .docx 或 PDF。"
+            )
+        raise service.ServiceError(
+            contract.ERROR_INVALID, "这是二进制文件，右侧面板只显示文本、PDF、Word 与图片。"
+        )
+    try:
+        text = content.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise service.ServiceError(contract.ERROR_INVALID, "仅支持 UTF-8 文本文件") from exc
+    return FilePreview(
+        project_id=project_id, relative_path=rel, content=text,
+        digest=hashlib.sha256(content).hexdigest(), kind="text", size_bytes=size,
+    )
+
+
+#: 缩略图最大多少字节（2 MB 足够看清；再大就该让主进程缩图了）。
+MAX_IMAGE_BYTES = 2 * 1024 * 1024
+
+
+def preview_image(project_id: str, relative_path: str, identity: Identity) -> ImagePreview:
+    """读项目里的一张图，回成 data URL（界面拿它摆缩略图）。
+
+    **为什么走后台而不是桌面主进程直接读文件**：路径必须是**项目内相对路径**，
+    这条限制在后台才判得住（绝对路径与 `..` 一律拒绝，见 `_target`）。
+    """
     root = _root(project_id, identity)
     target, rel = _target(root, relative_path)
     if not rel or not target.is_file():
         raise service.ServiceError(contract.ERROR_NOT_FOUND, "文件不存在")
-    content, digest = _read_text(target)
-    return FilePreview(project_id=project_id, relative_path=rel, content=content, digest=digest)
+    mime = _IMAGE_MIME.get(target.suffix.lower(), "")
+    if not mime:
+        raise service.ServiceError(contract.ERROR_INVALID, "这个文件不是图片")
+    size = target.stat().st_size
+    if size > MAX_IMAGE_BYTES:
+        raise service.ServiceError(contract.ERROR_INVALID, "图片太大，摆不了缩略图")
+    payload = base64.b64encode(target.read_bytes()).decode("ascii")
+    return ImagePreview(
+        project_id=project_id, relative_path=rel, mime=mime,
+        size_bytes=size, data_url=f"data:{mime};base64,{payload}",
+    )
 
 
 #: 文件名里保留的字符（其余换成下划线）。中文、字母、数字、点、下划线、连字符都留。

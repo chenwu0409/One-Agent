@@ -874,11 +874,11 @@ def make_nodes(
             return False
         return True
 
-    def _approval_items(plan) -> list[approvals_mod.ApprovalItem]:
+    def _approval_items(items) -> list[approvals_mod.ApprovalItem]:
         """把"需要审批"的调用翻译成给人看的条目。"""
-        items: list[approvals_mod.ApprovalItem] = []
-        for item in plan.needs_approval:
-            items.append(
+        out: list[approvals_mod.ApprovalItem] = []
+        for item in items:
+            out.append(
                 approvals_mod.ApprovalItem(
                     call_id=item.call_id,
                     tool=item.name,
@@ -888,7 +888,13 @@ def make_nodes(
                     grant=item.decision.grant,
                 )
             )
-        return items
+        return out
+
+    def _standing_categories() -> dict[str, str]:
+        """主人已经记住「以后不问」的类别（契约 v32 第 32.1 条）。"""
+        from .workbench import approval_habits
+
+        return approval_habits.standing_categories()
 
     def _resolve_decisions(approval_id: str, answer: Any) -> dict[str, str]:
         """恢复后确定每个调用的结论。
@@ -928,8 +934,32 @@ def make_nodes(
 
         plan = gate_plan(calls, grants=get_grants(thread_id), scope=scenario or None)
         decisions: dict[str, str] = {}
-        if plan.has_approval and tool_runner is None:
-            items = _approval_items(plan)
+        # 主人给某一类点了「允许，并记住这个习惯」→ 这一类直接放行，不再弹审批
+        # （契约 v32 第 32.1 条）。自动放行要看得见：结果里带一句说明。
+        auto_approved: dict[str, str] = {}
+        needs_human = list(plan.needs_approval)
+        if needs_human and tool_runner is None:
+            from .workbench import approval_options
+
+            standing = _standing_categories()
+            if standing:
+                keep: list[Any] = []
+                for item in needs_human:
+                    category = approval_options.category_of(item.name)
+                    if category in standing:
+                        auto_approved[item.call_id] = category
+                        decisions[item.call_id] = approvals_mod.APPROVE
+                    else:
+                        keep.append(item)
+                needs_human = keep
+                if auto_approved:
+                    trace.write(
+                        "tool_auto_approved",
+                        categories=sorted(set(auto_approved.values())),
+                        calls=sorted(auto_approved),
+                    )
+        if needs_human and tool_runner is None:
+            items = _approval_items(needs_human)
             request = approvals_mod.create(thread_id, items)
             trace.write(
                 "tool_approval_request",
@@ -953,7 +983,7 @@ def make_nodes(
                     ],
                 }
             )
-            decisions = _resolve_decisions(request.id, answer)
+            decisions = {**auto_approved, **_resolve_decisions(request.id, answer)}
             trace.write(
                 "tool_approval_decision",
                 approval_id=request.id,
@@ -1034,6 +1064,19 @@ def make_nodes(
                 )
                 continue
             message = _run_tool(item)
+            if call_id in auto_approved:
+                # 自动放行要看得见（契约 v32 第 32.1 条第 6 款）。
+                from .workbench import approval_options
+
+                label = approval_options.category_label(auto_approved[call_id])
+                message = ToolMessage(
+                    content=(
+                        f"[已按你的习惯自动放行]（{label}这一类以后不再逐条问你）\n"
+                        f"{message.content}"
+                    ),
+                    tool_call_id=message.tool_call_id,
+                    name=message.name,
+                )
             messages.append(message)
             failed = _tool_failed(message)
             failures = obs.bump_tool_failure(failures, item.name, failed)

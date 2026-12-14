@@ -31,6 +31,13 @@ function safeUrl(url: string) {
 // 能当"文件"看的后缀：这些才做成可点的路径。
 const FILE_EXTENSIONS = 'md|txt|py|js|ts|tsx|jsx|json|ya?ml|toml|ini|cfg|csv|html?|docx?|pptx?|xlsx?|pdf|log|sql|sh|bat|ps1'
 
+// 是不是一个能打开的本地文件路径（相对路径或绝对路径都行）。
+function isFilePath(value: string) {
+  const text = String(value || '')
+  if (!text) return false
+  return new RegExp(`\\.(?:${FILE_EXTENSIONS})$`, 'i').test(text)
+}
+
 // 已经是链接的那一段不再处理（免得套两层链接）。
 function outsideAnchors(html: string, fn: (part: string) => string): string {
   return html
@@ -75,8 +82,16 @@ function inline(text: string) {
   work = work.replace(/\[([^\]]*)\]\(([^)\s]+)\)/g, (_match, label: string, url: string) => {
     const href = safeUrl(url)
     // 只有 http/https 才进右侧面板；mailto 之类照旧交给系统。
-    const preview = /^https?:\/\//i.test(href) ? ` data-preview-url="${href}"` : ''
-    return href ? `<a href="${href}"${preview} rel="noreferrer">${label}</a>` : label
+    if (href) {
+      const preview = /^https?:\/\//i.test(href) ? ` data-preview-url="${href}"` : ''
+      return `<a href="${href}"${preview} rel="noreferrer">${label}</a>`
+    }
+    // 链接指向**本机的文件**（例如 Agent 回的 PDF 附件路径）：
+    // 以前这里把它当普通文字丢掉，主人在正文里点不动——这就是
+    // "点正文的 pdf 链接，右侧打不开"（契约 v33 第 33.5 条）。
+    const local = escapeHtml(url)
+    if (isFilePath(local)) return `<a data-preview-path="${local}">${label}</a>`
+    return label
   })
   // 网址与路径做成可点的（点开在右侧面板里看）。
   work = outsideAnchors(work, linkifyUrls)
@@ -85,7 +100,15 @@ function inline(text: string) {
   work = work.replace(/__([^_]+)__/g, '<strong>$1</strong>')
   work = work.replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<em>$2</em>')
   work = work.replace(/~~([^~]+)~~/g, '<del>$1</del>')
-  work = work.replace(/@@CODE(\d+)@@/g, (_match, index: string) => '<code>' + escapeHtml(codes[Number(index)]) + '</code>')
+  work = work.replace(/@@CODE(\d+)@@/g, (_match, index: string) => {
+    const code = escapeHtml(codes[Number(index)])
+    // 代码块里的**文件路径**也做成可点的：Agent 回路径时习惯加反引号，
+    // 主人点不动就等于没给（契约 v33 第 33.5 条）。
+    if (isFilePath(codes[Number(index)])) {
+      return `<a data-preview-path="${code}"><code>${code}</code></a>`
+    }
+    return `<code>${code}</code>`
+  })
   return work
 }
 
