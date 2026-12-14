@@ -1,10 +1,13 @@
 """Bounded project file preview and explicit one-file write proposals."""
 from __future__ import annotations
 
+import base64
+import binascii
 import difflib
 import hashlib
 import json
 import os
+import re
 import uuid
 from pathlib import Path, PurePosixPath
 
@@ -17,6 +20,11 @@ from ..tenancy import Identity, require_scope, tenant_home
 from .project_api import _visible_project
 
 MAX_TEXT_BYTES = 256 * 1024
+
+#: 附件落在项目里的哪个子目录（主人挑的、粘贴的文件都放这儿）。
+ATTACHMENT_DIR = "附件"
+#: 单个附件最大多少字节（10 MB：够放文档、表格、图，再大就该走资料库了）。
+MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 
 
 class FileItem(Record):
@@ -37,6 +45,19 @@ class FilePreview(Record):
     relative_path: str
     content: str
     digest: str
+
+
+class ImportAttachment(Record):
+    """把主人挑的（或粘贴的）文件放进项目目录。"""
+
+    filename: str = Field(min_length=1, max_length=200)
+    content_base64: str = Field(min_length=1)
+
+
+class AttachmentImported(Record):
+    project_id: str
+    relative_path: str
+    size_bytes: int
 
 
 class ProposeFileWrite(Record):
@@ -141,6 +162,56 @@ def preview_file(project_id: str, relative_path: str, identity: Identity) -> Fil
         raise service.ServiceError(contract.ERROR_NOT_FOUND, "文件不存在")
     content, digest = _read_text(target)
     return FilePreview(project_id=project_id, relative_path=rel, content=content, digest=digest)
+
+
+#: 文件名里保留的字符（其余换成下划线）。中文、字母、数字、点、下划线、连字符都留。
+_SAFE_NAME = re.compile(r"[^0-9A-Za-z一-鿿._\- ]+")
+
+
+def _safe_filename(raw: str) -> str:
+    """把主人挑的文件名收拾干净：只留文件名，不留路径，不留奇怪字符。"""
+    name = str(raw or "").replace("\\", "/").split("/")[-1].strip()
+    name = _SAFE_NAME.sub("_", name).strip(" .")
+    if not name:
+        name = "附件.bin"
+    return name[:120]
+
+
+def import_attachment(project_id: str, body: ImportAttachment, identity: Identity) -> AttachmentImported:
+    """把电脑上的文件收进项目目录，交给模型按相对路径读。
+
+    **为什么不是把绝对路径给模型**：附件是"指给模型看这个文件"，
+    不是"让它去动这台机器上的任何地方"。所以这里只做一件事——
+    把内容抄进项目目录里的 ``附件/``，回一个项目内相对路径。
+
+    这是**主人自己的动作**（他挑了这个文件），不是 Agent 擅自写项目，
+    所以不走"写文件前要停一次"那道闸门；但落点固定在附件目录，
+    名字也由这里收拾过，不会写到项目别处去。
+    """
+    root = _root(project_id, identity)
+    try:
+        payload = base64.b64decode(str(body.content_base64 or ""), validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise service.ServiceError(contract.ERROR_INVALID, "附件内容不是有效的编码") from exc
+    if not payload:
+        raise service.ServiceError(contract.ERROR_INVALID, "附件内容为空")
+    if len(payload) > MAX_ATTACHMENT_BYTES:
+        raise service.ServiceError(contract.ERROR_INVALID, "单个附件不超过 10 MB")
+
+    name = _safe_filename(body.filename)
+    folder = root / ATTACHMENT_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    # 同名文件不覆盖：加序号另存一份（主人上一次传的那份还在）。
+    candidate = folder / name
+    index = 1
+    while candidate.exists():
+        index += 1
+        candidate = folder / f"{Path(name).stem}-{index}{Path(name).suffix}"
+    target, rel = _target(root, f"{ATTACHMENT_DIR}/{candidate.name}", write=True)
+    target.write_bytes(payload)
+    return AttachmentImported(
+        project_id=project_id, relative_path=rel, size_bytes=len(payload),
+    )
 
 
 def _ledger(identity: Identity) -> Path:

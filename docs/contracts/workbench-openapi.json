@@ -528,6 +528,13 @@
             "title": "Items",
             "type": "array"
           },
+          "live_actions": {
+            "items": {
+              "$ref": "#/components/schemas/ActionView"
+            },
+            "title": "Live Actions",
+            "type": "array"
+          },
           "status": {
             "title": "Status",
             "type": "string"

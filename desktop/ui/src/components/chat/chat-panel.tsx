@@ -70,8 +70,30 @@ function QuestionCard({ question }: { question: Question }) {
   )
 }
 
-// 「Agent 做了什么」：默认收起，展开才看（契约 v25 第 25.3 节）。
+// 「做了什么」：默认收起，展开才看（契约 v25 第 25.3 节）。
 // 内容来自后台给的这一段的过程明细：思考、读文件、Shell、检索……
+function ProcessDetail({ actions }: { actions: any[] }) {
+  return (
+    <div data-testid="process-detail" className="mt-2 space-y-1.5">
+      {actions.map((item: any, index: number) => (
+        <div key={index} className="rounded border border-border bg-background/70 px-2.5 py-1.5 text-[13px]">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-foreground">
+              {item.kind === 'thinking' ? '思考' : item.name || '工具'}
+            </span>
+            {item.status ? (
+              <span className="text-muted-foreground">{item.status}</span>
+            ) : null}
+          </div>
+          {item.detail ? (
+            <div className="mt-0.5 break-words text-muted-foreground">{item.detail}</div>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function ProcessBlock({ actions }: { actions: any[] }) {
   const [open, setOpen] = React.useState(false)
   if (!actions?.length) return null
@@ -87,30 +109,51 @@ function ProcessBlock({ actions }: { actions: any[] }) {
         {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         做了什么（{actions.length} 步{tools ? `，其中 ${tools} 次工具操作` : ''}）
       </button>
-      {open ? (
-        <div data-testid="process-detail" className="mt-2 space-y-1.5">
-          {actions.map((item: any, index: number) => (
-            <div key={index} className="rounded border border-border bg-background/70 px-2.5 py-1.5 text-[13px]">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-foreground">
-                  {item.kind === 'thinking' ? '思考' : item.name || '工具'}
-                </span>
-                {item.status ? (
-                  <span className="text-muted-foreground">{item.status}</span>
-                ) : null}
-              </div>
-              {item.detail ? (
-                <div className="mt-0.5 break-words text-muted-foreground">{item.detail}</div>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      ) : null}
+      {open ? <ProcessDetail actions={actions} /> : null}
+    </div>
+  )
+}
+
+// 「正在做什么」：这一轮**还没落成正文**的那一段过程明细，实时显示
+// （契约 v26 第 26.1 节）。默认收起——主人想看才展开。
+function LiveProcessBlock({ actions }: { actions: any[] }) {
+  const [open, setOpen] = React.useState(false)
+  if (!actions?.length) return null
+  const tools = actions.filter((item: any) => item.kind === 'tool').length
+  return (
+    <div
+      data-testid="live-process-block"
+      className="mt-2 rounded-lg border border-dashed border-border bg-muted/40 px-3 py-2"
+    >
+      <button
+        type="button"
+        data-testid="live-process-toggle"
+        onClick={() => setOpen(!open)}
+        className="flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground hover:text-foreground"
+      >
+        {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+        正在做什么（{actions.length} 步{tools ? `，其中 ${tools} 次工具操作` : ''}）
+      </button>
+      {open ? <ProcessDetail actions={actions} /> : null}
     </div>
   )
 }
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i
+
+// 粘贴进来的文件读成 base64（界面这一侧读，主进程与后台都不碰原始路径）。
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const text = String(reader.result || '')
+      const comma = text.indexOf(',')
+      resolve(comma >= 0 ? text.slice(comma + 1) : text)
+    }
+    reader.onerror = () => reject(new Error('读取粘贴内容失败'))
+    reader.readAsDataURL(file)
+  })
+}
 
 // 「+」里的挑文件：从当前项目的目录里挑（相对路径）。
 // 挑中的文件随消息一起给模型，模型按路径自己读。
@@ -125,6 +168,7 @@ function AttachmentPicker({
 }) {
   const project = useWorkbench((s) => s.project)
   const addAttachment = useWorkbench((s) => s.addAttachment)
+  const attachFromComputer = useWorkbench((s) => s.attachFromComputer)
   const [dir, setDir] = React.useState('')
   const [items, setItems] = React.useState<any[]>([])
   const [error, setError] = React.useState('')
@@ -158,7 +202,9 @@ function AttachmentPicker({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>挑一个文件</DialogTitle>
-            <DialogDescription>当前项目没有绑定目录，不能挑项目里的文件。</DialogDescription>
+            <DialogDescription>
+              当前项目没有绑定目录，附件没有地方放——先到项目页绑定一个目录再来挑。
+            </DialogDescription>
           </DialogHeader>
         </DialogContent>
       </Dialog>
@@ -187,6 +233,16 @@ function AttachmentPicker({
             返回上级目录
           </Button>
         ) : null}
+        <Button
+          variant="outline"
+          size="sm"
+          data-testid="picker-from-computer"
+          onClick={() => {
+            void attachFromComputer().then(() => onClose())
+          }}
+        >
+          从电脑任意路径选一个
+        </Button>
         {error ? <SmallText>{error}</SmallText> : null}
         <div className="max-h-[360px] space-y-1 overflow-auto">
           {items
@@ -290,9 +346,13 @@ export function ChatPanel() {
   const setMode = useWorkbench((s) => s.setMode)
   const attachments = useWorkbench((s) => s.attachments)
   const removeAttachment = useWorkbench((s) => s.removeAttachment)
+  const attachFromComputer = useWorkbench((s) => s.attachFromComputer)
+  const attachFromClipboard = useWorkbench((s) => s.attachFromClipboard)
+  const importAttachment = useWorkbench((s) => s.importAttachment)
   const [picker, setPicker] = React.useState({ open: false, imagesOnly: false })
   const sendAsUser = useWorkbench((s) => s.sendAsUser)
   const startTaskDraft = useWorkbench((s) => s.startTaskDraft)
+  const createConversation = useWorkbench((s) => s.createConversation)
   const loadTaskDetail = useWorkbench((s) => s.loadTaskDetail)
   const setPage = useWorkbench((s) => s.switchPage)
 
@@ -302,6 +362,8 @@ export function ChatPanel() {
 
   const canRun = (identity?.scopes || []).includes('run')
   const items: any[] = detail?.items || []
+  // 这一轮还没落成正文的过程明细（后台实时推过来）。
+  const liveActions: any[] = detail?.live_actions || []
 
   // 内容变多时贴着底部；用户自己往上翻时不抢他的位置。
   React.useEffect(() => {
@@ -344,6 +406,18 @@ export function ChatPanel() {
         {conversation && canRun ? (
           <Button variant="outline" size="sm" onClick={() => void startTaskDraft()}>
             核对任务草案
+          </Button>
+        ) : null}
+        {/* 新建会话的入口跟着会话一起放在主区（契约 v26 第 26.4 节）：
+            会话列表从左下角搬走后，起一条新会话也不该再去侧栏找。 */}
+        {canRun ? (
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="chat-new-conversation"
+            onClick={() => void createConversation()}
+          >
+            新建会话
           </Button>
         ) : null}
       </div>
@@ -409,6 +483,8 @@ export function ChatPanel() {
               </div>
             )
           })}
+          {/* 正在做什么：这一轮还没落成正文的那一段过程明细，实时显示（契约 v26 第 26.1 节）。 */}
+          {liveActions.length ? <LiveProcessBlock actions={liveActions} /> : null}
           {busy ? <div className="soft-pulse px-1 py-2 text-[13px] text-muted-foreground">正在生成…</div> : null}
         </div>
       </div>
@@ -447,12 +523,19 @@ export function ChatPanel() {
                         <Plus className="size-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="w-56">
+                    <DropdownMenuContent align="start" className="w-64">
+                      <DropdownMenuItem data-testid="menu-add-from-computer" onSelect={() => void attachFromComputer()}>
+                        从电脑选文件（任意路径）
+                      </DropdownMenuItem>
+                      <DropdownMenuItem data-testid="menu-add-from-clipboard" onSelect={() => void attachFromClipboard()}>
+                        粘贴剪贴板里的图片/文件
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
                       <DropdownMenuItem data-testid="menu-add-image" onSelect={() => setPicker({ open: true, imagesOnly: true })}>
-                        加图片
+                        从项目里挑图片
                       </DropdownMenuItem>
                       <DropdownMenuItem data-testid="menu-add-file" onSelect={() => setPicker({ open: true, imagesOnly: false })}>
-                        加文件
+                        从项目里挑文件
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem data-testid="menu-mode-build" onSelect={() => setMode('build')}>
@@ -471,6 +554,28 @@ export function ChatPanel() {
                         : '描述目标，或回答 One Agent 的澄清问题'
                     }
                     onChange={(event) => setLocalDraft(event.target.value)}
+                    onPaste={(event) => {
+                      // 直接粘贴图片或文件：收成附件，不往正文里塞。
+                      const files = Array.from(event.clipboardData?.files || [])
+                      const text = event.clipboardData?.getData('text/plain') || ''
+                      if (!files.length && text) return
+                      event.preventDefault()
+                      void (async () => {
+                        await useWorkbench.getState().work(async () => {
+                          if (files.length) {
+                            for (const file of files) {
+                              await importAttachment({
+                                filename: file.name || '粘贴文件',
+                                content_base64: await readFileAsBase64(file),
+                              })
+                            }
+                            return
+                          }
+                          // 剪贴板里是文件（从资源管理器复制的）：走主进程那条路。
+                          await attachFromClipboard()
+                        })
+                      })()
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
                         event.preventDefault()

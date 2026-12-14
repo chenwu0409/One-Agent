@@ -291,7 +291,9 @@ def classify(
         # 只有 run_shell 用动态判定
         decision = _shell_action(str(args.get("command", "")))
     elif action == ALLOW:
-        return Decision(action=ALLOW, reason=reason)
+        # 放行也**带着规则里写明的 grant**：规则说"这次委派带什么权限下去"，
+        # 就得让执行方看得见（契约 v26 第 26.2 节）。
+        return Decision(action=ALLOW, reason=reason, grant=grant)
     elif action == DENY:
         return Decision(action=DENY, reason=reason or "该操作被策略拒绝")
     else:

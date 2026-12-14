@@ -353,18 +353,34 @@ async function run(win) {
   await assertNoError(win, 'settings');
   await nav(win, '对话');
   await waitFor(win, "document.querySelector('[data-testid=\"chat-main\"]')", 'chat back');
+  // 会话列表搬到了项目页（契约 v26 第 26.4 节）：左下角不再有会话列表，
+  // 但主区里要能起一条新会话，顶栏也要有会话切换器。
+  assert.equal(await win.webContents.executeJavaScript(
+    "!!document.querySelector('nav [data-testid=\"conversation-item\"]')"), false,
+    'sidebar no longer lists conversations');
+  assert.equal(await win.webContents.executeJavaScript(
+    "!!document.querySelector('[data-testid=\"chat-new-conversation\"]')"), true,
+    'the main area can start a new conversation');
   // 新建会话：点一下直接建（不用先填名字），显示占位名"新会话"。
   await click(win, '新建会话');
-  await waitFor(win, "document.querySelector('textarea')"
-    + " && [...document.querySelectorAll('[data-testid=\"conversation-item\"]')].some(b => b.textContent === '新会话')", 'conversation created');
+  await waitFor(win, "document.querySelector('textarea')", 'conversation created');
+  // 顶栏的会话切换器摆着这条会话（切换入口跟着当前项目走）。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-switcher\"]')"
+    + " && [...document.querySelectorAll('[data-testid=\"conversation-switcher\"] option')]"
+    + ".some(o => o.textContent === '新会话')", 'conversation switcher');
   console.log('STEP conversation created');
   await assertNoError(win, 'conversation created');
-  // 输入框旁的「+」：加图片、加文件、Build／Plan 模式（契约 v25 第 25.4 节）。
+  // 输入框旁的「+」：加图片、加文件、从电脑任意路径选文件、粘贴剪贴板、
+  // Build／Plan 模式（契约 v25 第 25.4 节、v26 第 26.3 节）。
   await waitFor(win, "!!document.querySelector('[data-testid=\"composer-plus\"]')", 'composer plus');
   await pointerClick(win, '[data-testid="composer-plus"]');
-  await waitFor(win, "!!document.querySelector('[data-testid=\"menu-add-image\"]')"
+  await waitFor(win, "!!document.querySelector('[data-testid=\"menu-add-from-computer\"]')"
+    + " && !!document.querySelector('[data-testid=\"menu-add-from-clipboard\"]')"
+    + " && !!document.querySelector('[data-testid=\"menu-add-image\"]')"
     + " && !!document.querySelector('[data-testid=\"menu-add-file\"]')"
     + " && !!document.querySelector('[data-testid=\"menu-mode-plan\"]')", 'composer menu');
+  // 留一张证据图：附件能从电脑任意路径选，也能直接粘贴。
+  await capture(win, '49e-attachment-menu', shots);
   // 切到 Plan 模式：界面要说得清这一轮"只出方案，不动手"。
   await pointerClick(win, '[data-testid="menu-mode-plan"]');
   await waitFor(win, "document.querySelector('[data-testid=\"mode-indicator\"]')?.textContent.includes('Plan')",
@@ -395,7 +411,8 @@ async function run(win) {
   await capture(win, '05-chat', shots);
 
   await click(win, '新建会话');
-  await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-item\"]')].filter(b => b.textContent === '新会话').length === 1", 'second conversation created');
+  await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-switcher\"] option')]"
+    + ".filter(o => o.textContent === '新会话').length === 1", 'second conversation created');
   console.log('STEP second conversation created');
   await assertNoError(win, 'second conversation created');
   await win.webContents.executeJavaScript(
@@ -408,9 +425,13 @@ async function run(win) {
   await waitFor(win, "document.body.textContent.includes('界面验收会话二')", 'second conversation');
   console.log('STEP second conversation');
   await assertNoError(win, 'second conversation');
-  // 回到第一条会话：正文标题跟着选中的那条换（不串台）。
+  // 回到第一条会话：靠顶栏的切换器，正文标题跟着选中的那条换（不串台）。
   await win.webContents.executeJavaScript(`(() => {
-    [...document.querySelectorAll('[data-testid="conversation-item"]')].find(b => b.textContent === '界面验收会话').click();
+    const select = document.querySelector('[data-testid="conversation-switcher"]');
+    const option = [...select.options].find(o => o.textContent === '界面验收会话');
+    if (!option) throw new Error('switcher option not found: 界面验收会话');
+    select.value = option.value;
+    select.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
   await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收会话'", 'first conversation selected');
   console.log('STEP first conversation selected');
@@ -458,6 +479,24 @@ async function run(win) {
   const styleSheet = await fs.readFile(path.join(__dirname, 'ui', 'src', 'index.css'), 'utf8');
   assert.match(styleSheet, /::\-webkit-scrollbar-thumb\s*\{[^}]*background:\s*rgb\(/, 'scrollbar thumb is translucent');
   assert.match(styleSheet, /\.tab-spin\s*\{[^}]*animation:\s*tab-spin/, 'running indicator animates');
+
+  // -- 会话列表在项目页上（契约 v26 第 26.4 节）：点一条就进去接着说 --------------
+  await nav(win, '项目');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'project list for conversations');
+  await rowAction(win, '界面验收项目', '进入项目');
+  await waitFor(win, "document.querySelector('[data-testid=\"conversation-list\"]')", 'conversation list on project page');
+  await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-item\"]')].length >= 2",
+    'project page lists this project conversations');
+  console.log('STEP conversation list on project page');
+  await assertNoError(win, 'conversation list on project page');
+  await capture(win, '49d-project-conversations', shots);
+  // 从项目页点一条会话：直接就回到那条会话接着说。
+  await win.webContents.executeJavaScript(`(() => {
+    [...document.querySelectorAll('[data-testid="conversation-item"]')].find(b => b.textContent === '界面验收会话').click();
+  })()`);
+  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收会话'", 'conversation reopened from project page');
+  console.log('STEP conversation reopened from project page');
+  await assertNoError(win, 'conversation reopened from project page');
 
   await click(win, '核对任务草案');
   await waitFor(win, "document.querySelector('h1')?.textContent === '新建任务'", 'task draft');
@@ -921,8 +960,7 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '待批验收项目'", 'approval project home');
   console.log('STEP approval project');
   await assertNoError(win, 'approval project');
-  await nav(win, '对话');
-  await waitFor(win, "document.querySelector('[data-testid=\"chat-main\"]')", 'approval chat');
+  // 会话列表在项目页上（契约 v26 第 26.4 节）：待批会话在这里点进去。
   await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-item\"]')].some(b => b.textContent === '待批会话')",
     'approval conversation listed');
   await win.webContents.executeJavaScript(`(() => {
@@ -982,6 +1020,28 @@ async function run(win) {
   console.log('STEP approval decided');
   await assertNoError(win, 'approval decided');
   await capture(win, '50-approval-decided', shots);
+
+  // -- 「正在做什么」实时显示（契约 v26 第 26.1 节）：默认收起，点开才看 ---------
+  await nav(win, '项目');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'approver project list for live');
+  await rowAction(win, '待批验收项目', '进入项目');
+  await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-item\"]')].some(b => b.textContent === '进行中会话')",
+    'running conversation listed');
+  await win.webContents.executeJavaScript(`(() => {
+    [...document.querySelectorAll('[data-testid="conversation-item"]')].find(b => b.textContent === '进行中会话').click();
+  })()`);
+  await waitFor(win, "!!document.querySelector('[data-testid=\"live-process-block\"]')", 'live process block');
+  // 默认收起：主人不点就看不到细节（与"做了什么"同一口径）。
+  assert.equal(await win.webContents.executeJavaScript(
+    "!!document.querySelector('[data-testid=\"live-process-block\"] [data-testid=\"process-detail\"]')"), false,
+    'live process block is collapsed by default');
+  await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"live-process-toggle\"]').click()");
+  await waitFor(win, "document.querySelector('[data-testid=\"live-process-block\"] [data-testid=\"process-detail\"]')"
+    + "?.textContent.includes('read_file')", 'live process block expanded');
+  console.log('STEP live process block');
+  await assertNoError(win, 'live process block');
+  await capture(win, '51-live-process-block', shots);
 
   // -- 令牌失效：失效前还能正常看项目；失效后回到身份页且旧数据不在屏幕上 --------
   await switchIdentity(win);

@@ -31,6 +31,7 @@ export interface WorkbenchBridge {
   call(name: string, params?: Record<string, unknown>, body?: unknown): Promise<any>
   chooseFolder(): Promise<string>
   chooseUpload(): Promise<UploadFile | null>
+  readClipboardFiles(): Promise<UploadFile[]>
   downloadUpload(uploadId: string, filename: string): Promise<{ saved: boolean; filename?: string }>
   runtimeInfo(): Promise<RuntimeInfo>
   launchSession(): Promise<{ token?: string; tenant?: string } | null>

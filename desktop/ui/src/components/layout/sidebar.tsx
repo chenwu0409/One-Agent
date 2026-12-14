@@ -1,9 +1,8 @@
 import * as React from 'react'
-import { ChevronDown, ChevronRight, FolderOpen, Plus, Settings, User } from 'lucide-react'
+import { ChevronDown, ChevronRight, FolderOpen, Settings, User } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useWorkbench } from '@/store/workbench'
-import { Button } from '@/components/ui/button'
 
 const MAIN_MENU: [string, string][] = [
   ['projects', '项目'],
@@ -46,23 +45,17 @@ function NavButton({
 export function Sidebar() {
   const page = useWorkbench((s) => s.page)
   const identity = useWorkbench((s) => s.identity)
-  const project = useWorkbench((s) => s.project)
-  const conversations = useWorkbench((s) => s.conversations)
-  const conversationsCursor = useWorkbench((s) => s.conversationsCursor)
-  const conversation = useWorkbench((s) => s.conversation)
   const moreOpen = useWorkbench((s) => s.moreOpen)
   const switchPage = useWorkbench((s) => s.switchPage)
   const toggleMore = useWorkbench((s) => s.toggleMore)
-  const createConversation = useWorkbench((s) => s.createConversation)
-  const more = useWorkbench((s) => s.more)
 
   const go = (target: string) => {
     if (!identity) return switchPage('identity')
-    if (['chat', 'files'].includes(target) && !project) return switchPage('projects')
+    if (['chat', 'files'].includes(target) && !useWorkbench.getState().project) {
+      return switchPage('projects')
+    }
     return switchPage(target as never)
   }
-
-  const canRun = (identity?.scopes || []).includes('run')
 
   return (
     <nav className="flex min-h-0 flex-col gap-1 overflow-auto border-r border-border bg-muted px-2.5 py-4">
@@ -92,51 +85,7 @@ export function Sidebar() {
         </div>
       ) : null}
 
-      {/* 本项目的会话列表也放在左栏（OpenCode 的做法：侧栏列会话），不再单占一列。 */}
-      {project && page === 'chat' ? (
-        <>
-          <div className="px-3 pt-3.5 pb-1 text-xs font-extrabold tracking-wide text-muted-foreground">
-            本项目会话
-          </div>
-          {canRun ? (
-            <Button
-              variant="outline"
-              size="sm"
-              className="justify-start"
-              onClick={() => void createConversation()}
-            >
-              <Plus className="size-4" />
-              新建会话
-            </Button>
-          ) : null}
-          {conversations.map((item) => (
-            <button
-              key={item.conversation_id}
-              data-testid="conversation-item"
-              type="button"
-              onClick={() => void useWorkbench.getState().openConversation(item)}
-              className={cn(
-                'w-full truncate rounded-md px-3 py-2 text-left text-[13px] transition-colors',
-                conversation?.conversation_id === item.conversation_id
-                  ? 'bg-accent text-accent-foreground'
-                  : 'text-muted-foreground hover:bg-accent/60',
-              )}
-            >
-              {item.title || '新会话'}
-            </button>
-          ))}
-          {conversationsCursor ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="justify-start"
-              onClick={() => void more('conversations', conversationsCursor, project.project_id)}
-            >
-              加载更多会话
-            </Button>
-          ) : null}
-        </>
-      ) : null}
+      {/* 会话列表搬走了：不再放左下角，挪到项目页与顶栏（契约 v26 第 26.4 节）。 */}
 
       <div className="mt-auto flex flex-col gap-1 pt-4">
         <NavButton active={page === 'settings'} onClick={() => go('settings')}>

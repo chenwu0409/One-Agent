@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -305,32 +306,39 @@ def revoke_constraint(entry_id: str) -> str:
     )
 
 
+#: 账本是追加写的文件，并行子任务同时记账时要串行化——
+#: 否则两个子任务会算出同一个序号，账本编号就重了。
+_LEDGER_LOCK = threading.Lock()
+
+
 def append_decision(title: str, conclusion: str, reason: str, rejected: str = "无") -> str:
     home = ensure_home()
     path = home / "decisions.md"
-    seq = len(re.findall(r"^## D-", path.read_text(encoding="utf-8"), re.M)) + 1
-    entry = (
-        f"\n## D-{seq:02d} · {datetime.now():%Y-%m-%d %H:%M} · {title}\n\n"
-        f"- 结论：{conclusion}\n"
-        f"- 理由：{reason}\n"
-        f"- 被否决的备选：{rejected}\n"
-    )
-    with path.open("a", encoding="utf-8") as f:
-        f.write(entry)
+    with _LEDGER_LOCK:
+        seq = len(re.findall(r"^## D-", path.read_text(encoding="utf-8"), re.M)) + 1
+        entry = (
+            f"\n## D-{seq:02d} · {datetime.now():%Y-%m-%d %H:%M} · {title}\n\n"
+            f"- 结论：{conclusion}\n"
+            f"- 理由：{reason}\n"
+            f"- 被否决的备选：{rejected}\n"
+        )
+        with path.open("a", encoding="utf-8") as f:
+            f.write(entry)
     return f"D-{seq:02d}"
 
 
 def append_refuted(attempt: str, cause: str, evidence: str = "无") -> str:
     home = ensure_home()
     path = home / "refuted.md"
-    seq = len(re.findall(r"^## R-", path.read_text(encoding="utf-8"), re.M)) + 1
-    entry = (
-        f"\n## R-{seq:02d} · {datetime.now():%Y-%m-%d %H:%M} · {attempt}\n\n"
-        f"- 失败原因：{cause}\n"
-        f"- 证据指针：{evidence}\n"
-    )
-    with path.open("a", encoding="utf-8") as f:
-        f.write(entry)
+    with _LEDGER_LOCK:
+        seq = len(re.findall(r"^## R-", path.read_text(encoding="utf-8"), re.M)) + 1
+        entry = (
+            f"\n## R-{seq:02d} · {datetime.now():%Y-%m-%d %H:%M} · {attempt}\n\n"
+            f"- 失败原因：{cause}\n"
+            f"- 证据指针：{evidence}\n"
+        )
+        with path.open("a", encoding="utf-8") as f:
+            f.write(entry)
     return f"R-{seq:02d}"
 
 

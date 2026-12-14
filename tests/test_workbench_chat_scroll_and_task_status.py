@@ -225,7 +225,7 @@ def test_conversation_messages_reach_the_screen_in_full(monkeypatch):
                         lambda *args, **kwargs: SimpleNamespace(status="ended"))
     identity = tenancy.Identity(tenant_id="surface", principal="customer",
                                 scopes=frozenset(CUSTOMER_SCOPES))
-    status, items = project_api._conversation_items("conv-x", identity, customer=True)
+    status, items, _live = project_api._conversation_items("conv-x", identity, customer=True)
     assert status == "ended"
     assert len(items) == 2
     assert items[1].content == body
@@ -244,7 +244,7 @@ def test_words_spoken_while_calling_a_tool_are_not_dropped(monkeypatch):
                         lambda *args, **kwargs: SimpleNamespace(status="ended"))
     identity = tenancy.Identity(tenant_id="surface", principal="customer",
                                 scopes=frozenset(CUSTOMER_SCOPES))
-    _status, items = project_api._conversation_items("conv-y", identity, customer=True)
+    _status, items, _live = project_api._conversation_items("conv-y", identity, customer=True)
     assert len(items) == 1
     assert items[0].content == "我先查一下天气"
 

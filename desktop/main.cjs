@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu } = require('electron');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const fs = require('node:fs/promises');
@@ -59,7 +59,7 @@ let tenant = null;
 // 放行会在服务端一直等到规划完成：租户默认授权不是演练时，这一步要真的调模型，
 // 二十秒不够。其余请求仍按二十秒算，免得界面卡住。
 const REQUEST_TIMEOUTS = {releaseStart: 300000, resumeRun: 300000,
-  testProvider: 60000, testModel: 60000};
+  testProvider: 60000, testModel: 60000, importAttachment: 120000};
 let generation = 0;
 let selectedFolder = null;
 let workbenchWindow = null;
@@ -145,6 +145,7 @@ function endpoint(name, params = {}) {
     revokeUpload: ['DELETE', `/v3/uploads/${id('uploadId')}`],
     deletions: ['GET', `/v3/uploads/${id('uploadId')}/deletions`],
     files: ['GET', `/v3/workbench/projects/${id('projectId')}/files${query('path')}`],
+    importAttachment: ['POST', `/v3/workbench/projects/${id('projectId')}/attachments`],
     preview: ['GET', `/v3/workbench/projects/${id('projectId')}/files/preview?path=${encodeURIComponent(String(params.path || ''))}`],
     proposal: ['POST', `/v3/workbench/projects/${id('projectId')}/file-proposals`],
     getProposal: ['GET', `/v3/workbench/file-proposals/${id('proposalId')}`],
@@ -303,6 +304,40 @@ ipcMain.handle('workbench:upload-file', async (event) => {
   const stat = await fs.stat(selected);
   if (!stat.isFile() || stat.size > 10 * 1024 * 1024) throw new Error('只支持不超过 10 MB 的普通文件');
   return {filename: path.basename(selected), content_base64: (await fs.readFile(selected)).toString('base64')};
+});
+ipcMain.handle('workbench:clipboard-files', async (event) => {
+  assertRenderer(event);
+  const out = [];
+  // 剪贴板里的图片（截图、别处复制的图）。
+  try {
+    const image = clipboard.readImage();
+    if (image && !image.isEmpty()) {
+      const png = image.toPNG();
+      if (png && png.length) {
+        out.push({
+          filename: `粘贴图片-${Date.now()}.png`,
+          content_base64: png.toString('base64'),
+        });
+      }
+    }
+  } catch { /* 剪贴板里没有图片 */ }
+  // 剪贴板里的文件（从资源管理器复制文件）。
+  try {
+    const raw = clipboard.readBuffer('fileName');
+    if (raw && raw.length) {
+      const picked = raw.toString('utf8').replace(/^"|"$/g, '').trim();
+      if (picked) {
+        const stat = await fs.stat(picked);
+        if (stat.isFile() && stat.size <= 10 * 1024 * 1024) {
+          out.push({
+            filename: path.basename(picked),
+            content_base64: (await fs.readFile(picked)).toString('base64'),
+          });
+        }
+      }
+    }
+  } catch { /* 剪贴板里没有文件 */ }
+  return out;
 });
 ipcMain.handle('workbench:download-upload', async (event, uploadId, filename) => {
   assertRenderer(event);

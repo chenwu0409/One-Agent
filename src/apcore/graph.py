@@ -10,6 +10,7 @@ compress 在每次进模型前跑一次预算检查，这是"不撞窗口"的闸
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Any, Literal, Sequence, TypedDict
 
 from langchain_core.messages import (
@@ -46,7 +47,6 @@ from . import runcfg
 from . import scenario as scenario_mod
 from .runtime_ctx import (
     get_grants,
-    register_grants,
     register_model_factory,
     register_scenario,
     register_workspace,
@@ -906,6 +906,8 @@ def make_nodes(
         threshold = int(limits().get("tool_failure_threshold", 2) or 0)
 
         messages: list[ToolMessage] = []
+        # 委派先攒着，最后一起并发跑（位置、要跑的工具、是不是主人点过头的）。
+        pending: list[tuple[int, Any, bool]] = []
         for call in calls:
             call_id = str(call.get("id", ""))
             item = by_call.get(call_id)
@@ -957,12 +959,29 @@ def make_nodes(
                         rejection_message(item, note="人工未批准")
                     )
                     continue
+            if item.name == "delegate_task" and tool_runner is None:
+                # 委派单独走：可以并行，权限只落在子任务里（见 _run_delegation）。
+                pending.append((len(messages), item, item.decision.action == sandbox.APPROVE))
+                messages.append(
+                    ToolMessage(content="", tool_call_id=call_id, name=item.name)
+                )
+                continue
             message = _run_tool(item)
             messages.append(message)
             failed = _tool_failed(message)
             failures = obs.bump_tool_failure(failures, item.name, failed)
             if failed:
                 trace.write("tool_failure", tool=item.name, content=message.content[:200])
+
+        # 委派：多个子任务**同时**跑，父 Agent 不被一个一个拖住。
+        if pending:
+            results = _run_delegations([(item, approved) for _, item, approved in pending])
+            for (index, item, approved), message in zip(pending, results):
+                messages[index] = message
+                failed = _tool_failed(message)
+                failures = obs.bump_tool_failure(failures, item.name, failed)
+                if failed:
+                    trace.write("tool_failure", tool=item.name, content=message.content[:200])
 
         # 记账：这一轮工具产出多少内容（下一轮模型要把它们全吃进去）
         patch = obs.node_patch(
@@ -993,11 +1012,7 @@ def make_nodes(
         }
 
     def _run_tool(item) -> ToolMessage:
-        """执行一个已放行的工具调用。
-
-        委派类调用会把"写权限"带进子任务：人批了这次委派，子 Agent 就
-        能在项目内改东西，不用再问（子 Agent 拿不到人）。
-        """
+        """执行一个已放行的工具调用。"""
         tool = tools_by_name.get(item.name)
         if tool is None:
             return ToolMessage(
@@ -1007,14 +1022,51 @@ def make_nodes(
             )
         if tool_runner is not None:
             return tool_runner(tool, item)
-        if item.name == "delegate_task" and item.decision.grant == "delegate":
-            # 授权只在这次委派期间有效，调用结束就收回。
-            register_grants(thread_id, grants_mod.grants_for_decision("delegate"))
-            try:
-                return execute_one(tool, item)
-            finally:
-                register_grants(thread_id, None)
         return execute_one(tool, item)
+
+    def _run_delegation(item, *, approved: bool) -> ToolMessage:
+        """跑一次委派，并把回执交回父 Agent。
+
+        **权限只落在子任务里**（契约 v26 第 26.2 节）：
+
+        - 父 Agent 自主派的：子任务拿父任务当时的权限，不多不少——
+          子 Agent 拿不到人，它遇到要人拍板的事会退回给父级，
+          由父级在对话里问主人（"要人拍板的那一步仍必须在父级停一次"）。
+        - 主人点过头的：主人的点头覆盖这次改动，子任务里可以改项目。
+
+        父作用域的授权**不被这次委派改写**：父 Agent 自己写文件仍然要人点头。
+        """
+        from .subagents.delegate import build_request, delegate_to_text
+
+        request = build_request({**item.args, "sub_id": item.call_id})
+        parent_grants = get_grants(thread_id) or {}
+        child_grants = dict(parent_grants)
+        if approved:
+            child_grants.update(grants_mod.grants_for_decision("delegate"))
+        try:
+            content = delegate_to_text(
+                request,
+                parent_thread=thread_id,
+                grants=child_grants,
+            )
+        except Exception as exc:  # noqa: BLE001 委派失败要回给模型，不是崩掉
+            content = f"工具执行失败：{type(exc).__name__}: {exc}"
+        return ToolMessage(content=content, tool_call_id=item.call_id, name=item.name)
+
+    def _run_delegations(pairs: list[tuple[Any, bool]]) -> list[ToolMessage]:
+        """跑一批委派：多个子任务**同时**跑，父 Agent 不被一个一个拖住。
+
+        只派一个的时候按原样顺序执行（不额外开线程），
+        这样"没有并行"的运行与之前的串行行为完全一致。
+        """
+        if len(pairs) <= 1:
+            return [_run_delegation(item, approved=approved) for item, approved in pairs]
+        with ThreadPoolExecutor(max_workers=len(pairs), thread_name_prefix="delegate") as pool:
+            futures = [
+                pool.submit(_run_delegation, item, approved=approved)
+                for item, approved in pairs
+            ]
+            return [future.result() for future in futures]
 
     def after_tools(state: AgentState) -> str:
         """这一段还能不能接着做。

@@ -164,6 +164,20 @@ def list_workbench_project_files(project_id: str, request: Request, path: str = 
     return workbench_files.list_files(project_id, current_identity(request), path)
 
 
+@app.post("/v3/workbench/projects/{project_id}/attachments",
+          response_model=workbench_files.AttachmentImported, status_code=201,
+          operation_id="importWorkbenchProjectAttachment")
+def import_workbench_project_attachment(project_id: str, body: workbench_files.ImportAttachment,
+                                        request: Request):
+    """把电脑上的文件收进项目目录（附件）。
+
+    主人可以挑电脑上任意路径的文件，也可以直接粘贴图片；
+    服务把它抄进项目的 ``附件/`` 目录，回一个项目内相对路径给界面，
+    界面再把这条相对路径随消息交给模型（契约 v26 第 26.3 节）。
+    """
+    return workbench_files.import_attachment(project_id, body, current_identity(request))
+
+
 @app.get("/v3/workbench/projects/{project_id}/files/preview", response_model=workbench_files.FilePreview,
          operation_id="previewWorkbenchProjectFile")
 def preview_workbench_project_file(project_id: str, request: Request, path: str = Query(..., max_length=500)):

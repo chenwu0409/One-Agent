@@ -71,3 +71,63 @@ def test_internal_identity_gets_actions_customer_does_not(_messages):
         "conv-1", _identity((contract.SCOPE_READ, contract.SCOPE_RUN)), view="client")
     assert customer.items[-1].actions == [], "客户身份拿不到过程明细"
     assert "<think>" not in customer.items[-1].content
+
+
+LIVE_RAW = [
+    {"type": "human", "content": "看一下项目里的说明文件"},
+    {"type": "ai", "content": "<think>先读说明文件</think>"},
+    {"type": "ai", "content": "",
+     "tool_calls": [{"id": "c1", "name": "read_file",
+                     "args": {"path": "README.md"}}]},
+    {"type": "tool", "name": "read_file", "content": "这是项目说明", "status": "success"},
+]
+
+
+def test_live_actions_show_the_part_that_is_still_running(monkeypatch):
+    """这一轮还没落成正文的那一段，单独给界面做「正在做什么」（契约 v26 第 26.1 节）。"""
+    monkeypatch.setattr(service, "thread_messages", lambda *args, **kwargs: list(LIVE_RAW))
+
+    class _Run:
+        status = "running"
+
+    monkeypatch.setattr(service, "get_run", lambda *args, **kwargs: _Run())
+    monkeypatch.setattr(project_api, "_visible_conversation",
+                        lambda conversation_id, identity: {"conversation_id": conversation_id})
+
+    approver = project_api.messages("conv-1", _identity())
+    assert approver.live_actions, "还没落成正文的那一段应当单独给出来"
+    names = [item.name for item in approver.live_actions]
+    assert "read_file" in names
+
+    customer = project_api.messages(
+        "conv-1", _identity((contract.SCOPE_READ, contract.SCOPE_RUN)), view="client")
+    assert customer.live_actions == [], "客户身份拿不到「正在做什么」"
+
+
+def test_stream_pushes_when_only_actions_change(monkeypatch):
+    """过程明细变了也要推一次——不然界面上的「正在做什么」不会动。
+
+    这正是所有者 2026-12-14 反馈的现象：只看正文长度时，
+    只有工具动作、没有正文变化的那一段推不出去。
+    """
+    from apcore.workbench.project_api import ActionView
+
+    state = {"step": 0}
+
+    def _items(conversation_id, identity, customer=True):
+        state["step"] += 1
+        # 状态与正文一直不变，只有"正在做什么"在变。
+        return ("running", (), [
+            ActionView(kind="tool", name="read_file", detail=f"第 {state['step']} 次",
+                       status="已发起"),
+        ])
+
+    monkeypatch.setattr(project_api, "_visible_conversation",
+                        lambda conversation_id, identity: {"conversation_id": conversation_id})
+    monkeypatch.setattr(project_api, "_conversation_items", _items)
+
+    snapshots = list(project_api.conversation_stream(
+        "conv-1", _identity(), interval=0.01, max_seconds=1, idle_ticks=2,
+    ))
+    assert len(snapshots) >= 2, "过程明细变了就该再推一次"
+    assert snapshots[0].live_actions, "推送里要带着正在做什么"

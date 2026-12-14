@@ -194,8 +194,8 @@ def test_role_tool_sets_are_narrow():
 def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
     """主图通过 delegate_task 工具委派，子 Agent 跑完把结构化回执交回来。
 
-    委派会改动项目，所以按新口径必须先过人工审批：
-    先挂起 → 人批了 → 恢复时才真正派出去。
+    口径（契约 v26 第 26.2 节）：**委派本身不再等人批**——
+    父 Agent 自己决定要不要派子任务，挂了也不停。
     """
     from apcore import approvals
     from apcore.settings import get_settings
@@ -228,7 +228,7 @@ def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
         def factory(key: str, with_tools: bool):
             return model
 
-        from apcore.graph import resume_task, run_task
+        from apcore.graph import run_task
 
         state = run_task(
             "请派子任务",
@@ -237,18 +237,9 @@ def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
             checkpointer=store.saver,
             snapshot=False,
         )
-        # 委派要改动项目 → 先挂起等人批
-        assert "__interrupt__" in state, "委派没有走审批"
-        pending = approvals.pending("main-1")
-        assert pending and pending[0].items[0].tool == "delegate_task"
-
-        approvals.decide(pending[0].id, approvals.APPROVE)
-        state = resume_task(
-            "main-1",
-            model_factory=factory,
-            checkpointer=store.saver,
-            snapshot=False,
-        )
+        # 父 Agent 自主决定要不要派子任务：这里不该挂起等人批。
+        assert "__interrupt__" not in state, "委派不该再挂起等人批"
+        assert not approvals.pending("main-1"), "委派不该再进待批清单"
         tool_msgs = [m for m in state["messages"] if getattr(m, "type", "") == "tool"]
         assert tool_msgs, "主图没有产生工具调用"
         payload = str(tool_msgs[0].content)
@@ -256,9 +247,82 @@ def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
         assert "已实现并自检通过" in payload
         # 子线程在库里独立存在
         threads = {t["thread_id"] for t in store.list_threads()}
-        assert "sub-main-1-T7" in threads
+        assert any(t.startswith("sub-main-1-T7") for t in threads), threads
         assert "main-1" in threads
     finally:
         approvals.clear()
+        store.close()
+        get_settings.cache_clear()
+
+
+def test_parallel_delegations_run_at_the_same_time(tmp_path, monkeypatch):
+    """一次回复里派好几个子任务：它们**同时**跑，父 Agent 不被一个一个拖住。
+
+    口径（契约 v26 第 26.2 节）：并行派活不拖慢主任务。
+    """
+    import time
+
+    from apcore.settings import get_settings
+
+    store = CheckpointStore(tmp_path / "cp.db", "sqlite")
+    monkeypatch.setattr("apcore.checkpoint.store.get_store", lambda *a, **k: store)
+    monkeypatch.setenv("AP_HOME", str(tmp_path / "home"))
+    get_settings.cache_clear()
+
+    calls: list[dict] = []
+
+    def fake_delegate_to_text(request, **kwargs):
+        calls.append(dict(request))
+        time.sleep(0.4)
+        return '{"status": "done", "summary": "好了"}'
+
+    import importlib
+
+    delegate_mod = importlib.import_module("apcore.subagents.delegate")
+    monkeypatch.setattr(delegate_mod, "delegate_to_text", fake_delegate_to_text)
+    try:
+        script = [
+            AIMessage(
+                content="我并行派两路。",
+                tool_calls=[
+                    {
+                        "name": "delegate_task",
+                        "args": {"role": "coder", "objective": "甲", "task_id": "A"},
+                        "id": "d1",
+                    },
+                    {
+                        "name": "delegate_task",
+                        "args": {"role": "tester", "objective": "乙", "task_id": "B"},
+                        "id": "d2",
+                    },
+                ],
+            ),
+            _JSON_REPLY,
+        ]
+        model = ScriptedChatModel(model_key="fake", script=script)
+
+        def factory(key: str, with_tools: bool):
+            return model
+
+        from apcore.graph import run_task
+
+        started = time.monotonic()
+        state = run_task(
+            "并行派活",
+            thread_id="main-p",
+            model_factory=factory,
+            checkpointer=store.saver,
+            snapshot=False,
+        )
+        elapsed = time.monotonic() - started
+        assert len(calls) == 2, calls
+        # 两路都派出去了，而且各是各的子任务（不共用一条子线程）。
+        assert {c["task_id"] for c in calls} == {"A", "B"}
+        assert len({c["sub_id"] for c in calls}) == 2, "并行派活要能区分子任务"
+        # 串行的话至少要 0.8 秒；并行走 0.4 秒出头。
+        assert elapsed < 0.7, f"两路委派没有并行，耗时 {elapsed:.2f}s"
+        tool_msgs = [m for m in state["messages"] if getattr(m, "type", "") == "tool"]
+        assert len(tool_msgs) == 2, tool_msgs
+    finally:
         store.close()
         get_settings.cache_clear()

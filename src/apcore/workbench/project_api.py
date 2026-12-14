@@ -112,6 +112,12 @@ class ConversationMessages(Record):
     conversation_id: str
     status: str
     items: tuple[ConversationMessage, ...]
+    #: **正在进行中**的过程明细：这一轮最后一段还没落成正文的部分
+    #: （模型还在思考、工具刚发起、结果刚回来）。
+    #: 界面把它摆在消息列表下面单独一个折叠块——这样"Agent 正在做什么"
+    #: 是**实时**的，不必等这一轮说完才看得到（契约 v26 第 26.1 节）。
+    #: 同样只给带"人批准"权限的内部主体。
+    live_actions: list[ActionView] = Field(default_factory=list)
 
 
 def _project_view(project: projects.Project) -> WorkbenchProject:
@@ -408,11 +414,15 @@ def _conversation_items(
     identity: Identity,
     *,
     customer: bool,
-) -> tuple[str, tuple[ConversationMessage, ...]]:
+) -> tuple[str, tuple[ConversationMessage, ...], list[ActionView]]:
     """取一条会话的正文与状态。
 
     `customer=True` 一律走对外正文（模型思考过程与产品加的通道标记都不出现）；
     `customer=False` 时按身份给（带"人批准"权限的内部主体拿原文，v10 第十节口径不变）。
+
+    第三个返回值是**还没落成正文的那一段过程明细**（`live_actions`）：
+    这一轮的最后几段只有思考和工具动作、正文还没出来——这正是"实时"
+    要显示的东西（契约 v26 第 26.1 节）。
     """
     try:
         raw = service.thread_messages(conversation_id, identity)
@@ -461,7 +471,19 @@ def _conversation_items(
                 if show_process else []
             ),
         ))
-    return status, tuple(items)
+    # 走到这里还挂着的 pending：这一轮最后一段**还没有正文**——
+    # 模型还在想、工具刚发起或结果刚回来。这部分就是"正在做什么"，
+    # 单独作为 live_actions 交出去，界面实时显示（契约 v26 第 26.1 节）。
+    live = (
+        [ActionView(
+            kind=str(a.get("kind", "")),
+            name=str(a.get("name", "")),
+            detail=str(a.get("detail", "")),
+            status=str(a.get("status", "")),
+        ) for a in pending]
+        if show_process else []
+    )
+    return status, tuple(items), live
 
 
 def messages(conversation_id: str, identity: Identity, *, view: str = "") -> ConversationMessages:
@@ -472,8 +494,10 @@ def messages(conversation_id: str, identity: Identity, *, view: str = "") -> Con
     """
     _visible_conversation(conversation_id, identity)
     customer = str(view or "").strip().lower() == "client"
-    status, items = _conversation_items(conversation_id, identity, customer=customer)
-    return ConversationMessages(conversation_id=conversation_id, status=status, items=items)
+    status, items, live = _conversation_items(conversation_id, identity, customer=customer)
+    return ConversationMessages(
+        conversation_id=conversation_id, status=status, items=items, live_actions=live,
+    )
 
 
 def conversation_stream(
@@ -484,9 +508,16 @@ def conversation_stream(
     max_seconds: int = 900,
     idle_ticks: int = 3,
 ):
-    """会话状态推送（SSE 数据源）：状态或正文有变化才推一次。
+    """会话状态推送（SSE 数据源）：状态、正文**或过程明细**有变化才推一次。
 
     界面据此自动刷新，不再要求用户手点"刷新回复"。推的都是**对外正文**。
+
+    **过程明细也算变化**（契约 v26 第 26.1 节）：Agent 思考、发起工具、
+    工具结果回来——这些动作往往**不改变正文长度**（正文还在生成，或这一段
+    只有动作没有正文）。只看正文长度的话，这些变化就推不出去，
+    界面上"做了什么"要等到下一次正文变化或重新打开会话才看得到——
+    这正是所有者 2026-12-14 反馈的现象。
+
     连续若干次没有变化、且后台不在跑，就收尾（客户端需要时自行重订）。
     """
     _visible_conversation(conversation_id, identity)
@@ -496,12 +527,18 @@ def conversation_stream(
     last_key = ""
     quiet = 0
     while time.monotonic() < deadline:
-        status, items = _conversation_items(conversation_id, identity, customer=True)
-        key = status + "|" + "|".join(f"{item.role}:{len(item.content)}" for item in items)
+        status, items, live = _conversation_items(conversation_id, identity, customer=True)
+        key = status + "|" + "|".join(
+            f"{item.role}:{len(item.content)}:{len(item.actions)}" for item in items
+        ) + "|live:" + "|".join(
+            f"{a.kind}:{a.name}:{a.status}:{len(a.detail)}" for a in live
+        )
         if key != last_key:
             last_key = key
             quiet = 0
-            yield ConversationMessages(conversation_id=conversation_id, status=status, items=items)
+            yield ConversationMessages(
+                conversation_id=conversation_id, status=status, items=items, live_actions=live,
+            )
         else:
             quiet += 1
             if quiet >= idle_ticks and status not in ("running", "starting"):

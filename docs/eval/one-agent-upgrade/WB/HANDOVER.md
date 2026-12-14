@@ -1,6 +1,44 @@
 # 工作台与多身份包：交接记录
 
-## 2026-12-13 第十二轮：所有者追加八条意见落地实施（当前；先于下方各段）
+## 2026-12-14 第十三轮：所有者五条意见落地实施（当前；先于下方各段）
+
+**做了什么**：所有者 2026-12-14 提了五条意见，前四条本轮逐条实现并验收，第五条写成书面分析。
+
+**契约**：`docs/contracts/workbench-multi-identity.md` 升 **v26**，新增第二十六节 26.1–26.6（并标注 25.7 的变化：委派不再等人批）；`docs/contracts/README.md` 索引同步到 v26。
+
+**五条的落点（接手的人按这个找代码）**：
+1. **「正在做什么」实时显示**——`src/apcore/workbench/project_api.py`（`ConversationMessages.live_actions`：这一轮**还没落成正文**的那一段过程明细；`conversation_stream` 的**推送键带上各段动作数与实时动作指纹**，否则"只有动作、没有正文"的那一段推不出去）、`desktop/ui/src/components/chat/chat-panel.tsx`（`LiveProcessBlock`，**默认收起**，与 `ProcessBlock` 同一口径）、`desktop/ui/src/store/workbench.ts`（推送写 `detail`）。
+2. **委派自主＋并行**——`config/sandbox.yaml`（`delegate_task` 由"要审批"改为**自动放行**）、`src/apcore/sandbox.py`（放行也带着规则里写明的授权）、`src/apcore/graph.py`（工具节点把委派攒起来用 `ThreadPoolExecutor` **同时**跑；子线程按调用号区分）、`src/apcore/subagents/delegate.py`（`build_request` 统一交接单、`sub_id` 区分子线程、上下文显式继承）、`src/apcore/memory/layers.py`（账本追加加锁）。
+3. **附件任意路径／直接粘贴**——`src/apcore/workbench/file_api.py::import_attachment`（文件抄进项目 `附件/` 目录，回**项目内相对路径**；同名加序号不覆盖；10 MB 上限；没绑目录明确拒绝）、`src/apcore/api.py`（`POST /v3/workbench/projects/{project_id}/attachments`）、`desktop/main.cjs`（附件路由＋`workbench:clipboard-files` 剪贴板图片/文件）、`desktop/preload.cjs`、`desktop/ui/src/store/workbench.ts`（`importAttachment`／`attachFromComputer`／`attachFromClipboard`）、`desktop/ui/src/components/chat/chat-panel.tsx`（「+」里两项新入口＋输入框粘贴收成附件）。
+4. **会话列表搬家**——`desktop/ui/src/components/chat/conversation-list.tsx`（新增）、`desktop/ui/src/pages/projects.tsx`（项目页列出本项目会话）、`desktop/ui/src/pages/chat.tsx`（顶栏会话切换器）、`desktop/ui/src/components/layout/sidebar.tsx`（撤掉左下角会话列表）、`desktop/ui/src/components/chat/chat-panel.tsx`（主区"新建会话"）。
+5. **书面分析**——`docs/eval/one-agent-upgrade/对标公开Agent的优势差距与优化方案.md`（优势、差距与优化方案；新能力一律标「建议／待拍板」）。
+
+**权限口径（别踩）**：委派自主**不等于**放开权限——子任务拿的是**父任务当时的权限**，不多不少；父 Agent 自己写文件仍然要主人点头；**要人拍板的那一步仍在父级停一次**（子 Agent 拿不到人）。
+
+**读数**：窗口级验收 **57 屏、57 张不同，全过**（证据 `WB/runtime-screens/`）；全仓 `pytest tests -q` **2216 passed、0 失败**（首轮曾有 3 处失败——`_conversation_items` 改成返回"正文＋实时动作"三值后，三处旧用例还在按两值解包，已一并改掉，见 `tests/test_workbench_chat_scroll_and_task_status.py` 与 `tests/test_workbench_conversation_stream.py`）；新回归 `tests/test_workbench_attachments.py`（4 项）＋改写的 `tests/test_subagents.py`／`tests/test_workbench_process_view.py`／`tests/test_scenario_scope.py`；`npm --prefix desktop/ui run typecheck` 与 `run build` 通过；OpenAPI 快照已重导出、`--check` PASS。
+
+**本轮验收脚本的改动（接手的人要知道）**：
+- 会话列表搬走以后，验收脚本里**不能再从侧栏找会话**：`conversation-item` 现在只在**项目页**；会话切换走顶栏 `conversation-switcher`（原生 `select`，改值要派发 `change` 事件）。
+- 「+」菜单新增两项后，脚本要断言 `menu-add-from-computer` 与 `menu-add-from-clipboard`（radix 菜单靠指针事件打开，`.click()` 不触发）。
+- 「正在做什么」实时块要有一条**正在做、正文还没出来**的会话作证据：`desktop/smoke_backend.py::seed_running_conversation`（最后一条助手消息只有工具调用、没有正文）。
+- **每轮验收前必须重启一次性后台**（`desktop/smoke_backend.py` 是长驻进程，临时数据目录只在启动时新建）。
+
+**本机启动工作台的正确姿势（脱离控制台）**：
+```powershell
+# 一次性后台（供验收用）
+$env:PYTHONPATH = "F:\projects\oneagent-ui\src"
+Start-Process -FilePath ".\.venv\Scripts\python.exe" -ArgumentList "desktop\smoke_backend.py" `
+  -WorkingDirectory "F:\projects\oneagent-ui" -WindowStyle Hidden
+
+# 给所有者手动实测：脱离控制台起（否则 Ctrl+C 会连工作台一起杀掉）
+Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{
+  CommandLine = "powershell -NoProfile -ExecutionPolicy Bypass -File F:\projects\oneagent-ui\scripts\start_workbench.ps1"
+}
+```
+
+**未做**：未部署；**工作台那条【待批】（FDE 调研落盘）仍待所有者本人拍板**；所有者尚未亲自复测本轮五条。
+
+## 2026-12-13 第十二轮：所有者追加八条意见落地实施（先于下方各段）
 
 **做了什么**：所有者 2026-12-13 在上一轮基础上追加八条意见，本轮逐条实现并验收。
 

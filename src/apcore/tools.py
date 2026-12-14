@@ -702,17 +702,17 @@ def delegate_task(
 
     返回：结构化回执（结论、证据指针、未完成项、产出物、消耗 token）。
     """
-    from .subagents.delegate import delegate_to_text, split_items
+    from .subagents.delegate import build_request, delegate_to_text
 
-    request = {
+    request = build_request({
         "role": role,
         "objective": objective,
-        "acceptance": split_items(acceptance),
-        "inputs": split_items(inputs),
-        "constraints": split_items(constraints),
+        "acceptance": acceptance,
+        "inputs": inputs,
+        "constraints": constraints,
         "task_id": task_id or "T1",
         "notes": notes,
-    }
+    })
     return delegate_to_text(request)
 
 

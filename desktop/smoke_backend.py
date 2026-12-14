@@ -233,6 +233,47 @@ def seed_pending_approval_conversation(identity, project) -> str:
     return conversation_id
 
 
+def seed_running_conversation(identity, project) -> str:
+    """备好一条**正在做**的会话：这一轮只有动作，正文还没出来。
+
+    这是「正在做什么」实时块的证据材料（契约 v26 第 26.1 节）：
+    最后一条助手消息只有工具调用、没有正文——正是"模型刚发起工具、
+    结果还没回来"那一刻的样子。界面上那块实时块应当出现，且默认收起。
+    """
+    from langchain_core.messages import AIMessage, HumanMessage
+    from langgraph.checkpoint.base import empty_checkpoint
+
+    from apcore import projects
+    from apcore.checkpoint.store import get_store
+    from apcore.runcfg import build as build_credentials
+
+    conversation = projects.create_conversation(
+        project_id=project.id, owner=identity.principal, title="进行中会话",
+        client_request_id="seed-conv-running", tenant_id="smoke")
+    conversation_id = conversation["conversation_id"]
+    messages = [
+        HumanMessage(content="把项目里的说明读一遍。"),
+        # 还没有正文：只有工具调用——这一轮"正在做什么"。
+        AIMessage(content="", tool_calls=[{
+            "name": "read_file",
+            "args": {"path": "说明.md"},
+            "id": "call-seed-live-1",
+        }]),
+    ]
+    checkpoint = empty_checkpoint()
+    checkpoint["channel_values"] = {
+        "messages": messages,
+        "run_credentials": build_credentials(tools=True, tool_set="project"),
+    }
+    checkpoint["channel_versions"] = {"messages": "1", "run_credentials": "1"}
+    checkpoint["versions_seen"] = {}
+    checkpoint["id"] = str(uuid.uuid4())
+    config = {"configurable": {"thread_id": conversation_id, "checkpoint_ns": ""}}
+    store = get_store()
+    store.saver.put(config, checkpoint, {}, {"messages": "1"})
+    return conversation_id
+
+
 def seed(home: Path, scopes: tuple[str, ...]) -> None:
     """备好可见数据：一个绑了目录的项目、一份已登记资料、两条任务事实、一条经验候选。
 
@@ -258,6 +299,8 @@ def seed(home: Path, scopes: tuple[str, ...]) -> None:
             name="待批验收项目", root="", tenant_id="smoke", owner=approver.principal,
             allow_unbound=True, client_request_id="seed-project-approval")
         seed_pending_approval_conversation(approver, approval_project)
+        # 「正在做什么」实时块的证据：一条正在做、正文还没出来的会话。
+        seed_running_conversation(approver, approval_project)
 
 
 def build_control_app(tokens: tuple[TokenSpec, ...], revoked: set[str]) -> Starlette:

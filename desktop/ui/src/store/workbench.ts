@@ -275,6 +275,12 @@ export interface WorkbenchActions {
   addAttachment(path: string): void
   removeAttachment(path: string): void
   clearAttachments(): void
+  /** 把电脑上的文件收进项目目录，变成一条附件（相对路径）。 */
+  importAttachment(input: { filename: string; content_base64: string }): Promise<void>
+  /** 从电脑任意路径挑一个文件当附件。 */
+  attachFromComputer(): Promise<void>
+  /** 把剪贴板里的图片或文件当附件（直接粘贴）。 */
+  attachFromClipboard(): Promise<void>
   loadTaskDetail(taskId: string): Promise<any>
   // 各页面的具体动作
   createProject(input: { name: string; note: string; root: string | null }): Promise<void>
@@ -772,6 +778,49 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
 
   clearAttachments() {
     set({ attachments: [] })
+  },
+
+  async importAttachment(input) {
+    const projectId = get().project?.project_id
+    if (!projectId) throw new Error('先选一个项目，才能加附件')
+    const result = await bridge().call(
+      'importAttachment',
+      { projectId },
+      { filename: input.filename, content_base64: input.content_base64 },
+    )
+    // 后台把文件收进项目的「附件」目录，回一个项目内相对路径。
+    // 模型只看这个相对路径，看不到电脑上的绝对路径。
+    get().addAttachment(result?.relative_path || '')
+  },
+
+  async attachFromComputer() {
+    const picked = await bridge().chooseUpload()
+    const content = picked?.content_base64
+    if (!content) return
+    await get().work(async () => {
+      await get().importAttachment({
+        filename: picked?.filename || '附件',
+        content_base64: content,
+      })
+    })
+  },
+
+  async attachFromClipboard() {
+    const files = await bridge().readClipboardFiles()
+    if (!files?.length) {
+      set({ error: '剪贴板里没有图片或文件' })
+      return
+    }
+    await get().work(async () => {
+      for (const file of files) {
+        const content = file.content_base64
+        if (!content) continue
+        await get().importAttachment({
+          filename: file.filename || '附件',
+          content_base64: content,
+        })
+      }
+    })
   },
 
   async loadTaskDetail(taskId) {

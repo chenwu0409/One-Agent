@@ -3,6 +3,7 @@ import * as React from 'react'
 import { useWorkbench } from '@/store/workbench'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ConversationList } from '@/components/chat/conversation-list'
 import { Empty, FormRow, ListRow, Notice, Panel, Section } from '@/components/common/blocks'
 
 export function ProjectsPage() {
@@ -96,6 +97,14 @@ export function ProjectHomePage() {
           project?.folder_bound ? `已绑定 ${project.folder_name}` : '无目录项目：可对话，文件能力关闭。'
         }
       />
+      {/* 会话列表搬到这里（契约 v26 第 26.4 节）：会话是项目的一部分，
+          该在项目自己的地方看，不该挤在左下角。 */}
+      <Panel
+        title="本项目的会话"
+        description="点一条会话就进去接着说；也可以直接新建一条。"
+      >
+        <ConversationList />
+      </Panel>
       <div className="flex gap-2">
         <Button onClick={() => void switchPage('chat')}>进入会话</Button>
         <Button variant="outline" onClick={() => void switchPage('tasks')}>

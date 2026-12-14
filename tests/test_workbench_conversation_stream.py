@@ -110,7 +110,7 @@ def test_stream_pushes_only_on_change(monkeypatch):
         calls["count"] += 1
         return "awaiting_user", tuple(
             project_api.ConversationMessage(role=message["type"], content=message["content"])
-            for message in RAW_MESSAGES)
+            for message in RAW_MESSAGES), []
 
     monkeypatch.setattr(project_api, "_conversation_items", _items)
     monkeypatch.setattr(project_api, "_visible_conversation",
