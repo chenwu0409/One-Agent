@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, shell } = require('electron');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const fs = require('node:fs/promises');
@@ -357,6 +357,100 @@ ipcMain.handle('workbench:download-upload', async (event, uploadId, filename) =>
   if (started !== generation) throw new Error('身份已切换，旧请求已丢弃');
   await fs.writeFile(chosen.filePath, bytes, {flag: 'wx'});
   return {saved: true, filename: path.basename(chosen.filePath)};
+});
+
+// --------------------------------------------------------------------------
+// 右侧预览面板：本地已落盘文件、公开网页（契约 v29 第 29.3 节）
+// --------------------------------------------------------------------------
+
+// 面板一次最多显示这么多字符：够看一份文档，又不至于把窗口卡住。
+const PREVIEW_MAX_CHARS = 200000;
+
+function isPublicHost(hostname) {
+  // 只看公开网页：本机与内网地址不在面板里打开（别把内网页面拉回来显示）。
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return false;
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return false;
+  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)) return false;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return false;
+  if (host === '::1' || /^(fc|fd|fe80)/.test(host)) return false;
+  return true;
+}
+
+function htmlToText(html) {
+  // 网页正文只看文字：去掉脚本、样式与标签，段落之间留空行。
+  const text = String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<\/(p|div|li|tr|h[1-6]|section|article|br)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return text;
+}
+
+function pageTitle(html, fallback) {
+  const match = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(String(html || ''));
+  if (!match) return fallback;
+  const title = htmlToText(match[1]).replace(/\s+/g, ' ').trim();
+  return title || fallback;
+}
+
+ipcMain.handle('workbench:preview-local-file', async (event, rawPath) => {
+  assertRenderer(event);
+  const target = String(rawPath || '').trim();
+  if (!target) throw new Error('没有给出文件路径');
+  if (!path.isAbsolute(target)) throw new Error('只支持绝对路径');
+  const stat = await fs.stat(target).catch(() => null);
+  if (!stat || !stat.isFile()) throw new Error('文件不存在');
+  if (stat.size > 4 * 1024 * 1024) throw new Error('文件太大，右侧面板只看不大的文本文件');
+  const buffer = await fs.readFile(target);
+  if (buffer.includes(0)) throw new Error('这是二进制文件，右侧面板只显示文本');
+  const content = buffer.toString('utf8');
+  return {
+    path: target,
+    content: content.slice(0, PREVIEW_MAX_CHARS),
+    truncated: content.length > PREVIEW_MAX_CHARS,
+  };
+});
+
+ipcMain.handle('workbench:preview-url', async (event, rawUrl) => {
+  assertRenderer(event);
+  const url = new URL(String(rawUrl || '').trim());
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('只支持 http/https 网址');
+  if (!isPublicHost(url.hostname)) throw new Error('这个地址是本机或内网，不在右侧面板里打开');
+  const response = await fetch(url.toString(), {
+    redirect: 'follow',
+    headers: {'User-Agent': 'OneAgent-Workbench/1.0'},
+    signal: AbortSignal.timeout(20000),
+  });
+  const type = String(response.headers.get('content-type') || '');
+  const text = Buffer.from(await response.arrayBuffer()).toString('utf8');
+  const isHtml = /text\/html/i.test(type) || /^\s*<!doctype html/i.test(text);
+  const content = isHtml ? htmlToText(text) : text;
+  return {
+    url: url.toString(),
+    title: isHtml ? pageTitle(text, url.hostname) : url.hostname,
+    content: content.slice(0, PREVIEW_MAX_CHARS),
+    truncated: content.length > PREVIEW_MAX_CHARS,
+    isHtml,
+  };
+});
+
+ipcMain.handle('workbench:open-external', async (event, rawUrl) => {
+  assertRenderer(event);
+  const url = new URL(String(rawUrl || '').trim());
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('只支持 http/https 网址');
+  await shell.openExternal(url.toString());
+  return {opened: true};
 });
 
 // --------------------------------------------------------------------------

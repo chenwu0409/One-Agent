@@ -455,6 +455,37 @@ async function run(win) {
     select.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
   await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '界面验收会话'", 'first conversation selected');
+  // 每条会话自己带 Plan／Build 模式（契约 v28 第 28.3 节）：
+  // 这条会话现在是 Build；点一下模式牌子切成 Plan。
+  await waitFor(win, "document.querySelector('[data-testid=\"mode-indicator\"]')?.textContent.includes('Build')",
+    'conversation one in build mode');
+  await pointerClick(win, '[data-testid="mode-indicator"]');
+  await waitFor(win, "document.querySelector('[data-testid=\"mode-indicator\"]')?.textContent.includes('Plan')",
+    'conversation one switched to plan');
+  // 切到第二条会话：它用**自己的**模式（Build），不跟着第一条走。
+  await win.webContents.executeJavaScript(`(() => {
+    const select = document.querySelector('[data-testid="conversation-switcher"]');
+    const option = [...select.options].find(o => o.textContent === '界面验收会话二');
+    if (!option) throw new Error('switcher option not found: 界面验收会话二');
+    select.value = option.value;
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '界面验收会话二'"
+    + " && document.querySelector('[data-testid=\"mode-indicator\"]')?.textContent.includes('Build')",
+    'second conversation keeps its own mode');
+  // 切回第一条：它还是自己那份 Plan。
+  await win.webContents.executeJavaScript(`(() => {
+    const select = document.querySelector('[data-testid="conversation-switcher"]');
+    const option = [...select.options].find(o => o.textContent === '界面验收会话');
+    if (!option) throw new Error('switcher option not found: 界面验收会话');
+    select.value = option.value;
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '界面验收会话'"
+    + " && document.querySelector('[data-testid=\"mode-indicator\"]')?.textContent.includes('Plan')",
+    'first conversation keeps its own mode');
+  console.log('STEP per-conversation mode');
+  await assertNoError(win, 'per-conversation mode');
   console.log('STEP first conversation selected');
   await assertNoError(win, 'first conversation selected');
   await capture(win, '06-second-conversation', shots);
@@ -1025,6 +1056,43 @@ async function run(win) {
   console.log('STEP process block');
   await assertNoError(win, 'process block');
   await capture(win, '49b-process-block', shots, 'http_fetch');
+  // 思考与工具调用排在**最终答复之前**（契约 v28 第 28.1 节）：
+  // 读答复的人是顺着"想了什么 → 做了什么 → 说了什么"读的。
+  const processBeforeAnswer = await win.webContents.executeJavaScript(`(() => {
+    const messages = [...document.querySelectorAll('[data-testid="message"][data-role="agent"]')];
+    for (const message of messages) {
+      const process = message.querySelector('[data-testid="process-block"]');
+      const body = message.querySelector('[data-testid="message-body"]');
+      if (!process || !body) continue;
+      if (!(process.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+    }
+    return true;
+  })()`);
+  assert.equal(processBeforeAnswer, true, 'thinking and tool calls come before the final answer');
+  console.log('STEP process before answer');
+  await assertNoError(win, 'process before answer');
+  // 往上翻时，贴着输入框上方浮出一枚往下的箭头；点一下回到最新消息
+  // （OpenCode 的做法，契约 v28 第 28.2 节）。
+  await win.webContents.executeJavaScript(`(() => {
+    const box = document.querySelector('[data-testid="messages"]');
+    const inner = box.firstElementChild;
+    inner.style.minHeight = (box.clientHeight + 1200) + 'px';
+    box.scrollTop = 0;
+    box.dispatchEvent(new Event('scroll', {bubbles: true}));
+  })()`);
+  await waitFor(win, "!!document.querySelector('[data-testid=\"jump-to-latest\"]')", 'jump to latest button');
+  await capture(win, '49g-jump-to-latest', shots);
+  await pointerClick(win, '[data-testid="jump-to-latest"]');
+  await waitFor(win, "(() => { const box = document.querySelector('[data-testid=\"messages\"]');"
+    + " return box.scrollHeight - box.scrollTop - box.clientHeight < 80; })()", 'back to the latest message');
+  // 收尾：把造出来的长内容撤掉，别影响后面的截图。
+  await win.webContents.executeJavaScript(`(() => {
+    const box = document.querySelector('[data-testid="messages"]');
+    box.firstElementChild.style.minHeight = '';
+    box.scrollTop = box.scrollHeight;
+  })()`);
+  console.log('STEP jump to latest');
+  await assertNoError(win, 'jump to latest');
   await win.webContents.executeJavaScript(
     "document.querySelector('[data-testid=\"process-toggle\"]').click()");
   // 模型回复按 Markdown 排版：粗体与表格要看得见，不能把 `**` 和 `|` 原样摆出来。
@@ -1035,6 +1103,19 @@ async function run(win) {
   assert.doesNotMatch(agentText, /\*\*|\| ---/, 'markdown marks are not shown raw');
   console.log('STEP markdown rendered');
   await assertNoError(win, 'markdown rendered');
+  // Plan 模式下它在等你批：界面给一句"切到 Build 模式继续"
+  // （契约 v29 第 29.1 节——Plan 模式手里没有写文件的工具）。
+  await win.webContents.executeJavaScript(`(() => {
+    const el = document.querySelector('[data-testid="mode-indicator"]');
+    if (el && !el.textContent.includes('Plan')) el.click();
+  })()`);
+  await waitFor(win, "document.querySelector('[data-testid=\"mode-indicator\"]')?.textContent.includes('Plan')", 'plan mode');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"switch-to-build\"]')", 'switch to build hint');
+  await capture(win, '49i-plan-write-hint', shots, '切到 Build 模式继续');
+  await pointerClick(win, '[data-testid="switch-to-build"]');
+  await waitFor(win, "document.querySelector('[data-testid=\"mode-indicator\"]')?.textContent.includes('Build')", 'back to build mode');
+  console.log('STEP plan write hint');
+  await assertNoError(win, 'plan write hint');
   // 批一次：结论给回去，后台从断点接着跑，卡片随之消失。
   // 点第一枚选项（后台给的"允许这一次"；选项键与文案都由后台定，界面不臆造）。
   await win.webContents.executeJavaScript(`(() => {
@@ -1048,6 +1129,35 @@ async function run(win) {
   console.log('STEP approval decided');
   await assertNoError(win, 'approval decided');
   await capture(win, '50-approval-decided', shots);
+  // -- 落盘文档与公开网址：点一下，右侧面板里直接看内容（契约 v29 第 29.3 节）------------
+  await win.webContents.executeJavaScript(`(() => {
+    const select = document.querySelector('[data-testid="conversation-switcher"]');
+    const option = [...select.options].find(o => o.textContent === '预览会话');
+    if (!option) throw new Error('switcher option not found: 预览会话');
+    select.value = option.value;
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '预览会话'", 'preview conversation');
+  // 落盘路径 → 面板里看到那份文件的内容。
+  // （切会话后正文是异步取回来的：等它真的到了再点，别抢。）
+  await waitFor(win, "!!document.querySelector('[data-testid=\"message-body\"] a[data-preview-path]')", 'preview path link');
+  await pointerClick(win, '[data-testid="message-body"] a[data-preview-path]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"preview-pane\"]')"
+    + " && (document.querySelector('[data-testid=\"preview-content\"]')?.textContent || '').includes('本轮已完成核对')", 'file preview');
+  console.log('STEP file preview');
+  await assertNoError(win, 'file preview');
+  await capture(win, '49h-preview-file', shots, '验收报告');
+  // 公开网址 → 面板里看到网页正文（取不到时也要说清原因，不装没看见）。
+  await pointerClick(win, '[data-testid="message-body"] a[data-preview-url]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"preview-pane\"]')"
+    + " && ((document.querySelector('[data-testid=\"preview-content\"]')?.textContent || '').length > 0"
+    + " || !!document.querySelector('[data-testid=\"preview-error\"]'))", 'url preview');
+  console.log('STEP url preview');
+  await assertNoError(win, 'url preview');
+  await capture(win, '49j-preview-url', shots);
+  // 面板能收起：不该一直占着地方。
+  await pointerClick(win, '[data-testid="preview-close"]');
+  await waitFor(win, "!document.querySelector('[data-testid=\"preview-pane\"]')", 'preview closed');
 
   // -- 「正在做什么」实时显示（契约 v26 第 26.1 节）：默认收起，点开才看 ---------
   await nav(win, '项目');

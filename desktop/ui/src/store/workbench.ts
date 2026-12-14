@@ -181,6 +181,21 @@ function readHabits(): Record<string, string> {
   }
 }
 
+// 每条会话各自的模式（会话 id → build／plan）。
+// 只存在本机界面里，不随会话进后台。
+function readConversationModes(): Record<string, 'build' | 'plan'> {
+  try {
+    const raw = JSON.parse(localStorage.getItem('workbench.conversationModes') || '{}') || {}
+    const out: Record<string, 'build' | 'plan'> = {}
+    for (const [id, value] of Object.entries(raw)) {
+      if (id) out[id] = value === 'plan' ? 'plan' : 'build'
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
 // 模型目录展平成可选项：键、显示名、所属服务来源。
 // 纯函数：React 里要用它算派生值，不能直接挂在 store 上（每次都返回新数组会让订阅抖动）。
 export function modelOptionsOf(catalog: Catalog | null): ModelOption[] {
@@ -204,6 +219,20 @@ export interface SettingsState {
   drafts: Record<string, { baseUrl: string; apiKey: string; persist: boolean }>
   providerTest: any
   modelTest: any
+}
+
+/** 右侧预览面板正在看的东西（契约 v29 第 29.3 节）。 */
+export interface PreviewPane {
+  /** `file`：已落盘的文档；`url`：公开网页。 */
+  kind: 'file' | 'url'
+  /** 面板顶上显示的名字（文件名或网页标题）。 */
+  title: string
+  /** 看的东西本身（路径或网址）。 */
+  target: string
+  content: string
+  truncated: boolean
+  loading: boolean
+  error: string
 }
 
 export interface WorkbenchState {
@@ -240,8 +269,17 @@ export interface WorkbenchState {
   chatTask: any
   /** 工作模式：build（正常干活）／ plan（只出方案，不动手）。 */
   mode: 'build' | 'plan'
+  /**
+   * 每条会话各自的模式（会话 id → 模式）。
+   *
+   * 口径（契约 v28 第 28.3 节）：模式是"每条会话各自一份"——
+   * A 会话在 Plan，切到 B 会话，B 用自己的模式，互不干扰。
+   */
+  conversationModes: Record<string, 'build' | 'plan'>
   /** 随这条消息带上的项目内文件（相对项目目录）。 */
   attachments: string[]
+  /** 右侧预览面板：正在看的东西（没有就 null）。 */
+  previewPane: PreviewPane | null
 }
 
 export interface WorkbenchActions {
@@ -272,6 +310,12 @@ export interface WorkbenchActions {
   clearApprovalHabits(): Promise<void>
   setDraftText(text: string): void
   setMode(mode: 'build' | 'plan'): void
+  /** 在右侧面板里看一个已落盘的文件（绝对路径或项目内相对路径）。 */
+  openPreviewPath(path: string): Promise<void>
+  /** 在右侧面板里看一个公开网页。 */
+  openPreviewUrl(url: string): Promise<void>
+  /** 收起右侧面板。 */
+  closePreview(): void
   addAttachment(path: string): void
   removeAttachment(path: string): void
   clearAttachments(): void
@@ -358,7 +402,11 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   chatTask: null,
   // 模式记在本机：主人上次用哪种，默认就用哪种（不每次问）。
   mode: (readLocal('workbench.mode') === 'plan' ? 'plan' : 'build') as 'build' | 'plan',
+  // 每条会话各自的模式（契约 v28 第 28.3 节）。
+  conversationModes: readConversationModes(),
   attachments: [],
+  // 右侧预览面板：默认不占地方（契约 v29 第 29.3 节）。
+  previewPane: null,
 
   // ---------------------------------------------------------------- 基础动作
   async work(job) {
@@ -417,6 +465,12 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       newConversation: false,
       renaming: null,
     })
+    // 回到对话页：模式跟着当前这条会话走（契约 v28 第 28.3 节）。
+    if (page === 'chat') {
+      const id = get().conversation?.conversation_id || ''
+      const remembered = id ? get().conversationModes[id] : undefined
+      if (remembered) set({ mode: remembered })
+    }
     if (
       ['tasks', 'materials', 'files', 'chat', 'projects', 'decisions', 'knowledge', 'settings', 'upload'].includes(page)
     ) {
@@ -588,7 +642,16 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
     const id = conversation.conversation_id
     // 打开会话＝回到会话页：会话的数据只往会话页的 `detail` 槽里写，
     // 别把别的页面（比如任务详情）正在用的那一份冲掉。
-    set({ conversation, draftText: '', page: 'chat' })
+    //
+    // 模式也跟会话走：这条会话上次是 Plan，切进来还是 Plan（契约 v28 第 28.3 节）。
+    // 这条会话没有记过模式（多半是新会话）——默认 Build。
+    const rememberedMode = get().conversationModes[id]
+    set({
+      conversation,
+      draftText: '',
+      page: 'chat',
+      mode: rememberedMode || 'build',
+    })
     const detail = await bridge().call('messages', { conversationId: id })
     await get().loadApprovals(id)
     const busy = isBusy(detail?.status)
@@ -758,10 +821,110 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   },
 
   // 工作模式：Build＝正常干活；Plan＝只出方案，不动手（不写文件、不跑命令）。
+  //
+  // **模式是"每条会话各自一份"**（契约 v28 第 28.3 节）：切的是当前这条会话，
+  // 别的会话不受影响；新会话默认用上次那个。
   setMode(mode) {
     const next = mode === 'plan' ? 'plan' : 'build'
     writeLocal('workbench.mode', next)
-    set({ mode: next })
+    const id = get().conversation?.conversation_id || ''
+    if (!id) {
+      set({ mode: next })
+      return
+    }
+    const conversationModes: Record<string, 'build' | 'plan'> = {
+      ...get().conversationModes,
+      [id]: next,
+    }
+    writeLocal('workbench.conversationModes', JSON.stringify(conversationModes))
+    set({ mode: next, conversationModes })
+  },
+
+  // ---------------------------------------------------------------- 右侧预览面板
+  //
+  // 点回复里的落盘路径或公开网址 → 右侧面板里看内容（契约 v29 第 29.3 节）。
+  async openPreviewPath(target) {
+    const raw = String(target || '').trim()
+    if (!raw) return
+    const pane: PreviewPane = {
+      kind: 'file',
+      title: raw.split(/[\\/]/).pop() || raw,
+      target: raw,
+      content: '',
+      truncated: false,
+      loading: true,
+      error: '',
+    }
+    set({ previewPane: pane })
+    try {
+      if (/^[a-zA-Z]:[\\/]/.test(raw) || raw.startsWith('\\\\')) {
+        // 绝对路径：本机自己读（这是主人自己点开的文件）。
+        const result = await bridge().previewLocalFile(raw)
+        set({
+          previewPane: {
+            ...pane,
+            title: result.path.split(/[\\/]/).pop() || result.path,
+            content: result.content || '',
+            truncated: !!result.truncated,
+            loading: false,
+          },
+        })
+        return
+      }
+      // 项目内相对路径：走后台的预览接口（路径要留在项目目录里）。
+      const projectId = get().project?.project_id
+      if (!projectId) throw new Error('还没有选项目，看不了项目里的文件')
+      const result = await bridge().call('preview', {
+        projectId,
+        path: raw.replace(/\\/g, '/'),
+      })
+      set({
+        previewPane: {
+          ...pane,
+          title: result.relative_path || raw,
+          content: result.content || '',
+          truncated: false,
+          loading: false,
+        },
+      })
+    } catch (error) {
+      const message = (error as Error)?.message || String(error)
+      set({ previewPane: { ...pane, loading: false, error: message } })
+    }
+  },
+
+  async openPreviewUrl(target) {
+    const raw = String(target || '').trim()
+    if (!raw) return
+    const pane: PreviewPane = {
+      kind: 'url',
+      title: raw,
+      target: raw,
+      content: '',
+      truncated: false,
+      loading: true,
+      error: '',
+    }
+    set({ previewPane: pane })
+    try {
+      const result = await bridge().previewUrl(raw)
+      set({
+        previewPane: {
+          ...pane,
+          title: result.title || raw,
+          content: result.content || '',
+          truncated: !!result.truncated,
+          loading: false,
+        },
+      })
+    } catch (error) {
+      const message = (error as Error)?.message || String(error)
+      set({ previewPane: { ...pane, loading: false, error: message } })
+    }
+  },
+
+  closePreview() {
+    set({ previewPane: null })
   },
 
   addAttachment(path) {

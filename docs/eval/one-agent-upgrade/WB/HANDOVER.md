@@ -1,5 +1,26 @@
 # 工作台与多身份包：交接记录
 
+## 2026-12-14 第十五轮：所有者第二轮实测反馈五条（当前；先于下方各段）
+
+**做了什么**：所有者 2026-12-14 第二轮在界面上提了五条：思考与工具调用要排在最终结果之前；往上翻时贴着输入框上方浮出一枚往下的箭头；每条会话自带 Plan／Build 模式、随时能切；Agent 在 Plan 模式下要写文件时的权限申请通道与「提示切到 Build」；已落盘文档与公开网址可点击、在右侧面板预览。
+
+**契约**：`docs/contracts/workbench-multi-identity.md` 升 **v29**，新增第二十八节 28.1–28.5 与第二十九节 29.1–29.5；`docs/contracts/README.md` 索引同步到 v29。
+
+**五条的落点（接手的人按这个找代码）**：
+1. **过程前置**——`desktop/ui/src/components/chat/chat-panel.tsx`（消息气泡里「Agent 做了什么」那块提到正文之前；样式由上边框改为下边框）。
+2. **往下的箭头**——同上文件（离底部 ≥60px 时在消息区右下角浮出 `data-testid="jump-to-latest"` 圆形箭头，点它平滑回到底部）。
+3. **每条会话自带模式**——`desktop/ui/src/store/workbench.ts`（新增 `conversationModes`，记在本机 `workbench.conversationModes`；`setMode` 写当前会话，`openConversation`／切回对话页取回；**没有记录的新会话固定 Build**）、`chat-panel.tsx`（模式牌子由不可点的字改成可点的按钮，Plan⇄Build 一点就切）。
+4. **Plan 下要写文件**——`chat-panel.tsx`（最后一条助手回复带【待批】、而这条会话现在是 Plan 时，输入框正上方给一枚可点的 `data-testid="switch-to-build"`「切到 Build 模式继续」）。
+5. **右侧预览面板**——`desktop/ui/src/components/layout/preview-pane.tsx`（新件）、`desktop/ui/src/app.tsx`（第三栏 420px）、`desktop/ui/src/store/workbench.ts`（`previewPane` 与 `openPreviewPath`／`openPreviewUrl`／`closePreview`）、`desktop/ui/src/lib/markdown.ts`（正文里裸写的网址与文件路径做成可点元素）、`desktop/main.cjs`（主进程读本机文件、取网页正文、用浏览器打开）、`desktop/preload.cjs`、`desktop/ui/src/lib/bridge.ts`。
+
+**接手的人要知道的三件事**：
+- **④的缺口在 Plan，不在 Build**：Build 模式写文件本来就走「写文件要人批一次」，界面出的是**可点的审批卡片**；Plan 的工具集是只读的，模型手里**没有写文件的工具**，所以它**根本没有申请权限的通道**，只能把申请写进正文。「给模型一个申请写权限的工具」是**新能力**，标**建议／待拍板**，还没落地。
+- **Agent 那段回复：内容对、形式不对**：范围、不做的事、可回滚、验收判据、连「依赖缺失只报告不擅自安装」这种边界都写了；问题是它把一件本该是**审批卡片**的事写成了正文长文，用户要自己从文字里读出「要批什么」。
+- **⑤之前没有预留右侧面板**（是「没有这一栏」，不是「做了没做好」）；现在这一栏**只看不改**；取不到内容时说清原因（路径不存在、超时、地址不让看），不装没看见。
+
+**读数**：窗口级验收 **61 屏、61 张不同，全过**；`npm --prefix desktop/ui run typecheck` 与 `run build` 通过。
+- **全仓回归的读数（如实登记）**：`pytest tests -q` 本轮 **24 项失败、2199 项通过**；同一台机器上**改动前（干净 HEAD）跑同一套是 25 项失败、2198 项通过**——失败集合完全相同，且**全部是起子进程那几类用例**：本仓 `.venv` 的 `.pth` 指向**主工作区（F:\projects\oneagent\src）的旧代码**，子进程里 `model_key` 字段被旧模型判成多余字段而报错。**这些失败与本轮改动无关，本轮没有引入新的失败。**
+
 ## 2026-12-14 第十四轮：所有者实测反馈——界面减法与上游过载重试（当前；先于下方各段）
 
 **做了什么**：所有者 2026-12-14 上午在工作台里逐项实测，提了两条反馈：会话里说“Hello”拿到了【模型接口调用失败（1/3）】；界面上有几处不符合使用习惯。

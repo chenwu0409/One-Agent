@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { useWorkbench } from '@/store/workbench'
 import { Topbar } from '@/components/layout/topbar'
 import { Sidebar } from '@/components/layout/sidebar'
+import { PreviewPane } from '@/components/layout/preview-pane'
 import { Notice } from '@/components/common/blocks'
 import { IdentityPage } from '@/pages/identity'
 import { ProjectHomePage, ProjectSetupPage, ProjectsPage } from '@/pages/projects'
@@ -93,6 +94,8 @@ export default function App() {
   const error = useWorkbench((s) => s.error)
   const updateHint = useWorkbench((s) => s.updateHint)
   const sideCollapsed = useWorkbench((s) => s.sideCollapsed)
+  // 右侧预览面板开着时，第三栏让出来给内容看（契约 v29 第 29.3 节）。
+  const previewOpen = useWorkbench((s) => Boolean(s.previewPane))
   const chatPage = page === 'chat'
 
   React.useEffect(() => {
@@ -109,7 +112,9 @@ export default function App() {
           'grid min-h-0 flex-1',
           // 收起时**留一条图标栏**（不是整条藏掉）：收起只是为了给右边让地方，
           // 入口一个都不能少（契约 v27 第 27.1 节）。
-          sideCollapsed ? 'grid-cols-[52px_1fr]' : 'grid-cols-[240px_1fr]',
+          previewOpen
+            ? (sideCollapsed ? 'grid-cols-[52px_1fr_420px]' : 'grid-cols-[240px_1fr_420px]')
+            : (sideCollapsed ? 'grid-cols-[52px_1fr]' : 'grid-cols-[240px_1fr]'),
         )}
       >
         <div className={cn('min-h-0 overflow-hidden', sideCollapsed && 'w-[52px]')}>
@@ -127,6 +132,7 @@ export default function App() {
           {updateHint ? <Notice message={updateHint} /> : null}
           <PageBody />
         </main>
+        {previewOpen ? <PreviewPane /> : null}
       </div>
     </div>
   )

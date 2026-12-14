@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronDown, ChevronRight, Plus, Square } from 'lucide-react'
+import { ArrowDown, ChevronDown, ChevronRight, Plus, Square } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { mdToHtml } from '@/lib/markdown'
@@ -99,7 +99,7 @@ function ProcessBlock({ actions }: { actions: any[] }) {
   if (!actions?.length) return null
   const tools = actions.filter((item: any) => item.kind === 'tool').length
   return (
-    <div data-testid="process-block" className="mt-2 border-t border-border/70 pt-2">
+    <div data-testid="process-block" className="mb-2 border-b border-border/70 pb-2">
       <button
         type="button"
         data-testid="process-toggle"
@@ -354,15 +354,46 @@ export function ChatPanel() {
   const startTaskDraft = useWorkbench((s) => s.startTaskDraft)
   const loadTaskDetail = useWorkbench((s) => s.loadTaskDetail)
   const setPage = useWorkbench((s) => s.switchPage)
+  const openPreviewPath = useWorkbench((s) => s.openPreviewPath)
+  const openPreviewUrl = useWorkbench((s) => s.openPreviewUrl)
 
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
   const stickRef = React.useRef(true)
+  // 往上翻了没有：翻了就浮出一枚往下的箭头（OpenCode 的做法，契约 v28 第 28.2 节）。
+  const [scrolledUp, setScrolledUp] = React.useState(false)
   const [localDraft, setLocalDraft] = React.useState(draftText)
 
   const canRun = (identity?.scopes || []).includes('run')
   const items: any[] = detail?.items || []
   // 这一轮还没落成正文的过程明细（后台实时推过来）。
   const liveActions: any[] = detail?.live_actions || []
+
+  // 最后一条助手回复：Plan 模式下它要是"在等你批"，就提醒一句切到 Build
+  // （契约 v29 第 29.1 节——Plan 模式手里没有写文件的工具）。
+  const lastAssistantText = React.useMemo(() => {
+    for (let index = items.length - 1; index >= 0; index -= 1) {
+      if (items[index].role === 'assistant') return String(items[index].content || '')
+    }
+    return ''
+  }, [items])
+  const waitingInPlan = mode === 'plan' && lastAssistantText.includes('【待批】')
+
+  // 点回复里的网址或落盘路径 → 右侧面板里看内容（契约 v29 第 29.3 节）。
+  const onBodyClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const node = event.target as HTMLElement | null
+    if (!node || typeof node.closest !== 'function') return
+    const url = node.closest('[data-preview-url]')?.getAttribute('data-preview-url')
+    if (url) {
+      event.preventDefault()
+      void openPreviewUrl(url)
+      return
+    }
+    const path = node.closest('[data-preview-path]')?.getAttribute('data-preview-path')
+    if (path) {
+      event.preventDefault()
+      void openPreviewPath(path)
+    }
+  }
 
   // 内容变多时贴着底部；用户自己往上翻时不抢他的位置。
   React.useEffect(() => {
@@ -374,7 +405,27 @@ export function ChatPanel() {
   const onScroll = () => {
     const box = scrollRef.current
     if (!box) return
-    stickRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60
+    const away = box.scrollHeight - box.scrollTop - box.clientHeight
+    stickRef.current = away < 60
+    setScrolledUp(away >= 60)
+  }
+
+  // 点箭头：平滑滚回最新一条消息，并回到"贴着底部"的跟随状态。
+  const jumpToLatest = () => {
+    const box = scrollRef.current
+    if (!box) return
+    stickRef.current = true
+    setScrolledUp(false)
+    box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' })
+    // 平滑滚动在窗口失焦时会被节流、可能停在中途不动：
+    // 兜底直接落到底，保证"点一下一定到最新消息"。
+    window.setTimeout(() => {
+      const current = scrollRef.current
+      if (!current) return
+      if (current.scrollHeight - current.scrollTop - current.clientHeight >= 80) {
+        current.scrollTop = current.scrollHeight
+      }
+    }, 900)
   }
 
   const send = async () => {
@@ -414,7 +465,8 @@ export function ChatPanel() {
       ) : null}
 
       {/* 消息区自己滚动；输入区固定在会话窗口底部。 */}
-      <div data-testid="messages" ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto px-6 py-4">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div data-testid="messages" ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto px-6 py-4">
         <div className="mx-auto w-full max-w-[744px]">
           {items.map((item, index) => {
             const key = `${conversation?.conversation_id || ''}:${index}`
@@ -437,6 +489,12 @@ export function ChatPanel() {
                 <div className="mb-1 text-xs font-bold text-muted-foreground">
                   {user ? '我' : 'One Agent'}
                 </div>
+                {/* 思考与工具调用排在**最终答复之前**（契约 v28 第 28.1 节）：
+                    读答复的人是顺着"想了什么 → 做了什么 → 说了什么"读的——
+                    过程摆在结果后面，等于先看结论、再回头找依据。 */}
+                {!user && item.actions?.length ? (
+                  <ProcessBlock actions={item.actions} />
+                ) : null}
                 {reveal ? (
                   <RevealText text={item.content} />
                 ) : user ? (
@@ -445,14 +503,12 @@ export function ChatPanel() {
                   <div
                     data-testid="message-body"
                     className="mdbody"
+                    onClick={onBodyClick}
                     dangerouslySetInnerHTML={{ __html: mdToHtml(item.content) }}
                   />
                 )}
                 {item.truncated ? (
                   <div className="mt-1 text-[13px] text-muted-foreground">（这段回复没有生成完）</div>
-                ) : null}
-                {!user && item.actions?.length ? (
-                  <ProcessBlock actions={item.actions} />
                 ) : null}
               </div>
             )
@@ -461,6 +517,21 @@ export function ChatPanel() {
           {liveActions.length ? <LiveProcessBlock actions={liveActions} /> : null}
           {busy ? <div className="soft-pulse px-1 py-2 text-[13px] text-muted-foreground">正在生成…</div> : null}
         </div>
+        </div>
+        {/* 往上翻了：贴着输入框的上方浮一枚往下的箭头，点一下直接到最新消息
+            （OpenCode 的做法，契约 v28 第 28.2 节）。回到底部它就自己消失。 */}
+        {scrolledUp && items.length ? (
+          <button
+            type="button"
+            data-testid="jump-to-latest"
+            title="回到最新消息"
+            aria-label="回到最新消息"
+            onClick={jumpToLatest}
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-border bg-card p-2 text-foreground shadow-float transition-colors hover:bg-accent"
+          >
+            <ArrowDown className="size-4" />
+          </button>
+        ) : null}
       </div>
 
       {conversation ? (
@@ -468,6 +539,23 @@ export function ChatPanel() {
           <div className="mx-auto w-full max-w-[744px]">
             {question ? <QuestionCard question={question} /> : null}
             {approvals[0] ? <ApprovalCard approval={approvals[0]} /> : null}
+            {/* Plan 模式下它在等你批：写文件得先切到 Build（契约 v29 第 29.1 节）。 */}
+            {waitingInPlan ? (
+              <div
+                data-testid="plan-write-hint"
+                className="mb-2 flex flex-wrap items-center gap-2 rounded border border-border bg-card px-3 py-2 text-[13px] text-muted-foreground"
+              >
+                <span>现在是 Plan 模式：只能出方案，动手写文件要先切到 Build。</span>
+                <button
+                  type="button"
+                  data-testid="switch-to-build"
+                  onClick={() => setMode('build')}
+                  className="rounded border border-border bg-card px-2 py-0.5 text-[13px] font-bold text-foreground transition-colors hover:bg-accent"
+                >
+                  切到 Build 模式继续
+                </button>
+              </div>
+            ) : null}
             {canRun ? (
               <>
                 {attachments.length ? (
@@ -592,12 +680,17 @@ export function ChatPanel() {
                   ) : null}
                 </div>
                 <div className="mt-2.5 flex flex-wrap items-center gap-3">
-                  <span
+                  {/* 模式牌子**点一下就切**（Plan ⇄ Build），而且是**这条会话自己的**模式
+                      （契约 v28 第 28.3 节）：不用去「＋」菜单里翻。 */}
+                  <button
+                    type="button"
                     data-testid="mode-indicator"
-                    className="rounded border border-border bg-card px-2 py-0.5 text-[13px] font-bold text-foreground"
+                    title="切换 Plan／Build 模式（这条会话自己的）"
+                    onClick={() => setMode(mode === 'plan' ? 'build' : 'plan')}
+                    className="rounded border border-border bg-card px-2 py-0.5 text-[13px] font-bold text-foreground transition-colors hover:bg-accent"
                   >
                     {mode === 'plan' ? 'Plan 模式：只出方案，不动手' : 'Build 模式：正常干活'}
-                  </span>
+                  </button>
                   {modelOptions.length ? (
                     <>
                       <span className="text-[13px] font-bold text-foreground">模型</span>

@@ -18,9 +18,49 @@ function escapeHtml(text: string) {
   return String(text).replace(/[&<>"']/g, (ch) => ESCAPES[ch])
 }
 
+// 链接只认 http/https/mailto。
 function safeUrl(url: string) {
   const trimmed = String(url).trim()
   return /^(https?:\/\/|mailto:)/i.test(trimmed) ? trimmed : ''
+}
+
+// --------------------------------------------------------------------------
+// 链接与路径：点了能在**右侧面板**里看内容（契约 v29 第 29.3 节）
+// --------------------------------------------------------------------------
+
+// 能当"文件"看的后缀：这些才做成可点的路径。
+const FILE_EXTENSIONS = 'md|txt|py|js|ts|tsx|jsx|json|ya?ml|toml|ini|cfg|csv|html?|docx?|pptx?|xlsx?|pdf|log|sql|sh|bat|ps1'
+
+// 已经是链接的那一段不再处理（免得套两层链接）。
+function outsideAnchors(html: string, fn: (part: string) => string): string {
+  return html
+    .split(/(<a [^>]*>[\s\S]*?<\/a>)/)
+    .map((part) => (part.startsWith('<a ') ? part : fn(part)))
+    .join('')
+}
+
+// 正文里裸写的网址：做成可点的链接，点开在右侧面板里看。
+function linkifyUrls(part: string): string {
+  return part.replace(/https?:\/\/[^\s"'<>，。；、！？：）】\]]+/g, (raw) => {
+    const url = raw.replace(/[.,;:!?，。；：！？、]+$/, '')
+    if (!url) return raw
+    return `<a href="${url}" data-preview-url="${url}" rel="noreferrer">${url}</a>`
+  })
+}
+
+// 正文里提到的文件路径：做成可点的路径，点开在右侧面板里看。
+function linkifyPaths(part: string): string {
+  const pattern = new RegExp(
+    `[A-Za-z]:[\\\\/][^\\s"'<>，。；、！？：）】\\]]*?\\.(?:${FILE_EXTENSIONS})(?![\\w])`
+    + `|(?:[\\w\\u4e00-\\u9fff.-]+[\\\\/])+[\\w\\u4e00-\\u9fff.-]*\\.(?:${FILE_EXTENSIONS})(?![\\w])`
+    + `|[\\w\\u4e00-\\u9fff.-]+\\.(?:${FILE_EXTENSIONS})(?![\\w])`,
+    'g',
+  )
+  return part.replace(pattern, (raw) => {
+    const target = raw.replace(/[.,;:，。；：、]+$/, '')
+    if (!target) return raw
+    return `<a data-preview-path="${target}">${target}</a>`
+  })
 }
 
 // 行内记号：代码片段 → 链接 → 粗体 → 斜体 → 删除线。
@@ -34,8 +74,13 @@ function inline(text: string) {
   work = escapeHtml(work)
   work = work.replace(/\[([^\]]*)\]\(([^)\s]+)\)/g, (_match, label: string, url: string) => {
     const href = safeUrl(url)
-    return href ? '<a href="' + href + '" target="_blank" rel="noreferrer">' + label + '</a>' : label
+    // 只有 http/https 才进右侧面板；mailto 之类照旧交给系统。
+    const preview = /^https?:\/\//i.test(href) ? ` data-preview-url="${href}"` : ''
+    return href ? `<a href="${href}"${preview} rel="noreferrer">${label}</a>` : label
   })
+  // 网址与路径做成可点的（点开在右侧面板里看）。
+  work = outsideAnchors(work, linkifyUrls)
+  work = outsideAnchors(work, linkifyPaths)
   work = work.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
   work = work.replace(/__([^_]+)__/g, '<strong>$1</strong>')
   work = work.replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<em>$2</em>')

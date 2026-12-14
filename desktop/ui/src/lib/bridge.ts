@@ -25,6 +25,20 @@ export interface StreamPayload {
   [key: string]: unknown
 }
 
+export interface LocalFilePreview {
+  path: string
+  content: string
+  truncated: boolean
+}
+
+export interface UrlPreview {
+  url: string
+  title: string
+  content: string
+  truncated: boolean
+  isHtml: boolean
+}
+
 export interface WorkbenchBridge {
   connect(credentials: { tenant: string; token: string }): Promise<IdentityProfile>
   disconnect(): Promise<void>
@@ -34,6 +48,10 @@ export interface WorkbenchBridge {
   readClipboardFiles(): Promise<UploadFile[]>
   downloadUpload(uploadId: string, filename: string): Promise<{ saved: boolean; filename?: string }>
   runtimeInfo(): Promise<RuntimeInfo>
+  // 右侧预览面板：看本机已落盘的文本文件、看公开网页（契约 v29 第 29.3 节）。
+  previewLocalFile(path: string): Promise<LocalFilePreview>
+  previewUrl(url: string): Promise<UrlPreview>
+  openExternal(url: string): Promise<{ opened: boolean }>
   launchSession(): Promise<{ token?: string; tenant?: string } | null>
   stream(conversationId: string): Promise<void>
   stopStream(): Promise<void>

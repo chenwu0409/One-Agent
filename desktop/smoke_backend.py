@@ -274,6 +274,46 @@ def seed_running_conversation(identity, project) -> str:
     return conversation_id
 
 
+def seed_preview_conversation(identity, project, folder: Path) -> str:
+    """备好一条"点了能看"的会话：正文里放着**落盘路径**与**公开网址**。
+
+    这是右侧预览面板的证据材料（契约 v29 第 29.3 节）：
+    点路径 → 面板里看到那份文件的内容；点网址 → 面板里看到网页正文。
+    """
+    from langchain_core.messages import AIMessage, HumanMessage
+    from langgraph.checkpoint.base import empty_checkpoint
+
+    from apcore import projects
+    from apcore.checkpoint.store import get_store
+
+    target = folder / "验收报告.md"
+    conversation = projects.create_conversation(
+        project_id=project.id, owner=identity.principal, title="预览会话",
+        client_request_id="seed-conv-preview", tenant_id="smoke")
+    conversation_id = conversation["conversation_id"]
+    messages = [
+        HumanMessage(content="把上一轮的核对结果给我，我要能点开看。"),
+        AIMessage(content=(
+            "核对结果已经落盘，路径在这里：\n\n"
+            f"{target}\n\n"
+            "公开来源页在这里：\n\n"
+            "https://example.com/\n\n"
+            "点上面任意一个，右侧面板里直接看内容。")),
+        # 最后一条是短句：界面**最后一条**回复会逐字揭示，
+        # 长回复放前面一条，路径与网址才是普通正文（能点）。
+        AIMessage(content="以上。"),
+    ]
+    checkpoint = empty_checkpoint()
+    checkpoint["channel_values"] = {"messages": messages}
+    checkpoint["channel_versions"] = {"messages": "1"}
+    checkpoint["versions_seen"] = {}
+    checkpoint["id"] = str(uuid.uuid4())
+    config = {"configurable": {"thread_id": conversation_id, "checkpoint_ns": ""}}
+    store = get_store()
+    store.saver.put(config, checkpoint, {}, {"messages": "1"})
+    return conversation_id
+
+
 def seed(home: Path, scopes: tuple[str, ...]) -> None:
     """备好可见数据：一个绑了目录的项目、一份已登记资料、两条任务事实、一条经验候选。
 
@@ -299,6 +339,8 @@ def seed(home: Path, scopes: tuple[str, ...]) -> None:
             name="待批验收项目", root="", tenant_id="smoke", owner=approver.principal,
             allow_unbound=True, client_request_id="seed-project-approval")
         seed_pending_approval_conversation(approver, approval_project)
+        # 右侧预览面板的证据：一条正文里放着落盘路径与公开网址的会话。
+        seed_preview_conversation(approver, approval_project, folder)
         # 「正在做什么」实时块的证据：一条正在做、正文还没出来的会话。
         seed_running_conversation(approver, approval_project)
 

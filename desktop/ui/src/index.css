@@ -241,6 +241,12 @@
 .mdbody a {
   color: #1d4fab;
 }
+/* 可点的文件路径：跟链接一样看得见，但不带下划线（路径常常很长）。 */
+.mdbody a[data-preview-path] {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+}
 .mdbody strong {
   color: #0f1e36;
 }
