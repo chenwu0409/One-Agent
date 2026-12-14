@@ -107,17 +107,20 @@ export default function App() {
         data-collapsed={sideCollapsed ? 'true' : 'false'}
         className={cn(
           'grid min-h-0 flex-1',
-          sideCollapsed ? 'grid-cols-[0_1fr]' : 'grid-cols-[240px_1fr]',
+          // 收起时**留一条图标栏**（不是整条藏掉）：收起只是为了给右边让地方，
+          // 入口一个都不能少（契约 v27 第 27.1 节）。
+          sideCollapsed ? 'grid-cols-[52px_1fr]' : 'grid-cols-[240px_1fr]',
         )}
       >
-        <div className={cn('min-h-0 overflow-hidden', sideCollapsed && 'invisible')}>
+        <div className={cn('min-h-0 overflow-hidden', sideCollapsed && 'w-[52px]')}>
           <Sidebar />
         </div>
         <main
           data-testid="content"
           className={cn(
             'min-h-0 overflow-auto bg-background',
-            chatPage ? 'flex flex-col overflow-hidden px-6 pb-6 pt-2' : 'px-9 py-8',
+            // 对话页：把地方尽量留给会话窗口（契约 v27 第 27.3 节）。
+            chatPage ? 'flex flex-col overflow-hidden px-4 pb-4 pt-2' : 'px-9 py-8',
           )}
         >
           {error ? <Notice message={error} bad /> : null}

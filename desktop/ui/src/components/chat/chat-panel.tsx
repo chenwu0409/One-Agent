@@ -352,7 +352,6 @@ export function ChatPanel() {
   const [picker, setPicker] = React.useState({ open: false, imagesOnly: false })
   const sendAsUser = useWorkbench((s) => s.sendAsUser)
   const startTaskDraft = useWorkbench((s) => s.startTaskDraft)
-  const createConversation = useWorkbench((s) => s.createConversation)
   const loadTaskDetail = useWorkbench((s) => s.loadTaskDetail)
   const setPage = useWorkbench((s) => s.switchPage)
 
@@ -393,34 +392,9 @@ export function ChatPanel() {
 
   return (
     <div data-testid="chat-main" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background shadow-float">
-      <div className="flex items-baseline gap-3 border-b border-border px-6 py-4">
-        <h1 className="text-lg font-bold text-foreground">
-          {conversation ? conversation.title || '新会话' : '选择一条会话'}
-        </h1>
-        <SmallText>当前项目：{project?.name || ''} · 会话不会跨项目混用</SmallText>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-6 py-3">
-        {/* 刷新按钮撤掉了（所有者 2026-12-13 原话）：后台一有变化就自动上屏。
-            改名入口也撤掉了——点面包屑上的会话名就能改。 */}
-        {conversation && canRun ? (
-          <Button variant="outline" size="sm" onClick={() => void startTaskDraft()}>
-            核对任务草案
-          </Button>
-        ) : null}
-        {/* 新建会话的入口跟着会话一起放在主区（契约 v26 第 26.4 节）：
-            会话列表从左下角搬走后，起一条新会话也不该再去侧栏找。 */}
-        {canRun ? (
-          <Button
-            variant="outline"
-            size="sm"
-            data-testid="chat-new-conversation"
-            onClick={() => void createConversation()}
-          >
-            新建会话
-          </Button>
-        ) : null}
-      </div>
+      {/* 会话窗口里**不再重复摆一遍会话名与项目名**（契约 v27 第 27.3 节）：
+          上面那行面包屑已经写着项目／会话，重复一遍是噪音——
+          把地方让给正文才是正经事。 */}
 
       {chatTask ? (
         <div className="flex items-center justify-between gap-4 border-b border-border bg-muted/60 px-6 py-3">
@@ -603,6 +577,19 @@ export function ChatPanel() {
                   ) : (
                     <Button onClick={() => void send()}>发送</Button>
                   )}
+                  {/* 「核对任务草案」放在**发送按钮右侧**（契约 v27 第 27.4 节）：
+                      它是"把这段对话变成一件要做的事"的动作，
+                      摆在输入框这一排才顺手——原来在窗口顶上单独一行，人得先看它。 */}
+                  {conversation && canRun ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-testid="chat-task-draft"
+                      onClick={() => void startTaskDraft()}
+                    >
+                      核对任务草案
+                    </Button>
+                  ) : null}
                 </div>
                 <div className="mt-2.5 flex flex-wrap items-center gap-3">
                   <span

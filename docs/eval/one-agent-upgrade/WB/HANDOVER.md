@@ -1,5 +1,23 @@
 # 工作台与多身份包：交接记录
 
+## 2026-12-14 第十四轮：所有者实测反馈——界面减法与上游过载重试（当前；先于下方各段）
+
+**做了什么**：所有者 2026-12-14 上午在工作台里逐项实测，提了两条反馈：会话里说“Hello”拿到了【模型接口调用失败（1/3）】；界面上有几处不符合使用习惯。
+
+**契约**：`docs/contracts/workbench-multi-identity.md` 升 **v27**，新增第二十七节 27.1–27.7；`docs/contracts/README.md` 索引同步到 v27。
+
+**落点（接手的人按这个找代码）**：
+1. **上游过载自动重试**——`src/apcore/modelcall.py`（新增 `KIND_OVERLOAD`（上游过载）与 `KIND_PROVIDER_LIMIT`（服务商限流）两类；`_classify_error`区分“服务商的 429”与“本租户的费用上限”；`_is_transient`判断哪些错值得重试；`call_model` 里的真正调用变成**有界重试循环**（短退避，中途可叫停））、`src/apcore/graph.py`（`_stop_patch`：说清是**服务商那边忙**、已重试过几次）、`config/budgets.yaml`（`model_call_retry_attempts` / `model_call_retry_delay`）。
+2. **左侧图标栏**——`desktop/ui/src/components/layout/sidebar.tsx`（收起时只摆图标，`data-testid="sidebar-rail"` / `rail-nav`）、`desktop/ui/src/app.tsx`（收起时留 52px 的图标栏）。
+3. **顶部去产品名**——`desktop/ui/src/components/layout/topbar.tsx`（只留收起按钮、当前项目、当前身份）。
+4. **会话窗口减法与按钮挪位**——`desktop/ui/src/components/chat/chat-panel.tsx`（撤掉重复的标题行；「核对任务草案」挪到发送按钮右侧，`data-testid="chat-task-draft"`；删掉会话里的「新建会话」）。
+
+**接手的人要知道的两件事**：
+- **重试不能无限，也不该乱来**：鉴权不对、请求本身有问题（如 400）、预算用尽、本租户费用到上限——这四类**重试只是白花钱**，不重试；**超时与断线也不重试**——那种情况结果未知（服务商可能已经收到、已经在跑、已经计费），重发就是重复扣费、重复干活。只有**服务商明确回了话**的临时故障才重试：过载（529）、服务商限流（429）、服务端错误（5xx）。
+- **新建会话的入口在项目页**：项目页的会话列表上那枚「新建会话」（`data-testid="conversation-new"`）——会话窗口里已经没有了。
+
+**读数**：窗口级验收 **57 屏、57 张不同，全过**；新回归 `tests/test_modelcall_retry.py` 7 项；**全仓回归 2223 项全过**；`npm --prefix desktop/ui run typecheck` 与 `run build` 通过。
+
 ## 2026-12-14 第十三轮：所有者五条意见落地实施（当前；先于下方各段）
 
 **做了什么**：所有者 2026-12-14 提了五条意见，前四条本轮逐条实现并验收，第五条写成书面分析。

@@ -319,6 +319,7 @@ def _stop_patch(
     自检没跑通就是「结果待核实」，不能报完成。
     """
     reason = _STOP_REASON_BY_KIND.get(str(getattr(outcome, "kind", "")), "model_error")
+    kind = str(getattr(outcome, "kind", "") or "")
     detail = str(getattr(outcome, "detail", "") or getattr(outcome, "error", "") or "本轮已停下。")
     patch: dict[str, Any] = {
         "messages": [AIMessage(content=f"[系统] {detail}")],
@@ -331,7 +332,20 @@ def _stop_patch(
         errors = int(state.get("model_errors", 0) or 0) + 1
         threshold = int(limits().get("model_error_threshold", 3) or 3)
         patch["model_errors"] = errors
-        if errors >= threshold:
+        if kind in (modelcall.KIND_OVERLOAD, modelcall.KIND_PROVIDER_LIMIT):
+            # **服务商那边繁忙**，不是主人的错——话要说清楚（契约 v27 第 27.5 节）。
+            if errors >= threshold:
+                text = (
+                    f"[系统] 模型服务连续 {errors} 次繁忙（服务商那边过载），"
+                    f"已自动重试仍失败，本轮停止。最后一次错误：{detail}。"
+                    "稍后可以从断点续跑。"
+                )
+            else:
+                text = (
+                    f"[系统] 模型服务当前繁忙（服务商那边过载）：{detail}。"
+                    "本轮停在这里，稍后可以从断点续跑。"
+                )
+        elif errors >= threshold:
             text = (
                 f"[系统] 模型接口连续 {errors} 次调用失败，已熔断，本轮停止。"
                 f"最后一次错误：{detail}。"

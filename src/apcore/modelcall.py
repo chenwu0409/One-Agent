@@ -14,8 +14,12 @@
     ⑤ 真的调用    —— 带超时
     ⑥ 记账        —— 用量与费用落账
 
-出错时按**类别**返回（超时 / 限流 / 鉴权 / 上游故障 / 被叫停 / 超窗 / 超预算），
+出错时按**类别**返回（超时 / 限流 / 鉴权 / 上游过载 / 上游其它故障 / 被叫停 / 超窗 / 超预算），
 调用方拿类别决定怎么报状态，不用去猜异常文本。
+
+**上游繁忙会自动重试**（契约 v27 第 27.5 节）：服务商明确回了"我很忙／在排队"
+（过载 529、服务商限流 429、服务端错误 5xx）时短退避后重发，最多几次；
+**超时与断线不重试**——那种情况结果未知，重发可能重复扣费、重复干活。
 
 预算耗尽之后，**自检与收尾不再调用**——它们也走这个入口，
 闸门在入口这一层，不依赖调用方自觉。
@@ -24,6 +28,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Sequence, Callable, Literal
+
+import re
+import time
 
 from langchain_core.messages import AIMessage, BaseMessage
 
@@ -34,7 +41,7 @@ from .memory.assemble import raw_estimate_messages
 from . import models as model_registry
 from .models import METER
 from .observability import node_patch
-from .settings import budget_for
+from .settings import budget_for, limits
 
 
 def get_spec(key: str):
@@ -53,9 +60,11 @@ def get_spec(key: str):
 KIND_CANCELED = "canceled"  # 主人叫停
 KIND_CONTEXT = "context_exceeded"  # 上下文装不下（请求没发出去）
 KIND_BUDGET = "budget_exhausted"  # 这一轮任务预算用尽
-KIND_RATE_LIMIT = "rate_limited"  # 租户花费到上限
+KIND_RATE_LIMIT = "rate_limited"  # 租户花费到上限（本租户的账，不重试）
+KIND_PROVIDER_LIMIT = "provider_rate_limited"  # 服务商那边限流/排队（可以重试）
 KIND_TIMEOUT = "timeout"  # 接口超时
 KIND_AUTH = "auth"  # 接入信息不对
+KIND_OVERLOAD = "upstream_overload"  # 上游过载/繁忙（可以重试）
 KIND_UPSTREAM = "upstream"  # 上游其它故障
 KIND_RESPONSE_TRUNCATED = "response_truncated"  # 已收到且计费，但供应商明确未完整生成
 KIND_CONTROL = "control_unavailable"  # 控制或结算不可核实，不采用正常结果
@@ -218,17 +227,58 @@ def _context_blocked(
     )
 
 
+def _status_code(exc: Exception) -> int:
+    """从异常里取上游返回的状态码（取不到就是 0）。"""
+    match = re.search(r"(?:error code|status code|http)\D{0,3}(\d{3})", str(exc), re.I)
+    return int(match.group(1)) if match else 0
+
+
 def _classify_error(exc: Exception) -> str:
     """把异常归到一类（决定对外怎么报）。"""
     name = type(exc).__name__
     text = str(exc).lower()
-    if "ratelimit" in name.lower() or "429" in text or "too many requests" in text:
-        return KIND_RATE_LIMIT
+    code = _status_code(exc)
+    if "ratelimit" in name.lower() or code == 429 or "too many requests" in text:
+        # 注意：**服务商**的 429 跟**本租户**的花费上限是两回事——
+        # 前者可以等一等再试，后者重试也没用（那是账的事，闸门里另有安排）。
+        return KIND_PROVIDER_LIMIT
     if "timeout" in name.lower() or "timed out" in text or "timeout" in text:
         return KIND_TIMEOUT
-    if "auth" in name.lower() or "401" in text or "403" in text or "unauthorized" in text:
+    if "auth" in name.lower() or code in (401, 403) or "unauthorized" in text:
         return KIND_AUTH
+    # 上游过载/繁忙：这是**服务商那边**忙，不是主人的错（契约 v27 第 27.5 节）。
+    if (code == 529 or "overload" in text or "负载过载" in text or "服务繁忙" in text
+            or "capacity" in text or "temporarily unavailable" in text):
+        return KIND_OVERLOAD
     return KIND_UPSTREAM
+
+
+#: 这些错**重试有意义**：服务商那边明确回了"我很忙/在排队"（有确定的答复，
+#: 这次请求没被处理），等一等再发，往往就成了。
+#:
+#: **超时与断线一律不重试**——那种情况下结果**未知**：服务商可能已经收到、
+#: 已经在跑、也已经计费了。再发一次就是重复扣费、重复干活，
+#: 这条底线比"多试一次"值钱（口径见 `config/budgets.yaml` 的
+#: "未知供应商结果不自动重试"）。
+#: 鉴权不对、装不下、预算用尽、本租户到上限——这些重试只是白花钱。
+_RETRYABLE_KINDS = (KIND_OVERLOAD, KIND_PROVIDER_LIMIT)
+
+
+def _is_transient(exc: Exception, kind: str) -> bool:
+    """这个错是不是"等一等就好"的临时故障。
+
+    判据只有一条：**服务商明确回了话**（拿到了过载/限流/服务端错误的状态），
+    说明这次请求没被处理，重发不会重复扣费。
+    没有答复就断了（超时、断线）——结果未知，不重试。
+    """
+    if kind in _RETRYABLE_KINDS:
+        return True
+    if kind != KIND_UPSTREAM:
+        return False
+    # 上游其它故障里，只有**有确定状态码的服务端错误**才重试；
+    # 请求本身有问题（4xx）重发多少次都一样。
+    code = _status_code(exc)
+    return bool(code) and 500 <= code < 600
 
 
 _KIND_DETAIL = {
@@ -238,8 +288,10 @@ _KIND_DETAIL = {
     KIND_CONTEXT: "上下文装不下这次请求，本次调用没有发出。",
     KIND_BUDGET: "这一轮任务自己的预算已用尽，本次调用没有发出。",
     KIND_RATE_LIMIT: "本租户的调用额度已到上限，本次调用没有发出。",
-    KIND_TIMEOUT: "模型接口超时，本次调用失败。",
+    KIND_PROVIDER_LIMIT: "模型服务当前限流（服务商那边在排队），本次调用失败。",
+    KIND_TIMEOUT: "模型接口超时（这次的结果未知，服务商那边可能已经在跑），本次调用失败。",
     KIND_AUTH: "模型接入信息不对（鉴权没通过），本次调用失败。",
+    KIND_OVERLOAD: "模型服务当前繁忙（上游过载），本次调用失败。",
     KIND_UPSTREAM: "模型接口报错，本次调用失败。",
 }
 
@@ -390,34 +442,76 @@ def call_model(
         return undispatched(ok=False, kind=KIND_CONTROL, model=key,
                            detail="执行上下文校验未通过，未发出模型请求。")
     # ⑤ 真的调用。
+    #
+    # **上游繁忙会自动重试**（契约 v27 第 27.5 节）：服务商那边过载（529）、
+    # 限流、超时、网络抖动——这些是"等一等就好"的临时故障，
+    # 不该把主人的一轮直接判死。只有鉴权不对、装不下、预算用尽这些
+    # 重试也没用的错，才一次就停。
     try:
-        ai = model.invoke(list(payload))
-    except Exception as exc:  # noqa: BLE001  接口报错要能停下来，而不是整轮崩掉
-        from .execution.models import ModelNotDispatched
-        not_dispatched = isinstance(exc, ModelNotDispatched)
-        if reservation is not None:
-            try:
-                if not_dispatched:
-                    budget_mod.release_call(reservation.id)
-                else:
-                    budget_mod.settle_call(reservation.id, None)
-            except Exception:
-                pass  # Durable held reservation still consumes the original bounds.
-        kind = KIND_CONTROL if not_dispatched else _classify_error(exc)
-        error = f"{type(exc).__name__}: {exc}"
-        if trace is not None:
-            try:
-                trace.write("model_error", model=key, kind=kind, error=error)
-            except Exception:  # noqa: BLE001
-                pass
-        return CallOutcome(
-            ok=False,
-            kind=kind,
-            error=error,
-            detail=_KIND_DETAIL.get(kind, _KIND_DETAIL[KIND_UPSTREAM]),
-            model=key,
-            dispatch_state="not_dispatched" if not_dispatched else "unknown",
-        )
+        attempts = max(1, int(limits().get("model_call_retry_attempts", 3) or 3))
+    except (TypeError, ValueError):
+        attempts = 3
+    try:
+        retry_delay = max(0.0, float(limits().get("model_call_retry_delay", 3.0) or 0.0))
+    except (TypeError, ValueError):
+        retry_delay = 3.0
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            ai = model.invoke(list(payload))
+            break
+        except Exception as exc:  # noqa: BLE001  接口报错要能停下来，而不是整轮崩掉
+            from .execution.models import ModelNotDispatched
+            not_dispatched = isinstance(exc, ModelNotDispatched)
+            kind = KIND_CONTROL if not_dispatched else _classify_error(exc)
+            error = f"{type(exc).__name__}: {exc}"
+            stopped = (
+                (thread_id and cancel.stop_requested(thread_id))
+                or (budget_task_id and cancel.stop_requested(budget_task_id))
+            )
+            transient = (not not_dispatched) and _is_transient(exc, kind)
+            if transient and attempt < attempts and not stopped:
+                # 等一等再来一次：这次没花钱（请求没被处理），不结账。
+                wait_seconds = retry_delay * attempt
+                if trace is not None:
+                    try:
+                        trace.write("model_retry", model=key, kind=kind, attempt=attempt,
+                                   error=error, wait_seconds=wait_seconds)
+                    except Exception:  # noqa: BLE001
+                        pass
+                if wait_seconds > 0:
+                    time.sleep(wait_seconds)
+                continue
+            if reservation is not None:
+                try:
+                    if not_dispatched:
+                        budget_mod.release_call(reservation.id)
+                    else:
+                        budget_mod.settle_call(reservation.id, None)
+                except Exception:
+                    pass  # Durable held reservation still consumes the original bounds.
+            if trace is not None:
+                try:
+                    trace.write("model_error", model=key, kind=kind, error=error,
+                                attempts=attempt)
+                except Exception:  # noqa: BLE001
+                    pass
+            detail = _KIND_DETAIL.get(kind, _KIND_DETAIL[KIND_UPSTREAM])
+            if attempt > 1 and kind in _RETRYABLE_KINDS:
+                # 说清是**服务商那边**的事、已经自动重试过几次——
+                # 不许把服务商的错说成主人的错（契约 v27 第 27.5 节）。
+                detail = (
+                    f"{detail[:-1]}，已自动重试 {attempt - 1} 次仍未成功。"
+                )
+            return CallOutcome(
+                ok=False,
+                kind=kind,
+                error=error,
+                detail=detail,
+                model=key,
+                dispatch_state="not_dispatched" if not_dispatched else "unknown",
+            )
 
     # ⑥ 记账：用量与费用。
     try:

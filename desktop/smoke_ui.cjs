@@ -339,6 +339,9 @@ async function run(win) {
     + " && document.querySelector('[data-testid=\"chat-main\"]').getBoundingClientRect().width > 0"
     + " && document.querySelector('[data-testid=\"messages\"]').getBoundingClientRect().width > 0",
   'sidebar collapsed');
+  // 收起时留一条**图标栏**：入口一个都不能少（契约 v27 第 27.1 节）。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"sidebar-rail\"]')"
+    + " && document.querySelectorAll('[data-testid=\"rail-nav\"]').length >= 6", 'sidebar rail');
   await capture(win, '47-sidebar-collapsed', shots);
   await click(win, '展开菜单');
   await waitFor(win, "document.querySelector('[data-testid=\"shell\"]')?.dataset.collapsed === 'false'", 'sidebar restored');
@@ -358,12 +361,26 @@ async function run(win) {
   assert.equal(await win.webContents.executeJavaScript(
     "!!document.querySelector('nav [data-testid=\"conversation-item\"]')"), false,
     'sidebar no longer lists conversations');
+  // 会话窗口里**不再有「新建会话」**（契约 v27 第 27.4 节）：
+  // 新会话是项目里的事，入口在项目页的会话列表上。
   assert.equal(await win.webContents.executeJavaScript(
-    "!!document.querySelector('[data-testid=\"chat-new-conversation\"]')"), true,
-    'the main area can start a new conversation');
-  // 新建会话：点一下直接建（不用先填名字），显示占位名"新会话"。
+    "!!document.querySelector('[data-testid=\"chat-new-conversation\"]')"), false,
+    'no new-conversation button inside a conversation window');
+  // 会话窗口里也**不再重复摆一遍会话名**（面包屑已经写着）。
+  assert.equal(await win.webContents.executeJavaScript(
+    "!!document.querySelector('[data-testid=\"chat-main\"] h1')"), false,
+    'no duplicated title row inside the conversation window');
+  // 新建会话：从**项目页**的会话列表起（点一下直接建，不用先填名字）。
+  await nav(win, '项目');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'project list for new conversation');
+  await rowAction(win, '界面验收项目', '进入项目');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-list\"]')", 'conversation list for new');
   await click(win, '新建会话');
   await waitFor(win, "document.querySelector('textarea')", 'conversation created');
+  // 「核对任务草案」在**发送按钮右侧**（契约 v27 第 27.4 节）。
+  assert.equal(await win.webContents.executeJavaScript(
+    "!!document.querySelector('[data-testid=\"chat-task-draft\"]')"), true,
+    'task draft button sits in the composer');
   // 顶栏的会话切换器摆着这条会话（切换入口跟着当前项目走）。
   await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-switcher\"]')"
     + " && [...document.querySelectorAll('[data-testid=\"conversation-switcher\"] option')]"
@@ -410,6 +427,10 @@ async function run(win) {
   await assertNoError(win, 'conversation renamed');
   await capture(win, '05-chat', shots);
 
+  await nav(win, '项目');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'project list for second conversation');
+  await rowAction(win, '界面验收项目', '进入项目');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-list\"]')", 'conversation list for second');
   await click(win, '新建会话');
   await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-switcher\"] option')]"
     + ".filter(o => o.textContent === '新会话').length === 1", 'second conversation created');
@@ -433,7 +454,7 @@ async function run(win) {
     select.value = option.value;
     select.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
-  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收会话'", 'first conversation selected');
+  await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '界面验收会话'", 'first conversation selected');
   console.log('STEP first conversation selected');
   await assertNoError(win, 'first conversation selected');
   await capture(win, '06-second-conversation', shots);
@@ -453,18 +474,25 @@ async function run(win) {
   const crumb = await win.webContents.executeJavaScript("document.querySelector('[data-testid=\"breadcrumb\"]')?.textContent || ''");
   assert.match(crumb, /界面验收项目/, 'breadcrumb shows project');
   assert.match(crumb, /界面验收会话/, 'breadcrumb shows conversation');
-  // 点第二枚标签页：会话跟着换过去。
+  // 点另一枚标签页：会话跟着换过去。
+  // （按**名字**找，不按位置——换项目再回来时，标签页的先后会变。）
   await win.webContents.executeJavaScript(`(() => {
-    document.querySelectorAll('[data-testid="tab-label"]')[1].click();
+    const tab = [...document.querySelectorAll('[data-testid="tab-label"]')]
+      .find(t => t.textContent === '界面验收会话二');
+    if (!tab) throw new Error('tab not found: 界面验收会话二');
+    tab.click();
   })()`);
-  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收会话二'", 'tab switched');
+  await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '界面验收会话二'", 'tab switched');
   console.log('STEP tab switched');
   await assertNoError(win, 'tab switched');
-  // 再点回第一枚：还是切得回去。
+  // 再点回第一条：还是切得回去。
   await win.webContents.executeJavaScript(`(() => {
-    document.querySelectorAll('[data-testid="tab-label"]')[0].click();
+    const tab = [...document.querySelectorAll('[data-testid="tab-label"]')]
+      .find(t => t.textContent === '界面验收会话');
+    if (!tab) throw new Error('tab not found: 界面验收会话');
+    tab.click();
   })()`);
-  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收会话'", 'tab switched back');
+  await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '界面验收会话'", 'tab switched back');
   console.log('STEP tab switched back');
   await assertNoError(win, 'tab switched back');
   // 关掉一枚标签页：剩下一枚，界面还在。
@@ -494,7 +522,7 @@ async function run(win) {
   await win.webContents.executeJavaScript(`(() => {
     [...document.querySelectorAll('[data-testid="conversation-item"]')].find(b => b.textContent === '界面验收会话').click();
   })()`);
-  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收会话'", 'conversation reopened from project page');
+  await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '界面验收会话'", 'conversation reopened from project page');
   console.log('STEP conversation reopened from project page');
   await assertNoError(win, 'conversation reopened from project page');
 
