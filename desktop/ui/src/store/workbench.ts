@@ -373,6 +373,13 @@ export interface WorkbenchState {
   /** 已经记住「以后不问」的类别（契约 v32 第 32.1 条）。 */
   approvalStanding: Record<string, string>
   chatTask: any
+  /**
+   * 这条会话碰过的文件（契约 v40 第四十节）。
+   *
+   * 清单由后台给（后台已经按归属裁过、只给项目内相对路径），
+   * 界面照着摆成一棵树，不自己判断哪些该露。
+   */
+  conversationFiles: any[]
   /** 工作模式：build（正常干活）／ plan（只出方案，不动手）。 */
   mode: 'build' | 'plan'
   /**
@@ -450,6 +457,8 @@ export interface WorkbenchActions {
   answerQuestion(question: Question, option: QuestionOption): Promise<void>
   decideApproval(approval: any, decision: string, optionKey?: string): Promise<void>
   loadApprovals(conversationId: string): Promise<void>
+  /** 取这条会话碰过的文件（契约 v40 第四十节）。 */
+  loadConversationFiles(conversationId: string): Promise<void>
   subscribeConversation(conversationId: string): Promise<void>
   pollConversation(conversationId: string): void
   writeHabits(habits: Record<string, string>): void
@@ -557,6 +566,8 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   approvalHabits: {},
   approvalStanding: {},
   chatTask: null,
+  // 这条会话碰过的文件（契约 v40 第四十节）。
+  conversationFiles: [],
   // 模式记在本机：主人上次用哪种，默认就用哪种（不每次问）。
   mode: (readLocal('workbench.mode') === 'plan' ? 'plan' : 'build') as 'build' | 'plan',
   // 每条会话各自的模式（契约 v28 第 28.3 节）。
@@ -608,6 +619,9 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       conversation: null,
       conversations: [],
       detail: null,
+      // 换身份：上一位身份那条会话的文件树也清掉（契约 v40 第四十节）——
+      // 留着它会让人以为这条会话属于新身份。
+      conversationFiles: [],
       projects: [],
       openTabs: [],
       tabBusy: {},
@@ -703,6 +717,8 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
         if (conversationId) {
           const messages = await call('messages', { conversationId })
           if (epoch === get().epoch) set({ detail: messages, busy: isBusy(messages.status) })
+          // 文件树也跟着刷新（契约 v40 第四十节）：这一轮写了新文件，树要跟着长。
+          await get().loadConversationFiles(conversationId)
         }
       }
     })
@@ -823,9 +839,14 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       mode: rememberedMode || 'build',
       // 换会话：刚才那条"先摆上去"的消息不属于这条会话，清掉。
       echoes: [],
+      // 换会话：文件树也换（契约 v40 第四十节）——
+      // 留着上一条会话的文件会让人以为这一条也碰过它们。
+      conversationFiles: [],
     })
     const detail = await bridge().call('messages', { conversationId: id })
     await get().loadApprovals(id)
+    // 这条会话碰过的文件（契约 v40 第四十节）：进会话就把文件树取回来。
+    await get().loadConversationFiles(id)
     const busy = isBusy(detail?.status)
     set({ detail, busy, tabBusy: { ...get().tabBusy, [id]: busy } })
     get().ensureTab(conversation)
@@ -900,6 +921,22 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       })
     } catch {
       set({ approvals: [] })
+    }
+  },
+
+  // 这条会话碰过的文件（契约 v40 第四十节）。
+  // 取不到就当没有——文件树是"锦上添花"，不许它把会话页带崩。
+  async loadConversationFiles(conversationId) {
+    const id = String(conversationId || '').trim()
+    if (!id) {
+      set({ conversationFiles: [] })
+      return
+    }
+    try {
+      const result = await bridge().call('conversationFiles', { conversationId: id })
+      set({ conversationFiles: result.items || [] })
+    } catch {
+      set({ conversationFiles: [] })
     }
   },
 

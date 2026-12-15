@@ -25,6 +25,7 @@ import {
 import { SmallText } from '@/components/common/blocks'
 import { RevealText } from './reveal-text'
 import { ContextMeter } from './context-meter'
+import { ConversationFiles } from './conversation-files'
 
 // 两份附件清单是不是同一份（判"后台是不是把刚发的那条送回来了"）。
 function sameAttachmentList(left: unknown, right: unknown): boolean {
@@ -816,6 +817,10 @@ export function ChatPanel() {
           </Button>
         </div>
       ) : null}
+
+      {/* 本次会话碰过的文件（契约 v40 第四十节）：交付物散在气泡、任务页、
+          预览面板三处，这里聚成一棵树。点文件走现有右侧预览。 */}
+      <ConversationFiles />
 
       {/* 上下文水位线（契约 v39 第三十九节）：这条会话的上下文装了多少、
           离压缩还有多远。量不到就不显示——不拿别的数凑一条线。 */}

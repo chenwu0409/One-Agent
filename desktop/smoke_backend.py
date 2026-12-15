@@ -386,6 +386,67 @@ def seed_preview_conversation(identity, project, folder: Path) -> str:
     return conversation_id
 
 
+def seed_file_tree_conversation(identity, project, folder: Path) -> str:
+    """备好一条**碰过文件**的会话：会话文件树的证据材料（契约 v40 第四十节）。
+
+    这条会话里有三处来源：
+    - 主人上传的附件（清单.txt、验收报告.md）；
+    - Agent 读过的文件（子目录/明细.md）；
+    - Agent 写过的文件（核对结论.md；写完就删的 临时草稿.md 留着"已删除"那条）。
+
+    路径都用**项目内相对路径**——后台据此把绝对路径换算成相对路径，
+    跨项目的路径一律不露。
+    """
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+    from langgraph.checkpoint.base import empty_checkpoint
+
+    from apcore import projects
+    from apcore.checkpoint.store import get_store
+
+    # 写过的那个文件真的落在这里：文件树里它应当显示"还在"。
+    (folder / "核对结论.md").write_text("# 核对结论\n\n清单与报告已逐项核对。\n", encoding="utf-8")
+    # 子目录里的一份明细：文件树要能摆出**目录**这一层。
+    (folder / "子目录").mkdir(parents=True, exist_ok=True)
+    (folder / "子目录" / "明细.md").write_text("# 明细\n\n逐条核对记录。\n", encoding="utf-8")
+    # 一个**已经被删掉**的文件：它确实被写过、随后被删了。
+    # 文件树里仍然留着它，标「已删除」——它仍然被这次会话碰过。
+    draft = folder / "临时草稿.md"
+    draft.write_text("# 临时草稿\n\n写完就删了。\n", encoding="utf-8")
+    draft.unlink()
+
+    conversation = projects.create_conversation(
+        project_id=project.id, owner=identity.principal, title="文件会话",
+        client_request_id="seed-conv-files", tenant_id="smoke")
+    conversation_id = conversation["conversation_id"]
+    messages = [
+        # 主人上传的附件：随断点落盘，文件树据此把"上传"这一类聚起来。
+        HumanMessage(content="把清单和报告核对一下。",
+                     additional_kwargs={"attachments": ["清单.txt", "验收报告.md"]}),
+        # Agent 发起过的文件动作：读过的、写过的。
+        AIMessage(content="", tool_calls=[
+            {"name": "read_file", "args": {"path": "子目录/明细.md"}, "id": "call-seed-read"},
+            {"name": "write_file", "args": {"path": "核对结论.md"}, "id": "call-seed-write"},
+            {"name": "write_file", "args": {"path": "临时草稿.md"}, "id": "call-seed-draft"},
+        ]),
+        ToolMessage(content="明细共 5 行。", name="read_file",
+                    tool_call_id="call-seed-read", status="success"),
+        ToolMessage(content="已写入 核对结论.md", name="write_file",
+                    tool_call_id="call-seed-write", status="success"),
+        ToolMessage(content="已写入 临时草稿.md", name="write_file",
+                    tool_call_id="call-seed-draft", status="success"),
+        AIMessage(content="核对完了，结论写在核对结论.md 里。"),
+    ]
+    checkpoint = empty_checkpoint()
+    checkpoint["channel_values"] = {"messages": messages}
+    checkpoint["channel_versions"] = {"messages": "1"}
+    checkpoint["versions_seen"] = {}
+    checkpoint["id"] = str(uuid.uuid4())
+    config = {"configurable": {"thread_id": conversation_id, "checkpoint_ns": ""}}
+    store = get_store()
+    store.saver.put(config, checkpoint, {}, {"messages": "1"})
+    return conversation_id
+
+
 def seed(home: Path, scopes: tuple[str, ...]) -> None:
     """备好可见数据：一个绑了目录的项目、一份已登记资料、两条任务事实、一条经验候选。
 
@@ -401,6 +462,9 @@ def seed(home: Path, scopes: tuple[str, ...]) -> None:
         project = projects.create_project(name="带目录项目", root=str(folder), tenant_id="smoke",
                                           owner="smoke-user", client_request_id="seed-project")
         seed_upload(identity)
+        # 会话文件树的证据：一条**碰过文件**的会话（上传的／读过的／写过的）。
+        # 挂在**带目录**项目上：后台据此把路径换算成项目内相对路径。
+        seed_file_tree_conversation(identity, project, folder)
         task_id, run_id, check_task_id, check_run_id = seed_task_facts(identity, project.id)
         seed_candidate(identity, task_id, run_id, check_task_id, check_run_id)
         seed_decision_task(identity)

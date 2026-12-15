@@ -1,4 +1,70 @@
 # 工作台与多身份包：交接记录
+## 2026-12-15 第二十八轮：会话里的文件树（候选第 3 位）（当前；先于下方各段）
+**发生了什么**：按所有者已批的节奏，做候选第 3 位——**会话里的文件树**。
+一条会话碰过哪些文件，聚成**一棵树**摆在会话窗口里；原先这些文件散在三个地方
+（气泡里的附件、任务页的产物、右侧预览里临时打开过的文件），没人拼得起来。
+**本轮性质**：**改了产品代码**（先后台口径与读出口、再界面、再契约与文档）；先落契约条款再动代码。
+
+**现行口径（接手的人按这个答）**：
+- **三处来源合成一份清单**：①**主人上传的附件**（随断点落盘）；②**Agent 发起过的文件动作**
+  （工具调用参数里明确带 `path` 的那几类：读文件、读文档、读图、写文件、暂存文件）；
+  ③**同一个文件只出现一条**，角色叠加（既是附件又被读过，就显示「上传 读过」）。
+- **只给项目内相对路径**：项目内的绝对路径换算成相对路径；跨项目或带 `..` 的一律不露。
+- **「读过」属过程明细**：只给带「人批准」权限的主体（沿用契约 v25 第 25.3 条那条纪律）；
+  **「上传」「写过」是交付物本身，谁都能看**。
+- **只认参数里明确带 `path` 的文件动作**——跑命令动了什么文件**不猜**。
+- **文件被删了仍然留在清单里并标「已删除」**（它仍然被这次会话碰过）。
+- **换会话时文件树要清空**（留着上一条会话的文件会误导）。
+- **角色用中文词**（上传／读过／写过）：后台给角色词，界面照着摆，不自己翻译。
+- **界面**：上下文水位线上方一行可展开的标题「本次会话的文件」＋ 数量；展开是一棵树
+  （目录可折叠、文件带角色词）；**点文件走现有的右侧预览**（不新造预览器）。
+
+**改动落点**：
+- `src/apcore/workbench/conversation_files.py`（**新增**：`ConversationFile`／`ConversationFiles`／
+  `collect`／`_normalize`／`_stat`／`_tool_paths`——聚合口径与算法）。
+- `src/apcore/workbench/project_api.py`（`conversation_files`；`_visible_conversation` 复用既有可见性判定）。
+- `src/apcore/api.py`（`GET /v3/workbench/conversations/{conversation_id}/files`，
+  `operation_id=listWorkbenchConversationFiles`）。
+- `src/apcore/workbench/access.py`（**客户身份白名单放行这条只读入口**——不放行的话客户身份回
+  「此入口只供内部流程使用」，那条路是给界面用的）。
+- `desktop/main.cjs`（`conversationFiles` 路由映射）、`desktop/ui/src/store/workbench.ts`
+  （`conversationFiles` state／`loadConversationFiles`／`openConversation` 与 `refresh` 调用；
+  **`openConversation` 里清空上一条会话的文件树**）、`desktop/ui/src/components/chat/conversation-files.tsx`
+  （**新增**：文件树；testid `conversation-files`／`conversation-files-toggle`／`conversation-files-tree`／
+  `conversation-file`（带 `data-path`／`data-roles`）／`conversation-file-dir`）、
+  `desktop/ui/src/components/chat/chat-panel.tsx`（挂在 `ContextMeter` 之上）。
+- `desktop/smoke_backend.py`（`seed_file_tree_conversation`：附件 清单.txt／验收报告.md、
+  读 子目录/明细.md、写 核对结论.md 与写完就删的 临时草稿.md）、`desktop/smoke_ui.cjs`（第十一轮断言）。
+
+**文档**：`docs/contracts/workbench-multi-identity.md` 升 **v40**（新增第四十节 40.1–40.7）、
+`docs/contracts/README.md` 索引同步；`DEVELOPMENT.md` 升 **1.116**；`STATUS.md` 补本轮条目；
+`WB/DESIGN.md` 补本轮开工记录。
+
+**读数**：新回归 `tests/test_workbench_conversation_files.py` 9 项全过；与上下文那批合跑 17 项全过；
+全仓回归 `pytest tests -q` **2299 passed**（20 分 09 秒，按 `PYTHONPATH=src` 跑）；
+前端 `npm --prefix desktop/ui run typecheck` 与 `run build` 通过；OpenAPI 快照重导出后 `--check` PASS；
+**窗口级验收 80 屏／80 张不同全过**（新增断言 `STEP conversation file tree (customer)`／
+`STEP conversation file tree (approver)`／`STEP conversation file opens preview`；
+新增抓图 `56-conversation-files-customer.png`／`57-conversation-files-approver.png`／
+`58-conversation-file-preview.png`）。
+
+**改动过的测试**：`tests/test_workbench_conversation_files.py`（**新增 9 项**：三处来源合并成一条、
+客户拿不到「读过」、项目外的路径不出现、项目内绝对路径换算成相对路径、跑命令动了什么文件不猜、
+文件被删了仍留清单并标「已删除」、不是你的会话进不了门）。
+
+**未做与待定**：未部署、未推送；真实客户数据联调与人类第三方独立审核仍未发生；
+所有者尚未亲自在界面上复测本轮。下一个按节奏是候选第 2 位（改文件前 diff 预览）。
+
+**本轮踩到并查实的一个坑（接手的人按这个跑）**：**每跑一轮窗口级验收，都要先重启一次性后台**。
+后台的数据目录虽然建在临时目录里，但**只要不重启，同一个后台进程里跑过两轮，
+会话台账就会累积**：第一轮建出来的「界面验收会话」还在，第二轮的会话切换器
+按名字找会话就会**先撞上上一轮那一条**——于是切回去时拿到的是上一轮的会话与它的模式，
+断言会以「模式不对」「标签页只有一枚」这种**看不出真相**的样子失败。
+本轮连着跑了三轮没重启后台，就撞上了这个（第一次以为是自己改坏了前端，查了半天才定位到后台）。
+**查实的判据**：后台重启后，同一份代码、同一轮验收就全过；不重启就必挂。
+**跑法**：停掉 8765 端口的进程 → `Start-Process .\.venv\Scripts\python.exe desktop\smoke_backend.py`
+→ 等十几秒探活 → 再跑 `npm run smoke:ui`。
+
 ## 2026-12-15 第二十七轮：会话里看得见上下文占用（候选第 1 位）（当前；先于下方各段）
 **发生了什么**：按所有者已批的节奏，做候选第 1 位——**会话里看得见上下文占用**。
 会话窗口顶上多一条水位线：**这一轮装了多少上下文、离压缩还有多远**。

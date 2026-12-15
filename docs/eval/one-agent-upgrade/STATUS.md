@@ -2,6 +2,18 @@
 
 ## 当前接续状态
 
+**2026-12-15 候选第 3 位「会话里的文件树」已落地（最新一轮；同一分支 `feature/workbench-ui-layout`；**本轮改了产品代码**）**：
+- **做什么**：一条会话碰过哪些文件，聚成**一棵树**摆在会话窗口里。原先这些文件散在三个地方（气泡里的附件、任务页的产物、右侧预览里临时打开过的文件），没人拼得起来。
+- **三处来源合成一份清单**：①**主人上传的附件**（随断点落盘）；②**Agent 发起过的文件动作**（工具调用参数里明确带 `path` 的那几类：读文件、读文档、读图、写文件、暂存文件）；③**同一个文件只出现一条**，角色叠加（既是附件又被读过，就显示「上传 读过」）。
+- **三条口径**：①**只给项目内相对路径**（项目内的绝对路径换算成相对路径；跨项目或带 `..` 的一律不露）；②**「读过」属过程明细**——只给带「人批准」权限的主体（沿用契约 v25 第 25.3 条那条纪律），**「上传」「写过」是交付物本身，谁都能看**；③**只认参数里明确带 `path` 的文件动作**——跑命令动了什么文件**不猜**。
+- **另外两条**：**文件被删了仍然留在清单里并标「已删除」**（它仍然被这次会话碰过）；**换会话时文件树要清空**（留着上一条会话的文件会误导）。
+- **界面上**：上下文水位线上方一行可展开的标题「本次会话的文件」＋ 数量；展开是一棵树（目录可折叠、文件带角色词：上传／读过／写过）；**点文件走现有的右侧预览**（不新造预览器）。
+- **落点**：`src/apcore/workbench/conversation_files.py`（新增：聚合口径与算法）、`src/apcore/workbench/project_api.py`、`src/apcore/api.py`（`GET /v3/workbench/conversations/{conversation_id}/files`）、`src/apcore/workbench/access.py`（客户身份白名单放行这条只读入口）、`desktop/main.cjs`、`desktop/ui/src/store/workbench.ts`、`desktop/ui/src/components/chat/conversation-files.tsx`（新增）、`desktop/ui/src/components/chat/chat-panel.tsx`、`desktop/smoke_backend.py`、`desktop/smoke_ui.cjs`。
+- **契约**：`docs/contracts/workbench-multi-identity.md` 升 **v40**（新增第四十节），`docs/contracts/README.md` 索引同步。
+- **读数**：新回归 `tests/test_workbench_conversation_files.py` 9 项全过；与上下文那批合跑 17 项全过；全仓回归 `pytest tests -q` **2299 passed**（20 分 09 秒，按 `PYTHONPATH=src` 跑）；前端 `npm --prefix desktop/ui run typecheck` 与 `run build` 通过；OpenAPI 快照重导出后 `--check` PASS；**窗口级验收 80 屏／80 张不同全过**（新增断言 `STEP conversation file tree (customer)`／`STEP conversation file tree (approver)`／`STEP conversation file opens preview`；新增抓图 `56-conversation-files-customer.png`／`57-conversation-files-approver.png`／`58-conversation-file-preview.png`）。
+- **仍未验收**：所有者尚未亲自在界面上复测本轮；未部署、未推送；真实客户数据联调与人类第三方独立审核仍未发生。
+- **接下来**：按已批节奏做候选第 2 位（改文件前 diff 预览），再第 4 位（待办清单＋步骤级过程可见＋子任务可见）、第 5 位（5a 手动压缩、5b 回滚先落契约）。
+
 **2026-12-15 候选第 1 位「会话里看得见上下文占用」已落地（最新一轮；同一分支 `feature/workbench-ui-layout`；**本轮改了产品代码**）**：
 - **做什么**：会话窗口顶上多一条水位线——**这一轮装了多少上下文、离压缩还有多远**。不做这条线，主人只能等它突然变慢或突然停下，猜不出原因。
 - **三条口径**：①**用掉的**＝上一次真正送进模型的那份载荷的 token 估算（不是整段对话的原始长度——模型看不见的东西不算占窗口）；②**分母**＝真正用得上去的天花板（预算档案里的 `effective`），**不是**模型标称的窗口；③**按这一轮实际用的档案算**（换模型就换窗口）。**量不到就不显示**——不拿别的数凑一条水位线。

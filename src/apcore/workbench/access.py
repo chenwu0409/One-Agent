@@ -61,6 +61,11 @@ def customer_route_allowed(method: str, path: str) -> bool:
         return method == "GET"
     if re.fullmatch(r"/v3/workbench/conversations/[^/]+/messages", path):
         return method in {"GET", "POST"}
+    # 会话碰过的文件（契约 v40 第四十节）：只读、项目内相对路径。
+    # 客户身份看得到**上传的**与**写过的**（交付物本身）；
+    # 「读过」属过程明细，服务端那一层就不给客户（契约 v25 第 25.3 条）。
+    if re.fullmatch(r"/v3/workbench/conversations/[^/]+/files", path):
+        return method == "GET"
     # 会话状态推送（只读）：界面据此自动刷新，不用手点"刷新回复"。
     if re.fullmatch(r"/v3/workbench/conversations/[^/]+/stream", path):
         return method == "GET"

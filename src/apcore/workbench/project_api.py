@@ -15,6 +15,8 @@ from ..records import Record
 from ..tenancy import Identity, require_scope
 from ..tools import TOOL_SET_PLAN, TOOL_SET_PROJECT, TOOL_SET_READONLY_NETWORK
 from . import context_view, process_view
+from . import conversation_files as conv_files
+from .conversation_files import ConversationFile, ConversationFiles
 from .ownership import VIEW_INTERNAL, require_visible, resolve_view, visible_to
 from .views import customer_message_text
 
@@ -587,6 +589,34 @@ def _conversation_items(
         if show_process else []
     )
     return status, tuple(items), live
+
+
+def conversation_files(conversation_id: str, identity: Identity) -> conversation_files.ConversationFiles:
+    """这条会话碰过的文件（契约 v40 第四十节）。
+
+    可见性按**归属**判（`ownership.visible_to`）：这条会话不是你的，你连清单都拿不到。
+    清单里只出现**项目内相对路径**；"读过"这一类属于过程明细，
+    只给带"人批准"权限的主体（与契约 v25 第 25.3 节同一条纪律）。
+    """
+    item = _visible_conversation(conversation_id, identity)
+    project = projects.get_project(item["project_id"], tenant_id=identity.tenant_id)
+    try:
+        raw = service.thread_messages(conversation_id, identity)
+    except service.ServiceError as exc:
+        if exc.code != contract.ERROR_NOT_FOUND:
+            raise
+        raw = []
+    items = conv_files.collect(
+        raw,
+        project_root=getattr(project, "root", "") if project else "",
+        identity=identity,
+        show_process=identity.can(contract.SCOPE_APPROVE),
+    )
+    return ConversationFiles(
+        conversation_id=conversation_id,
+        project_id=item["project_id"],
+        items=items,
+    )
 
 
 def messages(conversation_id: str, identity: Identity, *, view: str = "") -> ConversationMessages:

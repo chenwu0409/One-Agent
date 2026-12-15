@@ -758,6 +758,36 @@ async function run(win) {
   await waitFor(win, "document.body.textContent.includes('带目录项目')", 'seeded project selected');
   console.log('STEP seeded project selected');
   await assertNoError(win, 'seeded project selected');
+  // -- 会话里的文件树（契约 v40 第四十节）：这条会话碰过哪些文件聚成一棵树 --------
+  // 客户身份只看到**上传**与**写出**（交付物本身）；
+  // 「读过」属过程明细（契约 v25 第 25.3 条），客户拿不到——后台就不给。
+  await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-item\"]')]"
+    + ".some(b => b.textContent === '文件会话')", 'file conversation listed');
+  await win.webContents.executeJavaScript(`(() => {
+    [...document.querySelectorAll('[data-testid="conversation-item"]')].find(b => b.textContent === '文件会话').click();
+  })()`);
+  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-files-toggle\"]')", 'conversation file tree');
+  await pointerClick(win, '[data-testid="conversation-files-toggle"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-files-tree\"]')", 'file tree expanded');
+  const customerFiles = await win.webContents.executeJavaScript(`(() => {
+    const rows = [...document.querySelectorAll('[data-testid="conversation-file"]')];
+    return rows.map(r => ({path: r.dataset.path || '', roles: r.dataset.roles || '', text: r.textContent || ''}));
+  })()`);
+  assert.ok(customerFiles.some(f => f.path === '清单.txt' && f.roles.includes('上传')),
+    'the uploaded file shows up in the tree: ' + JSON.stringify(customerFiles));
+  assert.ok(customerFiles.some(f => f.path === '核对结论.md' && f.roles.includes('写过')),
+    'the written file shows up in the tree: ' + JSON.stringify(customerFiles));
+  assert.equal(customerFiles.some(f => f.roles.includes('读过')), false,
+    'the customer does not see which files were read');
+  console.log('STEP conversation file tree (customer)');
+  await assertNoError(win, 'conversation file tree (customer)');
+  await capture(win, '56-conversation-files-customer', shots, '本次会话的文件');
+  // 回到项目页，接着走原来的流程。
+  await nav(win, '项目');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'project list again');
+  await rowAction(win, '带目录项目', '进入项目');
+  await waitFor(win, "document.body.textContent.includes('带目录项目')"
+    + " && !!document.querySelector('[data-testid=\"conversation-list\"]')", 'seeded project selected again');
   // -- 附件：缩略图**点得开大图**、**删得掉**（契约 v34 第 34.3 条）------------------
   await click(win, '新建会话');
   await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-switcher\"] option')]"
@@ -1697,6 +1727,46 @@ async function run(win) {
   console.log('STEP live process block');
   await assertNoError(win, 'live process block');
   await capture(win, '51-live-process-block', shots);
+
+  // -- 会话文件树（契约 v40 第四十节）：带"人批准"权限的主体**看得见"读过"** ------
+  // 客户那一侧已经验过：客户拿不到"读过"（那是过程明细）。
+  // 这一侧验的是：有权的人看得见，并且目录能展开、点文件能开右侧预览。
+  await nav(win, '项目');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '项目'", 'approver project list for files');
+  await rowAction(win, '带目录项目', '进入项目');
+  await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-item\"]')]"
+    + ".some(b => b.textContent === '文件会话')", 'file conversation listed for approver');
+  await win.webContents.executeJavaScript(`(() => {
+    [...document.querySelectorAll('[data-testid="conversation-item"]')].find(b => b.textContent === '文件会话').click();
+  })()`);
+  // 先等**这条会话真的切过去了**：上一条会话（进行中会话）也有文件树，
+  // 不等就会把上一条的文件当成这一条的。
+  await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '文件会话'",
+    'file conversation opened');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-files-toggle\"]')", 'file tree for approver');
+  await pointerClick(win, '[data-testid="conversation-files-toggle"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-files-tree\"]')", 'file tree expanded for approver');
+  const approverFiles = await win.webContents.executeJavaScript(`(() => {
+    const rows = [...document.querySelectorAll('[data-testid="conversation-file"]')];
+    return rows.map(r => ({path: r.dataset.path || '', roles: r.dataset.roles || '', text: r.textContent || ''}));
+  })()`);
+  assert.ok(approverFiles.some(f => f.path === '子目录/明细.md' && f.roles.includes('读过')),
+    'the approver sees which files were read: ' + JSON.stringify(approverFiles));
+  assert.ok(approverFiles.some(f => f.path === '临时草稿.md' && f.text.includes('已删除')),
+    'a deleted file is still listed and marked: ' + JSON.stringify(approverFiles));
+  // 目录能展开：文件树是**树**，不是一个平铺的清单。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-file-dir\"]')", 'file tree has a directory node');
+  console.log('STEP conversation file tree (approver)');
+  await assertNoError(win, 'conversation file tree (approver)');
+  await capture(win, '57-conversation-files-approver', shots, '本次会话的文件');
+  // 点文件走**现有的右侧预览**：不新造预览器。
+  await pointerClick(win, '[data-testid="conversation-file"][data-path="核对结论.md"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"preview-pane\"]')"
+    + " && (document.querySelector('[data-testid=\"preview-content\"]')?.textContent || '').includes('逐项核对')",
+    'clicking a file opens the right-side preview');
+  console.log('STEP conversation file opens preview');
+  await assertNoError(win, 'conversation file opens preview');
+  await capture(win, '58-conversation-file-preview', shots, '核对结论');
 
   // -- 令牌失效：失效前还能正常看项目；失效后回到身份页且旧数据不在屏幕上 --------
   await switchIdentity(win);

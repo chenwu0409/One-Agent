@@ -123,6 +123,17 @@ def list_workbench_conversation_messages(conversation_id: str, request: Request,
     return workbench_projects.messages(conversation_id, current_identity(request), view=view)
 
 
+@app.get("/v3/workbench/conversations/{conversation_id}/files",
+         response_model=workbench_projects.ConversationFiles,
+         operation_id="listWorkbenchConversationFiles")
+def list_workbench_conversation_files(conversation_id: str, request: Request):
+    """这条会话碰过的文件（契约 v40 第四十节）。
+
+    只给**项目内相对路径**；"读过"这一类属于过程明细，只给带"人批准"权限的主体。
+    """
+    return workbench_projects.conversation_files(conversation_id, current_identity(request))
+
+
 @app.get("/v3/workbench/conversations/{conversation_id}/stream",
          operation_id="streamWorkbenchConversationMessages")
 def stream_workbench_conversation_messages(conversation_id: str, request: Request,

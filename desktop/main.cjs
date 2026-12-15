@@ -109,6 +109,8 @@ function endpoint(name, params = {}) {
     createConversation: ['POST', `/v3/workbench/projects/${id('projectId')}/conversations`],
     renameConversation: ['POST', `/v3/workbench/conversations/${id('conversationId')}/rename`],
     messages: ['GET', `/v3/workbench/conversations/${id('conversationId')}/messages?view=client`],
+    // 这条会话碰过的文件（契约 v40 第四十节）。
+    conversationFiles: ['GET', `/v3/workbench/conversations/${id('conversationId')}/files`],
     sendMessage: ['POST', `/v3/workbench/conversations/${id('conversationId')}/messages`],
     // 待批清单与下结论：界面要能显示"这一步要你批"，并把结论给回去。
     approvals: ['GET', `/v1/approvals${query('thread_id')}`],
