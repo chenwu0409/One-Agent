@@ -783,6 +783,18 @@ async function run(win) {
   // 缩略图上那枚删除按钮：点一下附件就没了。
   await pointerClick(win, '[data-testid="attachment-remove"]');
   await waitFor(win, "!document.querySelector('[data-testid=\"attachment-chip\"]')", 'attachment removed');
+  // **大图也要有缩略图**（所有者 2026-12-15 实测反馈的补修）：
+  // 主人发的是手机照片（好几 MB）——先前按体积直接拒绝，界面上什么都不显示。
+  await pointerClick(win, '[data-testid="composer-plus"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"menu-add-image\"]')", 'add image menu again');
+  await pointerClick(win, '[data-testid="menu-add-image"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"attach-大图.jpg\"]')", 'image picker again');
+  await pointerClick(win, '[data-testid="attach-大图.jpg"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"attachment-thumb\"]')"
+    + " && !document.querySelector('[data-testid=\"attachment-thumb-error\"]')", 'big photo thumbnail');
+  await capture(win, '18d-attachment-big-photo', shots);
+  await pointerClick(win, '[data-testid="attachment-remove"]');
+  await waitFor(win, "!document.querySelector('[data-testid=\"attachment-chip\"]')", 'big photo removed');
   console.log('STEP attachment thumbnail');
   await assertNoError(win, 'attachment thumbnail');
   await nav(win, '项目文件');

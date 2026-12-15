@@ -362,6 +362,13 @@ export interface WorkbenchState {
    */
   attachmentThumbs: Record<string, string>
   /**
+   * 取不到缩略图的原因（相对路径 → 人话）。
+   *
+   * 附件照样能发出去，但主人得看得见**为什么这张图没有小图**——
+   * 原来这里一声不吭，界面上只剩一个文件牌。
+   */
+  attachmentThumbErrors: Record<string, string>
+  /**
    * 右侧预览面板：同时开着几个窗口（契约 v33 第 33.4 条）。
    *
    * 以前这里只有一个窗口：点第二个文件会把第一个顶掉。
@@ -501,6 +508,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   conversationModes: readConversationModes(),
   attachments: [],
   attachmentThumbs: {},
+  attachmentThumbErrors: {},
   // 右侧预览面板：默认不占地方（契约 v29 第 29.3 节；多格见 v33 第 33.4 条）。
   previewPanes: [],
   previewCollapsed: false,
@@ -847,7 +855,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
           attachments,
         },
       )
-      set({ draftText: '', attachments: [], attachmentThumbs: {} })
+      set({ draftText: '', attachments: [], attachmentThumbs: {}, attachmentThumbErrors: {} })
       const detail = await bridge().call('messages', { conversationId })
       set({ detail, busy: true })
       await get().reloadConversations()
@@ -1036,14 +1044,17 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   removeAttachment(path) {
     const thumbs = { ...get().attachmentThumbs }
     delete thumbs[path]
+    const errors = { ...get().attachmentThumbErrors }
+    delete errors[path]
     set({
       attachments: get().attachments.filter((item) => item !== path),
       attachmentThumbs: thumbs,
+      attachmentThumbErrors: errors,
     })
   },
 
   clearAttachments() {
-    set({ attachments: [], attachmentThumbs: {} })
+    set({ attachments: [], attachmentThumbs: {}, attachmentThumbErrors: {} })
   },
 
   async loadAttachmentThumb(path) {
@@ -1055,9 +1066,23 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       const result = await bridge().call('projectImage', { projectId, path: value })
       const dataUrl = String(result?.data_url || '')
       if (!dataUrl) return
-      set({ attachmentThumbs: { ...get().attachmentThumbs, [value]: dataUrl } })
-    } catch {
-      // 取不到缩略图不打扰主人：附件照样能发出去（显示成文件牌就行）。
+      const errors = { ...get().attachmentThumbErrors }
+      delete errors[value]
+      set({
+        attachmentThumbs: { ...get().attachmentThumbs, [value]: dataUrl },
+        attachmentThumbErrors: errors,
+      })
+    } catch (error) {
+      // 取不到缩略图不拦着附件（照样能发出去），但**要让人知道为什么**：
+      // 主人反馈过"发了图片看不到缩略图"——原来这里一声不吭，
+      // 界面上只剩一个文件牌，看不出是图还是别的。
+      const message = String((error as Error)?.message || '').trim()
+      set({
+        attachmentThumbErrors: {
+          ...get().attachmentThumbErrors,
+          [value]: message && message !== 'AUTH_EXPIRED' ? message : '缩略图取不到',
+        },
+      })
     }
   },
 

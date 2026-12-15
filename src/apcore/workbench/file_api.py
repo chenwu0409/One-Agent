@@ -5,6 +5,7 @@ import base64
 import binascii
 import difflib
 import hashlib
+import io
 import json
 import os
 import re
@@ -299,8 +300,52 @@ def preview_file(project_id: str, relative_path: str, identity: Identity) -> Fil
     )
 
 
-#: 缩略图最大多少字节（2 MB 足够看清；再大就该让主进程缩图了）。
+#: 缩略图最长边（像素）。手机照片动辄几 MB——**原样回给界面既慢又占内存**，
+#: 这里等比缩小后再回（主人看到的是"小图"，点开看大图也是这一张，够看）。
+MAX_THUMB_SIDE = 1600
+#: 缩不了（不是常见图片格式）时，原样回的最大字节数。
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
+
+
+def _thumbnail_data_url(target: Path) -> tuple[str, str]:
+    """把图缩成一张能直接摆的小图，回 (mime, base64 数据)。
+
+    **为什么要有这一层**：主人手机拍的照片动辄 4～5 MB，
+    先前这条入口对超过 2 MB 的图**直接回"图片太大，摆不了缩略图"**——
+    界面取不到就什么也不显示，于是"发了图片却看不到缩略图"。
+    真实图片**缩一下就有**，不该被体积挡在门外。
+    缩不了（图不是常见格式、坏文件）才退回去，那时才由调用方报错。
+    """
+    try:
+        from PIL import Image
+    except Exception:  # noqa: BLE001 没有 Pillow 就退回原样
+        return "", ""
+    try:
+        with Image.open(target) as image:
+            image.load()
+            width, height = image.size
+            longest = max(int(width), int(height))
+            if longest > MAX_THUMB_SIDE:
+                ratio = MAX_THUMB_SIDE / float(longest)
+                image = image.resize(
+                    (max(1, int(width * ratio)), max(1, int(height * ratio))),
+                    getattr(Image, "LANCZOS", Image.BICUBIC),
+                )
+            has_alpha = image.mode in ("RGBA", "LA") or (
+                image.mode == "P" and "transparency" in image.info
+            )
+            buffer = io.BytesIO()
+            if has_alpha:
+                image.convert("RGBA").save(buffer, format="PNG", optimize=True)
+                return "image/png", base64.b64encode(buffer.getvalue()).decode("ascii")
+            image.convert("RGB").save(buffer, format="JPEG", quality=85)
+            return "image/jpeg", base64.b64encode(buffer.getvalue()).decode("ascii")
+    except Exception as exc:  # noqa: BLE001
+        # 解不开就不是能显示的图（坏文件、或浏览器同样显示不了的格式）。
+        # **说清原因**，别回一堆看不懂的字节让界面显示成一张破图。
+        raise service.ServiceError(
+            contract.ERROR_INVALID, "这张图读不出来，摆不了缩略图"
+        ) from exc
 
 
 def preview_image(project_id: str, relative_path: str, identity: Identity) -> ImagePreview:
@@ -308,6 +353,9 @@ def preview_image(project_id: str, relative_path: str, identity: Identity) -> Im
 
     **为什么走后台而不是桌面主进程直接读文件**：路径必须是**项目内相对路径**，
     这条限制在后台才判得住（绝对路径与 `..` 一律拒绝，见 `_target`）。
+
+    **大图不拒绝、缩了再回**：超过体量的图先等比缩小（`_thumbnail_data_url`），
+    缩不了才按"太大"报错——主人发手机照片必须能看到缩略图。
     """
     root = _root(project_id, identity)
     target, rel = _target(root, relative_path)
@@ -317,12 +365,15 @@ def preview_image(project_id: str, relative_path: str, identity: Identity) -> Im
     if not mime:
         raise service.ServiceError(contract.ERROR_INVALID, "这个文件不是图片")
     size = target.stat().st_size
-    if size > MAX_IMAGE_BYTES:
-        raise service.ServiceError(contract.ERROR_INVALID, "图片太大，摆不了缩略图")
-    payload = base64.b64encode(target.read_bytes()).decode("ascii")
+    thumb_mime, payload = _thumbnail_data_url(target)
+    if not payload:
+        if size > MAX_IMAGE_BYTES:
+            raise service.ServiceError(contract.ERROR_INVALID, "这张图读不出来，摆不了缩略图")
+        payload = base64.b64encode(target.read_bytes()).decode("ascii")
+        thumb_mime = mime
     return ImagePreview(
-        project_id=project_id, relative_path=rel, mime=mime,
-        size_bytes=size, data_url=f"data:{mime};base64,{payload}",
+        project_id=project_id, relative_path=rel, mime=thumb_mime,
+        size_bytes=size, data_url=f"data:{thumb_mime};base64,{payload}",
     )
 
 

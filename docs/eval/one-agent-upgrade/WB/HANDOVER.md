@@ -1,4 +1,17 @@
 # 工作台与多身份包：交接记录
+## 2026-12-15 第二十一轮：所有者反馈「发图片仍然不显示缩略图」的补修（当前；先于下方各段）
+**发生了什么**：所有者 2026-12-15 反馈：「你是需要重启工作台吗，我现在测试的工作台，发图片仍然不显示缩略图。」
+**查实的真因（两处叠加）**：①**后台按体积直接拒**——取缩略图的入口原先对**超过 2 MB 的图**回"图片太大，摆不了缩略图"；主人发的是**手机照片**（实测那张 **4.1 MB**）——这条入口直接拒绝（实测 HTTP 400）。②**界面静默吞错**——取不到时界面**一声不吭**，只剩一个文件牌，主人看不出**这是图**、更看不出**为什么**。另外：**后台是独立进程，代码改了确实要重启**才吃得到；但**光重启不够**——按原口径那张 4 MB 的图照样被拒。
+**补修的口径**：**大图等比缩小后再回**（最长边 1600；不带透明通道存 JPEG q85、带透明通道存 PNG）；**缩不了才报错，且说清原因**；**小图照旧**；体积上限只作"缩不成的兜底"。界面取不到时**写明「缩略图取不到」**并附原因，**不拦着附件**。
+**落点（接手的人按这个找代码）**：
+1. `src/apcore/workbench/file_api.py`——新增 `_thumbnail_data_url()`（Pillow 等比缩小，最长边 `MAX_THUMB_SIDE=1600`）、`preview_image` 改成**先缩后回**、缩不了才按"太大／读不出来"报错。
+2. `desktop/ui/src/store/workbench.ts`——新增 `attachmentThumbErrors`（取不到缩略图的**原因**，人话）；`loadAttachmentThumb` 不再 `catch {}` 静默；增删附件与清空时一并清掉这条记录。
+3. `desktop/ui/src/components/chat/chat-panel.tsx`——附件牌上显示「缩略图取不到」（`data-testid="attachment-thumb-error"`）。
+4. `desktop/smoke_backend.py`——种一张**好几 MB 的图**（`大图.jpg`）；`desktop/smoke_ui.cjs`——断言**大图也有缩略图**、且**不出现**「缩略图取不到」。
+**读数**：新回归 `tests/test_workbench_round7_attachment_thumbnail.py` **3 项全过**（大图有缩略图且最长边不超限／小图照旧／坏图说清原因）；前端 `npm --prefix desktop/ui run typecheck` 与 `run build` 通过；**全仓回归 `pytest tests -q` 2266 项全过、0 失败**（按 `PYTHONPATH=src` 跑）；**窗口级验收 71 屏／71 张不同，全过**（新增抓图 `18d-attachment-big-photo.png`）；`scripts/export_workbench_openapi.py --check` **PASS**（39 条路径）；`scripts/check_development_docs.py` **PASS**。
+**契约**：`docs/contracts/workbench-multi-identity.md` 升 **v35**，新增第三十五节 35.1–35.4；`docs/contracts/README.md` 索引同步（v34→v35）。
+**给所有者的答复口径**：缩略图不显示的根因是**后台对超过 2 MB 的图直接拒绝**（主人发的是 4 MB 的手机照片）**＋界面静默吞错**；现已改成**大图自动缩小再显示**、取不到会**写明原因**；**改了后台代码要重启工作台**才吃得到。
+
 ## 2026-12-15 第二十轮：所有者第七轮实测三条（当前；先于下方各段）
 **做了什么**：所有者 2026-12-15 提了三条：①「刚才让One Agent 解析一张图片，写文件的申请提了2次，即便我选择了记住我的选择。」；②「Agent 思考过程、调用功能，能否参考OpenCode 的显示样式。点击一次，是展示第一级，可以看到思考 1 秒，Shell等，再点击某条思考，会展开思考的内容。点击Shell，会显示Shell 指令，以及指令的结果。思考和Shell 内容过多时，默认显示一定高度的内容，显示不全，则可以滚动鼠标滑轮查看下面的，右侧不出滚动条（影响体验）。这一块用的是很浅的底色样式，不喧宾夺主。」；③「上传的图片，在输入框的上方，可以点击打开大图，也可以删除。」
 **契约**：`docs/contracts/workbench-multi-identity.md` 升 **v34**，新增第三十四节 34.1–34.6；`docs/contracts/README.md` 索引同步（v33→v34）。

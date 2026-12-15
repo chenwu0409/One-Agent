@@ -22,14 +22,30 @@ from apcore.tenancy import DefaultAuthorization, Tenant, TokenSpec  # noqa: E402
 
 
 def seed_files(home: Path) -> Path:
-    """备好一个绑了目录的项目：里面有一个可改写的文件、一份可交付的报告、一张样图。"""
+    """备好一个绑了目录的项目：里面有一个可改写的文件、一份可交付的报告、两张图。"""
     folder = home / "带目录项目"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "清单.txt").write_text("原始内容\n", encoding="utf-8")
     (folder / "验收报告.md").write_text("# 验收报告\n\n本轮已完成核对。\n", encoding="utf-8")
     # 一张真图（1×1 的 PNG）：附件缩略图"点得开大图、删得掉"这条要拿真图验。
     (folder / "样张.png").write_bytes(base64.b64decode(_PNG_1X1))
+    # 一张"手机照片"大小的图（好几 MB）：**大图也要有缩略图**——
+    # 这条是所有者 2026-12-15 实测反馈的补修，得在验收里真的过一遍。
+    _write_big_photo(folder / "大图.jpg")
     return folder
+
+
+def _write_big_photo(target: Path) -> None:
+    """写一张好几 MB 的照片（主人手机拍的那种大小）。"""
+    from PIL import Image
+
+    width, height = 3000, 2200
+    image = Image.new("RGB", (width, height))
+    pixels = image.load()
+    for y in range(0, height, 7):
+        for x in range(0, width, 7):
+            pixels[x, y] = ((x * 7 + y * 13) % 256, (x * 3) % 256, (y * 5) % 256)
+    image.save(target, format="JPEG", quality=95)
 
 
 #: 1×1 的 PNG（最省事的一张真图）。

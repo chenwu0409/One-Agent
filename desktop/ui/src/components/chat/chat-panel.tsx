@@ -536,6 +536,7 @@ export function ChatPanel() {
   const setMode = useWorkbench((s) => s.setMode)
   const attachments = useWorkbench((s) => s.attachments)
   const attachmentThumbs = useWorkbench((s) => s.attachmentThumbs)
+  const attachmentThumbErrors = useWorkbench((s) => s.attachmentThumbErrors)
   const removeAttachment = useWorkbench((s) => s.removeAttachment)
   const attachFromComputer = useWorkbench((s) => s.attachFromComputer)
   const attachFromClipboard = useWorkbench((s) => s.attachFromClipboard)
@@ -797,6 +798,7 @@ export function ChatPanel() {
                   <div className="mb-2 flex flex-wrap items-end gap-2" data-testid="attachments">
                     {attachments.map((path: string) => {
                       const thumb = attachmentThumbs[path]
+                      const thumbError = attachmentThumbErrors[path] || ''
                       const name = path.split('/').pop() || path
                       return (
                         <div
@@ -835,6 +837,15 @@ export function ChatPanel() {
                           <span className="truncate pr-4" title={path}>
                             {name}
                           </span>
+                          {!thumb && thumbError ? (
+                            <span
+                              data-testid="attachment-thumb-error"
+                              className="shrink-0 text-[11px] text-muted-foreground"
+                              title={thumbError}
+                            >
+                              缩略图取不到
+                            </span>
+                          ) : null}
                           {thumb ? null : (
                             <button
                               type="button"
