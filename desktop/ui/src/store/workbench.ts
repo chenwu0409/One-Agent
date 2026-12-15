@@ -181,6 +181,9 @@ function addPreviewPane(state: WorkbenchState, seed: Partial<PreviewPane>): Prev
   useWorkbench.setState({
     previewPanes: [...state.previewPanes, pane],
     previewCollapsed: false,
+    // 新开的这一格**自动成为当前页签**（契约 v37 第 37.1 条第 2 款）：
+    // 主人刚点开的那个，就是他要看的那个。
+    previewActiveId: pane.id,
   })
   return pane
 }
@@ -257,6 +260,25 @@ function readConversationModes(): Record<string, 'build' | 'plan'> {
   } catch {
     return {}
   }
+}
+
+// 右侧预览面板的宽度（契约 v37 第 37.2 条）：
+// 默认 840（原来 420 的两倍）；最窄 320、最宽 1600——
+// 不窄到看不见内容，也不宽到把会话区挤没。
+export const PREVIEW_WIDTH_DEFAULT = 840
+export const PREVIEW_WIDTH_MIN = 320
+export const PREVIEW_WIDTH_MAX = 1600
+
+function clampPreviewWidth(width: unknown): number {
+  const value = Number(width)
+  if (!Number.isFinite(value)) return PREVIEW_WIDTH_DEFAULT
+  return Math.min(PREVIEW_WIDTH_MAX, Math.max(PREVIEW_WIDTH_MIN, Math.round(value)))
+}
+
+/** 读本机记住的面板宽度（拖出来的宽度要留住，契约 v37 第 37.2 条第 3 款）。 */
+function readPreviewWidth(): number {
+  const raw = readLocal('workbench.previewWidth')
+  return raw ? clampPreviewWidth(Number(raw)) : PREVIEW_WIDTH_DEFAULT
 }
 
 // 模型目录展平成可选项：键、显示名、所属服务来源。
@@ -392,6 +414,19 @@ export interface WorkbenchState {
   previewPanes: PreviewPane[]
   /** 面板收起／展开（收起只是不看内容，窗口都还在）。 */
   previewCollapsed: boolean
+  /**
+   * 右侧预览：**当前看的是哪一格**（契约 v37 第 37.1 条）。
+   *
+   * 几格窗口排成一排页签，下面只显示当前页签那一格。
+   */
+  previewActiveId: string
+  /**
+   * 右侧面板的宽度（像素；契约 v37 第 37.2 条）。
+   *
+   * 默认 840（原来 420 的两倍）；主人拖过左边框之后按拖出来的宽度走，
+   * 并记住下来（只存在本机界面里）。
+   */
+  previewWidth: number
 }
 
 export interface WorkbenchActions {
@@ -428,6 +463,10 @@ export interface WorkbenchActions {
   openPreviewUrl(url: string): Promise<void>
   /** 关掉右侧面板里的**某一格**（其它窗口不受影响）。 */
   closePreviewPane(id: string): void
+  /** 切到某一页签（看那一格窗口）。 */
+  setPreviewActive(id: string): void
+  /** 拖动面板左边框调宽度（记住拖出来的宽度）。 */
+  setPreviewWidth(width: number): void
   /** 面板收起／展开（图标随状态变；收起不是关掉，窗口都还在）。 */
   togglePreviewCollapsed(): void
   addAttachment(path: string, absolutePath?: string): void
@@ -533,6 +572,10 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   // 右侧预览面板：默认不占地方（契约 v29 第 29.3 节；多格见 v33 第 33.4 条）。
   previewPanes: [],
   previewCollapsed: false,
+  // 当前看哪一格（契约 v37 第 37.1 条）。
+  previewActiveId: '',
+  // 面板宽度：默认 840（原来 420 的两倍，契约 v37 第 37.2 条）；拖过就记住拖出来的。
+  previewWidth: readPreviewWidth(),
 
   // ---------------------------------------------------------------- 基础动作
   async work(job) {
@@ -1063,7 +1106,34 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
 
   // 关掉**某一格**：别的窗口照旧开着（契约 v33 第 33.4 条）。
   closePreviewPane(id) {
-    set({ previewPanes: get().previewPanes.filter((item) => item.id !== id) })
+    const panes = get().previewPanes.filter((item) => item.id !== id)
+    const active = get().previewActiveId
+    set({
+      previewPanes: panes,
+      // 关掉的就是当前那一格 → 当前页签落到剩下的最后一格
+      //（关掉别的页签时，当前的照旧不动）。
+      previewActiveId:
+        active && active !== id
+          ? active
+          : panes.length
+            ? panes[panes.length - 1].id
+            : '',
+    })
+  },
+
+  // 切到某一页签（契约 v37 第 37.1 条第 3 款）。
+  setPreviewActive(id) {
+    const target = String(id || '')
+    if (!target) return
+    if (!get().previewPanes.some((item) => item.id === target)) return
+    set({ previewActiveId: target })
+  },
+
+  // 拖动面板左边框调宽度（契约 v37 第 37.2 条）：跟着鼠标实时变，并记住。
+  setPreviewWidth(width) {
+    const value = clampPreviewWidth(width)
+    set({ previewWidth: value })
+    writeLocal('workbench.previewWidth', String(value))
   },
 
   // 面板收起／展开：收起只是不看内容，窗口都还在（再点一下就回来）。

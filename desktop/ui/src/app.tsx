@@ -102,6 +102,20 @@ export default function App() {
   const togglePreviewCollapsed = useWorkbench((s) => s.togglePreviewCollapsed)
   const previewOpen = (previewPanes?.length || 0) > 0
   const chatPage = page === 'chat'
+  // 右侧面板的宽度（契约 v37 第 37.2 条）：默认 840，主人拖过就按拖出来的走。
+  // **用行内样式排三栏**——宽度是运行时算出来的，写不进静态的 Tailwind 类名里。
+  const previewWidth = useWorkbench((s) => s.previewWidth)
+  const gridColumns = previewOpen
+    ? sideCollapsed
+      ? previewCollapsed
+        ? '52px 1fr 48px'
+        : `52px 1fr ${previewWidth}px`
+      : previewCollapsed
+        ? '240px 1fr 48px'
+        : `240px 1fr ${previewWidth}px`
+    : sideCollapsed
+      ? '52px 1fr'
+      : '240px 1fr'
 
   React.useEffect(() => {
     void useWorkbench.getState().bootstrap()
@@ -114,16 +128,13 @@ export default function App() {
       <div
         data-testid="shell"
         data-collapsed={sideCollapsed ? 'true' : 'false'}
+        style={{ gridTemplateColumns: gridColumns }}
         className={cn(
           'grid min-h-0 flex-1',
           // 收起时**留一条图标栏**（不是整条藏掉）：收起只是为了给右边让地方，
           // 入口一个都不能少（契约 v27 第 27.1 节）。
           // 右侧同理：面板收起后留一条窄边，上面的图标随状态变（v33 第 33.4 条）。
-          previewOpen
-            ? (sideCollapsed
-              ? (previewCollapsed ? 'grid-cols-[52px_1fr_48px]' : 'grid-cols-[52px_1fr_420px]')
-              : (previewCollapsed ? 'grid-cols-[240px_1fr_48px]' : 'grid-cols-[240px_1fr_420px]'))
-            : (sideCollapsed ? 'grid-cols-[52px_1fr]' : 'grid-cols-[240px_1fr]'),
+          // 三栏的宽度用行内样式给（右侧那栏宽度是主人拖出来的，契约 v37 第 37.2 条）。
         )}
       >
         <div className={cn('min-h-0 overflow-hidden', sideCollapsed && 'w-[52px]')}>

@@ -302,7 +302,7 @@ async function run(win) {
   // 这一轮要验的是"第一次打开时是什么样"，不能让上一轮留在本机的偏好影响它。
   await win.webContents.executeJavaScript(
     "localStorage.removeItem('workbench.moreOpen'); localStorage.removeItem('workbench.sideCollapsed');"
-    + " localStorage.removeItem('workbench.modelKey'); true", true);
+    + " localStorage.removeItem('workbench.modelKey'); localStorage.removeItem('workbench.previewWidth'); true", true);
   win.webContents.reload();
   await new Promise(resolve => setTimeout(resolve, 1500));
   // 原生 confirm/alert 会弹出系统对话框并卡住自动化：这里固定为确认。
@@ -1586,24 +1586,71 @@ async function run(win) {
     + " || !!document.querySelector('[data-testid=\"preview-error\"]'))", 'preview text mode');
   await capture(win, '49k-preview-url-text', shots);
   // 面板能同时开多个窗口（契约 v33 第 33.4 条）：路径一格、网址一格，互不顶掉。
-  await waitFor(win, "document.querySelectorAll('[data-testid=\"preview-window\"]').length === 2",
-    'two preview windows');
+  // 第九轮起（契约 v37 第 37.1 条）：几格窗口排成**一排页签**，下面只显示当前那一格。
+  await waitFor(win, "document.querySelectorAll('[data-testid=\"preview-tab\"]').length === 2"
+    + " && document.querySelectorAll('[data-testid=\"preview-window\"]').length === 1",
+    'two preview tabs');
   console.log('STEP preview windows');
   await assertNoError(win, 'preview windows');
+  // 点**另一个页签**：下面显示的内容跟着换（从网址那一格换回文件那一格）。
+  const switchedTitle = await win.webContents.executeJavaScript(`(() => {
+    const tabs = [...document.querySelectorAll('[data-testid="preview-tab"]')];
+    const other = tabs.find(t => t.dataset.active === 'false') || tabs[0];
+    other.click();
+    return other.textContent.trim();
+  })()`);
+  await waitFor(win, "document.querySelector('[data-testid=\"preview-title\"]')?.textContent === "
+    + JSON.stringify(switchedTitle)
+    + " && document.querySelector('[data-testid=\"preview-tab\"][data-active=\"true\"]')?.textContent.trim() === "
+    + JSON.stringify(switchedTitle), 'preview tab switched');
+  console.log('STEP preview tab switched');
+  await assertNoError(win, 'preview tab switched');
   await capture(win, '49l-preview-two-windows', shots);
-  // 面板是"收起／展开"，不是"关闭"：收起后留一条窄边，图标变成"展开"，窗口都还在。
+  // 再切回另一个页签：内容再换一次（两格都还在，互不顶掉）。
+  await win.webContents.executeJavaScript(`(() => {
+    const tabs = [...document.querySelectorAll('[data-testid="preview-tab"]')];
+    const other = tabs.find(t => t.dataset.active === 'false') || tabs[0];
+    other.click();
+  })()`);
+  await waitFor(win, "document.querySelector('[data-testid=\"preview-title\"]')?.textContent !== "
+    + JSON.stringify(switchedTitle), 'preview tab switched back');
+  console.log('STEP preview tab switched back');
+  await assertNoError(win, 'preview tab switched back');
+  await capture(win, '49n-preview-tabs', shots);
+  // 面板展开时**宽度默认是原来的两倍**（契约 v37 第 37.2 条）：420 → 840。
+  const wide = await win.webContents.executeJavaScript(
+    "Number(document.querySelector('[data-testid=\"preview-pane\"]')?.dataset.previewWidth || 0)");
+  assert.ok(wide >= 700, 'the preview panel opens at double width, got: ' + wide);
+  // **拖左边框能调宽度**：拖完宽度跟着变（把左边框往右拖 200 像素 → 面板窄 200）。
+  const before = wide;
+  await win.webContents.executeJavaScript(`(() => {
+    const handle = document.querySelector('[data-testid="preview-resize"]');
+    if (!handle) throw new Error('resize handle not found');
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + 2;
+    const y = rect.top + 120;
+    handle.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, clientX: x, clientY: y}));
+    window.dispatchEvent(new MouseEvent('mousemove', {bubbles: true, clientX: x + 200, clientY: y}));
+    window.dispatchEvent(new MouseEvent('mouseup', {bubbles: true, clientX: x + 200, clientY: y}));
+  })()`);
+  await waitFor(win, `Number(document.querySelector('[data-testid="preview-pane"]')?.dataset.previewWidth || 0) <= `
+    + String(before - 150), 'preview width dragged');
+  console.log('STEP preview width dragged');
+  await assertNoError(win, 'preview width dragged');
+  await capture(win, '49o-preview-resized', shots);
+  // 面板是"收起／展开"，不是"关闭"：收起后留一条窄边，图标变成"展开"，页签都还在。
   await pointerClick(win, '[data-testid="preview-collapse"]');
   await waitFor(win, "!!document.querySelector('[data-testid=\"preview-expand\"]')"
     + " && !document.querySelector('[data-testid=\"preview-pane\"]')", 'preview collapsed');
   await pointerClick(win, '[data-testid="preview-expand"]');
   await waitFor(win, "!!document.querySelector('[data-testid=\"preview-pane\"]')"
-    + " && document.querySelectorAll('[data-testid=\"preview-window\"]').length === 2", 'preview expanded');
+    + " && document.querySelectorAll('[data-testid=\"preview-tab\"]').length === 2", 'preview expanded');
   console.log('STEP preview collapse and expand');
   await assertNoError(win, 'preview collapse and expand');
   await capture(win, '49m-preview-expanded', shots);
   // 每一格自己关：关掉一格，另一格照旧开着。
   await pointerClick(win, '[data-testid="preview-close-window"]');
-  await waitFor(win, "document.querySelectorAll('[data-testid=\"preview-window\"]').length === 1",
+  await waitFor(win, "document.querySelectorAll('[data-testid=\"preview-tab\"]').length === 1",
     'one preview window left');
   await pointerClick(win, '[data-testid="preview-close-window"]');
   await waitFor(win, "!document.querySelector('[data-testid=\"preview-pane\"]')", 'preview closed');

@@ -3,6 +3,7 @@ import { ChevronRight, ExternalLink, X } from 'lucide-react'
 
 import { bridge } from '@/lib/bridge'
 import { mdToHtml } from '@/lib/markdown'
+import { cn } from '@/lib/utils'
 import { useWorkbench } from '@/store/workbench'
 import { EmbeddedBrowser } from '@/components/layout/embedded-browser'
 
@@ -47,7 +48,7 @@ function PreviewWindow({ pane }: { pane: any }) {
     <section
       data-testid="preview-window"
       data-preview-id={pane.id}
-      className="flex min-h-0 flex-col rounded-lg border border-border bg-background"
+      className="flex h-full min-h-0 flex-col rounded-lg border border-border bg-background"
     >
       <div className="flex items-start gap-2 border-b border-border px-3 py-2">
         <div className="min-w-0 flex-1">
@@ -150,13 +151,53 @@ function PreviewWindow({ pane }: { pane: any }) {
 export function PreviewPane() {
   const panes = useWorkbench((s) => s.previewPanes)
   const togglePreviewCollapsed = useWorkbench((s) => s.togglePreviewCollapsed)
+  const activeId = useWorkbench((s) => s.previewActiveId)
+  const setPreviewActive = useWorkbench((s) => s.setPreviewActive)
+  const closePreviewPane = useWorkbench((s) => s.closePreviewPane)
+  const width = useWorkbench((s) => s.previewWidth)
+  const setPreviewWidth = useWorkbench((s) => s.setPreviewWidth)
   if (!panes?.length) return null
+
+  // 当前看的那一格：新开的自动是当前（契约 v37 第 37.1 条第 2 款）；
+  // 万一没有当前（老状态），就落到最后一格。
+  const active = panes.find((pane: any) => pane.id === activeId) || panes[panes.length - 1]
+
+  // **拖左边框调宽度**（契约 v37 第 37.2 条第 2 款）：按住拖，宽度跟着鼠标实时变。
+  const drag = React.useRef<{ startX: number; startWidth: number } | null>(null)
+  React.useEffect(() => {
+    const onMove = (event: MouseEvent) => {
+      const current = drag.current
+      if (!current) return
+      setPreviewWidth(current.startWidth + (current.startX - event.clientX))
+    }
+    const onUp = () => {
+      drag.current = null
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+    return () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+  }, [setPreviewWidth])
 
   return (
     <aside
       data-testid="preview-pane"
-      className="flex min-h-0 flex-col gap-3 overflow-auto border-l border-border bg-background p-3"
+      data-preview-width={width}
+      className="relative flex min-h-0 flex-col gap-3 overflow-hidden border-l border-border bg-background p-3"
     >
+      {/* 左边框上的**拖动把手**：按住拖，宽度跟着变（契约 v37 第 37.2 条）。 */}
+      <div
+        data-testid="preview-resize"
+        title="拖动调整宽度"
+        aria-label="拖动调整宽度"
+        onMouseDown={(event) => {
+          event.preventDefault()
+          drag.current = { startX: event.clientX, startWidth: width }
+        }}
+        className="absolute inset-y-0 left-0 z-10 w-[6px] cursor-col-resize bg-transparent transition-colors hover:bg-accent"
+      />
       {/* 面板顶上：**收起**面板（不是关闭）——图标随状态变，收起后窗口都还在。 */}
       <div className="flex items-center justify-between">
         <div className="text-[13px] font-bold text-foreground">预览（{panes.length}）</div>
@@ -171,9 +212,49 @@ export function PreviewPane() {
           <ChevronRight className="size-4" />
         </button>
       </div>
-      {panes.map((pane: any) => (
-        <PreviewWindow key={pane.id} pane={pane} />
-      ))}
+      {/* **一排页签**，一个窗口一个页签；下面只显示当前页签那一格
+          （契约 v37 第 37.1 条：不再上下摞着）。 */}
+      <div
+        data-testid="preview-tabs"
+        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border pb-1"
+      >
+        {panes.map((pane: any) => (
+          <div
+            key={pane.id}
+            className={cn(
+              'flex max-w-[240px] items-center gap-1 rounded-t-md border px-2 py-1',
+              pane.id === active?.id
+                ? 'border-border bg-muted text-foreground'
+                : 'border-transparent text-muted-foreground hover:bg-accent/60',
+            )}
+          >
+            <button
+              type="button"
+              title={pane.title || pane.target}
+              data-testid="preview-tab"
+              data-preview-id={pane.id}
+              data-active={pane.id === active?.id ? 'true' : 'false'}
+              onClick={() => setPreviewActive(pane.id)}
+              className="min-w-0 truncate text-[12px]"
+            >
+              {pane.title || pane.target}
+            </button>
+            <button
+              type="button"
+              title="关掉这一格"
+              aria-label="关掉这一格"
+              data-testid="preview-tab-close"
+              onClick={() => closePreviewPane(pane.id)}
+              className="shrink-0 rounded p-0.5 transition-colors hover:bg-accent"
+            >
+              <X className="size-3" />
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <PreviewWindow pane={active} />
+      </div>
     </aside>
   )
 }

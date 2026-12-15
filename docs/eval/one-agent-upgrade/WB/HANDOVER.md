@@ -1,4 +1,17 @@
 # 工作台与多身份包：交接记录
+## 2026-12-15 第二十三轮：所有者第九轮实测两条的落地（当前；先于下方各段）
+**发生了什么**：所有者 2026-12-15 提了两条实测反馈（右侧预览的多个窗口应该是页签而不是上下摞着；右侧面板宽度默认加倍且可以拖拉）。
+**口径（契约 v37 第三十七节）**：
+1. **一排页签**：面板顶部一排页签，一个窗口一个页签；**下面只显示当前页签那一格**；新开的自动成为当前页签；页签自带关闭按钮；关掉一页签其余照旧在。
+2. **宽度默认加倍且可拖**：默认 420 → **840 像素**；拖左边框实时改；拖出来的宽度**记住**（只存本机界面）；最窄 320、最宽 1600。
+**落点（接手的人按这个找代码）**：
+1. `desktop/ui/src/store/workbench.ts`——新增 `previewActiveId`（当前看哪一格）、`previewWidth`（面板宽度）、`setPreviewActive`、`setPreviewWidth`、`PREVIEW_WIDTH_DEFAULT/MIN/MAX`、`readPreviewWidth`；`addPreviewPane` 里新开的自动成为当前页签；`closePreviewPane` 里关掉的若是当前那一格，当前页签落到剩下的最后一格。
+2. `desktop/ui/src/components/layout/preview-pane.tsx`——顶部页签条（`data-testid="preview-tab"`、`preview-tab-close`）、**只渲染当前页签那一格**、左侧拖动把手（`data-testid="preview-resize"`）、`aside` 上带 `data-preview-width`。
+3. `desktop/ui/src/app.tsx`——三栏布局改用**行内 `gridTemplateColumns`**（宽度是运行时值，写不进静态 Tailwind 类名）。
+4. `desktop/smoke_ui.cjs`——第九轮断言（页签只显示一格／点页签内容换／默认宽度 ≥ 700／拖动宽度跟着变／收起展开页签还在／关一格其余还在）；抓图 `49n-preview-tabs.png`、`49o-preview-resized.png`。
+**读数**：`pytest tests -q -k workbench` **260 项全过**（本轮未改任何 `.py`）；前端 `npm --prefix desktop/ui run typecheck` 与 `run build` 通过；**窗口级验收 76 屏／76 张不同，全过**。
+**接手的人注意**：①**冒烟一次性后台状态不可复用**——每次跑前先 `Stop-Process` 端口 8765 的进程，再单独 `Start-Process`；同一后台跑第二轮会报「Timed out waiting for conversation one in build mode」。②**相邻两屏若像素完全相同**会报「screen never settled into a fresh frame」——新版布局下同一状态会连拍两张，改成切页签再拍。③**别在跑测试的时候改后台源码**（有测试用 `inspect.getsource` 读源码）。
+
 ## 2026-12-15 第二十二轮：所有者第八轮实测五条的落地（当前；先于下方各段）
 **发生了什么**：所有者 2026-12-15 提了五条实测反馈（同一份文件不许重复传、附件区省地方、发出去立刻上屏、消息里显示附件本身、正文里不要那句技术说明）。
 **口径（契约 v36 第三十六节）**：

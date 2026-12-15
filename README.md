@@ -214,6 +214,7 @@ python scripts\gate.py audit-remote --url https://github.com/chenwu0409/One-Agen
 | 现在的开发进展、哪些还没做 | [执行状态 STATUS](docs/eval/one-agent-upgrade/STATUS.md) |
 | 各模块对外口径（契约）总索引 | [契约索引](docs/contracts/README.md) |
 | 桌面工作台的界面设计（逐屏图） | [工作台界面方案](docs/eval/one-agent-upgrade/WB/UI-DESIGN.md) |
+| 我们与 OpenCode 的特性差距（逐条对照，可一条一条核） | [OpenCode 特性对照清单](docs/eval/one-agent-upgrade/WB/OPENCODE-PARITY.md) |
 | 术语表（Task／Run／Delivery 等到底指什么） | [GLOSSARY.md](GLOSSARY.md) |
 | 早期工程说明（模块地图、沙箱、适配层、MCP 等实现细节） | [docs/technical/overview.md](docs/technical/overview.md) |
 | 许可 | [LICENSE](LICENSE) |
