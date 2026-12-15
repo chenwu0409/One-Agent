@@ -14,7 +14,7 @@ from .. import contract, projects, service
 from ..records import Record
 from ..tenancy import Identity, require_scope
 from ..tools import TOOL_SET_PLAN, TOOL_SET_PROJECT, TOOL_SET_READONLY_NETWORK
-from . import process_view
+from . import context_view, process_view
 from .ownership import VIEW_INTERNAL, require_visible, resolve_view, visible_to
 from .views import customer_message_text
 
@@ -133,6 +133,12 @@ class ConversationMessages(Record):
     #: 是**实时**的，不必等这一轮说完才看得到（契约 v26 第 26.1 节）。
     #: 同样只给带"人批准"权限的内部主体。
     live_actions: list[ActionView] = Field(default_factory=list)
+    #: 这一轮现在的上下文占用（装了多少、离压缩线还有多远）。
+    #: 界面据此画一条水位线——量不到就 `available=False`，不显示这一块
+    #: （契约 v39 第三十九节）。
+    context: context_view.ContextUsage = Field(
+        default_factory=context_view.ContextUsage
+    )
 
 
 def _project_view(project: projects.Project) -> WorkbenchProject:
@@ -457,6 +463,22 @@ def _shows_on_screen(message: dict[str, Any]) -> bool:
     return True
 
 
+def _conversation_context(
+    conversation_id: str,
+    identity: Identity,
+) -> context_view.ContextUsage:
+    """这条会话现在的上下文占用（契约 v39 第三十九节）。
+
+    量不到就返回"量不到"（`available=False`）——界面据此不显示水位线。
+    这一段读不出来**不许**把消息列表一起带崩：水位线是锦上添花，
+    正文才是正事。
+    """
+    try:
+        return service.thread_context(conversation_id, identity)
+    except Exception:  # noqa: BLE001 量不到就是量不到，不许把正文一起带崩
+        return context_view.ContextUsage()
+
+
 def _conversation_items(
     conversation_id: str,
     identity: Identity,
@@ -471,6 +493,9 @@ def _conversation_items(
     第三个返回值是**还没落成正文的那一段过程明细**（`live_actions`）：
     这一轮的最后几段只有思考和工具动作、正文还没出来——这正是"实时"
     要显示的东西（契约 v26 第 26.1 节）。
+
+    上下文占用（契约 v39 第三十九节）另取，见 `_conversation_context`——
+    它量不到时只是没有水位线，不该把正文一起带崩。
     """
     try:
         raw = service.thread_messages(conversation_id, identity)
@@ -575,6 +600,7 @@ def messages(conversation_id: str, identity: Identity, *, view: str = "") -> Con
     status, items, live = _conversation_items(conversation_id, identity, customer=customer)
     return ConversationMessages(
         conversation_id=conversation_id, status=status, items=items, live_actions=live,
+        context=_conversation_context(conversation_id, identity),
     )
 
 
@@ -606,16 +632,20 @@ def conversation_stream(
     quiet = 0
     while time.monotonic() < deadline:
         status, items, live = _conversation_items(conversation_id, identity, customer=True)
+        # 上下文占用（契约 v39 第三十九节）：水位线也得跟着推，
+        # 否则会话跑起来时那一格数字会一直停在打开时的样子。
+        context = _conversation_context(conversation_id, identity)
         key = status + "|" + "|".join(
             f"{item.role}:{len(item.content)}:{len(item.actions)}" for item in items
         ) + "|live:" + "|".join(
             f"{a.kind}:{a.name}:{a.status}:{len(a.detail)}" for a in live
-        )
+        ) + "|ctx:" + str(context.used_tokens)
         if key != last_key:
             last_key = key
             quiet = 0
             yield ConversationMessages(
                 conversation_id=conversation_id, status=status, items=items, live_actions=live,
+                context=context,
             )
         else:
             quiet += 1

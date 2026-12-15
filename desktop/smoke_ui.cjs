@@ -1372,6 +1372,27 @@ async function run(win) {
     + " && document.body.textContent.includes('这一步等你批')", 'approval card');
   console.log('STEP approval card');
   await assertNoError(win, 'approval card');
+  // 上下文水位线（契约 v39 第三十九节）：会话窗口顶上那条线——
+  // 这一轮装了多少上下文、离压缩还有多远。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"context-meter\"]')", 'context meter');
+  const contextMeter = await win.webContents.executeJavaScript(`(() => {
+    const meter = document.querySelector('[data-testid="context-meter"]');
+    if (!meter) return null;
+    return {
+      percent: meter.querySelector('[data-testid="context-percent"]')?.textContent || '',
+      text: meter.textContent || '',
+      title: meter.getAttribute('title') || '',
+    };
+  })()`);
+  assert.ok(/[0-9]+%/.test(contextMeter.percent),
+    'the context gauge shows a percentage: ' + contextMeter.percent);
+  assert.ok(contextMeter.title.includes('离软线'),
+    'the gauge explains how far the soft line is: ' + contextMeter.title);
+  assert.ok(contextMeter.title.includes('离硬线'),
+    'the gauge explains how far the hard line is: ' + contextMeter.title);
+  console.log('STEP context meter');
+  await assertNoError(win, 'context meter');
+  await capture(win, '55-context-meter', shots, '上下文');
   // 消息的样子（契约 v30 第 30.3 节）：用户说的话右对齐、浅底；Agent 的话不加底色。
   const messageLook = await win.webContents.executeJavaScript(`(() => {
     const user = document.querySelector('[data-testid="message"][data-role="user"]');

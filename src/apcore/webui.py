@@ -118,6 +118,24 @@ def _message_view(message: Any) -> dict[str, Any]:
     }
 
 
+def thread_usage_view(thread_id: str, store=None) -> dict[str, Any]:
+    """只取这一轮的载荷报告与运行凭据（**不重建消息视图**）。
+
+    为什么单开一个：水位线每次刷新都要看一眼，
+    没必要为此把整段对话的消息视图重做一遍（长对话时那才是大头）。
+    """
+    store = store or get_store()
+    latest = store.latest(thread_id)
+    if latest is None:
+        return {"exists": False}
+    values = latest.checkpoint.get("channel_values", {}) or {}
+    return {
+        "exists": True,
+        "payload_report": values.get("payload_report", {}) or {},
+        "run_credentials": values.get("run_credentials", {}) or {},
+    }
+
+
 def thread_view(thread_id: str, store=None) -> dict[str, Any]:
     """取一个 thread 的当前状态快照（消息 + 计数 + 载荷报告）。"""
     store = store or get_store()

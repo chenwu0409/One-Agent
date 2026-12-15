@@ -464,6 +464,73 @@
         "title": "CodeEvidenceRef",
         "type": "object"
       },
+      "ContextUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "default": false,
+            "title": "Available",
+            "type": "boolean"
+          },
+          "context_window": {
+            "default": 0,
+            "title": "Context Window",
+            "type": "integer"
+          },
+          "effective": {
+            "default": 0,
+            "title": "Effective",
+            "type": "integer"
+          },
+          "hard": {
+            "default": 0,
+            "title": "Hard",
+            "type": "integer"
+          },
+          "over_hard": {
+            "default": false,
+            "title": "Over Hard",
+            "type": "boolean"
+          },
+          "over_soft": {
+            "default": false,
+            "title": "Over Soft",
+            "type": "boolean"
+          },
+          "percent": {
+            "default": 0.0,
+            "title": "Percent",
+            "type": "number"
+          },
+          "profile": {
+            "default": "",
+            "title": "Profile",
+            "type": "string"
+          },
+          "soft": {
+            "default": 0,
+            "title": "Soft",
+            "type": "integer"
+          },
+          "to_hard": {
+            "default": 0,
+            "title": "To Hard",
+            "type": "integer"
+          },
+          "to_soft": {
+            "default": 0,
+            "title": "To Soft",
+            "type": "integer"
+          },
+          "used_tokens": {
+            "default": 0,
+            "title": "Used Tokens",
+            "type": "integer"
+          }
+        },
+        "title": "ContextUsage",
+        "type": "object"
+      },
       "Conversation": {
         "additionalProperties": false,
         "properties": {
@@ -544,6 +611,9 @@
       "ConversationMessages": {
         "additionalProperties": false,
         "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ContextUsage"
+          },
           "conversation_id": {
             "title": "Conversation Id",
             "type": "string"

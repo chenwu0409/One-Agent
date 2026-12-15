@@ -1775,3 +1775,65 @@ v25 第二十五节：25.1 待批给选项（后台派生、按最重类别、�
   不在 `limits` 段里，本轮未动——所有者若要一起可配，说一声。
 - 回滚口径**已获所有者同意**（"从那一点起开一条新的线、旧线仍可查"），但**尚未动代码**（开工时先落契约条款）。
 - 真实客户数据联调与人类第三方独立审核至今未发生。
+## 开工记录：会话里看得见上下文占用（2026-12-15，候选第 1 位）
+
+### 目标
+
+- **所有者已批的节奏**：候选第 1 位＝上下文占用显示，第 3 位＝会话文件树。
+- **本轮产出**：会话窗口顶上多一条水位线——**这一轮装了多少上下文、离压缩还有多远**。
+- **为什么值得做**：上下文是有限的（装满了要压缩，压不动就装不下），
+  而这件事**主人看不见**——只能等它突然变慢或突然停下，"它怎么不接着做了"成了猜谜。
+
+### 架构归属
+
+- **口径归属**：契约 `docs/contracts/workbench-multi-identity.md`（升 v39，新增第三十九节）。
+- **数据归属**：后台（`context_view.py` 算、`webui.py`／`service.py` 读）；
+  **界面只照着摆，不自己算**（界面算就会与后台的口径走偏）。
+- **界面归属**：`desktop/ui/src/components/chat/context-meter.tsx`（新增）。
+
+### 契约
+
+- **v39 第三十九节**新增：39.1 为什么要有它、39.2 三条口径（用掉的／分母／按实际档案）、
+  39.3 界面上是什么样、39.4 实时性与通道（**不另开通道**）、39.5 实现落点、39.6 自动回归。
+- **不升接口版本**：`ConversationMessages` 只是**多了一个块**，字段名与既有字段都没变；
+  老调用方读不到就当没有这一块（界面据此不显示）。
+
+### 现状证据（开工前逐项核过）
+
+- 预算档案（窗口／软线／硬线）：`config/budgets.yaml:4-14`、`src/apcore/settings.py:283-291`
+  （`budget_for`）、`src/apcore/models.py:509-519`（`budget_summary`）。
+- 每轮用的 token（载荷报告）：`src/apcore/memory/assemble.py:100-117`（`as_dict`）、
+  `:318-327`（`total_tokens` 与软硬线判定）；落盘与带出：
+  `src/apcore/webui.py:158-160`、`src/apcore/service.py:968`、`src/apcore/contract.py:412`。
+- 压缩的两条线：`src/apcore/memory/compress.py:41-47`（`decide_level`）。
+- 这一轮实际用的档案：`src/apcore/runcfg.py:27`（`FIELD_PROFILE`）、`src/apcore/webui.py:163`
+  （运行凭据随断点落盘）。
+- 前端一处都没接：`desktop/ui/src/store/workbench.ts`（全文检索 `token|usage|payload_report`
+  只命中登录用的 `session.token`）、`desktop/ui/src/components/chat/chat-panel.tsx:885-898`
+  （只显示模型与用时）。
+- 会话响应的落点：`src/apcore/workbench/project_api.py:126`（`ConversationMessages`）、
+  `:567`（`messages`）、`:581`（SSE）。
+
+### 验收（这一轮做到什么算完成）
+
+1. 契约 v39 第三十九节存在；`docs/contracts/README.md` 索引同步。
+2. **口径三条都对**：用掉的取载荷报告的数；分母取 `effective`；按这一轮实际用的档案算。
+3. **量不到就不显示**（`available=False`），新会话没有这一块。
+4. 会话响应里带着这一块；SSE 推的键里带上了已用 token 数（数字会跟着走）。
+5. **界面**：水位条 ＋ 百分比 ＋ 「已用 / 天花板」；悬停给离两条线各还有多远；
+   过线时文案换掉；**不抢正文的位**。
+6. 新回归 `tests/test_workbench_context_usage.py` 8 项全过；前端 typecheck 与 build 通过；
+   窗口级验收全过（新增断言与抓图）。
+7. `DEVELOPMENT.md`（升 1.115）、`STATUS.md`、`WB/HANDOVER.md`（第二十七轮）、`WB/DESIGN.md`（本记录）同步。
+
+### 权限
+
+- 已获授权：本地提交本分支、本地写文档、改代码与测试。
+- 本轮**不做**：不部署、不推送、不用真实客户数据。
+
+### 未做与待定
+
+- **候选第 3 位（会话文件树）**还没动：后台缺"会话↔文件"的口径（消息里的附件只覆盖主人上传的，
+  Agent 自己读写的文件散落在工具动作明细、审批留痕与断点里），
+  目录树接口与文件页现成可复用。
+- 所有者尚未亲自在界面上复测本轮；真实客户数据联调与人类第三方独立审核至今未发生。

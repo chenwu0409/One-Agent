@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SmallText } from '@/components/common/blocks'
 import { RevealText } from './reveal-text'
+import { ContextMeter } from './context-meter'
 
 // 两份附件清单是不是同一份（判"后台是不是把刚发的那条送回来了"）。
 function sameAttachmentList(left: unknown, right: unknown): boolean {
@@ -815,6 +816,10 @@ export function ChatPanel() {
           </Button>
         </div>
       ) : null}
+
+      {/* 上下文水位线（契约 v39 第三十九节）：这条会话的上下文装了多少、
+          离压缩还有多远。量不到就不显示——不拿别的数凑一条线。 */}
+      <ContextMeter context={detail?.context} />
 
       {/* 消息区自己滚动；输入区固定在会话窗口底部。 */}
       <div className="relative flex min-h-0 flex-1 flex-col">

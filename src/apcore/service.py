@@ -977,6 +977,22 @@ def thread_messages(thread_id: str, identity: Identity) -> list[dict[str, Any]]:
     return [m.model_dump() for m in state.messages]
 
 
+def thread_context(thread_id: str, identity: Identity):
+    """一个线程的上下文占用（这一轮装了多少、离压缩线还有多远）。
+
+    量不到就返回"量不到"——界面据此不显示水位线，不拿别的数凑。
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from .webui import thread_usage_view
+    from .workbench.context_view import context_usage
+
+    view = thread_usage_view(thread_id)
+    if not view.get("exists"):
+        return context_usage(None, None)
+    creds = view.get("run_credentials") or {}
+    return context_usage(view.get("payload_report") or {}, str(creds.get("profile", "") or ""))
+
+
 def replay_thread(thread_id: str, identity: Identity) -> dict[str, Any]:
     """回放时间线。"""
     require_scope(identity, contract.SCOPE_READ)

@@ -244,6 +244,17 @@ def seed_pending_approval_conversation(identity, project) -> str:
         "messages": messages,
         # 运行凭据：续跑要能按原来的条件还原同一套工具（同一轮次不换条件）。
         "run_credentials": build_credentials(tools=True, tool_set="readonly_network"),
+        # 载荷报告：这一轮真正送进模型的那份上下文有多大。
+        # 界面据此画上下文水位线（契约 v39 第三十九节）——不写这一项就看不到水位线。
+        "payload_report": {
+            "total_tokens": 58800,
+            "raw_total_tokens": 52100,
+            "tools_tokens": 900,
+            "history_tokens": 41000,
+            "over_soft": False,
+            "over_hard": False,
+            "notes": [],
+        },
     }
     checkpoint["channel_versions"] = {"messages": "1", "run_credentials": "1"}
     checkpoint["versions_seen"] = {}
