@@ -1267,7 +1267,7 @@ function runningCard(v) {
   const left = cap ? Math.max(0, cap - used) : null;
   const now = String(v.detail || '') || ('第 ' + (v.step || 0) + ' 步');
   const next = left === null
-    ? '助手继续往下推进。'
+    ? '助手继续往下推进（这条指令不设工具次数上限）。'
     : (left > 0
       ? ('助手继续往下推进（这条指令还剩 ' + left + ' 次工具额度）。')
       : '这条指令的工具额度用完了，等这一轮收尾。');
@@ -1733,9 +1733,10 @@ function renderState(v) {
     const totalCap = v.turn_round_cap || 0;
     const total = v.turn_total_rounds || 0;
     const seg = v.segments || 0;
+    // 上限为 0 = 不设限（契约 v38 第三十八节）：显示成"不设上限"，不显示 0。
     counts.textContent = '步数 ' + (v.step || 0) + ' · 工具轮 ' + (v.tool_rounds || 0)
       + (cap ? '（本段 ' + turn + '/' + cap + (seg ? '，第 ' + (seg + 1) + ' 段' : '') + '）' : '')
-      + (totalCap ? ' · 本条指令 ' + total + '/' + totalCap : '');
+      + (totalCap ? ' · 本条指令 ' + total + '/' + totalCap : ' · 本条指令不设上限');
   }
   renderCost(v.node_usage);
   renderWorkCard(v);

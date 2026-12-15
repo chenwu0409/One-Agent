@@ -148,16 +148,46 @@ def test_workbench_message_is_submitted_as_a_conversation(clients, monkeypatch):
     assert sent[0][0].conversation is True
 
 
-def test_conversation_turn_has_a_narrower_tool_cap():
-    """对话轮的额度比任务轮窄：聊天是"回一句话"，不是"做成一件事"。
+def test_conversation_turn_cap_defaults_to_unlimited():
+    """默认**不设限**（所有者 2026-12-15 定的口径，契约 v38 第三十八节）。
 
-    留着任务轮那 100 次的话，实测里就出现了"查不到就一遍遍换网址重试"——
-    一条消息烧掉二十来万 token，界面还一直转。宁可早点如实说查不到。
+    对话轮与任务轮默认都不设上限——要不要设、设多少由所有者说。
     """
     from apcore.settings import conversation_turn_round_cap, turn_round_cap
 
-    assert conversation_turn_round_cap() < turn_round_cap()
-    assert conversation_turn_round_cap() >= 1
+    assert conversation_turn_round_cap() is None
+    assert turn_round_cap() is None
+
+
+def test_conversation_turn_is_never_wider_than_the_task_turn(monkeypatch):
+    """两边都设了数值时，对话轮取小的那个（聊天是"回一句话"，不是"做成一件事"）。"""
+    from apcore import settings
+
+    monkeypatch.setattr(
+        settings,
+        "limits",
+        lambda: {
+            "max_conversation_tool_rounds": 16,
+            "max_tool_rounds_per_turn": 100,
+        },
+    )
+    assert settings.conversation_turn_round_cap() == 16
+
+
+def test_a_zero_limit_means_unlimited(monkeypatch):
+    """0 或负数 = 不设限。"""
+    from apcore import settings
+
+    monkeypatch.setattr(
+        settings,
+        "limits",
+        lambda: {
+            "max_conversation_tool_rounds": 0,
+            "max_tool_rounds_per_turn": -1,
+        },
+    )
+    assert settings.conversation_turn_round_cap() is None
+    assert settings.turn_round_cap() is None
 
 
 def test_conversation_turn_tells_the_model_to_stop_when_it_cannot_find():
@@ -172,7 +202,7 @@ def test_conversation_turn_tells_the_model_to_stop_when_it_cannot_find():
 
 
 def test_conversation_cap_is_applied_in_the_graph(monkeypatch):
-    """图里对话轮真的用更窄的闸门（不然上面那些只是提示词）。"""
+    """图里对话轮真的按对话口径取闸门（不然上面那些只是提示词）。"""
     from apcore import graph
 
     captured = {}
@@ -185,7 +215,17 @@ def test_conversation_cap_is_applied_in_the_graph(monkeypatch):
     monkeypatch.setattr(graph, "make_nodes", spy)
     graph.build_graph(thread_id="conv-cap", conversation=True)
     assert captured.get("conversation") is True
-    # 闸门在 make_nodes 里按对话口径取值：对话轮的闸门必须窄于任务轮。
-    from apcore.settings import conversation_turn_round_cap, turn_round_cap
+    # 闸门在 make_nodes 里按对话口径取值：默认不设限；
+    # 两边都设了数值时，对话轮的闸门取小的那个。
+    from apcore import settings
 
-    assert conversation_turn_round_cap() < turn_round_cap()
+    assert settings.conversation_turn_round_cap() is None
+    monkeypatch.setattr(
+        settings,
+        "limits",
+        lambda: {
+            "max_conversation_tool_rounds": 16,
+            "max_tool_rounds_per_turn": 100,
+        },
+    )
+    assert settings.conversation_turn_round_cap() == 16

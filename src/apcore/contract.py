@@ -388,6 +388,7 @@ class ThreadState(BaseModel):
     turn_total_rounds: int = 0
     auto_continues: int = 0
     segments: int = 0
+    # 上限：**0 表示不设限**（契约 v38 第三十八节；默认不设限）。
     tool_cap: int = 0
     turn_round_cap: int = 0
     # 这一轮是不是停在"要人来拍板"上（页面据此提示主人回话）

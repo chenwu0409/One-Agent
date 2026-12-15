@@ -59,9 +59,11 @@ from .settings import (
     checkpoint_keep,
     conversation_turn_round_cap,
     limits,
+    model_error_threshold,
     recursion_budget,
     snapshot_mode,
     tool_cap,
+    tool_failure_threshold,
     turn_round_cap,
 )
 from .tool_gate import execute_one, plan as gate_plan, rejection_message, tool_map
@@ -215,16 +217,45 @@ def _budget_note(turn_rounds: int, turn_total: int, total_cap: int | None = None
     为什么要有它：模型看不见计数器，只会凭感觉猜"我是不是没额度了"。
     猜错了就提前收工——实测里出现过"额度还剩一大截，它却写「需要更多额度」就停下"。
     把真实数字给它，它自己就能判断还能不能接着做。
+
+    **上限不设限的时候（默认口径）**：不说数字，改说"没有额度会用完这回事"——
+    免得模型自己脑补一个额度出来，又提前收工。
     """
     if total_cap is None:
         total_cap = turn_round_cap()
     seg_cap = tool_cap()
+    if total_cap is None and seg_cap is None:
+        return (
+            "【额度实况】这一条指令**不设工具调用次数上限**——"
+            "没有「额度快用完」这回事，别因为担心额度而提前收工。"
+            "但也别空转：每一步都要有依据，查不到就如实说查不到；"
+            "事情做完就停，别为了凑数反复重试。"
+        )
+    if total_cap is None:
+        total_text = "这一条指令不设工具调用次数上限"
+    else:
+        total_text = (
+            f"这一条指令还可以再调 {max(0, total_cap - turn_total)} 次工具"
+            f"（本条指令总共 {turn_total}/{total_cap} 次）"
+        )
+    if seg_cap is None:
+        seg_text = "本段不设上限"
+    else:
+        seg_text = f"本段 {turn_rounds}/{seg_cap} 次"
     return (
-        f"【额度实况】这一条指令还可以再调 {max(0, total_cap - turn_total)} 次工具"
-        f"（本条指令总共 {turn_total}/{total_cap} 次，本段 {turn_rounds}/{seg_cap} 次）。"
+        f"【额度实况】{total_text}，{seg_text}。"
         "只要还能调工具，就接着做下去，不要因为「怕没额度」提前收工；"
-        "额度真的用完了，系统会自己给你一句阶段性结论，那时再停也不迟。"
+        "额度真的用完了（只有设了上限才会发生），系统会自己给你一句阶段性结论，那时再停也不迟。"
     )
+
+
+def _cap_used_text(state: AgentState, cap: int | None) -> str:
+    """收尾话术里的「已用/上限」。
+
+    上限不设限时**不出现数字**——话术里写着「12/0」比不写更让人困惑。
+    """
+    used = int(state.get("turn_total_rounds", 0) or 0)
+    return f"（{used}/{cap}）" if cap is not None else ""
 
 
 def _starts_new_turn(messages: Sequence[BaseMessage]) -> bool:
@@ -401,11 +432,11 @@ def _stop_patch(
     }
     if reason == "model_error":
         errors = int(state.get("model_errors", 0) or 0) + 1
-        threshold = int(limits().get("model_error_threshold", 3) or 3)
+        threshold = model_error_threshold()
         patch["model_errors"] = errors
         if kind in (modelcall.KIND_OVERLOAD, modelcall.KIND_PROVIDER_LIMIT):
             # **服务商那边繁忙**，不是主人的错——话要说清楚（契约 v27 第 27.5 节）。
-            if errors >= threshold:
+            if threshold is not None and errors >= threshold:
                 text = (
                     f"[系统] 模型服务连续 {errors} 次繁忙（服务商那边过载），"
                     f"已自动重试仍失败，本轮停止。最后一次错误：{detail}。"
@@ -416,11 +447,17 @@ def _stop_patch(
                     f"[系统] 模型服务当前繁忙（服务商那边过载）：{detail}。"
                     "本轮停在这里，稍后可以从断点续跑。"
                 )
-        elif errors >= threshold:
+        elif threshold is not None and errors >= threshold:
             text = (
                 f"[系统] 模型接口连续 {errors} 次调用失败，已熔断，本轮停止。"
                 f"最后一次错误：{detail}。"
                 "请检查模型接入信息或稍后从断点续跑。"
+            )
+        elif threshold is None:
+            # 熔断不设限：只报这一次错，不因为连续报错而停。
+            text = (
+                f"[系统] 模型接口调用失败（第 {errors} 次）："
+                f"{detail}。本轮停止，可从断点续跑。"
             )
         else:
             text = (
@@ -503,12 +540,14 @@ def make_nodes(
     # 工具签名的成本：每次带工具的调用都要发出去、都要计费。
     tools_tokens, raw_tools_tokens = _tools_cost(tools)
 
-    def total_round_cap() -> int:
+    def total_round_cap() -> int | None:
         """一条指令内工具调用的硬闸门。
 
-        对话轮用更窄的上限：聊天是"回一句话"，不是"做成一件事"。
-        任务轮 100 次是为了长活不半途而废；对话轮留着 100 次，实测里就出现了
-        "查不到就一遍遍换网址重试"——一条消息烧掉二十来万 token 还交不出答案。
+        **默认不设限**（返回 `None`）：上限不设时，不因为次数到线而收尾，
+        由模型自己判断做完了没有；钱与失败熔断这两道闸门照旧在。
+
+        两边都设了数值时：对话轮用更窄的那个上限——聊天是"回一句话"，
+        不是"做成一件事"；任务轮那个数是为了长活不半途而废。
         """
         return conversation_turn_round_cap() if conversation else turn_round_cap()
 
@@ -898,10 +937,15 @@ def make_nodes(
         return END
 
     def _auto_continue_allowed(state: AgentState) -> bool:
-        """还允许自动续跑吗（续跑次数与工具总量都没到线）。"""
-        if int(state.get("auto_continues", 0) or 0) >= auto_continue_cap():
+        """还允许自动续跑吗（续跑次数与工具总量都没到线）。
+
+        上限不设限（`None`）时，这两道路闸门都不生效——由模型自己收尾。
+        """
+        cap = auto_continue_cap()
+        if cap is not None and int(state.get("auto_continues", 0) or 0) >= cap:
             return False
-        if int(state.get("turn_total_rounds", 0) or 0) >= total_round_cap():
+        total_cap = total_round_cap()
+        if total_cap is not None and int(state.get("turn_total_rounds", 0) or 0) >= total_cap:
             return False
         return True
 
@@ -1031,7 +1075,7 @@ def make_nodes(
         # 反复调同一个坏工具只是在烧钱和时间。先把原因告诉模型，
         # 让它换条路。
         failures = dict(state.get("tool_failures", {}) or {})
-        threshold = int(limits().get("tool_failure_threshold", 2) or 0)
+        threshold = tool_failure_threshold()
 
         messages: list[ToolMessage] = []
         # 委派先攒着，最后一起并发跑（位置、要跑的工具、是不是主人点过头的）。
@@ -1058,7 +1102,7 @@ def make_nodes(
                     )
                 )
                 continue
-            if threshold > 0 and obs.tool_is_tripped(failures, item.name, threshold):
+            if threshold is not None and threshold > 0 and obs.tool_is_tripped(failures, item.name, threshold):
                 count = int(failures.get(item.name, 0) or 0)
                 trace.write(
                     "tool_breaker",
@@ -1223,6 +1267,8 @@ def make_nodes(
 
         段上限不按整段对话累计：累计的口径会让第一轮用完额度后，
         后面每一轮都只剩一次机会，表现出来就是"每做一步都得人推一下"。
+
+        **上限不设限时**（默认口径）：这两道都不到线，一直做到模型自己收手。
         """
         total_cap = total_round_cap()
         total = int(state.get("turn_total_rounds", 0) or 0)
@@ -1230,12 +1276,12 @@ def make_nodes(
             # 主人叫停：不再开下一段，也不再调模型。
             trace.write("stopped_by_user", at="after_tools")
             return END
-        if total >= total_cap:
+        if total_cap is not None and total >= total_cap:
             trace.write("turn_cap", rounds=total, cap=total_cap)
             return "finalize"
         cap = tool_cap()
         rounds = int(state.get("turn_rounds", 0) or 0)
-        if rounds >= cap:
+        if cap is not None and rounds >= cap:
             trace.write("segment_cap", rounds=rounds, cap=cap)
             return "segment"
         return "compress"
@@ -1359,8 +1405,11 @@ def make_nodes(
 
         口径：一条指令内最多自动续跑 `max_auto_continues` 次。
         开下一段（额度用完）不占这个额度——段的条数由一条指令的总量闸门兜着。
+
+        **上限不设限时**（默认口径）：这一道不到线，续跑到模型自己说做完为止。
         """
-        if int(state.get("auto_continues", 0) or 0) > auto_continue_cap():
+        cap = auto_continue_cap()
+        if cap is not None and int(state.get("auto_continues", 0) or 0) > cap:
             trace.write("auto_continue_cap", continues=state.get("auto_continues"))
             return "finalize"
         return "compress"
@@ -1395,7 +1444,7 @@ def make_nodes(
             # 然后让主人决定要不要接着查。
             final_hint = (
                 f"这一条消息的工具调用次数已经到上限"
-                f"（{int(state.get('turn_total_rounds', 0) or 0)}/{total_round_cap()}）。"
+                f"{_cap_used_text(state, total_round_cap())}。"
                 "请直接回答对方这一句：把已经查到的事实讲清楚，"
                 "查不到的部分就如实说查不到（不要编、不要反复重试），"
                 "一句话说明对方可以怎么做，然后停下。不要再调用工具。"
@@ -1403,7 +1452,7 @@ def make_nodes(
         else:
             final_hint = (
                 f"这一条指令的工具调用总量已经到线"
-                f"（{int(state.get('turn_total_rounds', 0) or 0)}/{total_round_cap()}）。"
+                f"{_cap_used_text(state, total_round_cap())}。"
                 "请基于现有信息给出阶段性结论："
                 "已完成什么、证据指针在哪、未完成什么、下一步做什么。不要再调用工具。"
                 "并说明主人怎样一句话就能让你接着做（主人回一句话即可，本轮额度会重新计算）。"

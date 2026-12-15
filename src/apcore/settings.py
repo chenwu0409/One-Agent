@@ -15,6 +15,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .release import released_home
 
+#: 上限类字段都设成"不设限"时，图走多少步就停——**跑飞保护**，不是额度上限。
+#:
+#: 为什么还要留着它：每一步都要落一个断点，一条消息无限循环会把磁盘和费用烧穿。
+#: 它比任何合理的额度都高得多（够跑几百次工具调用），只在真的失控时才兜底。
+RUNAWAY_STEP_GUARD = 2000
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -289,62 +295,105 @@ def limits() -> dict[str, Any]:
     return load_budgets_config().get("limits", {})
 
 
-def tool_cap() -> int:
+def limit_value(key: str, default: int | None = None) -> int | None:
+    """读 `limits` 段里的一个上限字段，按**新口径**解读。
+
+    口径（所有者 2026-12-15 定，见契约 v38 第三十八节）：
+
+    - **正数** = 具体上限（几次）；
+    - **0 或负数** = **不设限**（返回 `None`）；
+    - 字段没配 = 用默认值（默认 `None`，也就是不设限）。
+
+    为什么统一成 `None`：调用方只要判一次 `is None` 就行，
+    不会把"不设限"误当成"上限是 0"（那会把闸门立刻关死）。
+    """
+    raw = limits().get(key, default)
+    try:
+        cap = int(raw)
+    except (TypeError, ValueError):
+        return default
+    if cap <= 0:
+        return None
+    return cap
+
+
+def tool_cap() -> int | None:
     """一段（主人一条指令内的一段连续工作）最多允许几次工具调用。
 
     口径：**按轮算，不按整段对话累计**。
     主人每下一条新指令，这笔额度重新算一次——否则第一轮用完的额度
     会把后面每一轮都掐死（表现为"每做一步就得人推一下"）。
     一段用完不收尾，自动开下一段接着做（见 `turn_round_cap` 的总闸门）。
+
+    **默认不设限**（配置里 `max_tool_iterations: 0`）；返回 `None` 就是不设限。
     """
-    try:
-        cap = int(limits().get("max_tool_iterations", 30) or 30)
-    except (TypeError, ValueError):
-        cap = 30
-    return max(1, cap)
+    return limit_value("max_tool_iterations")
 
 
-def turn_round_cap() -> int:
+def turn_round_cap() -> int | None:
     """主人一条指令内，工具调用总共最多几次（硬闸门）。
 
     这道闸门管的是"别把机器跑冒烟"：一条指令最多连着做这么多步，
     到线才收尾给阶段性结论，主人回一句话即可接着做。
+
+    **默认不设限**（配置里 `max_tool_rounds_per_turn: 0`）；返回 `None` 就是不设限。
     """
-    try:
-        cap = int(limits().get("max_tool_rounds_per_turn", 100) or 100)
-    except (TypeError, ValueError):
-        cap = 100
-    return max(1, cap)
+    return limit_value("max_tool_rounds_per_turn")
 
 
-def conversation_turn_round_cap() -> int:
-    """对话轮里一条消息的工具调用上限（比任务轮窄得多）。
+def conversation_turn_round_cap() -> int | None:
+    """对话轮里一条消息的工具调用上限。
 
-    为什么对话轮要窄：任务是"做成一件事"，值得反复查；
-    对话是"回一句话"，实测里最容易出的毛病是查不到就一遍遍换网址重试——
-    一条消息烧掉二十来万 token，界面还一直转。
-    宁可早点把"查不到"如实说出来，也不要空转。
+    默认**不设限**（配置里 `max_conversation_tool_rounds: 0`）——
+    与任务轮一样，要不要设、设多少由所有者说。
 
-    上限取配置值与任务轮硬闸门的较小者：对话轮永远不会比任务轮更宽。
+    两边都设了数值时，取**较小的那个**：对话轮永远不会比任务轮更宽
+    （对话是"回一句话"，任务才是"做成一件事"）。
+    有一边不设限时，取另一边定的那一个。
     """
-    try:
-        cap = int(limits().get("max_conversation_tool_rounds", 8) or 8)
-    except (TypeError, ValueError):
-        cap = 8
-    return max(1, min(cap, turn_round_cap()))
+    cap = limit_value("max_conversation_tool_rounds")
+    task = turn_round_cap()
+    if cap is None:
+        return task
+    if task is None:
+        return cap
+    return min(cap, task)
 
 
-def auto_continue_cap() -> int:
+def auto_continue_cap() -> int | None:
     """主人一条指令内，最多自动续跑几次。
 
     两种续跑都算在这里：模型自己说"还没做完"要接着做；
     一段额度用完自动开下一段。
+
+    **默认不设限**（配置里 `max_auto_continues: 0`）；返回 `None` 就是不设限。
     """
-    try:
-        cap = int(limits().get("max_auto_continues", 6) or 6)
-    except (TypeError, ValueError):
-        cap = 6
-    return max(0, cap)
+    return limit_value("max_auto_continues")
+
+
+def tool_failure_threshold() -> int | None:
+    """同一个工具连续失败多少次就不再调它。
+
+    0 或负数 = **不设限**（熔断不触发，一直调到成功或被人叫停）。
+    """
+    return limit_value("tool_failure_threshold", 2)
+
+
+def model_error_threshold() -> int | None:
+    """模型接口连续报错多少次就停本轮。
+
+    0 或负数 = **不设限**（不因为连续报错而停）。
+    """
+    return limit_value("model_error_threshold", 3)
+
+
+def max_subagent_depth() -> int | None:
+    """子 Agent 还能往下派几层。
+
+    0 或负数 = **不设限**。
+    （角色工具表里本来就没有委派工具，所以这一层是结构性限死，不是额度。）
+    """
+    return limit_value("max_subagent_depth", 1)
 
 
 def recursion_budget() -> int:
@@ -352,8 +401,14 @@ def recursion_budget() -> int:
 
     每一次工具调用要占 compress → agent → tools 三步，另留收尾与余量。
     上限调大时，这道步数预算要跟着放大，否则会先撞上限而不是先撞工具轮次上限。
+
+    **上限不设限时**：给一个"跑飞保护"值——这不是额度上限，
+    而是防止一条消息无限循环把磁盘（每步都留断点）和费用烧穿的最后一道闸。
     """
-    return max(60, turn_round_cap() * 4 + 40)
+    cap = turn_round_cap()
+    if cap is None:
+        return RUNAWAY_STEP_GUARD
+    return max(60, cap * 4 + 40)
 
 
 def checkpoint_keep() -> int:

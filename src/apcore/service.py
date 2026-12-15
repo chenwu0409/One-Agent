@@ -949,8 +949,9 @@ def thread_state(thread_id: str, identity: Identity) -> ThreadState:
         turn_total_rounds=int(view.get("turn_total_rounds", 0)),
         auto_continues=int(view.get("auto_continues", 0)),
         segments=int(view.get("segments", 0)),
-        tool_cap=int(view.get("tool_cap", 0)),
-        turn_round_cap=int(view.get("turn_round_cap", 0)),
+        # 上限字段：0 表示不设限（契约 v38 第三十八节）。
+        tool_cap=int(view.get("tool_cap") or 0),
+        turn_round_cap=int(view.get("turn_round_cap") or 0),
         needs_human=bool(view.get("needs_human", False)),
         done=bool(view.get("done", False)),
         status=status,

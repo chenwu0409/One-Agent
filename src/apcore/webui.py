@@ -136,8 +136,10 @@ def thread_view(thread_id: str, store=None) -> dict[str, Any]:
         "turn_total_rounds": values.get("turn_total_rounds", 0),
         "auto_continues": values.get("auto_continues", 0),
         "segments": values.get("segments", 0),
-        "tool_cap": tool_cap(),
-        "turn_round_cap": turn_round_cap(),
+        # 上限：**0 表示不设限**（契约 v38 第三十八节）。
+        # 界面上按"不设上限"显示，不显示成"0 次"。
+        "tool_cap": tool_cap() or 0,
+        "turn_round_cap": turn_round_cap() or 0,
         "done": bool(values.get("done", False)),
         # 为什么停 / 在等谁（页面据此显示「已停止」「等待你处理」等）。
         "stop_reason": str(values.get("stop_reason", "") or ""),

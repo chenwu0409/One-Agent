@@ -1,5 +1,27 @@
 # 工作台与多身份包：交接记录
-## 2026-12-15 第二十五轮：所有者追问四条的查实与答复（当前；先于下方各段）
+## 2026-12-15 第二十六轮：上限类字段默认不设限（当前；先于下方各段）
+**发生了什么**：所有者 2026-12-15 同意接下来的计划，并定下**上限类字段的语义**——原话：「我们保留limits 等字段，但可以设置为-1或0，表示不设限，默认不设限，如需要设置我告诉你。」
+**本轮性质**：**改了产品代码**（先后台、再配置、再界面显示、再契约与文档）；先落契约条款再动代码。
+**现行口径（接手的人按这个答，别再答「对话轮上限要不要抬到 32」）**：
+- **一条语义**：`limits` 段里的上限类字段**全部保留**；**0 或负数 = 不设限**、正数 = 具体上限；**出厂默认一律不设限**。要设具体数值时由所有者告知，改 `config/budgets.yaml` 即改口径（不用改代码、不用改界面）。
+- **出厂值**（`config/budgets.yaml` 的 `limits` 段）：`max_tool_iterations: 0`（原 40）、`max_tool_rounds_per_turn: 0`（原 100）、`max_conversation_tool_rounds: 0`（原 16）、`max_auto_continues: 0`（原 6）、`max_subagent_depth: 1`（保持 1——那一层是结构性限死：子 Agent 的角色工具表里本来就没有委派工具）。
+- **两个熔断阈值**：0 或负数 = 不熔断（`tool_failure_threshold`、`model_error_threshold`；**原来 0 只对其中一个生效、另一个仍按 3 停，现在口径统一**）。
+- **「对话轮不宽于任务轮」仍在**：两边都设了数值时取小的那个；有一边不设限就取另一边；两边都不设限就都不设限。
+- **不设限时话术与界面都不出现上限数字**：给模型的话改说「这一条指令不设工具调用次数上限」（免得模型自己脑补一个额度又提前收工）；网页控制台显示「不设上限」而不是「0 次」。
+- **仍然保留的闸门**（对外要说清楚：上限只是次数，不是没有闸门）：租户限流（默认 24 小时 200 元）、任务级预算（配了上限才生效）、失败熔断、上下文硬线、主人叫停，外加一道**跑飞保护**（`recursion_budget`：上限不设限时给 2000 步；这不是额度上限，是防止一条消息无限循环把磁盘与费用烧穿的最后一道闸）。
+**改动落点**：
+- `src/apcore/settings.py`：`limit_value`（统一口径，返回 `None`＝不设限）、`tool_cap`／`turn_round_cap`／`conversation_turn_round_cap`／`auto_continue_cap`、`tool_failure_threshold`／`model_error_threshold`、`max_subagent_depth`、`recursion_budget`（新增常量 `RUNAWAY_STEP_GUARD = 2000`）。
+- `src/apcore/graph.py`：`total_round_cap`、`after_tools`、`_auto_continue_allowed`、`after_continue`（不设限时**不判到线**）；`_budget_note`（不设限时不说数字）、新增 `_cap_used_text`（收尾话术里不再出现「12/16」）；两处熔断判定（`None` = 不熔断）。
+- `src/apcore/subagents/delegate.py`：委派深度按新口径读。
+- `src/apcore/webui.py`／`src/apcore/service.py`／`src/apcore/contract.py`：对外字段 **0 = 不设限**。
+- `src/apcore/static/console.html`：不设限时显示「不设上限」。
+- `config/budgets.yaml`：四个上限出厂写 0，注释写清新口径。
+**文档**：`docs/contracts/workbench-multi-identity.md` 升 **v38**（新增第三十八节；v17 那条「对话轮额度收窄」按新口径改写并注明取代关系）、`docs/contracts/README.md` 索引同步；`DEVELOPMENT.md` 升 **1.114**；`STATUS.md` 补本轮条目；`WB/DESIGN.md` 补本轮开工记录；`OPENCODE-候选排序与前五评估.md` 第六节 6.1 补「所有者裁决」提示（那里写的「默认仍留 16」已作废）。
+**读数**：全仓回归 `pytest tests -q`：**2281 passed, 1 failed**（47 分 45 秒）。唯一失败是 `tests/test_subagents.py::test_parallel_delegations_run_at_the_same_time`——并行委派耗时断言（要求 < 0.7 秒，实测 0.72 秒），**已核为既有的机器负载型抖动、与本轮改动无关**：把本轮改动 `git stash` 掉后在**原代码**上单跑同样失败（连跑两次），整文件跑 12 项全过；本轮改动不碰委派时序。改动直接相关的 `tests/test_tool_rounds.py` 与 `tests/test_workbench_conversation_framing.py` **25 项全过**，`tests/test_development_docs.py` **9 项全过**，`scripts/check_development_docs.py` **PASS**。
+**改动过的测试**：`tests/test_tool_rounds.py`（默认不设限、0／-1＝不设限、步数预算跟着上限走、对外字段为 0）、`tests/test_workbench_conversation_framing.py`（对话轮默认不设限、两边都设数值时取小的那个、0＝不设限）。
+**未做与待定**：未部署、未推送；真实客户数据联调与人类第三方独立审核仍未发生；**要设具体数值时由所有者给数字**（改配置即可）；子 Agent 每个角色的工具轮次上限（4／3／4）**仍写死在代码里**（`src/apcore/subagents/roles.py`），不在 `limits` 段里，本轮未动——所有者若要一起改成可配，说一声。
+
+## 2026-12-15 第二十五轮：所有者追问四条的查实与答复（上一轮；先于下方各段）
 **发生了什么**：所有者 2026-12-15 追问四件事：①OpenCode 的工具调用上限是怎么设的；②回滚口径「从那一点起开一条新的线、旧线仍可查」——**同意**；③任务的启动与任务看板实现了吗；④One Agent 能不能启动 subagents、基于什么触发点。
 **本轮性质**：**只做查实与答复，未改任何产品代码**——没动 `.py`、没动前端、没升契约版本、没跑窗口级验收。
 **产出**：`docs/eval/one-agent-upgrade/WB/OPENCODE-候选排序与前五评估.md` **第六节**（三张对照表：上限、任务启动与看板、子 Agent 触发）。
@@ -23,6 +45,7 @@
 - **深度上限 1**（`config/budgets.yaml:132 max_subagent_depth`），且角色工具表里没有 `delegate_task`——**子 Agent 不能再往下派**。
 - **我们比 OpenCode 弱的一处**：**界面看不见子任务**（只有回执几行，无独立视图）——归入候选第 4 位「待办清单」。
 **待所有者拍板**：**对话轮上限是否做成可配（默认仍留 16）**。
+**▲已被第二十六轮取代**：所有者 2026-12-15 直接定了口径——「保留 limits 等字段，可以设置为-1或0，表示不设限，默认不设限，如需要设置我告诉你」。现行口径见第二十六轮与契约 v38 第三十八节。
 **建议节奏（待 owner 点头后执行）**：候选第 1、3 位 → 第 2 位 → 第 4 位（顺带把"步骤级过程可见"与"子任务可见"一起做）→ 第 5 位（回滚口径**已获同意**，先出口径条款再动代码）。
 
 ## 2026-12-15 第二十四轮：待核实候选排序 + 前 5 位评估（当前；先于下方各段）

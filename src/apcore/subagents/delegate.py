@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ..settings import limits
+from ..settings import limits, max_subagent_depth
 from .contract import (
     STATUS_FAILED,
     DelegationResult,
@@ -97,9 +97,10 @@ def delegate(
             "sub_thread": "",
         }
 
-    max_depth = int(limits().get("max_subagent_depth", 1))
+    # 委派深度：**0 或负数 = 不设限**（契约 v38 第三十八节）。
+    max_depth = max_subagent_depth()
     depth = int(request.get("depth", 0) or 0)
-    if depth >= max_depth:
+    if max_depth is not None and depth >= max_depth:
         return {
             "task_id": task_id,
             "role": role,

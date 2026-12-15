@@ -354,14 +354,41 @@ def test_the_model_is_told_how_much_budget_is_left(tmp_path):
         scratch.close()
 
 
-def test_default_budget_is_big_enough_for_one_page_of_work():
-    """默认额度要够写一个页面（装环境、写文件、开浏览器验证都放得下）。"""
-    from apcore.settings import recursion_budget, tool_cap, turn_round_cap
+def test_default_caps_are_unlimited():
+    """默认**不设限**（所有者 2026-12-15 定的口径，契约 v38 第三十八节）。
 
-    assert tool_cap() >= 10
-    assert turn_round_cap() >= tool_cap() * 2
-    # 图的步数预算要跟着额度走，不然会先撞步数上限而不是工具轮次上限
-    assert recursion_budget() >= turn_round_cap() * 3
+    0 或负数 = 不设限；返回 None 就是"没有上限"。
+    """
+    from apcore.settings import auto_continue_cap, tool_cap, turn_round_cap
+
+    assert tool_cap() is None
+    assert turn_round_cap() is None
+    assert auto_continue_cap() is None
+
+
+def test_a_zero_or_negative_limit_means_unlimited(monkeypatch):
+    """配成 0 或 -1 都算"不设限"；配成正数就是那个上限。"""
+    from apcore import settings
+
+    monkeypatch.setattr(settings, "limits", lambda: {"max_tool_iterations": 0})
+    assert settings.tool_cap() is None
+    monkeypatch.setattr(settings, "limits", lambda: {"max_tool_iterations": -1})
+    assert settings.tool_cap() is None
+    monkeypatch.setattr(settings, "limits", lambda: {"max_tool_iterations": 7})
+    assert settings.tool_cap() == 7
+
+
+def test_the_step_budget_follows_the_cap_when_one_is_set(monkeypatch):
+    """上限设了，图的步数预算要跟着放大（否则先撞步数上限）。"""
+    from apcore import settings
+
+    monkeypatch.setattr(
+        settings, "limits", lambda: {"max_tool_rounds_per_turn": 20}
+    )
+    assert settings.recursion_budget() >= 20 * 3
+    # 不设限时给的是跑飞保护值（不是 0，也不是无限）。
+    monkeypatch.setattr(settings, "limits", lambda: {"max_tool_rounds_per_turn": 0})
+    assert settings.recursion_budget() == settings.RUNAWAY_STEP_GUARD
 
 
 def test_web_console_second_message_resets_the_counter(tmp_path, monkeypatch):
@@ -426,4 +453,6 @@ def test_web_console_second_message_resets_the_counter(tmp_path, monkeypatch):
     assert int(state.get("turn_rounds", 0)) == 2, (
         "网页上再发一条消息，本轮计数没有重置：%s" % state.get("turn_rounds")
     )
-    assert int(state.get("tool_cap", 0)) >= 10
+    # 上限字段：0 = 不设限（默认口径，契约 v38 第三十八节）。
+    assert int(state.get("tool_cap", 0)) == 0
+    assert int(state.get("turn_round_cap", 0)) == 0
