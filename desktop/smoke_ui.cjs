@@ -1768,6 +1768,43 @@ async function run(win) {
   await assertNoError(win, 'conversation file opens preview');
   await capture(win, '58-conversation-file-preview', shots, '核对结论');
 
+  // -- 改文件前给 diff 预览（契约 v41 第四十一节）：点头之前先看见要改什么 ----------
+  // 这条会话停在"要改一个文件"上：待批卡片上要直接摆差异——
+  // 改哪个文件、删掉的旧行、加上的新行，加了几行删了几行。
+  await win.webContents.executeJavaScript(`(() => {
+    const select = document.querySelector('[data-testid="conversation-switcher"]');
+    const option = [...select.options].find(o => o.textContent === '待批改文件会话');
+    if (!option) throw new Error('switcher option not found: 待批改文件会话');
+    select.value = option.value;
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '待批改文件会话'",
+    'write diff conversation opened');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"approval-diff\"]')", 'approval diff shown');
+  const diffView = await win.webContents.executeJavaScript(`(() => {
+    const box = document.querySelector('[data-testid="approval-diff"]');
+    if (!box) return null;
+    return {
+      path: box.querySelector('[data-testid="approval-diff-path"]')?.textContent || '',
+      kind: box.querySelector('[data-testid="approval-diff-kind"]')?.textContent || '',
+      count: box.querySelector('[data-testid="approval-diff-count"]')?.textContent || '',
+      body: box.querySelector('[data-testid="approval-diff-body"]')?.textContent || '',
+    };
+  })()`);
+  assert.ok(diffView.path.includes('核对报告.md'),
+    'the diff says which file is about to change: ' + diffView.path);
+  assert.ok(diffView.kind.includes('修改'),
+    'the diff says it is a modification: ' + diffView.kind);
+  assert.ok(diffView.body.includes('-原始内容：清单还差两项没核。'),
+    'the diff shows the line that goes away: ' + diffView.body);
+  assert.ok(diffView.body.includes('+核对完成：清单两项已补齐，并附上逐条记录。'),
+    'the diff shows the line that comes in: ' + diffView.body);
+  assert.ok(diffView.count.includes('新增 1 行') && diffView.count.includes('删除 1 行'),
+    'the diff counts the changed lines: ' + diffView.count);
+  console.log('STEP approval diff');
+  await assertNoError(win, 'approval diff');
+  await capture(win, '59-approval-diff', shots, '核对报告.md');
+
   // -- 令牌失效：失效前还能正常看项目；失效后回到身份页且旧数据不在屏幕上 --------
   await switchIdentity(win);
   await login(win, 'smoke', 'one-agent-ui-smoke-expiring');

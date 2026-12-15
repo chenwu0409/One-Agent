@@ -386,6 +386,50 @@ def seed_preview_conversation(identity, project, folder: Path) -> str:
     return conversation_id
 
 
+def seed_write_diff_conversation(identity, project, folder: Path) -> str:
+    """备好一条**改文件前停着**的会话：改文件前给 diff 预览的证据材料（契约 v41 第四十一节）。
+
+    这条会话里，Agent 申请改一个**已经存在**的文件：
+    待批卡片上要能直接看见**改了哪几行**（删掉的旧行、加上的新行），
+    而不是只有一句「写入文件：核对报告.md」。
+    """
+    from langchain_core.messages import AIMessage, HumanMessage
+    from langgraph.checkpoint.base import empty_checkpoint
+
+    from apcore import approvals, projects
+    from apcore.checkpoint.store import get_store
+
+    # 那个文件**真的在盘上**，且内容与模型要写的不一样——
+    # 这样差异里既有删掉的旧行，也有加上的新行。
+    (folder / "核对报告.md").write_text(
+        "# 核对报告\n\n原始内容：清单还差两项没核。\n", encoding="utf-8")
+
+    conversation = projects.create_conversation(
+        project_id=project.id, owner=identity.principal, title="待批改文件会话",
+        client_request_id="seed-conv-approval-diff", tenant_id="smoke")
+    conversation_id = conversation["conversation_id"]
+    messages = [
+        HumanMessage(content="把核对报告补完吧。"),
+        AIMessage(content="报告里那两项我核完了，要改文件——先给你看改了什么。【待批】"),
+    ]
+    checkpoint = empty_checkpoint()
+    checkpoint["channel_values"] = {"messages": messages}
+    checkpoint["channel_versions"] = {"messages": "1"}
+    checkpoint["versions_seen"] = {}
+    checkpoint["id"] = str(uuid.uuid4())
+    config = {"configurable": {"thread_id": conversation_id, "checkpoint_ns": ""}}
+    store = get_store()
+    store.saver.put(config, checkpoint, {}, {"messages": "1"})
+    approvals.create(conversation_id, [approvals.ApprovalItem(
+        call_id="call-seed-diff", tool="write_file",
+        args={
+            "path": "核对报告.md",
+            "content": "# 核对报告\n\n核对完成：清单两项已补齐，并附上逐条记录。\n",
+        },
+        summary="写入文件：核对报告.md", reason="改文件前先问一声：这一份要不要这么改")])
+    return conversation_id
+
+
 def seed_file_tree_conversation(identity, project, folder: Path) -> str:
     """备好一条**碰过文件**的会话：会话文件树的证据材料（契约 v40 第四十节）。
 
@@ -475,6 +519,9 @@ def seed(home: Path, scopes: tuple[str, ...]) -> None:
             name="待批验收项目", root="", tenant_id="smoke", owner=approver.principal,
             allow_unbound=True, client_request_id="seed-project-approval")
         seed_pending_approval_conversation(approver, approval_project)
+        # 改文件前给 diff 预览的证据：一条**改文件前停着**的会话。
+        # 挂在**带目录**项目上——差异要拿盘上现有的内容当"旧"才算得出来。
+        seed_write_diff_conversation(approver, project, folder)
         # 提问卡片的证据：一条一次问好几件事的会话。
         seed_question_conversation(approver, approval_project)
         # 右侧预览面板的证据：一条正文里放着落盘路径与公开网址的会话。

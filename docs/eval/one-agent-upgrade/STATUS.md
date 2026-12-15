@@ -2,6 +2,16 @@
 
 ## 当前接续状态
 
+**2026-12-15 候选第 2 位「改文件前给 diff 预览」已落地（最新一轮；同一分支 `feature/workbench-ui-layout`；**本轮改了产品代码**）**：
+- **做什么**：写文件本来就要人点头，但待批卡片上只有一句「写入文件：报告.md」——**主人点头时看不见到底要改什么**。现在待批卡片上直接摆差异：改哪个文件、改成什么样、加了几行删了几行。
+- **六条口径**：①**只给参数里明确带 `path` 与 `content` 的写文件动作**——跑命令动了什么文件**不猜**；②**旧的是盘上现有的内容、新的是模型给的内容**，文件不存在就是「新建」，内容一样就是「无变化」，**换行差异不算内容差异**；③**只给项目内的文件**，项目外一律不给差异；④**给的是差异不是全文**——文件太大或是二进制就**说清为什么没有逐行差异**；⑤**算的是主人看到的那一刻**（待批清单每次读都重算一遍，不拿过期快照糊弄人）；⑥**给不出差异就照旧**，不硬凑。
+- **不改既有放行口径**：还是「改文件前停一次、人点头才落盘」，这一轮只是让主人**看得见**。
+- **落点**：`src/apcore/workbench/approval_diff.py`（新增）、`src/apcore/service.py`、`src/apcore/contract.py`（`FileChangeView`、`ApprovalItemView.file_change`）、`desktop/ui/src/components/chat/approval-diff.tsx`（新增）、`desktop/ui/src/components/chat/chat-panel.tsx`、`desktop/smoke_backend.py`、`desktop/smoke_ui.cjs`。
+- **契约**：`docs/contracts/workbench-multi-identity.md` 升 **v41**（新增第四十一节），`docs/contracts/README.md` 索引同步。
+- **读数**：新回归 `tests/test_workbench_approval_diff.py` 10 项全过；前端 `npm --prefix desktop/ui run typecheck` 与 `run build` 通过；OpenAPI 快照 `--check` PASS；**全仓回归 `pytest tests -q` 2309 passed**（上一轮 2299，本轮新增 10 项）；**窗口级验收 81 屏／81 张不同全过**（新增断言 `STEP approval diff`；新增抓图 `59-approval-diff.png`）。
+- **仍未验收**：所有者尚未亲自在界面上复测本轮；未部署、未推送；真实客户数据联调与人类第三方独立审核仍未发生。
+- **接下来**：按已批节奏做候选第 4 位（待办清单＋步骤级过程可见＋子任务可见）、第 5 位（5a 手动压缩、5b 回滚先落契约）。
+
 **2026-12-15 候选第 3 位「会话里的文件树」已落地（最新一轮；同一分支 `feature/workbench-ui-layout`；**本轮改了产品代码**）**：
 - **做什么**：一条会话碰过哪些文件，聚成**一棵树**摆在会话窗口里。原先这些文件散在三个地方（气泡里的附件、任务页的产物、右侧预览里临时打开过的文件），没人拼得起来。
 - **三处来源合成一份清单**：①**主人上传的附件**（随断点落盘）；②**Agent 发起过的文件动作**（工具调用参数里明确带 `path` 的那几类：读文件、读文档、读图、写文件、暂存文件）；③**同一个文件只出现一条**，角色叠加（既是附件又被读过，就显示「上传 读过」）。

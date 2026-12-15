@@ -1898,3 +1898,66 @@ v25 第二十五节：25.1 待批给选项（后台派生、按最重类别、�
 - **候选第 2 位（改文件前给 diff 预览）**还没动：**Agent 那条路 `write_file` 直接写、不留旧版、不给 diff**
   ——那是审批闸门的真缺口（人工改文件那条路的 diff 现成）。
 - 所有者尚未亲自在界面上复测本轮；真实客户数据联调与人类第三方独立审核至今未发生。
+
+## 开工记录：改文件前给 diff 预览（2026-12-15，候选第 2 位）
+
+### 目标
+
+- **所有者已批的节奏**：候选第 2 位＝改文件前 diff 预览（第 1 位上下文占用、第 3 位文件树已落地）。
+- **本轮产出**：待批卡片上直接摆差异——**主人点头之前先看见要改什么**。
+- **为什么值得做**：写文件本来就要人点头（契约 v21「改文件前停一次」），
+  但卡片上只有一句「写入文件：报告.md」。主人点头时看不见到底要改什么，
+  于是只剩闭眼批或自己去翻文件对一遍——两条都不好。
+
+### 架构归属
+
+- **口径归属**：契约 `docs/contracts/workbench-multi-identity.md`（升 v41，新增第四十一节）。
+- **数据归属**：后台（`approval_diff.py` 算差异、`service.py` 挂到待批清单每一项上）；
+  **界面只照着摆，不自己算**（界面算就会与后台的口径走偏）。
+- **界面归属**：`desktop/ui/src/components/chat/approval-diff.tsx`（新增）。
+
+### 契约
+
+- **v41 第四十一节**新增：41.1 为什么要有它、41.2 六条口径、41.3 界面上是什么样、
+  41.4 实现落点、41.5 与既有条款的关系、41.6 自动回归。
+- **不改既有接口的形状**：`ApprovalItemView` 多了一个**可空**的 `file_change` 字段；
+  老调用方读不到就当没有这一块（界面据此不摆差异）。
+
+### 现状证据（开工前逐项核过）
+
+- **Agent 那条路直接写、不留旧版、不给 diff**：`src/apcore/tools.py:604`（`write_file`
+  → `_safe_path(path, write=True)` → `write_if_guarded` → `layers.register_artifact`）。
+- **人工改文件那条路的 diff 是现成的**：`src/apcore/workbench/file_api.py:490`
+  （`difflib.unified_diff`，同一套算法与口径的另一处用法）。
+- **待批清单的每一项本来就带着工具参数**：`src/apcore/approvals.py:45`（`ApprovalItem.args`
+  随待批记录落盘）——所以差异不必另存一份快照。
+- **待批视图的出口**：`src/apcore/service.py`（`list_approvals`／`decide_approval`）。
+- **工作根目录跟会话走**：`src/apcore/runtime_ctx.py:113`（`register_workspace` 按作用域登记）
+  与 `src/apcore/projects.py:443`（会话 → 项目 → 项目目录）——两条来源，任一条都能定位项目目录。
+- **界面上还没有差异块**：改前 `desktop/ui/src/components/ui/` 15 件组件里没有 diff 组件，
+  `desktop/ui/src/components/chat/chat-panel.tsx` 的待批卡片只显示一句说明。
+
+### 验收（这一轮做到什么算完成）
+
+1. 契约 v41 第四十一节存在；`docs/contracts/README.md` 索引同步。
+2. **只给写文件那一类动作**差异；跑命令动了什么文件**不猜**。
+3. **改已有文件**看得见删掉的旧行与加上的新行；**新文件**标「新建」；
+   **内容一样**标「无变化」。
+4. **项目外的路径不给差异**。
+5. **二进制与过大的文件**说清为什么没有逐行差异。
+6. **待批清单每次读都重算**（盘上的文件变了差异跟着变）。
+7. 新回归 `tests/test_workbench_approval_diff.py` 10 项全过；前端 typecheck 与 build 通过；
+   OpenAPI 快照 `--check` PASS；**全仓回归 `pytest tests -q` 2309 passed**（上一轮 2299）；
+   窗口级验收 81 屏／81 张不同全过（新增断言 `STEP approval diff` 与抓图）。
+8. `DEVELOPMENT.md`（升 1.117）、`STATUS.md`、`WB/HANDOVER.md`（第二十九轮）、
+   `WB/DESIGN.md`（本记录）同步。
+
+### 权限
+
+- 已获授权：本地提交本分支、本地写文档、改代码与测试。
+- 本轮**不做**：不部署、不推送、不用真实客户数据。
+
+### 未做与待定
+
+- **跑命令改了哪些文件仍然不猜**——那要靠文件系统的写审计，不是 diff 能解决的。
+- 所有者尚未亲自在界面上复测本轮；真实客户数据联调与人类第三方独立审核至今未发生。

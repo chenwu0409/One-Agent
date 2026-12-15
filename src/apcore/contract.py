@@ -286,6 +286,27 @@ class RunResponse(BaseModel):
     contract_version: str = CONTRACT_VERSION
 
 
+class FileChangeView(BaseModel):
+    """一次写文件会改什么（契约 v41 第四十一节）。
+
+    **为什么要有它**：写文件本来就要人点头，但只写一句"写入文件：xxx"，
+    主人点头时看不见到底要改什么。这里把**改哪个文件、改成什么样**摆出来。
+
+    - `path`：**项目内相对路径**（项目外的路径不给差异）；
+    - `kind`：新建／修改／无变化；
+    - `diff`：逐行差异正文（统一 diff 格式）；
+    - `note`：给主人看的一句话（例如"二进制文件，不展示逐行差异"）。
+    """
+
+    path: str
+    kind: str = ""
+    diff: str = ""
+    added: int = 0
+    removed: int = 0
+    truncated: bool = False
+    note: str = ""
+
+
 class ApprovalItemView(BaseModel):
     """待批清单里的一项（对应一次工具调用）。"""
 
@@ -295,6 +316,9 @@ class ApprovalItemView(BaseModel):
     reason: str
     grant: str = ""
     decision: str = ""  # approve / reject，空 = 还没批
+    #: 这一项要改的文件与差异（契约 v41 第四十一节）。
+    #: 只给写文件那一类动作；给不出差异时是空的（界面照旧只显示那句说明）。
+    file_change: FileChangeView | None = None
 
 
 class ApprovalOptionView(BaseModel):

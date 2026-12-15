@@ -723,6 +723,28 @@ def resume_run(run_id: str, identity: Identity) -> RunResponse:
 # --------------------------------------------------------------------------
 
 
+def _file_change(item, thread_id: str, identity: Identity) -> contract.FileChangeView | None:
+    """这一项要改的文件与差异（契约 v41 第四十一节）。
+
+    **给不出就空手回来**：不是写文件动作、项目外的路径、读不到旧内容——
+    那种情况界面照旧只显示原来那句说明，不硬凑一个差异出来。
+
+    **只给同机身份**：本地目录的内容只经同机服务给（与项目文件预览同一条纪律）——
+    远端来的身份看不到差异正文。
+    """
+    if not identity.local:
+        return None
+    try:
+        from .workbench import approval_diff
+
+        change = approval_diff.preview_for_thread(item.tool, item.args, thread_id, identity)
+    except Exception:  # noqa: BLE001 差异算不出来不该拖垮整张卡片
+        return None
+    if change is None:
+        return None
+    return contract.FileChangeView(**change.as_dict())
+
+
 def list_approvals(thread_id: str | None, identity: Identity) -> list[ApprovalView]:
     """本租户的待批清单。
 
@@ -771,6 +793,7 @@ def list_approvals(thread_id: str | None, identity: Identity) -> list[ApprovalVi
                         reason=i.reason,
                         grant=i.grant,
                         decision=i.decision,
+                        file_change=_file_change(i, r.thread_id, identity),
                     )
                     for i in r.items
                 ],
@@ -862,6 +885,7 @@ def decide_approval(
                 reason=i.reason,
                 grant=i.grant,
                 decision=i.decision,
+                file_change=_file_change(i, updated.thread_id, identity),
             )
             for i in updated.items
         ],

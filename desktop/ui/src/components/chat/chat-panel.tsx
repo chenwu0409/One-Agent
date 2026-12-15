@@ -26,6 +26,7 @@ import { SmallText } from '@/components/common/blocks'
 import { RevealText } from './reveal-text'
 import { ContextMeter } from './context-meter'
 import { ConversationFiles } from './conversation-files'
+import { ApprovalDiff } from './approval-diff'
 
 // 两份附件清单是不是同一份（判"后台是不是把刚发的那条送回来了"）。
 function sameAttachmentList(left: unknown, right: unknown): boolean {
@@ -593,6 +594,10 @@ function ApprovalCard({ approval }: { approval: any }) {
         </div>
       ) : null}
       <div className="mb-3 whitespace-pre-wrap leading-relaxed text-foreground">{text}</div>
+      {/* 改文件前给 diff 预览（契约 v41 第四十一节）：主人点头前先看见要改什么。 */}
+      {items.map((item: any, position: number) => (
+        <ApprovalDiff key={item?.call_id || position} change={item?.file_change} />
+      ))}
       {options.length ? (
         <div className="mb-2 flex flex-col gap-1.5" data-testid="approval-options">
           {options.map((option: any, position: number) => (
