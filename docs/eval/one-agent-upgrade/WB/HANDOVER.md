@@ -1,4 +1,20 @@
 # 工作台与多身份包：交接记录
+## 2026-12-15 第二十四轮：待核实候选排序 + 前 5 位评估（当前；先于下方各段）
+**发生了什么**：所有者 2026-12-15 提了一个评估任务：「待核实候选13条，你可以根据One Agent 的核心目标做一个排序，前5位的做一下可行性和工作量的评估，给出报给我review」。
+**本轮性质**：**只做评估，未改任何产品代码**——没动 `.py`、没动前端、没升契约版本、没跑窗口级验收。
+**产出**：`docs/eval/one-agent-upgrade/WB/OPENCODE-候选排序与前五评估.md`（新建，本轮唯一新文件）。
+**排序（14 条完整）**：①上下文占用显示 ②改文件前给 diff 预览 ③会话里的文件树 ④待办清单 ⑤对话压缩／快照回滚 ⑥多会话并行跑 ⑦已发出的消息能改、能重发 ⑧MCP／工具配置界面 ⑨`@` 挑文件 ⑩终端面板 ⑪命令面板／全局快捷键 ⑫附件拖拽排序 ⑬主题、字号、界面密度 ⑭斜杠命令。
+**前 5 位与工作量**：①上下文占用显示 1.5–2 人日；②改文件前给 diff 预览 3–4 人日；③会话里的文件树 2–3 人日；④待办清单 3.5–4.5 人日；⑤对话压缩／快照回滚 5–7 人日（**建议拆成 5a 手动压缩 1–1.5 人日 ／ 5b 回滚 5–7 人日**）。合计约 15–20 人日。
+**接手的人要知道的现状基础（都已核过，可直接引用）**：
+1. **上下文占用**：后台数据现成（`/usage`→`src/apcore/api.py:2263`，`UsageView` 实现 `src/apcore/service.py:1079`；真实用量来自 `src/apcore/modelcall.py:108 record_usage`；压缩阈值口径 `src/apcore/memory/compress.py:41 decide_level`）；**前端全仓 grep `usage|quota|额度|用量` 零命中**——设置页只有模型凭据与审批习惯。
+2. **diff 预览**：人工改文件那条路的 diff **现成**（`src/apcore/workbench/file_api.py:480 propose_write` 用 `difflib.unified_diff`，前端 `desktop/ui/src/pages/files.tsx:145 WriteReviewPage` 已能显示）；**Agent 那条路没有**——`src/apcore/tools.py:604 write_file` 直接写、不留旧版，`stage_file`（行 650）不是改动前快照；通用「旧版快照」机制**只在宪法一处**（`src/apcore/constitution.py:60`、`:178`）。
+3. **文件树**：后台列文件现成（`src/apcore/workbench/file_api.py:157 list_files`、接口 `src/apcore/api.py:163`）；前端文件页现成（`desktop/ui/src/pages/files.tsx:10`）；**缺的是「这个会话碰过哪些文件」这个口径**。
+4. **待办清单**：**全仓没有待办工具**（`src/apcore` grep `todo|update_plan|write_todos|todo_list` 零命中）；可复用的是任务制 plan（`src/apcore/tasks/planning.py:251`／`:269`）与其存储（`tasks/store.py:75`）和执行痕迹（`tasks/progress.py:8`／`:30`／`:69`）；前端任务页只显示 criteria 与 runs，**没有步骤清单视图**。
+5. **压缩／回滚**：压缩现成（`src/apcore/memory/compress.py`，接入 `src/apcore/graph.py:525 compress_node`）；断点现成（`src/apcore/checkpoint/store.py:68`，只读回放 `checkpoint/replay.py:33`，接口 `api.py:2302`／`:2315`）；**回滚：全仓 grep `rollback|rewind|revert_to|回滚` 只命中注释，没有任何回滚接口或实现**。现有 `tasks/continuation*.py` 是接着往下做，不是回到过去。
+**另两条通用事实（做界面功能都要用上）**：①**新界面功能必须三处同改**——后台路由 ＋ `desktop/main.cjs` 映射 ＋ `desktop/ui/src/store/workbench.ts` 的 action（通用调用链 `desktop/ui/src/lib/bridge.ts:47`）。②前端组件库 `desktop/ui/src/components/ui/` 有 15 件（badge/button/card/checkbox/dialog/dropdown-menu/input/label/progress/scroll-area/select/separator/switch/tabs/textarea/tooltip），**无 command/popover/context-menu/accordion/sheet/resizable**。
+**待所有者裁决两件事**：①**对话轮工具调用上限是否放宽到 32／做成可配**（`config/budgets.yaml` 的 `max_conversation_tool_rounds` 现为 16；**本轮未擅自放宽**）；②**回滚口径「从那一点起开一条新的线、旧线仍可查」是否认可**（我们的审计是只追加的，照抄 OpenCode 的「真的还原掉」会毁掉「可核对」这条主线）。
+**建议节奏（待 owner 点头后执行）**：第 1、3 位（成本低、交付感强）→ 第 2 位（审批闸门关键补齐）→ 第 4 位（价值高但依赖模型配合，验收口径要写宽）→ 第 5 位拆开，5b 先出口径文档。
+
 ## 2026-12-15 第二十三轮：所有者第九轮实测两条的落地（当前；先于下方各段）
 **发生了什么**：所有者 2026-12-15 提了两条实测反馈（右侧预览的多个窗口应该是页签而不是上下摞着；右侧面板宽度默认加倍且可以拖拉）。
 **口径（契约 v37 第三十七节）**：
