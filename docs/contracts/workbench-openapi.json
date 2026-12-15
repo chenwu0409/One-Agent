@@ -80,12 +80,22 @@
             "title": "Detail",
             "type": "string"
           },
+          "elapsed_seconds": {
+            "default": 0.0,
+            "title": "Elapsed Seconds",
+            "type": "number"
+          },
           "kind": {
             "title": "Kind",
             "type": "string"
           },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "result": {
+            "default": "",
+            "title": "Result",
             "type": "string"
           },
           "status": {

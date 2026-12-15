@@ -42,15 +42,20 @@ def _messages(monkeypatch):
 
 
 def test_tool_call_and_result_share_one_segment():
-    """发起与结果归到同一段。"""
+    """发起与结果归到同一段——**合成一条**（契约 v34 第 34.2 条第 3 款）。
+
+    以前是拆成两行（"已发起"一行、"已完成"一行），主人要点两下才看得到
+    "跑的是什么、跑出了什么"；现在一条就够。
+    """
     from apcore.workbench import process_view
 
     segments = process_view.segments(RAW)
-    # 第 2 条（索引 2）是带工具调用的助手消息：它自己带"已发起"，
-    # 后面那条工具结果也归它。
-    names = [(item["name"], item["status"]) for item in segments[2]]
-    assert ("read_file", "已发起") in names
-    assert ("read_file", "success") in names
+    # 第 2 条（索引 2）是带工具调用的助手消息：发起与结果合成一条。
+    entries = [item for item in segments[2] if item["kind"] == "tool"]
+    assert len(entries) == 1, entries
+    assert entries[0]["name"] == "read_file"
+    assert entries[0]["status"] == "已完成"
+    assert "这是项目说明" in entries[0]["result"]
 
 
 def test_thinking_is_its_own_action():

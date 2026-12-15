@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Square } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Square, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { mdToHtml } from '@/lib/markdown'
@@ -160,23 +160,93 @@ function QuestionCard({ questions }: { questions: PendingQuestion[] }) {
 
 // 「做了什么」：默认收起，展开才看（契约 v25 第 25.3 节）。
 // 内容来自后台给的这一段的过程明细：思考、读文件、Shell、检索……
-function ProcessDetail({ actions }: { actions: any[] }) {
+// 照 OpenCode 的样式改成**两级展开**（契约 v34 第 34.2 条）：
+// 第一级是条目（思考 1 秒、Shell 0.4 秒），点某一条才展开那一条的内容。
+const TOOL_LABELS: Record<string, string> = {
+  run_shell: 'Shell',
+  write_file: '写文件',
+  edit_file: '改文件',
+  read_file: '读文件',
+  read_document: '读文档',
+  read_image: '看图',
+  stage_file: '暂存文件',
+  http_fetch: '联网取数',
+  web_search: '搜索',
+  weather_forecast: '查天气',
+  delegate_task: '派子任务',
+}
+
+// 用时怎么写给人看（量出来的数，没量到就不显示）。
+function formatSeconds(value: number): string {
+  if (!value || value <= 0) return ''
+  if (value < 1) return `${Math.round(value * 1000)} 毫秒`
+  if (value < 60) return `${Math.round(value * 10) / 10} 秒`
+  return `${Math.floor(value / 60)} 分 ${Math.round(value % 60)} 秒`
+}
+
+function ProcessEntry({ item }: { item: any }) {
+  const [open, setOpen] = React.useState(false)
+  const label = item.kind === 'thinking' ? '思考' : TOOL_LABELS[item.name] || item.name || '工具'
+  const seconds = Number(item.elapsed_seconds || 0)
+  const hasBody = Boolean(item.detail || item.result)
   return (
-    <div data-testid="process-detail" className="mt-2 space-y-1.5">
-      {actions.map((item: any, index: number) => (
-        <div key={index} className="rounded border border-border bg-background/70 px-2.5 py-1.5 text-[13px]">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-foreground">
-              {item.kind === 'thinking' ? '思考' : item.name || '工具'}
-            </span>
-            {item.status ? (
-              <span className="text-muted-foreground">{item.status}</span>
-            ) : null}
-          </div>
+    <div
+      data-testid="process-entry"
+      className="rounded-md border border-border/60 bg-muted/30"
+    >
+      <button
+        type="button"
+        data-testid="process-entry-toggle"
+        title={item.name || label}
+        onClick={() => {
+          if (hasBody) setOpen(!open)
+        }}
+        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[13px] text-foreground"
+      >
+        {hasBody ? (
+          open ? (
+            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+          ) : (
+            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+          )
+        ) : (
+          <span className="size-3.5 shrink-0" />
+        )}
+        <span className="font-medium">{label}</span>
+        {seconds > 0 ? (
+          <span data-testid="process-entry-elapsed" className="text-muted-foreground">
+            {formatSeconds(seconds)}
+          </span>
+        ) : null}
+        {item.status ? (
+          <span data-testid="process-entry-status" className="text-muted-foreground">
+            {item.status}
+          </span>
+        ) : null}
+      </button>
+      {open ? (
+        // 内容多了自己滚；右侧不出滚动条（主人原话：右侧不出滚动条，影响体验）。
+        <div
+          data-testid="process-entry-body"
+          className="noscrollbar max-h-[240px] overflow-y-auto border-t border-border/50 px-2.5 py-1.5 text-[12.5px] text-muted-foreground"
+        >
           {item.detail ? (
-            <div className="mt-0.5 break-words text-muted-foreground">{item.detail}</div>
+            <pre className="whitespace-pre-wrap break-words font-sans">{item.detail}</pre>
+          ) : null}
+          {item.result ? (
+            <pre className="mt-1 whitespace-pre-wrap break-words font-sans">{item.result}</pre>
           ) : null}
         </div>
+      ) : null}
+    </div>
+  )
+}
+
+function ProcessDetail({ actions }: { actions: any[] }) {
+  return (
+    <div data-testid="process-detail" className="mt-2 space-y-1">
+      {actions.map((item: any, index: number) => (
+        <ProcessEntry key={index} item={item} />
       ))}
     </div>
   )
@@ -377,6 +447,12 @@ function ApprovalCard({ approval }: { approval: any }) {
     : '后台要你确认一步动作。'
   // 选项由后台派生（契约 v25）：界面照着摆，不自己臆造。
   const options: any[] = Array.isArray(approval.options) ? approval.options : []
+  // 这一类叫什么（写文件／跑命令……）——主人一眼知道自己在批什么。
+  const categoryLabel = String(approval.category_label || '')
+  // 已经记住免审的类别（中文名）。
+  const standingLabels: string[] = Array.isArray(approval.standing_labels)
+    ? approval.standing_labels
+    : []
 
   return (
     <div data-testid="approval-card" className="mb-3 rounded-xl border border-warning-border bg-warning-surface p-4 shadow-float">
@@ -384,6 +460,11 @@ function ApprovalCard({ approval }: { approval: any }) {
         <span className="text-[13px] font-extrabold tracking-wide text-warning">这一步等你批</span>
         {options.length ? <span className="text-[13px] text-muted-foreground">Select one answer</span> : null}
       </div>
+      {categoryLabel ? (
+        <div data-testid="approval-category" className="mb-1 text-[13px] font-semibold text-foreground">
+          这一步属于「{categoryLabel}」这一类
+        </div>
+      ) : null}
       <div className="mb-3 whitespace-pre-wrap leading-relaxed text-foreground">{text}</div>
       {options.length ? (
         <div className="mb-2 flex flex-col gap-1.5" data-testid="approval-options">
@@ -393,12 +474,25 @@ function ApprovalCard({ approval }: { approval: any }) {
                 type="button"
                 data-testid={`approval-option-${option.key}`}
                 onClick={() => void decideApproval(approval, option.decision || 'approve', option.key)}
-                className="flex items-start gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-left text-[14px] text-foreground transition-colors hover:bg-accent"
+                className={cn(
+                  'flex items-start gap-2.5 rounded-lg border px-3 py-2 text-left text-[14px] text-foreground transition-colors',
+                  option.remember
+                    ? 'border-accent bg-accent/40 hover:bg-accent/60'
+                    : 'border-border bg-card hover:bg-accent',
+                )}
               >
                 <span className="mt-0.5 text-[12px] text-muted-foreground">{position + 1}</span>
                 <span className="flex-1">
-                  {option.label}
+                  <span className={cn(option.remember ? 'font-bold' : '')}>{option.label}</span>
                   {option.recommended ? '（按你的习惯）' : ''}
+                  {option.remember ? (
+                    <span
+                      data-testid="approval-remember-tag"
+                      className="ml-2 rounded bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-accent-foreground"
+                    >
+                      以后不问
+                    </span>
+                  ) : null}
                 </span>
               </button>
               {option.hint ? <SmallText>{option.hint}</SmallText> : null}
@@ -415,6 +509,10 @@ function ApprovalCard({ approval }: { approval: any }) {
           </Button>
         </div>
       )}
+      <SmallText>
+        记住只对这一类生效（其它类别各记各的）；高危命令照样直接拒。
+        {standingLabels.length ? `已记住免审：${standingLabels.join('、')}。` : ''}
+      </SmallText>
       <SmallText>批完就从断点接着往下做，不用重开一轮。</SmallText>
     </div>
   )
@@ -443,6 +541,8 @@ export function ChatPanel() {
   const attachFromClipboard = useWorkbench((s) => s.attachFromClipboard)
   const importAttachment = useWorkbench((s) => s.importAttachment)
   const [picker, setPicker] = React.useState({ open: false, imagesOnly: false })
+  // 点开看大图（契约 v34 第 34.3 条）：就在会话里弹，不跳走。
+  const [lightbox, setLightbox] = React.useState<{ src: string; name: string } | null>(null)
   const sendAsUser = useWorkbench((s) => s.sendAsUser)
   const startTaskDraft = useWorkbench((s) => s.startTaskDraft)
   const loadTaskDetail = useWorkbench((s) => s.loadTaskDetail)
@@ -691,7 +791,8 @@ export function ChatPanel() {
             {canRun ? (
               <>
                 {/* 附件：缩略图摆在**输入框的上方**（OpenCode 的方式，契约 v32 第 32.2 条）。
-                    图片显示小图，其它文件显示文件牌，每个带一枚 ×（移除）。 */}
+                    图片显示小图（**点得开大图**），其它文件显示文件牌，
+                    每个带一枚看得见的删除按钮（契约 v34 第 34.3 条）。 */}
                 {attachments.length ? (
                   <div className="mb-2 flex flex-wrap items-end gap-2" data-testid="attachments">
                     {attachments.map((path: string) => {
@@ -705,24 +806,46 @@ export function ChatPanel() {
                           className="relative flex max-w-[220px] items-center gap-2 rounded-lg border border-border bg-card p-1.5 text-[13px]"
                         >
                           {thumb ? (
-                            <img
-                              src={thumb}
-                              alt={name}
-                              data-testid="attachment-thumb"
-                              className="size-12 shrink-0 rounded object-cover"
-                            />
+                            <div className="relative shrink-0">
+                              <button
+                                type="button"
+                                data-testid="attachment-thumb-open"
+                                title="点开看大图"
+                                onClick={() => setLightbox({ src: thumb, name })}
+                                className="block"
+                              >
+                                <img
+                                  src={thumb}
+                                  alt={name}
+                                  data-testid="attachment-thumb"
+                                  className="size-12 rounded object-cover"
+                                />
+                              </button>
+                              <button
+                                type="button"
+                                data-testid="attachment-remove"
+                                title="删掉这个附件"
+                                onClick={() => removeAttachment(path)}
+                                className="absolute -right-1.5 -top-1.5 rounded-full bg-card p-0.5 text-muted-foreground shadow-sm hover:text-destructive"
+                              >
+                                <X className="size-3.5" />
+                              </button>
+                            </div>
                           ) : null}
                           <span className="truncate pr-4" title={path}>
                             {name}
                           </span>
-                          <button
-                            type="button"
-                            data-testid="attachment-remove"
-                            onClick={() => removeAttachment(path)}
-                            className="absolute right-1 top-1 text-muted-foreground hover:text-foreground"
-                          >
-                            ×
-                          </button>
+                          {thumb ? null : (
+                            <button
+                              type="button"
+                              data-testid="attachment-remove"
+                              title="删掉这个附件"
+                              onClick={() => removeAttachment(path)}
+                              className="absolute right-1 top-1 text-muted-foreground hover:text-foreground"
+                            >
+                              <X className="size-3.5" />
+                            </button>
+                          )}
                         </div>
                       )
                     })}
@@ -899,6 +1022,23 @@ export function ChatPanel() {
         imagesOnly={picker.imagesOnly}
         onClose={() => setPicker({ open: false, imagesOnly: picker.imagesOnly })}
       />
+      {/* 点开看大图（契约 v34 第 34.3 条）：在会话里弹一层，不跳走。 */}
+      <Dialog open={Boolean(lightbox)} onOpenChange={(next) => !next && setLightbox(null)}>
+        <DialogContent className="max-w-3xl" data-testid="attachment-lightbox">
+          <DialogHeader>
+            <DialogTitle>{lightbox?.name || '看大图'}</DialogTitle>
+            <DialogDescription>点空白处或按 Esc 关掉。</DialogDescription>
+          </DialogHeader>
+          {lightbox ? (
+            <img
+              src={lightbox.src}
+              alt={lightbox.name}
+              data-testid="attachment-lightbox-image"
+              className="max-h-[70vh] w-full rounded object-contain"
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

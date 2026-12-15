@@ -42,6 +42,10 @@ def customer_route_allowed(method: str, path: str) -> bool:
         return method == "GET"
     if re.fullmatch(r"/v3/workbench/projects/[^/]+/files/preview", path):
         return method == "GET"
+    # 附件缩略图（契约 v34 第 34.3 条）：与"预览文件"同一性质——
+    # 只读、项目内、项目边界不破；没有它，客户身份连缩略图都看不到。
+    if re.fullmatch(r"/v3/workbench/projects/[^/]+/files/image", path):
+        return method == "GET"
     if re.fullmatch(r"/v3/workbench/projects/[^/]+/file-proposals", path):
         return method == "POST"
     if re.fullmatch(r"/v3/workbench/file-proposals/[^/]+", path):

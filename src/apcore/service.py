@@ -721,7 +721,11 @@ def list_approvals(thread_id: str | None, identity: Identity) -> list[ApprovalVi
                 decided_at=r.decided_at,
                 consumed=r.consumed,
                 category=category,
+                category_label=approval_options.category_label(category),
                 standing=sorted(standing),
+                standing_labels=[
+                    approval_options.category_label(item) for item in sorted(standing)
+                ],
                 options=[
                     contract.ApprovalOptionView(
                         key=str(o.get("key", "")),
@@ -731,7 +735,7 @@ def list_approvals(thread_id: str | None, identity: Identity) -> list[ApprovalVi
                         remember=bool(o.get("remember", False)),
                         recommended=bool(o.get("recommended", False)),
                     )
-                    for o in approval_options.options_for_request(tools, preferred)
+                    for o in approval_options.card_options(category, preferred)
                 ],
                 items=[
                     ApprovalItemView(
@@ -752,8 +756,7 @@ def list_approvals(thread_id: str | None, identity: Identity) -> list[ApprovalVi
 def approval_habits_summary(identity: Identity) -> dict[str, str]:
     """各类动作记住的选择（界面设置页看一眼）。
 
-    记的是**排序偏好**，不是授权：清掉之后回到默认顺序，
-    审批本身照旧每次都要人点。
+    记的是**这一类免审**（契约 v32 第 32.1 条）：清掉之后回到"每次都问"。
     """
     require_scope(identity, contract.SCOPE_READ)
     from .workbench import approval_habits
@@ -762,7 +765,7 @@ def approval_habits_summary(identity: Identity) -> dict[str, str]:
 
 
 def clear_approval_habits(identity: Identity) -> dict[str, str]:
-    """清掉记住的习惯（回到默认顺序）。"""
+    """清掉记住的习惯（回到每次都问）。"""
     require_scope(identity, contract.SCOPE_APPROVE)
     from .workbench import approval_habits
 
@@ -801,6 +804,7 @@ def decide_approval(
     tools = [i.tool for i in updated.items]
     category = approval_options.category_of_items(tools)
     preferred = approval_habits.preferred(category)
+    standing = approval_habits.standing_categories()
     return ApprovalView(
         id=updated.id,
         thread_id=updated.thread_id,
@@ -808,7 +812,11 @@ def decide_approval(
         decided_at=updated.decided_at,
         consumed=updated.consumed,
         category=category,
-        standing=sorted(approval_habits.standing_categories()),
+        category_label=approval_options.category_label(category),
+        standing=sorted(standing),
+        standing_labels=[
+            approval_options.category_label(item) for item in sorted(standing)
+        ],
         options=[
             contract.ApprovalOptionView(
                 key=str(o.get("key", "")),
@@ -818,7 +826,7 @@ def decide_approval(
                 remember=bool(o.get("remember", False)),
                 recommended=bool(o.get("recommended", False)),
             )
-            for o in approval_options.options_for_request(tools, preferred)
+            for o in approval_options.card_options(category, preferred)
         ],
         items=[
             ApprovalItemView(

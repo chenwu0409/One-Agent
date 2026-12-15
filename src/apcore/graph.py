@@ -159,12 +159,22 @@ def _model_display_name(model_key: str) -> str:
     return getattr(spec, "display_name", "") or model_key
 
 
-def _stamp_reply(message: Any, *, elapsed_seconds: float, model_key: str) -> Any:
+def _stamp_reply(
+    message: Any,
+    *,
+    elapsed_seconds: float,
+    model_key: str,
+    think_seconds: float = 0.0,
+) -> Any:
     """给一条 Agent 回复盖上"用时"与"用的哪个模型"。
 
     **为什么记在这条消息上**：主人问的是"这条回复等了多久、是谁写的"。
     这两个数只有产生这条回复的那一刻才知道——
     事后从别处推是推不准的（推出来的数就是假数，不该给主人看）。
+
+    **思考用时**（`apcore_think_seconds`）：这一次模型调用本身花了多久。
+    主人要的是"思考 1 秒"这种颗粒度（契约 v34 第 34.2 条第 4 款），
+    所以单独记一个数——它跟"这一轮总共等了多久"不是一回事。
 
     记在 `response_metadata` 里：它随 checkpoint 落盘，重启后还在。
     """
@@ -172,10 +182,29 @@ def _stamp_reply(message: Any, *, elapsed_seconds: float, model_key: str) -> Any
         return message
     meta = dict(getattr(message, "response_metadata", None) or {})
     meta["apcore_elapsed_seconds"] = round(max(0.0, float(elapsed_seconds or 0.0)), 3)
+    meta["apcore_think_seconds"] = round(max(0.0, float(think_seconds or 0.0)), 3)
     meta["apcore_model"] = str(meta.get("model_name") or "") or _model_display_name(model_key)
     try:
         message.response_metadata = meta
     except Exception:  # noqa: BLE001  盖不上也不影响回复本身
+        pass
+    return message
+
+
+def _stamp_tool_elapsed(message: Any, seconds: float) -> Any:
+    """给一条工具结果盖上"这一下跑了多久"（契约 v34 第 34.2 条第 4 款）。
+
+    **为什么记在这条消息上**：主人要看到"Shell 0.4 秒"这种颗粒度。
+    这个数只有**跑完那一刻**才知道——事后从别处推是假数。
+    它随 checkpoint 落盘，重启后还在。
+    """
+    if message is None:
+        return message
+    try:
+        extra = dict(getattr(message, "additional_kwargs", None) or {})
+        extra["apcore_elapsed_seconds"] = round(max(0.0, float(seconds or 0.0)), 3)
+        message.additional_kwargs = extra
+    except Exception:  # noqa: BLE001  盖不上也不影响这次执行
         pass
     return message
 
@@ -780,6 +809,7 @@ def make_nodes(
         model = model_for(key, with_tools=tools_enabled)
         # 所有模型调用都走这一个入口：停止信号 → 上下文窗口 → 限流 → 任务预算
         # → 真的调用 → 记账。闸门在入口这一层，图自己不再各查各的。
+        model_started_at = time.time()
         outcome = modelcall.call_model(
             key=key,
             budget_task_id=budget_task_id,
@@ -818,6 +848,7 @@ def make_nodes(
             ai,
             elapsed_seconds=(time.time() - turn_started_at) if turn_started_at else 0.0,
             model_key=key,
+            think_seconds=time.time() - model_started_at,
         )
         return {
             "messages": [ai],
@@ -1076,6 +1107,7 @@ def make_nodes(
                     ),
                     tool_call_id=message.tool_call_id,
                     name=message.name,
+                    additional_kwargs=dict(getattr(message, "additional_kwargs", None) or {}),
                 )
             messages.append(message)
             failed = _tool_failed(message)
@@ -1130,9 +1162,12 @@ def make_nodes(
                 tool_call_id=item.call_id,
                 name=item.name,
             )
+        started_at = time.time()
         if tool_runner is not None:
-            return tool_runner(tool, item)
-        return execute_one(tool, item)
+            message = tool_runner(tool, item)
+        else:
+            message = execute_one(tool, item)
+        return _stamp_tool_elapsed(message, time.time() - started_at)
 
     def _run_delegation(item, *, approved: bool) -> ToolMessage:
         """跑一次委派，并把回执交回父 Agent。
@@ -1376,6 +1411,7 @@ def make_nodes(
         final_payload = list(payload) + [HumanMessage(content=final_hint)]
         model = model_for(key, with_tools=False)
         # 收尾也走统一入口：预算到线之后**不再调用**（闸门在入口这一层）。
+        finalize_started_at = time.time()
         outcome = modelcall.call_model(
             key=key,
             budget_task_id=budget_task_id,
@@ -1430,6 +1466,7 @@ def make_nodes(
             ai,
             elapsed_seconds=(time.time() - turn_started_at) if turn_started_at else 0.0,
             model_key=key,
+            think_seconds=time.time() - finalize_started_at,
         )
         return {
             "messages": [ai],

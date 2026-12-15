@@ -106,12 +106,26 @@ def base_options(category: str) -> list[dict[str, Any]]:
     return [
         _option(ALLOW_ONCE, "允许这一次",
                 "只放行这一次；以后这一类仍然会停下来问你。", "approve"),
-        _option(ALLOW_REMEMBER, "允许，并记住这个习惯",
-                f"以后**{label}**这一类直接放行，不再逐条问你（可在设置里一键清掉）。",
-                "approve", remember=True),
+        _option(ALLOW_REMEMBER, f"以后「{label}」都不用再问我",
+                f"记住的是这一类：以后「{label}」这一类直接放行，不再逐条问你"
+                f"（其它类别各记各的；可在设置里一键清掉）。", "approve", remember=True),
         _option(DENY, "拒绝",
                 "不这么做，把原因告诉模型。", "reject"),
     ]
+
+
+def card_options(category: str, preferred: str = "") -> list[dict[str, Any]]:
+    """待批卡片上摆的选项：**「以后不问」那一项排第一**（契约 v34 第 34.1 条第 3 款）。
+
+    为什么排第一：主人反馈过"我选了记住，写文件还是被问了两次"——
+    症结之一是「允许这一次」排在最前，手一顺就点了它。
+    现在把**「以后『写文件』都不用再问我」**放到第一眼能看见的位置，
+    选项键与后台口径都不变（`allow_remember`）。
+    """
+    options = ordered_options(category, preferred)
+    remember = [item for item in options if item.get("remember")]
+    rest = [item for item in options if not item.get("remember")]
+    return remember + rest
 
 
 def ordered_options(category: str, preferred: str = "") -> list[dict[str, Any]]:
@@ -155,6 +169,6 @@ __all__ = [
     "ALLOW_ONCE", "ALLOW_REMEMBER", "DENY",
     "CATEGORY_WRITE", "CATEGORY_READ", "CATEGORY_NETWORK", "CATEGORY_EXTERNAL",
     "CATEGORY_SHELL", "CATEGORY_DELEGATE", "CATEGORY_OTHER", "CATEGORY_LABELS",
-    "base_options", "category_label", "category_of", "category_of_items",
+    "base_options", "card_options", "category_label", "category_of", "category_of_items",
     "option_for", "options_for_request", "ordered_options",
 ]

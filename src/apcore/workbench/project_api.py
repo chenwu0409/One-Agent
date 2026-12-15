@@ -97,6 +97,10 @@ class ActionView(Record):
     detail: str = ""
     #: 状态（已发起／已完成／失败）。
     status: str = ""
+    #: 这一条的结果正文（工具的输出／命令的结果）。空＝还没结果。
+    result: str = ""
+    #: 这一条花了多久（秒）。0 = 没量到，不显示（契约 v34 第 34.2 条第 4 款）。
+    elapsed_seconds: float = 0.0
 
 
 class ConversationMessage(Record):
@@ -475,6 +479,8 @@ def _conversation_items(
                     name=str(a.get("name", "")),
                     detail=str(a.get("detail", "")),
                     status=str(a.get("status", "")),
+                    result=str(a.get("result", "")),
+                    elapsed_seconds=float(a.get("elapsed_seconds") or 0.0),
                 ) for a in actions]
                 if show_process else []
             ),
@@ -488,6 +494,8 @@ def _conversation_items(
             name=str(a.get("name", "")),
             detail=str(a.get("detail", "")),
             status=str(a.get("status", "")),
+            result=str(a.get("result", "")),
+            elapsed_seconds=float(a.get("elapsed_seconds") or 0.0),
         ) for a in pending]
         if show_process else []
     )

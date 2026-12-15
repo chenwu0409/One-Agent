@@ -1,5 +1,20 @@
 # 工作台与多身份包：交接记录
-## 2026-12-14 第十九轮：所有者第六轮实测两条与第五轮追加的两问（当前；先于下方各段）
+## 2026-12-15 第二十轮：所有者第七轮实测三条（当前；先于下方各段）
+**做了什么**：所有者 2026-12-15 提了三条：①「刚才让One Agent 解析一张图片，写文件的申请提了2次，即便我选择了记住我的选择。」；②「Agent 思考过程、调用功能，能否参考OpenCode 的显示样式。点击一次，是展示第一级，可以看到思考 1 秒，Shell等，再点击某条思考，会展开思考的内容。点击Shell，会显示Shell 指令，以及指令的结果。思考和Shell 内容过多时，默认显示一定高度的内容，显示不全，则可以滚动鼠标滑轮查看下面的，右侧不出滚动条（影响体验）。这一块用的是很浅的底色样式，不喧宾夺主。」；③「上传的图片，在输入框的上方，可以点击打开大图，也可以删除。」
+**契约**：`docs/contracts/workbench-multi-identity.md` 升 **v34**，新增第三十四节 34.1–34.6；`docs/contracts/README.md` 索引同步（v33→v34）。
+**三条的落点（接手的人按这个找代码）**：
+1. **「记住」要看得懂**——`src/apcore/contract.py`（`ApprovalView.category_label`／`standing_labels`）、`src/apcore/service.py`（`list_approvals`／`decide_approval` 填这两个字段）、`src/apcore/workbench/approval_options.py`（`base_options` 改「记住」措辞为**「以后『写文件』都不用再问我」**、新增 `card_options` **把它排第一**）、`desktop/ui/src/components/chat/chat-panel.tsx`（卡片顶部写「这一步属于『写文件』这一类」、底部写「记住只对这一类生效（其它类别各记各的）；高危命令照样直接拒」与「已记住免审：…」、`approval-remember-tag` 显眼标签）。**后台口径没变**：记住＝这一类免审、按类别各记各的、高危命令照样直接拒。
+2. **过程明细照 OpenCode 两级展开**——`src/apcore/workbench/process_view.py`（**发起与结果合成一条**、结果正文上限 `MAX_RESULT=4000`、读用时、状态中文化）、`src/apcore/graph.py`（`_stamp_reply` 增 `think_seconds`→`response_metadata.apcore_think_seconds`；新增 `_stamp_tool_elapsed`→`additional_kwargs.apcore_elapsed_seconds`；`_run_tool` 计时；自动放行重建消息时**保留 `additional_kwargs`**）、`src/apcore/workbench/project_api.py`（`ActionView` 增 `result`／`elapsed_seconds` 并透传）、`desktop/ui/src/components/chat/chat-panel.tsx`（`ProcessEntry` 两级展开＋`TOOL_LABELS` 中文标签＋`formatSeconds`）、`desktop/ui/src/index.css`（`.noscrollbar`：内容区固定高度、内部滚动、**右侧不出滚动条**；底色 `bg-muted/30` 很浅）。
+3. **缩略图能点开大图、能删**——`desktop/ui/src/components/chat/chat-panel.tsx`（缩略图包一层按钮 `attachment-thumb-open` → 弹 `attachment-lightbox`；角上给 `attachment-remove` 删除按钮）。
+**接手的人要知道的四件**：
+- **①的根因是查实来的，不是猜的**：真实账本 `state/approval-habits.json` 里 `shell`＝记住了免审（auto=true，自 2026-12-15 09:58:50 起），`write`＝只有五次「允许这一次」、**没有**记住；主人点的「记住」**落在跑命令那张卡上**，写文件是**另一类**（各记各的），而卡片当时**没写**这一点，且第一枚按钮是「允许这一次」——手一顺就点了它。
+- **用时是量出来的**：模型思考用时与工具执行用时都在**执行那一刻**盖在消息上，随断点落盘；没量到就不显示，**不拿估的数充数**。
+- **一次工具调用与它的结果是一条**：界面上一个条目＝做了什么，点开才看指令原文与结果。
+- **附带修掉一个真实缺陷**：附件缩略图接口 `/v3/workbench/projects/{id}/files/image` 原先不在客户身份白名单里，客户身份取缩略图报 403「此入口只供内部流程使用」——已加入 `src/apcore/workbench/access.py`（与 `/files/preview` 同性质：只读、项目内）。
+**读数**：新回归 `tests/test_workbench_round7_approval_process.py` **8 项全过**；`tests/test_workbench_process_view.py` 按新口径改写后合跑 **13 项全过**；前端 `npm --prefix desktop/ui run typecheck` 与 `run build` 通过；**全仓回归 `pytest tests -q` 2263 项全过、0 失败**（按 `PYTHONPATH=src` 跑；**首跑有 1 项失败**——`tests/test_task_budget_reservations.py::test_two_real_processes_only_one_invoke_and_crash_hold_survives`，**单独重跑即过、复跑全量也过**，属跨进程额度预留用例的偶发抖动，**与本轮改动无关**）；**窗口级验收 70 屏／70 张不同，全过**（新增断言：审批卡片写明类别、「以后不问」排第一、卡片写明「记住只对这一类生效」、过程明细两级展开且展开区 `scrollbar-width:none`、附件缩略图点得开大图删得掉）；新增抓图 `18b-attachment-thumb.png`、`18c-attachment-lightbox.png`、`49b2-process-entry.png`（已同步到 `WB/runtime-screens/`）；`scripts/export_workbench_openapi.py --check` **PASS**（39 条路径，快照已重导出——待批视图多了两个字段）；`scripts/check_development_docs.py` **PASS**。
+- **仍未验收**：**所有者尚未亲自在界面上复测本轮三条**；真实客户数据联调与人类第三方独立审核至今未发生；未部署、未推送。
+
+## 2026-12-14 第十九轮：所有者第六轮实测两条与第五轮追加的两问（先于下方各段）
 **做了什么**：所有者 2026-12-14 提了四问：①「这是你读一个 word 文档向我申请的权限，这是对的吗？我不是已经同意了 Shell 权限吗？」；②「你的思考过程会重复打印两遍，这是打印和显示问题吗？」；③「我给了一个 pdf 文件，点击正文的 pdf 链接，右侧打不开」；④「点击正文的文件链接，打开右侧侧边栏，应该有一个收缩和打开的图标，根据状态变化图标会变化，而不是关闭。因为右侧侧边栏可以同时打开多个文件或网站 url 窗口，针对每个窗口可以关闭。」
 **契约**：`docs/contracts/workbench-multi-identity.md` 升 **v33**，新增第三十三节 33.1–33.7；`docs/contracts/README.md` 索引同步（v32→v33）。
 **四问的落点（接手的人按这个找代码）**：

@@ -1,6 +1,7 @@
 """Disposable loopback backend for Electron UI smoke checks; no model calls."""
 from __future__ import annotations
 
+import base64
 import dataclasses
 import os
 import sys
@@ -21,12 +22,20 @@ from apcore.tenancy import DefaultAuthorization, Tenant, TokenSpec  # noqa: E402
 
 
 def seed_files(home: Path) -> Path:
-    """备好一个绑了目录的项目：里面有一个可改写的文件、一份可交付的报告。"""
+    """备好一个绑了目录的项目：里面有一个可改写的文件、一份可交付的报告、一张样图。"""
     folder = home / "带目录项目"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "清单.txt").write_text("原始内容\n", encoding="utf-8")
     (folder / "验收报告.md").write_text("# 验收报告\n\n本轮已完成核对。\n", encoding="utf-8")
+    # 一张真图（1×1 的 PNG）：附件缩略图"点得开大图、删得掉"这条要拿真图验。
+    (folder / "样张.png").write_bytes(base64.b64decode(_PNG_1X1))
     return folder
+
+
+#: 1×1 的 PNG（最省事的一张真图）。
+_PNG_1X1 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
 
 
 def seed_upload(identity) -> None:

@@ -316,8 +316,12 @@ class ApprovalView(BaseModel):
     options: list[ApprovalOptionView] = Field(default_factory=list)
     #: 这一类动作（用于记习惯）。
     category: str = ""
+    #: 这一类动作的中文名（界面直接显示，主人不用猜"这一类"是哪一类）。
+    category_label: str = ""
     #: 主人已经记住「以后不问」的类别（契约 v32 第 32.1 条：界面据此说明状态）。
     standing: list[str] = Field(default_factory=list)
+    #: 已经记住免审的类别的**中文名**（界面照着显示，不给主人看内部代号）。
+    standing_labels: list[str] = Field(default_factory=list)
 
 
 class ApprovalDecisionRequest(BaseModel):

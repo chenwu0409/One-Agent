@@ -758,6 +758,33 @@ async function run(win) {
   await waitFor(win, "document.body.textContent.includes('带目录项目')", 'seeded project selected');
   console.log('STEP seeded project selected');
   await assertNoError(win, 'seeded project selected');
+  // -- 附件：缩略图**点得开大图**、**删得掉**（契约 v34 第 34.3 条）------------------
+  await click(win, '新建会话');
+  await waitFor(win, "[...document.querySelectorAll('[data-testid=\"conversation-switcher\"] option')]"
+    + ".filter(o => o.textContent === '新会话').length === 1", 'attachment conversation created');
+  await pointerClick(win, '[data-testid="composer-plus"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"menu-add-image\"]')", 'add image menu');
+  await pointerClick(win, '[data-testid="menu-add-image"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"attach-样张.png\"]')", 'image picker');
+  await pointerClick(win, '[data-testid="attach-样张.png"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"attachment-thumb\"]')", 'attachment thumbnail');
+  await capture(win, '18b-attachment-thumb', shots);
+  // 点缩略图 → 在会话里弹大图（不跳走）。
+  await pointerClick(win, '[data-testid="attachment-thumb-open"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"attachment-lightbox-image\"]')", 'attachment lightbox');
+  await capture(win, '18c-attachment-lightbox', shots);
+  await win.webContents.executeJavaScript(`(() => {
+    const close = [...document.querySelectorAll('[data-testid="attachment-lightbox"] button')]
+      .find(b => (b.textContent || '').includes('关闭'));
+    if (!close) throw new Error('lightbox close button not found');
+    close.click();
+  })()`, true);
+  await waitFor(win, "!document.querySelector('[data-testid=\"attachment-lightbox\"]')", 'lightbox closed');
+  // 缩略图上那枚删除按钮：点一下附件就没了。
+  await pointerClick(win, '[data-testid="attachment-remove"]');
+  await waitFor(win, "!document.querySelector('[data-testid=\"attachment-chip\"]')", 'attachment removed');
+  console.log('STEP attachment thumbnail');
+  await assertNoError(win, 'attachment thumbnail');
   await nav(win, '项目文件');
   await waitFor(win, "document.querySelector('h1')?.textContent === '项目文件' && document.body.textContent.includes('清单.txt')", 'project files');
   console.log('STEP project files');
@@ -1239,6 +1266,30 @@ async function run(win) {
     return b.top >= a.bottom - 2 && (b.top - a.bottom) < 80;
   })()`);
   assert.equal(approvalAbove, true, 'approval card sits right above the input box');
+  // 「记住」要看得懂（契约 v34 第 34.1 条）：卡片写明这是哪一类、
+  // 「以后这一类都不用再问我」那一项排在最前、卡片上说清「记住只对这一类生效」。
+  const approvalScope = await win.webContents.executeJavaScript(`(() => {
+    const card = document.querySelector('[data-testid="approval-card"]');
+    if (!card) return null;
+    const buttons = [...card.querySelectorAll('[data-testid^="approval-option-"]')];
+    const first = buttons[0];
+    return {
+      category: card.querySelector('[data-testid="approval-category"]')?.textContent || '',
+      firstOption: first ? first.getAttribute('data-testid') : '',
+      firstLabel: first ? first.textContent : '',
+      scope: card.textContent.includes('记住只对这一类生效'),
+      tag: !!card.querySelector('[data-testid="approval-remember-tag"]'),
+    };
+  })()`);
+  assert.ok(approvalScope.category.includes('这一类'),
+    'the approval card says which category this is: ' + approvalScope.category);
+  assert.equal(approvalScope.firstOption, 'approval-option-allow_remember',
+    'the "never ask again for this kind" option comes first');
+  assert.ok(approvalScope.firstLabel.includes('都不用再问我'),
+    'the first option says the category will not be asked again: ' + approvalScope.firstLabel);
+  assert.equal(approvalScope.scope, true,
+    'the card says remembering only applies to this category');
+  assert.equal(approvalScope.tag, true, 'the first option is marked as "never ask again"');
   console.log('STEP approval options');
   await assertNoError(win, 'approval options');
   await capture(win, '49-approval-card', shots, '这一步等你批');
@@ -1247,12 +1298,48 @@ async function run(win) {
     + " && !document.querySelector('[data-testid=\"process-detail\"]')", 'process block collapsed');
   await win.webContents.executeJavaScript(
     "document.querySelector('[data-testid=\"process-toggle\"]').click()");
+  // 第一级：一**条一条**的条目（思考 1 秒、Shell 0.4 秒……），条目上带用时
+  // （契约 v34 第 34.2 条第 1 款）。
   await waitFor(win, "!!document.querySelector('[data-testid=\"process-detail\"]')"
-    + " && document.querySelector('[data-testid=\"process-detail\"]').textContent.includes('http_fetch')",
+    + " && document.querySelector('[data-testid=\"process-detail\"]').textContent.includes('联网取数')",
     'process block expanded');
+  const processEntries = await win.webContents.executeJavaScript(`(() => {
+    const rows = [...document.querySelectorAll('[data-testid="process-entry"]')];
+    return rows.map(row => ({
+      label: row.querySelector('.font-medium')?.textContent || '',
+      elapsed: row.querySelector('[data-testid="process-entry-elapsed"]')?.textContent || '',
+      body: !!row.querySelector('[data-testid="process-entry-body"]'),
+    }));
+  })()`);
+  assert.ok(processEntries.length >= 1, 'the process detail lists one entry per action');
+  assert.ok(processEntries.some(row => row.label.includes('联网取数')),
+    'the tool call shows up as one entry: ' + JSON.stringify(processEntries));
   console.log('STEP process block');
   await assertNoError(win, 'process block');
-  await capture(win, '49b-process-block', shots, 'http_fetch');
+  await capture(win, '49b-process-block', shots, '联网取数');
+  // 第二级：点某一条才展开那一条的内容；内容区**固定高度、内部滚动、
+  // 右侧不出滚动条**（契约 v34 第 34.2 条第 2／5 款）。
+  await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"process-entry-toggle\"]').click()");
+  await waitFor(win, "!!document.querySelector('[data-testid=\"process-entry-body\"]')",
+    'process entry expanded');
+  const processBody = await win.webContents.executeJavaScript(`(() => {
+    const body = document.querySelector('[data-testid="process-entry-body"]');
+    if (!body) return null;
+    const style = getComputedStyle(body);
+    return {
+      scrolls: style.overflowY === 'auto' || style.overflowY === 'scroll',
+      capped: body.scrollHeight > body.clientHeight || style.maxHeight !== 'none',
+      scrollbar: style.scrollbarWidth,
+      text: body.textContent || '',
+    };
+  })()`);
+  assert.equal(processBody.scrolls, true, 'the expanded content scrolls on its own');
+  assert.equal(processBody.scrollbar, 'none', 'the expanded content shows no scrollbar on the right');
+  assert.ok(processBody.text.includes('open-meteo'), 'the expanded content shows what was called: '
+    + processBody.text);
+  await capture(win, '49b2-process-entry', shots, 'open-meteo');
+  console.log('STEP process entry');
   // 思考与工具调用排在**最终答复之前**（契约 v28 第 28.1 节）：
   // 读答复的人是顺着"想了什么 → 做了什么 → 说了什么"读的。
   const processBeforeAnswer = await win.webContents.executeJavaScript(`(() => {
@@ -1314,11 +1401,13 @@ async function run(win) {
   console.log('STEP plan write hint');
   await assertNoError(win, 'plan write hint');
   // 批一次：结论给回去，后台从断点接着跑，卡片随之消失。
-  // 点第一枚选项（后台给的"允许这一次"；选项键与文案都由后台定，界面不臆造）。
+  // 点「允许这一次」那一项（选项键与文案都由后台定，界面不臆造）——
+  // 这一轮不写"以后不问"，免得影响后面几屏。
   await win.webContents.executeJavaScript(`(() => {
     const card = document.querySelector('[data-testid="approval-card"]');
     if (!card) throw new Error('approval card not found');
-    const option = card.querySelector('[data-testid^="approval-option-"]');
+    const option = card.querySelector('[data-testid="approval-option-allow_once"]')
+      || card.querySelector('[data-testid^="approval-option-"]');
     if (!option) throw new Error('approval option button not found');
     option.click();
   })()`);
@@ -1401,7 +1490,7 @@ async function run(win) {
   await win.webContents.executeJavaScript(
     "document.querySelector('[data-testid=\"live-process-toggle\"]').click()");
   await waitFor(win, "document.querySelector('[data-testid=\"live-process-block\"] [data-testid=\"process-detail\"]')"
-    + "?.textContent.includes('read_file')", 'live process block expanded');
+    + "?.textContent.includes('读文件')", 'live process block expanded');
   console.log('STEP live process block');
   await assertNoError(win, 'live process block');
   await capture(win, '51-live-process-block', shots);
