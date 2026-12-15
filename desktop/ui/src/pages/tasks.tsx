@@ -308,6 +308,7 @@ function ProgressPanel({ detail }: { detail: any }) {
   const task = detail.task
   const progress = detail.progress || {}
   const runs = detail.runs || []
+  const steps = detail.steps || []
   const stage = task.push_stage_label || progress.push_stage_label || ''
   const artifact = task.artifact_path || progress.artifact_path || ''
   const where = task.artifact_location || progress.artifact_location || ''
@@ -316,6 +317,24 @@ function ProgressPanel({ detail }: { detail: any }) {
     <Panel title="进度" description={`${taskStatusText(task)}　最近变化：${task.updated_at || '暂无'}`}>
       {stage ? <SmallText>现在走到：{stage}</SmallText> : null}
       <SmallText>已跑起来 {runs.length} 次　任务版本 {task.version}</SmallText>
+      {/* 步骤清单（契约 v42 第四十二节）：任务走到第几步了。
+          步骤来自计划、状态来自执行痕迹；没有计划就没有这一块。 */}
+      {steps.length ? (
+        <div className="mt-2" data-testid="task-steps">
+          <strong className="block text-[13px] font-semibold">步骤</strong>
+          {steps.map((step: any, index: number) => (
+            <div
+              key={step.step_id || index}
+              data-testid="task-step"
+              data-status={step.status}
+              className="flex items-start gap-2 rounded-lg border border-border px-4 py-2 text-sm"
+            >
+              <span className="min-w-0 flex-1">{step.title}</span>
+              <span className="shrink-0 text-[12px] text-muted-foreground">{step.status_label}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {(progress.criteria || []).length ? (
         <div className="mt-2">
           <strong className="block text-[13px] font-semibold">验收要求</strong>

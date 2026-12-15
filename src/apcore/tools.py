@@ -18,6 +18,7 @@ from langchain_core.tools import tool
 
 from .memory import layers
 from .settings import get_settings
+from . import todos
 
 from .execution.file_chunks import ReadFileChunkRequest
 from .sales_contracts import SummarizeSalesCsvRequest, SalesPolicy
@@ -1022,6 +1023,33 @@ def delegate_task(
     return delegate_to_text(request)
 
 
+@tool(args_schema=todos.TodoUpdateRequest)
+def update_todos(items: tuple[todos.TodoEntry, ...] = ()) -> str:
+    """更新当前会话的待办清单（主人看得见你自己列的步骤与进度）。
+
+    什么时候用：接到一件要多步做的事时，把要做的几步列出来；
+    每做完一步、或者换了做法，就再报一次，让主人看见做到哪儿了。
+
+    参数说明：
+    - items：完整的一份清单（每次报都是报**全量**，不是报增量）
+      每条一项：
+      - title：这一步要做什么（一句话）
+      - status：pending（待办）／doing（进行中）／done（已完成）／cancelled（已取消）
+      - note：补充说明（可不给）
+
+    返回：清单现在是什么样（几条待办、几条进行中、几条已完成）。
+    """
+    from . import todos
+
+    thread_id = todos.current_thread_id()
+    try:
+        records = todos.set_items(thread_id, [item.model_dump() for item in items])
+    except ValueError as exc:
+        # 写不进去就如实说——不假装写成了。
+        return str(exc)
+    return todos.summary(records)
+
+
 def all_tools() -> list[Any]:
     return [
         read_file,
@@ -1036,6 +1064,7 @@ def all_tools() -> list[Any]:
         record_decision,
         record_refuted,
         delegate_task,
+        update_todos,
     ]
 
 
@@ -1055,10 +1084,13 @@ TOOL_SET_PLAN = "plan"
 TOOL_SETS: dict[str, tuple[Any, ...]] = {
     # "读回自己刚落盘的长内容"也在这一套里：没有它，模型拿到长页面就永远拿不到正文
     # （实测：取到 8 万字符的页面，只回了预览，模型只能一轮轮换代理空转）。
-    TOOL_SET_READONLY_NETWORK: (http_fetch, web_search, weather_forecast, read_fetched),
+    # 待办工具也在这一套里：它只写**本会话自己**的清单，不碰文件、不动别的状态，
+    # 所以对话链路（连项目文件都没开的）也得能报清单。
+    TOOL_SET_READONLY_NETWORK: (http_fetch, web_search, weather_forecast, read_fetched, update_todos),
     TOOL_SET_PLAN: (
         http_fetch, web_search, weather_forecast, read_fetched,
         read_file, read_file_chunk, read_image, read_document,
+        update_todos,
     ),
     TOOL_SET_PROJECT: tuple(all_tools()),
 }

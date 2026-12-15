@@ -2,6 +2,17 @@
 
 ## 当前接续状态
 
+**2026-12-15 候选第 4 位「待办清单＋步骤级过程可见＋子任务可见」已落地，同轮把子 Agent 各角色的工具轮次上限改成可配（最新一轮；同一分支 `feature/workbench-ui-layout`；**本轮改了产品代码**）**：
+- **做什么**：主人交办一件多步的事，界面上看不见三样东西——**Agent 自己说要做哪几步**、**这件事走到哪一步了**、**派出去的子任务后来怎么样了**。现在补三块可见性：**待办清单**（会话窗口里「Agent 的工作清单」）、**步骤**（任务详情里「步骤」一块）、**子任务**（会话窗口里「子任务」一块）。
+- **四条口径**（契约 v42 第四十二节）：①**待办是 Agent 自己报的**——会话内新增「报待办清单」工具，模型每次报**全量**清单；**模型不调用就没有清单**，验收口径是「**列了看得见**」而不是「一定列清单」；②清单落在**租户自己的状态目录**、**按会话分别存放**（重启还在、不同会话各有一份），状态就待办／进行中／已完成／已取消四种，**不润色、不补写**，写不进去就如实回一句实话；③**步骤来自计划、状态来自执行痕迹**——**没有计划就没有步骤**（不摆一份编出来的清单），这一栏是**交付进度**不是内部过程，所以不带「人批准」权限也能看；④**子任务只摆真派出去的**——从会话里真实发生过的委派动作与回执里读，状态照回执说，回执读不出来就只说「已派出」。
+- **不改既有放行口径**：这一轮只是让主人**看得见**——不新开通道、不改既有接口字段、不多一道审批。
+- **同轮另一项（所有者定）**：子 Agent 各角色的工具轮次上限原来写死在代码里（编码 4／评审 3／测试 4），现搬到配置的 `limits` 段按角色给，**口径与其它上限字段一致（0 或负数＝不设限、正数＝具体上限）**，**出厂一律 0＝不设限**，要设具体数值由所有者告知；**与「跑飞保护」不是一回事**，跑飞保护照旧在（契约 v43 第四十三节）。
+- **落点**：`src/apcore/todos.py`（新增）、`src/apcore/tools.py`（`update_todos` 工具，三套具名工具集都带上）、`config/sandbox.yaml`（登记为自动放行）、`src/apcore/workbench/{todo_view,subtask_view,task_steps}.py`（新增：三条只读出口）、`src/apcore/api.py`、`src/apcore/workbench/project_api.py`、`src/apcore/workbench/access.py`、`src/apcore/settings.py`、`src/apcore/subagents/{roles,graph}.py`、`config/budgets.yaml`、`desktop/main.cjs`、`desktop/ui/src/store/workbench.ts`、`desktop/ui/src/components/chat/{todo-list,subtask-list}.tsx`（新增）、`desktop/ui/src/components/chat/chat-panel.tsx`、`desktop/ui/src/pages/tasks.tsx`、`desktop/smoke_backend.py`、`desktop/smoke_ui.cjs`。
+- **契约**：`docs/contracts/workbench-multi-identity.md` 升 **v43**（新增第四十二节 42.1–42.8、第四十三节 43.1–43.4），`docs/contracts/README.md` 索引同步。
+- **读数**：新回归 `tests/test_workbench_progress_visibility.py` 21 项全过；`tests/test_workbench_tool_autonomy.py` 里那条「只读联网工具集」的断言按新口径改写后全过；前端 `npm --prefix desktop/ui run typecheck` 与 `run build` 通过；**全仓回归 `pytest tests -q` 2329 passed**（上一轮 2309，本轮新增 21 项）；**窗口级验收 83 屏／83 张不同全过**（新增断言 `STEP conversation todo list`、`STEP conversation subtasks`；新增抓图 `60-conversation-todos.png`、`61-conversation-subtasks.png`）。
+- **仍未验收**：所有者尚未亲自在界面上复测本轮；**角色上限的具体数值待所有者按需给**（出厂全 0＝不设限）；未部署、未推送；真实客户数据联调与人类第三方独立审核仍未发生。
+- **接下来**：按已批节奏做候选第 5 位（5a 手动压缩、5b 回滚先落契约；回滚口径「从那一点起开一条新的线、旧线仍可查」已获所有者同意）。
+
 **2026-12-15 候选第 2 位「改文件前给 diff 预览」已落地（最新一轮；同一分支 `feature/workbench-ui-layout`；**本轮改了产品代码**）**：
 - **做什么**：写文件本来就要人点头，但待批卡片上只有一句「写入文件：报告.md」——**主人点头时看不见到底要改什么**。现在待批卡片上直接摆差异：改哪个文件、改成什么样、加了几行删了几行。
 - **六条口径**：①**只给参数里明确带 `path` 与 `content` 的写文件动作**——跑命令动了什么文件**不猜**；②**旧的是盘上现有的内容、新的是模型给的内容**，文件不存在就是「新建」，内容一样就是「无变化」，**换行差异不算内容差异**；③**只给项目内的文件**，项目外一律不给差异；④**给的是差异不是全文**——文件太大或是二进制就**说清为什么没有逐行差异**；⑤**算的是主人看到的那一刻**（待批清单每次读都重算一遍，不拿过期快照糊弄人）；⑥**给不出差异就照旧**，不硬凑。

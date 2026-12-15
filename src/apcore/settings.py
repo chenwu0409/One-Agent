@@ -396,6 +396,30 @@ def max_subagent_depth() -> int | None:
     return limit_value("max_subagent_depth", 1)
 
 
+def subagent_tool_rounds(role: str) -> int | None:
+    """子 Agent 某个角色的**工具轮次上限**（契约 v43 第四十三节）。
+
+    口径与其它上限字段一致（契约 v38 第三十八节）：
+    **0 或负数 = 不设限；正数 = 具体上限**。
+
+    出厂一律 0（不设限）。要设具体数值时改 `config/budgets.yaml` 的
+    `limits.subagent_tool_rounds.<角色>` 即可，不用改代码。
+
+    **与跑飞保护不是一回事**：跑飞保护（`recursion_limit`）管的是"图走太多步就停"，
+    防的是一条消息无限循环把磁盘和费用烧穿；这里管的是"子 Agent 这一趟最多调几次工具"，
+    到线就收口交回执。两者都还在。
+    """
+    data = limits().get("subagent_tool_rounds")
+    if not isinstance(data, dict):
+        return None
+    raw = data.get(str(role or ""), 0)
+    try:
+        cap = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return cap if cap > 0 else None
+
+
 def recursion_budget() -> int:
     """图最多能走多少步。
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ..settings import subagent_tool_rounds
 from .contract import ROLE_CODER, ROLE_REVIEWER, ROLE_TESTER
 
 
@@ -18,7 +19,9 @@ class RoleSpec:
     budget_profile: str  # budgets.yaml 里的预算档案
     tools: tuple[str, ...]  # 允许使用的工具名
     prompt: str = ""
-    max_tool_rounds: int = 4
+    #: 工具轮次上限：留空 = 交给配置决定（契约 v43 第四十三节）。
+    #: 写死在这里的数字只在配置没给的时候才作数——**配置优先**。
+    max_tool_rounds: int | None = None
     extra: dict = field(default_factory=dict)
 
 
@@ -49,7 +52,6 @@ ROLES: dict[str, RoleSpec] = {
         budget_profile="subagent_coder",
         tools=("read_file", "write_file", "run_shell", "record_decision"),
         prompt=CODER_PROMPT,
-        max_tool_rounds=4,
     ),
     ROLE_REVIEWER: RoleSpec(
         key=ROLE_REVIEWER,
@@ -58,7 +60,6 @@ ROLES: dict[str, RoleSpec] = {
         budget_profile="subagent_reviewer",
         tools=("read_file", "run_shell"),
         prompt=REVIEWER_PROMPT,
-        max_tool_rounds=3,
     ),
     ROLE_TESTER: RoleSpec(
         key=ROLE_TESTER,
@@ -67,7 +68,6 @@ ROLES: dict[str, RoleSpec] = {
         budget_profile="subagent_tester",
         tools=("read_file", "run_shell"),
         prompt=TESTER_PROMPT,
-        max_tool_rounds=4,
     ),
 }
 
@@ -76,3 +76,24 @@ def get_role(key: str) -> RoleSpec:
     if key not in ROLES:
         raise KeyError(f"未知子 Agent 角色: {key}，可选: {', '.join(ROLES)}")
     return ROLES[key]
+
+
+def tool_round_cap(role: RoleSpec) -> int | None:
+    """这个角色的工具轮次上限（`None` = 不设限）。
+
+    口径（契约 v43 第四十三节）：
+    - **配置优先**：`config/budgets.yaml` 的 `limits.subagent_tool_rounds.<角色>`
+      ——0 或负数 = 不设限，正数 = 具体上限；
+    - 配置没给，才看角色里写死的那个（现在是空的）；
+    - 两处都没有 = **不设限**（出厂口径：默认不设限）。
+
+    与"跑飞保护"不是一回事：跑飞保护管的是图走太多步就停，
+    这里管的是子 Agent 这一趟最多调几次工具、到线就收口交回执。
+    """
+    cap = subagent_tool_rounds(role.key)
+    if cap is not None:
+        return cap
+    hardcoded = role.max_tool_rounds
+    if hardcoded is not None and int(hardcoded) > 0:
+        return int(hardcoded)
+    return None

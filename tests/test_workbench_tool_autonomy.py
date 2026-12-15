@@ -76,7 +76,9 @@ def test_readonly_network_tool_set_only_covers_readonly_network_tools():
     names = {tool.name for tool in tools.tool_set(tools.TOOL_SET_READONLY_NETWORK)}
     # read_fetched 是"读回自己刚落的盘"：只读，且只许读 archive 目录里的落盘文件。
     # 没有它，模型拿到长页面就永远拿不到正文（实测：一条消息空转到二十来万 token）。
-    assert names == {"http_fetch", "web_search", "weather_forecast", "read_fetched"}
+    # update_todos 是"报自己的待办清单"（契约 v42 第四十二节）：
+    # 只写本会话自己的清单，不读文件、不碰项目、不跑命令——所以它进得了这套。
+    assert names == {"http_fetch", "web_search", "weather_forecast", "read_fetched", "update_todos"}
     assert "write_file" not in names
     assert "run_shell" not in names
     assert "delegate_task" not in names

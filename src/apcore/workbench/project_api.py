@@ -16,6 +16,7 @@ from ..tenancy import Identity, require_scope
 from ..tools import TOOL_SET_PLAN, TOOL_SET_PROJECT, TOOL_SET_READONLY_NETWORK
 from . import context_view, process_view
 from . import conversation_files as conv_files
+from . import subtask_view, todo_view
 from .conversation_files import ConversationFile, ConversationFiles
 from .ownership import VIEW_INTERNAL, require_visible, resolve_view, visible_to
 from .views import customer_message_text
@@ -617,6 +618,32 @@ def conversation_files(conversation_id: str, identity: Identity) -> conversation
         project_id=item["project_id"],
         items=items,
     )
+
+
+def conversation_todos(conversation_id: str, identity: Identity) -> todo_view.ConversationTodos:
+    """这条会话的待办清单（契约 v42 第四十二节）。
+
+    可见性按**归属**判：这条会话不是你的，你连清单都拿不到。
+    没有清单就给空清单——**不假装 Agent 列过清单**。
+    """
+    _visible_conversation(conversation_id, identity)
+    return todo_view.build(conversation_id)
+
+
+def conversation_subtasks(conversation_id: str, identity: Identity) -> subtask_view.ConversationSubtasks:
+    """这条会话里派出去的子任务（契约 v42 第四十二节）。
+
+    只摆真派出去的：委派动作与它的回执都取自这条会话的真实消息。
+    没派过就给空清单。
+    """
+    _visible_conversation(conversation_id, identity)
+    try:
+        raw = service.thread_messages(conversation_id, identity)
+    except service.ServiceError as exc:
+        if exc.code != contract.ERROR_NOT_FOUND:
+            raise
+        raw = []
+    return subtask_view.build(conversation_id, raw)
 
 
 def messages(conversation_id: str, identity: Identity, *, view: str = "") -> ConversationMessages:

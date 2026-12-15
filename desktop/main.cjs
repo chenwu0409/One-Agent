@@ -111,6 +111,9 @@ function endpoint(name, params = {}) {
     messages: ['GET', `/v3/workbench/conversations/${id('conversationId')}/messages?view=client`],
     // 这条会话碰过的文件（契约 v40 第四十节）。
     conversationFiles: ['GET', `/v3/workbench/conversations/${id('conversationId')}/files`],
+    // 这条会话的待办清单与派出去的子任务（契约 v42 第四十二节）。
+    conversationTodos: ['GET', `/v3/workbench/conversations/${id('conversationId')}/todos`],
+    conversationSubtasks: ['GET', `/v3/workbench/conversations/${id('conversationId')}/subtasks`],
     sendMessage: ['POST', `/v3/workbench/conversations/${id('conversationId')}/messages`],
     // 待批清单与下结论：界面要能显示"这一步要你批"，并把结论给回去。
     approvals: ['GET', `/v1/approvals${query('thread_id')}`],
@@ -124,6 +127,8 @@ function endpoint(name, params = {}) {
     createTask: ['POST', '/v3/tasks'],
     task: ['GET', `/v3/tasks/${id('taskId')}?view=client`],
     progress: ['GET', `/v3/workbench/tasks/${id('taskId')}/progress`],
+    // 这个任务走到哪一步了（契约 v42 第四十二节）。
+    taskSteps: ['GET', `/v3/workbench/tasks/${id('taskId')}/steps`],
     reviseTask: ['POST', `/v3/workbench/tasks/${id('taskId')}/revisions`],
     startRequests: ['GET', `/v3/workbench/tasks/${id('taskId')}/start-requests`],
     requestStart: ['POST', `/v3/workbench/tasks/${id('taskId')}/start-requests`],

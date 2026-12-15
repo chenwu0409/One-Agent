@@ -380,6 +380,19 @@ export interface WorkbenchState {
    * 界面照着摆成一棵树，不自己判断哪些该露。
    */
   conversationFiles: any[]
+  /**
+   * 这条会话的待办清单（契约 v42 第四十二节）。
+   *
+   * 是 Agent 自己报的：模型不调用待办工具就没有这一块——
+   * 界面不摆一份编出来的清单。
+   */
+  conversationTodos: any[]
+  /**
+   * 这条会话里派出去的子任务（契约 v42 第四十二节）。
+   *
+   * 只摆真派出去的：委派动作与回执都取自这条会话的真实消息。
+   */
+  conversationSubtasks: any[]
   /** 工作模式：build（正常干活）／ plan（只出方案，不动手）。 */
   mode: 'build' | 'plan'
   /**
@@ -459,6 +472,10 @@ export interface WorkbenchActions {
   loadApprovals(conversationId: string): Promise<void>
   /** 取这条会话碰过的文件（契约 v40 第四十节）。 */
   loadConversationFiles(conversationId: string): Promise<void>
+  /** 取这条会话的待办清单（契约 v42 第四十二节）。 */
+  loadConversationTodos(conversationId: string): Promise<void>
+  /** 取这条会话里派出去的子任务（契约 v42 第四十二节）。 */
+  loadConversationSubtasks(conversationId: string): Promise<void>
   subscribeConversation(conversationId: string): Promise<void>
   pollConversation(conversationId: string): void
   writeHabits(habits: Record<string, string>): void
@@ -568,6 +585,9 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   chatTask: null,
   // 这条会话碰过的文件（契约 v40 第四十节）。
   conversationFiles: [],
+  // 这条会话的待办清单与子任务（契约 v42 第四十二节）。
+  conversationTodos: [],
+  conversationSubtasks: [],
   // 模式记在本机：主人上次用哪种，默认就用哪种（不每次问）。
   mode: (readLocal('workbench.mode') === 'plan' ? 'plan' : 'build') as 'build' | 'plan',
   // 每条会话各自的模式（契约 v28 第 28.3 节）。
@@ -622,6 +642,9 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       // 换身份：上一位身份那条会话的文件树也清掉（契约 v40 第四十节）——
       // 留着它会让人以为这条会话属于新身份。
       conversationFiles: [],
+      // 待办清单与子任务同理（契约 v42 第四十二节）。
+      conversationTodos: [],
+      conversationSubtasks: [],
       projects: [],
       openTabs: [],
       tabBusy: {},
@@ -719,6 +742,9 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
           if (epoch === get().epoch) set({ detail: messages, busy: isBusy(messages.status) })
           // 文件树也跟着刷新（契约 v40 第四十节）：这一轮写了新文件，树要跟着长。
           await get().loadConversationFiles(conversationId)
+          // 待办清单与子任务同样跟着刷新（契约 v42 第四十二节）。
+          await get().loadConversationTodos(conversationId)
+          await get().loadConversationSubtasks(conversationId)
         }
       }
     })
@@ -842,11 +868,17 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       // 换会话：文件树也换（契约 v40 第四十节）——
       // 留着上一条会话的文件会让人以为这一条也碰过它们。
       conversationFiles: [],
+      // 待办清单与子任务同理（契约 v42 第四十二节）。
+      conversationTodos: [],
+      conversationSubtasks: [],
     })
     const detail = await bridge().call('messages', { conversationId: id })
     await get().loadApprovals(id)
     // 这条会话碰过的文件（契约 v40 第四十节）：进会话就把文件树取回来。
     await get().loadConversationFiles(id)
+    // 待办清单与子任务（契约 v42 第四十二节）：进会话就把这两块取回来。
+    await get().loadConversationTodos(id)
+    await get().loadConversationSubtasks(id)
     const busy = isBusy(detail?.status)
     set({ detail, busy, tabBusy: { ...get().tabBusy, [id]: busy } })
     get().ensureTab(conversation)
@@ -937,6 +969,37 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       set({ conversationFiles: result.items || [] })
     } catch {
       set({ conversationFiles: [] })
+    }
+  },
+
+  // 这条会话的待办清单（契约 v42 第四十二节）。
+  // 取不到就当没有——Agent 没报清单时，界面上就不摆这一块。
+  async loadConversationTodos(conversationId) {
+    const id = String(conversationId || '').trim()
+    if (!id) {
+      set({ conversationTodos: [] })
+      return
+    }
+    try {
+      const result = await bridge().call('conversationTodos', { conversationId: id })
+      set({ conversationTodos: result.items || [] })
+    } catch {
+      set({ conversationTodos: [] })
+    }
+  },
+
+  // 这条会话里派出去的子任务（契约 v42 第四十二节）。
+  async loadConversationSubtasks(conversationId) {
+    const id = String(conversationId || '').trim()
+    if (!id) {
+      set({ conversationSubtasks: [] })
+      return
+    }
+    try {
+      const result = await bridge().call('conversationSubtasks', { conversationId: id })
+      set({ conversationSubtasks: result.items || [] })
+    } catch {
+      set({ conversationSubtasks: [] })
     }
   },
 
@@ -1701,6 +1764,10 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
           if (state.page !== 'chat') return
           set({ detail: data, busy: isBusy(data.status) })
           void get().loadApprovals(data.conversation_id)
+          // 待办清单与子任务也跟着刷新（契约 v42 第四十二节）：
+          // Agent 干活时会改清单，条目要能一条条从"待办"变成"进行中"。
+          void get().loadConversationTodos(data.conversation_id)
+          void get().loadConversationSubtasks(data.conversation_id)
           return
         }
         if (payload.type === 'end') {
@@ -1764,10 +1831,19 @@ export async function loadTaskDetail(taskId: string) {
       }
     }),
   )
+  // 步骤清单（契约 v42 第四十二节）：任务走到第几步了。
+  // 取不到就当没有步骤——没有计划就没有步骤，界面不摆编出来的清单。
+  let steps: any[] = []
+  try {
+    steps = (await bridge().call('taskSteps', { taskId }))?.items || []
+  } catch {
+    steps = []
+  }
   return {
     task: await bridge().call('task', { taskId }),
     runs,
     outputs,
+    steps,
     progress: await bridge().call('progress', { taskId }),
     starts: await bridge().call('startRequests', { taskId }),
     decisions: await bridge().call('taskDecisions', { taskId }),

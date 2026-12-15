@@ -1,5 +1,78 @@
 # 工作台与多身份包：交接记录
-## 2026-12-15 第二十九轮：改文件前给 diff 预览（候选第 2 位）（当前；先于下方各段）
+## 2026-12-15 第三十轮：待办清单＋步骤级过程可见＋子任务可见（候选第 4 位）＋子 Agent 角色轮次上限可配（当前；先于下方各段）
+**发生了什么**：按所有者已批的节奏，做候选第 4 位——**待办清单、步骤级过程可见、子任务可见**；
+同轮把**子 Agent 各角色的工具轮次上限**做成可配（所有者原话：「要做成可配，但先都设定 0 或 -1，表示不设限」）。
+主人交办一件多步的事，界面上看不见三样东西：**Agent 自己说要做哪几步**、**这件事走到哪一步了**、
+**派出去的子任务后来怎么样了**。现在三块都补上。
+**本轮性质**：**改了产品代码**（先后台口径与读出口、再界面、再契约与文档）；先落契约条款再动代码。
+
+**现行口径（接手的人按这个答）**：
+- **待办是 Agent 自己报的**：会话内新增「报待办清单」工具，模型每调一次就更新一次，
+  **报的是全量清单**（整体替换，不做增量合并——合并就得猜"这一条对应哪一条"）。
+- **模型不调用就没有清单**：**不假装 Agent 列过清单**。验收口径是
+  「**Agent 列出清单时主人看得见**」，**不是**「Agent 一定列清单」（模型未必肯用这个工具）。
+- **清单落在会话名下**：写进**当前租户自己的状态目录**、按会话分别存放——重启还在，不同会话各有一份。
+- **状态就四种**：待办／进行中／已完成／已取消。界面照这四种显示，不自己翻译成别的说法。
+- **不猜、不改写**：只摆模型写下的标题与状态，不润色、不补写；写不进去（拿不到会话上下文）就**如实回一句实话**。
+- **步骤来自计划、状态来自执行痕迹**：**没有计划就没有步骤**（不摆一份编出来的清单）；
+  这一栏是**交付进度**不是内部思考过程，所以**不带「人批准」权限也能看**（与「Agent 做了什么」那栏纪律不同）。
+- **子任务只摆真派出去的**：从会话里**真实发生过的委派动作**与回执里读；状态照回执说
+  （已完成／已卡住／失败），**回执读不出来就只说「已派出／进行中」**，不硬凑一个结论。
+- **可见性按归属**：三条读出口都按会话／任务归属判——不是你的会话连清单都拿不到。
+- **不改既有放行口径**：这一轮只是让主人**看得见**——不新开通道、不改既有接口字段、不多一道审批。
+- **角色轮次上限可配**：口径与其它上限字段一致（契约 v38 第三十八节）——
+  **0 或负数＝不设限、正数＝具体上限**；**出厂一律 0**（三个角色都不设限）；
+  配置在 `config/budgets.yaml` 的 `limits.subagent_tool_rounds` 段下按角色给，**改配置即改口径，不用改代码**。
+  **与「跑飞保护」不是一回事**：跑飞保护（`recursion_limit`）管的是「图走太多步就停」，
+  防一条消息无限循环把磁盘和费用烧穿——**不因为额度不设限就撤掉跑飞保护**。
+- **界面上**：会话窗口多两块——「Agent 的工作清单」（默认展开，一条一条带状态）与「子任务」（默认收起，主人点开才看）；
+  **没有清单／没派过子任务就整块不出现**（不摆空框）。任务详情里多一块「步骤」（一步一行：目标、状态）。
+
+**改动落点**：
+- `src/apcore/todos.py`（**新增**：清单落盘与口径——`set_items`／`items`／`summary`／`STATUS_LABELS`／
+  `current_thread_id`；落 `state/todos.json`，按会话分份）。
+- `src/apcore/tools.py`（**新增** `update_todos` 工具；三套具名工具集——只读联网／plan／项目——**都带上它**，
+  所以连项目文件都没开的会话也能报清单）、`config/sandbox.yaml`（`update_todos` 登记为**自动放行**）。
+- `src/apcore/workbench/todo_view.py`、`subtask_view.py`、`task_steps.py`（**新增**：三条只读出口的口径与形状）、
+  `src/apcore/workbench/project_api.py`（`conversation_todos`／`conversation_subtasks`）、
+  `src/apcore/api.py`（三条 GET 路由）、`src/apcore/workbench/access.py`（客户身份白名单放行这三条只读入口）。
+- `src/apcore/settings.py`（`subagent_tool_rounds(role)`）、`src/apcore/subagents/roles.py`
+  （`RoleSpec.max_tool_rounds` 改可空、新增 `tool_round_cap()`）、`src/apcore/subagents/graph.py`
+  （`after_tools` 到线判定改读配置）、`config/budgets.yaml`（`limits.subagent_tool_rounds` 出厂 coder/reviewer/tester 全 0）。
+- `desktop/main.cjs`（`conversationTodos`／`conversationSubtasks`／`taskSteps`）、
+  `desktop/ui/src/store/workbench.ts`（两个 state 与两个 action；**进会话、刷新、SSE 推送三处都刷新**；
+  `loadTaskDetail` 带 `steps`）、
+  `desktop/ui/src/components/chat/todo-list.tsx`（**新增**）、`subtask-list.tsx`（**新增**）、
+  `chat-panel.tsx`（两块挂载）、`desktop/ui/src/pages/tasks.tsx`（进度面板里加「步骤」块）。
+- `desktop/smoke_backend.py`（`seed_progress_conversation`：一条**报过清单、派过子任务**的会话；
+  待办清单真走 `apcore.todos.set_items` 那条路写的，委派回执是会话里真实发生过的动作）、
+  `desktop/smoke_ui.cjs`（第十三轮断言 `STEP conversation todo list`／`STEP conversation subtasks`）。
+
+**文档**：`docs/contracts/workbench-multi-identity.md` 升 **v43**（新增第四十二节 42.1–42.8、第四十三节 43.1–43.4）、
+`docs/contracts/README.md` 索引同步；`DEVELOPMENT.md` 升 **1.118**；`STATUS.md` 补本轮条目；
+`WB/DESIGN.md` 补本轮开工记录。
+
+**读数**：新回归 `tests/test_workbench_progress_visibility.py` 21 项全过；
+`tests/test_workbench_tool_autonomy.py` 里那条「只读联网工具集」的断言按新口径改写（多了 `update_todos`）后全过；
+前端 `npm --prefix desktop/ui run typecheck` 与 `run build` 通过；
+**全仓回归 `pytest tests -q` 2329 passed**（上一轮 2309，本轮新增 21 项）；
+**窗口级验收 83 屏／83 张不同全过**（新增断言 `STEP conversation todo list`／`STEP conversation subtasks`；
+新增抓图 `60-conversation-todos.png`／`61-conversation-subtasks.png`）。
+
+**改动过的测试**：`tests/test_workbench_progress_visibility.py`（**新增 21 项**：待办工具自动放行且三套工具集都带着它、
+清单落在会话名下、换个会话读不到、重读还是那一份、没有会话就如实说、接口给得出清单、没清单就是空清单、
+别人看不到、客户身份读得到这三条、子任务状态照回执说、回执读不出来只说「已派出」、没派过就是空清单、
+步骤来自计划与执行痕迹、没有计划就没有步骤、角色上限出厂不设限、配置说了算、0 与负数都是不设限、
+没配也按不设限、出厂配置三个角色一律 0）。
+
+**未做与待定**：未部署、未推送；真实客户数据联调与人类第三方独立审核仍未发生；
+所有者尚未亲自在界面上复测本轮。
+**待所有者给一个数**：角色上限的**具体数值**（要设的时候改 `config/budgets.yaml` 的
+`limits.subagent_tool_rounds.<角色>`；出厂全 0＝不设限）。
+下一个按节奏是候选第 5 位（5a 手动压缩、5b 回滚先落契约；
+回滚口径「从那一点起开一条新的线、旧线仍可查」已获所有者同意）。
+
+## 2026-12-15 第二十九轮：改文件前给 diff 预览（候选第 2 位）（上一轮；先于下方各段）
 **发生了什么**：按所有者已批的节奏，做候选第 2 位——**改文件前给 diff 预览**。
 写文件本来就要人点头，但待批卡片上只有一句「写入文件：报告.md」——
 **主人点头时看不见到底要改什么**，只剩「闭眼批」与「自己去翻文件对一遍」两条路。

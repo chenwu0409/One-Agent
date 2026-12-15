@@ -26,6 +26,8 @@ import { SmallText } from '@/components/common/blocks'
 import { RevealText } from './reveal-text'
 import { ContextMeter } from './context-meter'
 import { ConversationFiles } from './conversation-files'
+import { TodoList } from './todo-list'
+import { SubtaskList } from './subtask-list'
 import { ApprovalDiff } from './approval-diff'
 
 // 两份附件清单是不是同一份（判"后台是不是把刚发的那条送回来了"）。
@@ -826,6 +828,14 @@ export function ChatPanel() {
       {/* 本次会话碰过的文件（契约 v40 第四十节）：交付物散在气泡、任务页、
           预览面板三处，这里聚成一棵树。点文件走现有右侧预览。 */}
       <ConversationFiles />
+
+      {/* Agent 自己列的待办清单（契约 v42 第四十二节）：
+          主人看得见它说要做哪几步、做到哪一步了。
+          没有清单就整块不出现——不摆一份编出来的。 */}
+      <TodoList />
+
+      {/* 这条会话里派出去的子任务（契约 v42 第四十二节）。 */}
+      <SubtaskList />
 
       {/* 上下文水位线（契约 v39 第三十九节）：这条会话的上下文装了多少、
           离压缩还有多远。量不到就不显示——不拿别的数凑一条线。 */}

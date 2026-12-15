@@ -62,6 +62,9 @@ from .tasks import service as task_service
 from .workbench import project_api as workbench_projects
 from .workbench import file_api as workbench_files
 from .workbench import task_projection as workbench_tasks
+from .workbench import task_steps as workbench_task_steps
+from .workbench import todo_view as workbench_todos
+from .workbench import subtask_view as workbench_subtasks
 from .workbench import task_start as workbench_start
 from .workbench import write_approval as workbench_writes
 from .workbench import api_models as workbench_start_models
@@ -132,6 +135,39 @@ def list_workbench_conversation_files(conversation_id: str, request: Request):
     只给**项目内相对路径**；"读过"这一类属于过程明细，只给带"人批准"权限的主体。
     """
     return workbench_projects.conversation_files(conversation_id, current_identity(request))
+
+
+@app.get("/v3/workbench/conversations/{conversation_id}/todos",
+         response_model=workbench_todos.ConversationTodos,
+         operation_id="listWorkbenchConversationTodos")
+def list_workbench_conversation_todos(conversation_id: str, request: Request):
+    """这条会话的待办清单（契约 v42 第四十二节）。
+
+    是 Agent 自己报的：模型不调用待办工具就没有清单，界面不假装有。
+    """
+    return workbench_projects.conversation_todos(conversation_id, current_identity(request))
+
+
+@app.get("/v3/workbench/conversations/{conversation_id}/subtasks",
+         response_model=workbench_subtasks.ConversationSubtasks,
+         operation_id="listWorkbenchConversationSubtasks")
+def list_workbench_conversation_subtasks(conversation_id: str, request: Request):
+    """这条会话里派出去的子任务（契约 v42 第四十二节）。
+
+    只摆真派出去的：委派动作与回执都取自这条会话的真实消息。
+    """
+    return workbench_projects.conversation_subtasks(conversation_id, current_identity(request))
+
+
+@app.get("/v3/workbench/tasks/{task_id}/steps",
+         response_model=workbench_task_steps.TaskSteps,
+         operation_id="listWorkbenchTaskSteps")
+def list_workbench_task_steps(task_id: str, request: Request):
+    """这个任务走到哪一步了（契约 v42 第四十二节）。
+
+    步骤来自计划、状态来自执行痕迹；没有计划就没有步骤。
+    """
+    return workbench_task_steps.build(task_id, current_identity(request))
 
 
 @app.get("/v3/workbench/conversations/{conversation_id}/stream",

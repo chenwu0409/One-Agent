@@ -1805,6 +1805,53 @@ async function run(win) {
   await assertNoError(win, 'approval diff');
   await capture(win, '59-approval-diff', shots, '核对报告.md');
 
+  // -- 待办清单与子任务可见（契约 v42 第四十二节）：主人看得见它列的清单、派出去的活 ----
+  // 这条会话里，Agent 自己列了三条待办（三种状态各一条）、派出去一个子任务。
+  // 清单与子任务都要**看得见**——不是只有一串正文。
+  await win.webContents.executeJavaScript(`(() => {
+    const select = document.querySelector('[data-testid="conversation-switcher"]');
+    const option = [...select.options].find(o => o.textContent === '进度会话');
+    if (!option) throw new Error('switcher option not found: 进度会话');
+    select.value = option.value;
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '进度会话'",
+    'progress conversation opened');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-todo\"]')", 'todo list shown');
+  const todoView = await win.webContents.executeJavaScript(`(() => {
+    const rows = [...document.querySelectorAll('[data-testid="conversation-todo"]')];
+    return rows.map(r => ({status: r.dataset.status || '', text: r.textContent || ''}));
+  })()`);
+  assert.equal(todoView.length, 3, 'the todo list has three entries: ' + JSON.stringify(todoView));
+  assert.ok(todoView.some(t => t.status === 'done' && t.text.includes('已完成')),
+    'a finished step says so: ' + JSON.stringify(todoView));
+  assert.ok(todoView.some(t => t.status === 'doing' && t.text.includes('进行中')),
+    'the step in progress says so: ' + JSON.stringify(todoView));
+  assert.ok(todoView.some(t => t.status === 'pending' && t.text.includes('待办')),
+    'the step still to do says so: ' + JSON.stringify(todoView));
+  console.log('STEP conversation todo list');
+  await assertNoError(win, 'conversation todo list');
+  await capture(win, '60-conversation-todos', shots, 'Agent 的工作清单');
+  // 子任务：派了哪些活、结果如何（默认收起，主人点开才看）。
+  // 先把清单收起来——两块挨着，不收起来就看不见下面那块。
+  await pointerClick(win, '[data-testid="conversation-todos-toggle"]');
+  await pointerClick(win, '[data-testid="conversation-subtasks-toggle"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-subtask\"]')", 'subtask list shown');
+  const subView = await win.webContents.executeJavaScript(`(() => {
+    const rows = [...document.querySelectorAll('[data-testid="conversation-subtask"]')];
+    return rows.map(r => ({status: r.dataset.status || '', text: r.textContent || ''}));
+  })()`);
+  assert.equal(subView.length, 1, 'one delegated subtask is listed: ' + JSON.stringify(subView));
+  assert.ok(subView[0].text.includes('编码 Agent'),
+    'the subtask says which role took it: ' + JSON.stringify(subView));
+  assert.ok(subView[0].text.includes('把核对那一段改完'),
+    'the subtask says what it was for: ' + JSON.stringify(subView));
+  assert.ok(subView[0].text.includes('已完成'),
+    'the subtask says how it ended: ' + JSON.stringify(subView));
+  console.log('STEP conversation subtasks');
+  await assertNoError(win, 'conversation subtasks');
+  await capture(win, '61-conversation-subtasks', shots, '子任务');
+
   // -- 令牌失效：失效前还能正常看项目；失效后回到身份页且旧数据不在屏幕上 --------
   await switchIdentity(win);
   await login(win, 'smoke', 'one-agent-ui-smoke-expiring');

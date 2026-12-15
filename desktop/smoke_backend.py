@@ -491,6 +491,68 @@ def seed_file_tree_conversation(identity, project, folder: Path) -> str:
     return conversation_id
 
 
+def seed_progress_conversation(identity, project, folder: Path) -> str:
+    """备好一条**报过清单、派过子任务**的会话（契约 v42 第四十二节）。
+
+    界面要能看见两样东西：
+
+    - **Agent 自己列的待办清单**：三条，三种状态各一条
+      （已完成／进行中／待办）——条目要能一条条换状态；
+    - **派出去的子任务**：角色、目标、结论、状态都读得出。
+
+    待办清单是真的走过一遍工具那条路写的（``apcore.todos.set_items``），
+    子任务回执是会话里真实发生过的委派动作——不是界面上摆出来的假数据。
+    """
+    import json
+
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+    from langgraph.checkpoint.base import empty_checkpoint
+
+    from apcore import projects, todos
+    from apcore.checkpoint.store import get_store
+
+    conversation = projects.create_conversation(
+        project_id=project.id, owner=identity.principal, title="进度会话",
+        client_request_id="seed-conv-progress", tenant_id="smoke")
+    conversation_id = conversation["conversation_id"]
+    receipt = json.dumps({
+        "task_id": "T1",
+        "role": "coder",
+        "status": "done",
+        "summary": "把核对那一段改完了，改了 核对结论.md",
+        "evidence": ["核对结论.md:12"],
+        "open_issues": [],
+        "artifacts": ["核对结论.md"],
+        "tokens_used": 1200,
+        "sub_thread": "sub-progress-T1",
+    }, ensure_ascii=False)
+    messages = [
+        HumanMessage(content="把清单核一遍，顺手把结论写出来。"),
+        AIMessage(content="我先把清单列出来。", tool_calls=[
+            {"name": "delegate_task", "id": "call-seed-delegate",
+             "args": {"role": "coder", "objective": "把核对那一段改完", "task_id": "T1"}},
+        ]),
+        ToolMessage(content=receipt, name="delegate_task",
+                    tool_call_id="call-seed-delegate", status="success"),
+        AIMessage(content="清单核完了，结论写在 核对结论.md。"),
+    ]
+    checkpoint = empty_checkpoint()
+    checkpoint["channel_values"] = {"messages": messages}
+    checkpoint["channel_versions"] = {"messages": "1"}
+    checkpoint["versions_seen"] = {}
+    checkpoint["id"] = str(uuid.uuid4())
+    config = {"configurable": {"thread_id": conversation_id, "checkpoint_ns": ""}}
+    store = get_store()
+    store.saver.put(config, checkpoint, {}, {"messages": "1"})
+    # 待办清单：走工具那条路写（落在租户自己的状态目录里）。
+    todos.set_items(conversation_id, [
+        {"title": "逐条核对清单", "status": "done"},
+        {"title": "改核对结论那一段", "status": "doing"},
+        {"title": "补一条回归", "status": "pending"},
+    ])
+    return conversation_id
+
+
 def seed(home: Path, scopes: tuple[str, ...]) -> None:
     """备好可见数据：一个绑了目录的项目、一份已登记资料、两条任务事实、一条经验候选。
 
@@ -528,6 +590,8 @@ def seed(home: Path, scopes: tuple[str, ...]) -> None:
         seed_preview_conversation(approver, approval_project, folder)
         # 「正在做什么」实时块的证据：一条正在做、正文还没出来的会话。
         seed_running_conversation(approver, approval_project)
+        # 待办清单与子任务可见的证据：一条**报过清单、派过子任务**的会话。
+        seed_progress_conversation(identity, project, folder)
 
 
 class SlowMarkerMiddleware:

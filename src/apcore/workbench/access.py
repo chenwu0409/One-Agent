@@ -66,6 +66,15 @@ def customer_route_allowed(method: str, path: str) -> bool:
     # 「读过」属过程明细，服务端那一层就不给客户（契约 v25 第 25.3 条）。
     if re.fullmatch(r"/v3/workbench/conversations/[^/]+/files", path):
         return method == "GET"
+    # 会话里的待办清单（契约 v42 第四十二节）：只读，按会话归属判。
+    if re.fullmatch(r"/v3/workbench/conversations/[^/]+/todos", path):
+        return method == "GET"
+    # 会话里派出去的子任务（契约 v42 第四十二节）：只读，按会话归属判。
+    if re.fullmatch(r"/v3/workbench/conversations/[^/]+/subtasks", path):
+        return method == "GET"
+    # 任务的步骤清单（契约 v42 第四十二节）：只读，按任务归属判。
+    if re.fullmatch(r"/v3/workbench/tasks/[^/]+/steps", path):
+        return method == "GET"
     # 会话状态推送（只读）：界面据此自动刷新，不用手点"刷新回复"。
     if re.fullmatch(r"/v3/workbench/conversations/[^/]+/stream", path):
         return method == "GET"

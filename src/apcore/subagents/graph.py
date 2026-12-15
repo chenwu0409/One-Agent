@@ -36,7 +36,7 @@ from .contract import (
     DelegationResult,
     render_request,
 )
-from .roles import RoleSpec, get_role
+from .roles import RoleSpec, get_role, tool_round_cap
 
 
 class SubAgentState(TypedDict, total=False):
@@ -299,7 +299,10 @@ def build_subagent_graph(
         }
 
     def after_tools(state: SubAgentState) -> str:
-        if int(state.get("tool_rounds", 0)) >= role.max_tool_rounds:
+        # 工具轮次上限：配置说了算（契约 v43 第四十三节）。
+        # 不设限时**不判到线**——子 Agent 接着做，另有跑飞保护兜底。
+        cap = tool_round_cap(role)
+        if cap is not None and int(state.get("tool_rounds", 0)) >= cap:
             trace.write("subagent_tool_cap", role=role.key, rounds=state.get("tool_rounds", 0))
             return "finalize"
         return "prepare"
