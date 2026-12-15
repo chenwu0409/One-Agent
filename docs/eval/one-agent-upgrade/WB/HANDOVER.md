@@ -1,4 +1,30 @@
 # 工作台与多身份包：交接记录
+## 2026-12-15 第二十五轮：所有者追问四条的查实与答复（当前；先于下方各段）
+**发生了什么**：所有者 2026-12-15 追问四件事：①OpenCode 的工具调用上限是怎么设的；②回滚口径「从那一点起开一条新的线、旧线仍可查」——**同意**；③任务的启动与任务看板实现了吗；④One Agent 能不能启动 subagents、基于什么触发点。
+**本轮性质**：**只做查实与答复，未改任何产品代码**——没动 `.py`、没动前端、没升契约版本、没跑窗口级验收。
+**产出**：`docs/eval/one-agent-upgrade/WB/OPENCODE-候选排序与前五评估.md` **第六节**（三张对照表：上限、任务启动与看板、子 Agent 触发）。
+**①上限：已核实的口径（接手的人按这个答）**：
+- **OpenCode 没有"工具调用次数"上限，只有"模型步数"上限（`agents.<名字>.steps`，旧字段 `maxSteps` 废弃）**；**默认不设**——内置 agent（build／plan）都不设，不设就是"一直迭代到模型自己停或主人打断"；到线**撤掉工具**让模型文字收尾，**主人新发一条消息即重新计数**。
+- **`doom_loop`**（同一工具调用以相同输入重复 3 次就拦）**v1 有这个检测、v2 已移除**（官方文档明写 v2 里它不是当前 Core 权限动作；issue #59339／#45442 记录"只剩配置项、没有代码路径触发"）。
+- **我们的口径**：`config/budgets.yaml` 的 `limits` 段——对话轮 **16**（`max_conversation_tool_rounds`）、任务轮一条指令 **100**（`max_tool_rounds_per_turn`）、一段 **40**（`max_tool_iterations`）、自动续跑 **6**（`max_auto_continues`）；读取处 `src/apcore/settings.py:292/307/320/337`。
+- **差别**：它限**步数**、默认**不限**、**每个 agent 单独设**；我们限**调用次数**、**默认有闸门**、**一套全局配置**；到线处理思路**一致**。
+- **建议（未擅自改配置）**：先把对话轮上限**做成可配、默认仍留 16**，不直接抬到 32。
+**③任务启动与看板：已核实的现状**：
+- **任务启动已实现且真接上**：立项 `desktop/ui/src/pages/tasks.tsx:40`（表单 `:593`）→ `desktop/main.cjs:122` → `src/apcore/api.py:975` → `src/apcore/tasks/service.py:362`；另有对话里的「核对任务草案」（`chat-panel.tsx:1156`）。**两段式启动**：「提出启动请求」`tasks.tsx:253` → 主人「放行这次推进」`tasks.tsx:245`，放行**留档**在 `src/apcore/workbench/task_start.py:193`。**放行后自动推进真的在跑**：`task_start.py:193` → `src/apcore/workbench/auto_push.py:180 open_push` → `src/apcore/desktop.py:97` 监管线程 → `src/apcore/tasks/worker.py:78` → `src/apcore/tasks/continuation.py:501 advance_continuation`。
+- **任务状态按事实算**，9 个状态在 `src/apcore/workbench/task_status.py:36-52`（`status_from_facts` 在 `:125`）；对外视图 `src/apcore/workbench/views.py:108` 带 `status/started/finished`。
+- **任务看板没有实现**：`tasks.tsx:20 TasksPage` 是**单列列表**（只显示标题、创建时间、状态、是否启动、是否结束）；**全前端搜 `看板|kanban|drag|draggable` 零命中**；后台**没有按状态分组/分列的返回结构**（只有 `GET /v3/tasks`）。
+- **两处相关缺口**：①**步骤级过程看不见**——`src/apcore/tasks/progress.py:8 begin_step`／`:30 finish_step`／`:69 latest_steps` 与接口 `GET /v3/runs/{run_id}/steps`（`api.py:623`）都有，**但界面未消费**（`desktop/main.cjs` 无 steps 桥接）；②**没有"一键直接启动运行"的按钮**——后台有 `POST /v3/tasks/{id}/runs`（`api.py:927`），前端无桥接。
+**④子 Agent：已核实的口径**：
+- **能启动，触发点是"父 Agent 自己决定"**（模型自主判断，人不能手动指定）：工具 `delegate_task`（`src/apcore/tools.py:986`，描述在 `:995-1010`）。
+- **委派本身不再等人批**：`config/sandbox.yaml:72-75` 登记为 **allow**（契约 v26 第 26.2 条）；**场景／租户可收紧**成要审批或禁止。
+- **三种角色、工具按角色收窄**：`src/apcore/subagents/roles.py:44-72`（coder 有 write_file／run_shell；reviewer、tester 只读）。
+- **一次派多个同时跑**：`src/apcore/graph.py:1201-1214`（`ThreadPoolExecutor`），子线程名 `sub-<父线程>-<任务号>-<调用号>`（`subagents/delegate.py:116-122`）。
+- **权限与钱**：**子 Agent 拿父任务当时的权限、不多不少**（`graph.py:1177-1182`、`delegate.py:130-135`）；要人拍板的事**退回父级**；**父自己写文件仍要主人点头**；**子 Agent 花的记父任务预算**（`delegate.py:144-145`）。
+- **深度上限 1**（`config/budgets.yaml:132 max_subagent_depth`），且角色工具表里没有 `delegate_task`——**子 Agent 不能再往下派**。
+- **我们比 OpenCode 弱的一处**：**界面看不见子任务**（只有回执几行，无独立视图）——归入候选第 4 位「待办清单」。
+**待所有者拍板**：**对话轮上限是否做成可配（默认仍留 16）**。
+**建议节奏（待 owner 点头后执行）**：候选第 1、3 位 → 第 2 位 → 第 4 位（顺带把"步骤级过程可见"与"子任务可见"一起做）→ 第 5 位（回滚口径**已获同意**，先出口径条款再动代码）。
+
 ## 2026-12-15 第二十四轮：待核实候选排序 + 前 5 位评估（当前；先于下方各段）
 **发生了什么**：所有者 2026-12-15 提了一个评估任务：「待核实候选13条，你可以根据One Agent 的核心目标做一个排序，前5位的做一下可行性和工作量的评估，给出报给我review」。
 **本轮性质**：**只做评估，未改任何产品代码**——没动 `.py`、没动前端、没升契约版本、没跑窗口级验收。

@@ -1658,3 +1658,61 @@ v25 第二十五节：25.1 待批给选项（后台派生、按最重类别、�
 - **对话轮工具调用上限是否放宽到 32／做成可配——待所有者裁决**（本轮只答未改）。
 - **回滚口径「从那一点起开一条新的线、旧线仍可查」是否认可——待所有者拍板**（5b 开工前先出口径文档）。
 - 所有者尚未 review 本评估件；真实客户数据联调与人类第三方独立审核至今未发生。
+
+---
+
+## 开工记录：所有者追问四条的查实与答复（2026-12-15，查实轮）
+
+### 目标
+
+- **所有者的四条追问**：①OpenCode 的工具调用上限是怎么设的（怎么设、设多少）；②回滚口径
+  「从那一点起开一条新的线、旧线仍可查」——**同意**；③任务的启动与任务看板实现了吗；④One Agent 能不能启动 subagents、
+  基于什么触发点启动。
+- **本轮产出**：一份查实答复（写进 `OPENCODE-候选排序与前五评估.md` 第六节，三张对照表）。
+- **本轮不做**：不改产品代码、不升契约版本、不改配置、不跑窗口级验收。
+
+### 架构归属
+
+- **纯查实／答复**。落在已有评估件里（第六节），不另立新文档——保持"一处可核"。
+
+### 契约
+
+- 本轮**不动任何契约**（仍是 v37）。回滚口径虽已获所有者同意，**开工时再按"先契约后代码"落条款**。
+
+### 现状证据（开工前逐项核过）
+
+- **OpenCode 侧**：官方 agents 文档（"Max steps"节、`steps` 字段）、config 文档（`agents` 段）、
+  官方源码 `packages/schema/src/agent.ts`（`steps: Schema.optional(PositiveInt)`）、官方 issue
+  #54806／#55921（v1 的 steps 到线不真停、v2 改成最后一步 `tool_choice: "none"`）、
+  #59339／#45442（v2 的 `doom_loop` 只剩配置项、无代码路径）、permissions 文档（`doom_loop` 不是当前 V2 Core 权限动作）。
+- **我们侧**：
+  1. **上限**：`config/budgets.yaml` 的 `limits` 段（对话轮 16／任务轮 100／一段 40／自动续跑 6／
+     `max_subagent_depth: 1`／失败阈值 2、3）；读取处 `src/apcore/settings.py:292/307/320/337`；
+     到线的处理在 `src/apcore/graph.py:1216 after_tools`。
+  2. **任务启动**：`desktop/ui/src/pages/tasks.tsx:40/253/245/593`、`desktop/main.cjs:122`、
+     `src/apcore/api.py:975`、`src/apcore/tasks/service.py:362`、`src/apcore/workbench/task_start.py:141/193`、
+     `src/apcore/workbench/auto_push.py:180`、`src/apcore/desktop.py:97`、`src/apcore/tasks/worker.py:78`、
+     `src/apcore/tasks/continuation.py:501`；状态 `src/apcore/workbench/task_status.py:36-52/125`。
+  3. **任务看板**：`tasks.tsx:20`（单列列表）；全前端 `看板|kanban|drag|draggable` 零命中；后台只有 `GET /v3/tasks`。
+  4. **步骤可见性**：`src/apcore/tasks/progress.py:8/30/69`、`api.py:623`，**界面未消费**。
+  5. **子 Agent**：`src/apcore/tools.py:986`、`config/sandbox.yaml:72-75`、`src/apcore/subagents/roles.py:44-72`、
+     `src/apcore/graph.py:1172-1214`、`src/apcore/subagents/delegate.py:64-148`。
+
+### 验收（这一轮做到什么算完成）
+
+1. `OPENCODE-候选排序与前五评估.md` 第六节存在，含三张对照表（上限／任务启动与看板／子 Agent 触发），每条带出处；
+2. 四条追问各有明确结论，不含糊；
+3. `DEVELOPMENT.md`（升 1.113）、`STATUS.md`、`WB/HANDOVER.md`（第二十五轮）、`WB/DESIGN.md`（本记录）同步；
+4. `scripts/check_development_docs.py` **PASS**；
+5. **本轮未改产品代码**——未跑回归与窗口级验收是合理的，既有读数（2278 全仓全过、76 屏窗口级）仍然成立。
+
+### 权限
+
+- 已获授权：本地提交本分支、本地写文档。
+- 本轮**不做**：不部署、不推送、不用真实客户数据、不改后台配置。
+
+### 未做与待定
+
+- **对话轮上限是否做成可配（默认仍留 16）——待所有者拍板**（本轮只答未改）。
+- 回滚口径**已获所有者同意**，但**尚未动代码**（开工时先落契约条款）。
+- 所有者尚未就本轮答复给出后续指示；真实客户数据联调与人类第三方独立审核至今未发生。
