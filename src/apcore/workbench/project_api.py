@@ -16,7 +16,7 @@ from ..tenancy import Identity, require_scope
 from ..tools import TOOL_SET_PLAN, TOOL_SET_PROJECT, TOOL_SET_READONLY_NETWORK
 from . import context_view, process_view
 from . import conversation_files as conv_files
-from . import subtask_view, todo_view
+from . import compact_view, subtask_view, todo_view
 from .conversation_files import ConversationFile, ConversationFiles
 from .ownership import VIEW_INTERNAL, require_visible, resolve_view, visible_to
 from .views import customer_message_text
@@ -644,6 +644,36 @@ def conversation_subtasks(conversation_id: str, identity: Identity) -> subtask_v
             raise
         raw = []
     return subtask_view.build(conversation_id, raw)
+
+
+def conversation_compact_status(
+    conversation_id: str, identity: Identity
+) -> compact_view.CompactStatus:
+    """这条会话的压缩状态（契约 v44 第四十四节）。
+
+    可见性按**归属**判：这条会话不是你的，你连它的压缩状态都拿不到。
+    没压过就是"没压过"——**不编一个状态出来**。
+    """
+    _visible_conversation(conversation_id, identity)
+    return compact_view.build(conversation_id, service.thread_compact_status(conversation_id, identity))
+
+
+def compact_conversation(
+    conversation_id: str, identity: Identity
+) -> compact_view.CompactReceipt:
+    """主人手动压一次这条会话（契约 v44 第四十四节）。
+
+    只有**会话所有者本人**能压：压缩改的是"下一轮送给模型的上下文"，
+    这不是旁观者能替主人做的事（与"改名"同一条纪律）。
+
+    压不动时**照实说**（太短／没收益／压了会丢东西／它还在跑）——
+    回执里的 `detail` 就是给界面直接摆的那句话。
+    """
+    item = _visible_conversation(conversation_id, identity)
+    if item["owner"] != identity.principal:
+        raise service.ServiceError(contract.ERROR_FORBIDDEN, "只有会话所有者可以手动压缩")
+    result = service.compact_conversation(conversation_id, identity)
+    return compact_view.receipt(conversation_id, result)
 
 
 def messages(conversation_id: str, identity: Identity, *, view: str = "") -> ConversationMessages:

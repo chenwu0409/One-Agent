@@ -114,6 +114,9 @@ function endpoint(name, params = {}) {
     // 这条会话的待办清单与派出去的子任务（契约 v42 第四十二节）。
     conversationTodos: ['GET', `/v3/workbench/conversations/${id('conversationId')}/todos`],
     conversationSubtasks: ['GET', `/v3/workbench/conversations/${id('conversationId')}/subtasks`],
+    // 这条会话的压缩状态与「压缩这段」（契约 v44 第四十四节）。
+    conversationCompact: ['GET', `/v3/workbench/conversations/${id('conversationId')}/compact`],
+    compactConversation: ['POST', `/v3/workbench/conversations/${id('conversationId')}/compact`],
     sendMessage: ['POST', `/v3/workbench/conversations/${id('conversationId')}/messages`],
     // 待批清单与下结论：界面要能显示"这一步要你批"，并把结论给回去。
     approvals: ['GET', `/v1/approvals${query('thread_id')}`],

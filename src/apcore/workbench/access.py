@@ -75,6 +75,10 @@ def customer_route_allowed(method: str, path: str) -> bool:
     # 任务的步骤清单（契约 v42 第四十二节）：只读，按任务归属判。
     if re.fullmatch(r"/v3/workbench/tasks/[^/]+/steps", path):
         return method == "GET"
+    # 会话的压缩状态与手动压缩（契约 v44 第四十四节）：
+    # 读＝看压过没有；写＝主人自己按一下压一压（只动自己的会话，不动别人的）。
+    if re.fullmatch(r"/v3/workbench/conversations/[^/]+/compact", path):
+        return method in {"GET", "POST"}
     # 会话状态推送（只读）：界面据此自动刷新，不用手点"刷新回复"。
     if re.fullmatch(r"/v3/workbench/conversations/[^/]+/stream", path):
         return method == "GET"

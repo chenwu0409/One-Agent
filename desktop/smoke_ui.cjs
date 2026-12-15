@@ -1852,6 +1852,49 @@ async function run(win) {
   await assertNoError(win, 'conversation subtasks');
   await capture(win, '61-conversation-subtasks', shots, '子任务');
 
+  // -- 手动压缩与「压过了」看得见（契约 v44 第四十四节）：主人看得见这段压过没有 ----
+  // 这条会话是**真压过一次**的：界面上要摆出「这段已经压过」与省了多少。
+  await win.webContents.executeJavaScript(`(() => {
+    const select = document.querySelector('[data-testid="conversation-switcher"]');
+    const option = [...select.options].find(o => o.textContent === '压过的会话');
+    if (!option) throw new Error('switcher option not found: 压过的会话');
+    select.value = option.value;
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '压过的会话'",
+    'compact conversation opened');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"compact-bar\"]')", 'compact bar shown');
+  // 等状态**取回来**（取回来之前那一行不许说「还没压过」——那是替后台下结论）。
+  await waitFor(win, "document.querySelector('[data-testid=\"compact-bar\"]')?.dataset.loading === 'false'",
+    'compact status loaded');
+  const compactView = await win.webContents.executeJavaScript(`(() => {
+    const bar = document.querySelector('[data-testid="compact-bar"]');
+    return {
+      compacted: bar?.dataset.compacted || '',
+      status: bar?.querySelector('[data-testid="compact-status"]')?.textContent || '',
+      button: bar?.querySelector('[data-testid="compact-button"]')?.textContent || '',
+    };
+  })()`);
+  assert.equal(compactView.compacted, 'true',
+    'the compact bar says this part was compacted: ' + JSON.stringify(compactView));
+  assert.ok(compactView.status.includes('这段已经压过'),
+    'the status says it was compacted: ' + JSON.stringify(compactView));
+  assert.ok(compactView.button.includes('再压一次'),
+    'the button offers to compact again: ' + JSON.stringify(compactView));
+  console.log('STEP conversation compact');
+  await assertNoError(win, 'conversation compact');
+  await capture(win, '62-conversation-compact', shots, '这段已经压过');
+  // 再压一次：没有新内容 → **照实说**「已经压过了」，不假装压成。
+  await pointerClick(win, '[data-testid="compact-button"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"compact-note\"]')", 'compact note shown');
+  const compactNote = await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"compact-note\"]')?.textContent || ''");
+  assert.ok(compactNote.includes('已经压过'),
+    'the note says it was already compacted: ' + compactNote);
+  console.log('STEP conversation compact note');
+  await assertNoError(win, 'conversation compact note');
+  await capture(win, '63-conversation-compact-note', shots, '已经压过了');
+
   // -- 令牌失效：失效前还能正常看项目；失效后回到身份页且旧数据不在屏幕上 --------
   await switchIdentity(win);
   await login(win, 'smoke', 'one-agent-ui-smoke-expiring');

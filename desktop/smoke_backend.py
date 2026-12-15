@@ -553,6 +553,47 @@ def seed_progress_conversation(identity, project, folder: Path) -> str:
     return conversation_id
 
 
+def seed_compact_conversation(identity, project, folder: Path) -> str:
+    """备好一条**压过一段**的会话（契约 v44 第四十四节）。
+
+    界面要能看见两样东西：
+
+    - **这段已经压过**：压缩状态摆在那儿（省了多少、是不是手动）；
+    - **压过了也能再压**：有新的内容就压得动，没有就照实说"已经压过了"。
+
+    这条会话是**真压过一次**的（走 `apcore.compaction` 那条路），
+    不是界面上摆出来的假数据。
+
+    挂在**能批的人**名下：手动压缩只有会话所有者能按（与"改名"同一条纪律），
+    而界面验收走到这一段时用的正是这个身份。
+    """
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from apcore import compaction, projects
+    from apcore.graph import build_graph
+
+    conversation = projects.create_conversation(
+        project_id=project.id, owner=identity.principal, title="压过的会话",
+        client_request_id="seed-conv-compact", tenant_id="smoke")
+    conversation_id = conversation["conversation_id"]
+    messages: list = []
+    for index in range(24):
+        messages.append(HumanMessage(
+            content=f"第 {index} 段：请看 核对结论.md 第 {index + 3} 行是怎么写的。"))
+        messages.append(AIMessage(
+            content=f"第 {index} 段回复：第 {index + 3} 行说的是同一件事，我按它核对了。"))
+    app = build_graph(thread_id=conversation_id, tools_enabled=False)
+    app.update_state(
+        {"configurable": {"thread_id": conversation_id}},
+        {"messages": messages, "task": "把核对结论核一遍", "done": True},
+        as_node="compress",
+    )
+    outcome = compaction.compact_thread(conversation_id)
+    if not outcome.ok:
+        raise RuntimeError(f"压缩证据没备好：{outcome.detail}")
+    return conversation_id
+
+
 def seed(home: Path, scopes: tuple[str, ...]) -> None:
     """备好可见数据：一个绑了目录的项目、一份已登记资料、两条任务事实、一条经验候选。
 
@@ -592,6 +633,9 @@ def seed(home: Path, scopes: tuple[str, ...]) -> None:
         seed_running_conversation(approver, approval_project)
         # 待办清单与子任务可见的证据：一条**报过清单、派过子任务**的会话。
         seed_progress_conversation(identity, project, folder)
+        # 手动压缩的证据：一条**真压过一次**的会话（契约 v44 第四十四节）。
+        # 挂在**能批的人**名下——手动压缩只有会话所有者能按。
+        seed_compact_conversation(approver, project, folder)
 
 
 class SlowMarkerMiddleware:

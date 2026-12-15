@@ -65,6 +65,7 @@ from .workbench import task_projection as workbench_tasks
 from .workbench import task_steps as workbench_task_steps
 from .workbench import todo_view as workbench_todos
 from .workbench import subtask_view as workbench_subtasks
+from .workbench import compact_view as workbench_compact
 from .workbench import task_start as workbench_start
 from .workbench import write_approval as workbench_writes
 from .workbench import api_models as workbench_start_models
@@ -157,6 +158,29 @@ def list_workbench_conversation_subtasks(conversation_id: str, request: Request)
     只摆真派出去的：委派动作与回执都取自这条会话的真实消息。
     """
     return workbench_projects.conversation_subtasks(conversation_id, current_identity(request))
+
+
+@app.get("/v3/workbench/conversations/{conversation_id}/compact",
+         response_model=workbench_compact.CompactStatus,
+         operation_id="getWorkbenchConversationCompact")
+def get_workbench_conversation_compact(conversation_id: str, request: Request):
+    """这条会话的压缩状态（契约 v44 第四十四节）。
+
+    没压过就是"没压过"——界面据此显示「这段已经压过」或「压缩这段」。
+    """
+    return workbench_projects.conversation_compact_status(conversation_id, current_identity(request))
+
+
+@app.post("/v3/workbench/conversations/{conversation_id}/compact",
+          response_model=workbench_compact.CompactReceipt,
+          operation_id="compactWorkbenchConversation")
+def compact_workbench_conversation(conversation_id: str, request: Request):
+    """主人手动压一次这条会话（契约 v44 第四十四节）。
+
+    压成了就换一份下一轮送给模型的上下文；**压不动就照实说**
+    （回执里的 `detail` 是给人看的那句话）。
+    """
+    return workbench_projects.compact_conversation(conversation_id, current_identity(request))
 
 
 @app.get("/v3/workbench/tasks/{task_id}/steps",

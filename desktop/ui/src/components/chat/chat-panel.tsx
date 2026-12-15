@@ -25,6 +25,7 @@ import {
 import { SmallText } from '@/components/common/blocks'
 import { RevealText } from './reveal-text'
 import { ContextMeter } from './context-meter'
+import { CompactBar } from './compact-bar'
 import { ConversationFiles } from './conversation-files'
 import { TodoList } from './todo-list'
 import { SubtaskList } from './subtask-list'
@@ -840,6 +841,10 @@ export function ChatPanel() {
       {/* 上下文水位线（契约 v39 第三十九节）：这条会话的上下文装了多少、
           离压缩还有多远。量不到就不显示——不拿别的数凑一条线。 */}
       <ContextMeter context={detail?.context} />
+
+      {/* 手动压缩与「压过了」看得见（契约 v44 第四十四节）：
+          主人自己喊一声就压一次；压过之后这一行常驻。 */}
+      <CompactBar />
 
       {/* 消息区自己滚动；输入区固定在会话窗口底部。 */}
       <div className="relative flex min-h-0 flex-1 flex-col">

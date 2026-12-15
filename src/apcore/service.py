@@ -1017,6 +1017,85 @@ def thread_context(thread_id: str, identity: Identity):
     return context_usage(view.get("payload_report") or {}, str(creds.get("profile", "") or ""))
 
 
+def thread_compact_status(thread_id: str, identity: Identity) -> dict[str, Any]:
+    """这条会话的压缩状态（契约 v44 第四十四节）。
+
+    没压过就是"没压过"——**不编一个状态出来**。
+    """
+    require_scope(identity, contract.SCOPE_READ)
+    from .compaction import current_status
+
+    return current_status(thread_id)
+
+
+def _conversation_busy(thread_id: str) -> bool:
+    """这条会话现在是不是**还在忙**（契约 v44 第四十四节：忙的时候不压）。
+
+    判据只有一处（与 `runstate.classify_view` 同一条纪律）：
+    「还在跑」＝既没做完、也没停下、也没在等谁。
+    """
+    from .approvals import pending
+
+    if pending(thread_id):
+        return True
+    rec = _get_run(thread_id)
+    if rec:
+        return str(rec.get("status", "")) in (
+            contract.STATUS_RUNNING,
+            contract.STATUS_STOPPING,
+            contract.STATUS_WAITING_APPROVAL,
+        )
+    # 没有活跃记录（服务重启过）：看状态快照。
+    from .webui import thread_view
+
+    view = thread_view(thread_id)
+    if not view.get("exists"):
+        return False
+    if view.get("done") or view.get("stop_reason") or view.get("awaiting_user"):
+        return False
+    # 什么都没有的空会话不算「在忙」——它只是没内容可压。
+    return bool(view.get("messages"))
+
+
+def compact_conversation(thread_id: str, identity: Identity) -> dict[str, Any]:
+    """主人手动压一次这条会话的上下文（契约 v44 第四十四节）。
+
+    口径：
+
+    - **压一次**：不等水位线，用的是同一套压缩器；
+    - **压不动就如实说**（太短／没收益／压了会丢东西）；
+    - **忙的时候不压**：这一轮还在跑，或正挂着你批的那一步；
+    - **压过之后原文仍在**：会话里的消息一条不少，只是下一轮送给模型的上下文换了。
+    """
+    require_scope(identity, contract.SCOPE_RUN)
+    from .compaction import compact_thread, current_status
+
+    if _conversation_busy(thread_id):
+        return {
+            "conversation_id": thread_id,
+            "ok": False,
+            "reason": "busy",
+            "detail": (
+                "它现在还在跑（或正等你批那一步），等它跑完再压——"
+                "压到一半的上下文不该被换掉。"
+            ),
+            "status": current_status(thread_id),
+        }
+    outcome = compact_thread(thread_id)
+    return {
+        "conversation_id": thread_id,
+        "ok": bool(outcome.ok),
+        "reason": outcome.reason,
+        "detail": outcome.detail,
+        "level": outcome.level,
+        "before_tokens": outcome.before_tokens,
+        "after_tokens": outcome.after_tokens,
+        "gain": outcome.gain,
+        "at": outcome.at,
+        "status": current_status(thread_id),
+    }
+
+
 def replay_thread(thread_id: str, identity: Identity) -> dict[str, Any]:
     """回放时间线。"""
     require_scope(identity, contract.SCOPE_READ)

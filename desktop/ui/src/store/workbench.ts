@@ -393,6 +393,27 @@ export interface WorkbenchState {
    * 只摆真派出去的：委派动作与回执都取自这条会话的真实消息。
    */
   conversationSubtasks: any[]
+  /**
+   * 这条会话的压缩状态（契约 v44 第四十四节）。
+   *
+   * 压过没有、什么时候压的、省了多少——后台给，界面照着摆。
+   * 没压过就是没压过（`compacted=false`），界面不自己猜。
+   */
+  compactStatus: any
+  /** 正在手动压这一段（压的时候按钮淡着，不许点第二次）。 */
+  compacting: boolean
+  /**
+   * 正在取这条会话的压缩状态。
+   *
+   * **取回来之前不许说「还没压过」**——那是在替后台下结论。
+   */
+  compactLoading: boolean
+  /**
+   * 手动压缩的结果那句话（人话）。
+   *
+   * 压成了说压成了，压不动也说压不动——界面直接摆这句，不自己翻译。
+   */
+  compactNote: string
   /** 工作模式：build（正常干活）／ plan（只出方案，不动手）。 */
   mode: 'build' | 'plan'
   /**
@@ -476,6 +497,10 @@ export interface WorkbenchActions {
   loadConversationTodos(conversationId: string): Promise<void>
   /** 取这条会话里派出去的子任务（契约 v42 第四十二节）。 */
   loadConversationSubtasks(conversationId: string): Promise<void>
+  /** 取这条会话的压缩状态（契约 v44 第四十四节）。 */
+  loadCompactStatus(conversationId: string): Promise<void>
+  /** 主人手动压一次这段对话（契约 v44 第四十四节）。 */
+  compactConversation(): Promise<void>
   subscribeConversation(conversationId: string): Promise<void>
   pollConversation(conversationId: string): void
   writeHabits(habits: Record<string, string>): void
@@ -588,6 +613,11 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   // 这条会话的待办清单与子任务（契约 v42 第四十二节）。
   conversationTodos: [],
   conversationSubtasks: [],
+  // 压缩状态与手动压缩（契约 v44 第四十四节）。
+  compactStatus: null,
+  compacting: false,
+  compactLoading: false,
+  compactNote: '',
   // 模式记在本机：主人上次用哪种，默认就用哪种（不每次问）。
   mode: (readLocal('workbench.mode') === 'plan' ? 'plan' : 'build') as 'build' | 'plan',
   // 每条会话各自的模式（契约 v28 第 28.3 节）。
@@ -645,6 +675,10 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       // 待办清单与子任务同理（契约 v42 第四十二节）。
       conversationTodos: [],
       conversationSubtasks: [],
+      // 压缩状态同理（契约 v44 第四十四节）。
+      compactStatus: null,
+      compactLoading: false,
+      compactNote: '',
       projects: [],
       openTabs: [],
       tabBusy: {},
@@ -745,6 +779,8 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
           // 待办清单与子任务同样跟着刷新（契约 v42 第四十二节）。
           await get().loadConversationTodos(conversationId)
           await get().loadConversationSubtasks(conversationId)
+          // 压缩状态也跟着刷新（契约 v44 第四十四节）。
+          await get().loadCompactStatus(conversationId)
         }
       }
     })
@@ -871,6 +907,10 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       // 待办清单与子任务同理（契约 v42 第四十二节）。
       conversationTodos: [],
       conversationSubtasks: [],
+      // 压缩状态同理（契约 v44 第四十四节）。
+      compactStatus: null,
+      compactLoading: true,
+      compactNote: '',
     })
     const detail = await bridge().call('messages', { conversationId: id })
     await get().loadApprovals(id)
@@ -879,6 +919,8 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
     // 待办清单与子任务（契约 v42 第四十二节）：进会话就把这两块取回来。
     await get().loadConversationTodos(id)
     await get().loadConversationSubtasks(id)
+    // 压缩状态（契约 v44 第四十四节）：进会话就知道这段压过没有。
+    await get().loadCompactStatus(id)
     const busy = isBusy(detail?.status)
     set({ detail, busy, tabBusy: { ...get().tabBusy, [id]: busy } })
     get().ensureTab(conversation)
@@ -1000,6 +1042,52 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       set({ conversationSubtasks: result.items || [] })
     } catch {
       set({ conversationSubtasks: [] })
+    }
+  },
+
+  // 这条会话的压缩状态（契约 v44 第四十四节）。
+  // 取不到就当没有——这一行是"锦上添花"，不许它把会话页带崩。
+  async loadCompactStatus(conversationId) {
+    const id = String(conversationId || '').trim()
+    if (!id) {
+      set({ compactStatus: null, compactLoading: false })
+      return
+    }
+    // 取回来之前不说「还没压过」——那是替后台下结论。
+    set({ compactLoading: true })
+    try {
+      const result = await bridge().call('conversationCompact', { conversationId: id })
+      set({ compactStatus: result || null })
+    } catch {
+      set({ compactStatus: null })
+    } finally {
+      set({ compactLoading: false })
+    }
+  },
+
+  // 主人手动压一次这段对话（契约 v44 第四十四节）。
+  //
+  // 压成了说压成了，压不动也说压不动——后台给的那句人话直接摆出来。
+  async compactConversation() {
+    const conversationId = get().conversation?.conversation_id
+    if (!conversationId) {
+      await get().work(async () => {
+        throw new Error('还没有选会话')
+      })
+      return
+    }
+    if (get().compacting) return
+    set({ compacting: true, compactNote: '' })
+    try {
+      const result = await bridge().call('compactConversation', { conversationId })
+      set({
+        compactStatus: result?.status || null,
+        compactNote: String(result?.detail || ''),
+      })
+    } catch (error) {
+      set({ compactNote: String((error as Error)?.message || '压不了') })
+    } finally {
+      set({ compacting: false })
     }
   },
 
@@ -1768,6 +1856,9 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
           // Agent 干活时会改清单，条目要能一条条从"待办"变成"进行中"。
           void get().loadConversationTodos(data.conversation_id)
           void get().loadConversationSubtasks(data.conversation_id)
+          // 压缩状态也跟着刷新（契约 v44 第四十四节）：
+          // 自动压缩随时可能发生，界面上那句"这段已经压过"要跟着变。
+          void get().loadCompactStatus(data.conversation_id)
           return
         }
         if (payload.type === 'end') {

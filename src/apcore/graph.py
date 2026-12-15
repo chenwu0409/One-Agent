@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from typing import Annotated, Any, Literal, Sequence, TypedDict
 
 from langchain_core.messages import (
@@ -129,6 +130,11 @@ class AgentState(TypedDict, total=False):
     compress_misses: int
     # 压缩连续压出红线级质量问题的次数（与"没收益"分开计数）
     compress_quality_misses: int
+    # 压缩状态（**给人看的**，契约 v44 第四十四节）：
+    # 主人手动压过一次之后，这里记下"压过没有、什么时候压的、省了多少"。
+    # 只写状态，**不写"要不要手动压"这类指令**——指令留在会话外，
+    # 免得留在检查点里被下一轮普通对话误读。
+    compact_state: dict[str, Any]
 
 
 def _last_ai(messages: Sequence[BaseMessage]) -> AIMessage | None:
@@ -737,6 +743,18 @@ def make_nodes(
             "compress_misses": 0,
             # 质量这一关过了，计数清零
             "compress_quality_misses": 0,
+            # 压缩状态（契约 v44 第四十四节）：**给人看的**——
+            # 主人得知道这段被压过（自动压的也一样要看得见）。
+            "compact_state": {
+                "at": datetime.now().isoformat(timespec="seconds"),
+                "level": result.level,
+                "before_tokens": int(result.before_tokens),
+                "after_tokens": int(result.after_tokens),
+                "gain": int(result.gain),
+                "manual": False,
+                "message_count": len(messages),
+                "note": "上下文满了，系统自动压了一次（原文仍然在，随时能翻回去看）。",
+            },
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_COMPRESS, patch),
         }
 
