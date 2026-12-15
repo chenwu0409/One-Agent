@@ -259,6 +259,12 @@ class RunRequest(BaseModel):
     # 口径不同：不套用"目标达成才算做完"，不主动汇报任务账本，寒暄就简短回应。
     # 缺了它，一句"hello"会被答成一份带验收数字的项目状态汇报。
     conversation: bool = False
+    # 这一轮带上了哪些附件（项目内相对路径）。
+    #
+    # 口径（契约 v36 第 36.4 条）：**附件清单给模型看，不给人看**——
+    # 主人自己那条气泡里显示的是附件本身（小图／文件牌），
+    # 不是那句"对方随这条消息附上了这些文件……"。
+    attachments: list[str] = Field(default_factory=list)
 
 
 class RunResponse(BaseModel):
@@ -363,6 +369,10 @@ class MessageView(BaseModel):
     #: 这一条用了几秒（从模型开始答到答完）。
     #: 没有这个数就不显示——**不猜**。
     elapsed_seconds: float = 0.0
+    #: 主人这条消息带的附件（项目内相对路径，契约 v36 第 36.4 条）。
+    #: 界面上据此把附件显示成小图／文件牌；没有这个字段，
+    #: 附件清单会随消息落盘却带不出来——气泡里就只剩一句没头没尾的话。
+    attachments: list[str] = Field(default_factory=list)
 
 
 class ThreadState(BaseModel):

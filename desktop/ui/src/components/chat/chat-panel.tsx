@@ -25,8 +25,133 @@ import {
 import { SmallText } from '@/components/common/blocks'
 import { RevealText } from './reveal-text'
 
+// 两份附件清单是不是同一份（判"后台是不是把刚发的那条送回来了"）。
+function sameAttachmentList(left: unknown, right: unknown): boolean {
+  const a = Array.isArray(left) ? left.map((item) => String(item)).sort() : []
+  const b = Array.isArray(right) ? right.map((item) => String(item)).sort() : []
+  if (a.length !== b.length) return false
+  return a.every((item, index) => item === b[index])
+}
+
+// 消息气泡里的附件（契约 v36 第 36.4 条）：
+// **显示附件本身**——图片是小图（点得开大图），文件是文件牌（点得开预览）。
+function MessageAttachments({
+  paths,
+  onOpenImage,
+}: {
+  paths: string[]
+  onOpenImage: (src: string, name: string) => void
+}) {
+  const thumbs = useWorkbench((s) => s.attachmentThumbs)
+  const absPaths = useWorkbench((s) => s.attachmentAbsPaths)
+  const loadThumb = useWorkbench((s) => s.loadAttachmentThumb)
+  const openPreviewPath = useWorkbench((s) => s.openPreviewPath)
+  const signature = paths.join('|')
+
+  React.useEffect(() => {
+    // 消息里的小图按需去取：取过就不重复取。
+    for (const path of paths) {
+      if (!IMAGE_EXT.test(path)) continue
+      if (useWorkbench.getState().attachmentThumbs[path]) continue
+      void loadThumb(path)
+    }
+  }, [signature])
+
+  if (!paths.length) return null
+  return (
+    <div className="mt-1.5 flex flex-wrap items-end gap-1.5" data-testid="message-attachments">
+      {paths.map((path) => {
+        const name = path.split('/').pop() || path
+        const thumb = thumbs[path]
+        // 完整路径（知道就给，不知道就用项目内相对路径）。
+        const fullPath = absPaths[path] || path
+        if (thumb) {
+          return (
+            <div key={path} className="group relative">
+              <button
+                type="button"
+                data-testid="message-attachment-thumb"
+                title="点开看大图"
+                onClick={() => onOpenImage(thumb, name)}
+                className="block"
+              >
+                <img src={thumb} alt={name} className="size-14 rounded object-cover" />
+              </button>
+              <HoverCard title={name} lines={[fullPath]} />
+            </div>
+          )
+        }
+        return (
+          <div key={path} className="group relative">
+            <button
+              type="button"
+              data-testid="message-attachment-file"
+              title="点开看内容"
+              onClick={() => void openPreviewPath(path)}
+              className="flex max-w-[220px] flex-col items-start rounded-lg border border-border bg-card px-2 py-1 text-left text-[12px]"
+            >
+              <span className="max-w-full truncate">{name}</span>
+              <span className="max-w-full truncate text-[11px] text-muted-foreground">
+                {fileKindLabel(name)}
+              </span>
+            </button>
+            <HoverCard title={name} lines={[fullPath]} />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 // 揭示过的内容不重复揭示；键里带会话，换一条会话重新揭示。
 const revealedKeys = new Set<string>()
+
+// 算图片附件（能出缩略图的那种）——见下面 IMAGE_EXT。
+
+// 文件类型说人话（契约 v36 第 36.2 条：文件牌第 2 行写类型）。
+function fileKindLabel(name: string): string {
+  const ext = String(name || '').split('.').pop()?.toLowerCase() || ''
+  const table: Record<string, string> = {
+    txt: 'TXT 文本',
+    md: 'Markdown 文档',
+    csv: 'CSV 表格',
+    json: 'JSON 数据',
+    pdf: 'PDF 文档',
+    doc: 'Word 文档',
+    docx: 'Word 文档',
+    xls: 'Excel 表格',
+    xlsx: 'Excel 表格',
+    ppt: 'PPT 演示',
+    pptx: 'PPT 演示',
+    png: 'PNG 图片',
+    jpg: 'JPG 图片',
+    jpeg: 'JPG 图片',
+    gif: 'GIF 图片',
+    webp: 'WebP 图片',
+    zip: '压缩包',
+    mp4: '视频',
+    mp3: '音频',
+  }
+  return table[ext] || (ext ? `${ext.toUpperCase()} 文件` : '文件')
+}
+
+// 悬停才出现的浮窗（OpenCode 的做法，契约 v36 第 36.2 条）：
+// 图片只给缩略图、名字藏在浮窗里；文件浮窗里给全路径。
+function HoverCard({ title, lines }: { title: string; lines: string[] }) {
+  return (
+    <div
+      data-testid="attachment-hover"
+      className="pointer-events-none absolute bottom-full left-0 z-30 mb-1 hidden w-max max-w-[280px] rounded-md border border-border bg-card px-2 py-1.5 text-[12px] text-foreground shadow-float group-hover:block"
+    >
+      <div className="font-medium">{title}</div>
+      {lines.map((line) => (
+        <div key={line} className="break-all text-muted-foreground">
+          {line}
+        </div>
+      ))}
+    </div>
+  )
+}
 
 function pendingQuestionsOf(items: any[]): PendingQuestion[] {
   for (let index = items.length - 1; index >= 0; index -= 1) {
@@ -420,7 +545,7 @@ function AttachmentPicker({
                     void load(item.relative_path)
                     return
                   }
-                  addAttachment(item.relative_path)
+                  addAttachment(item.relative_path, item.absolute_path)
                   onClose()
                 }}
               >
@@ -523,6 +648,7 @@ export function ChatPanel() {
   const project = useWorkbench((s) => s.project)
   const conversation = useWorkbench((s) => s.conversation)
   const detail = useWorkbench((s) => s.detail)
+  const echoes = useWorkbench((s) => s.echoes)
   const busy = useWorkbench((s) => s.busy)
   const approvals = useWorkbench((s) => s.approvals)
   const draftText = useWorkbench((s) => s.draftText)
@@ -537,6 +663,7 @@ export function ChatPanel() {
   const attachments = useWorkbench((s) => s.attachments)
   const attachmentThumbs = useWorkbench((s) => s.attachmentThumbs)
   const attachmentThumbErrors = useWorkbench((s) => s.attachmentThumbErrors)
+  const attachmentAbsPaths = useWorkbench((s) => s.attachmentAbsPaths)
   const removeAttachment = useWorkbench((s) => s.removeAttachment)
   const attachFromComputer = useWorkbench((s) => s.attachFromComputer)
   const attachFromClipboard = useWorkbench((s) => s.attachFromClipboard)
@@ -561,6 +688,21 @@ export function ChatPanel() {
   const items: any[] = detail?.items || []
   // 这一轮还没落成正文的过程明细（后台实时推过来）。
   const liveActions: any[] = detail?.live_actions || []
+
+  // **刚发出去、后台还没回传的那几条**：先摆上去（契约 v36 第 36.3 条）。
+  // 后台把同一条送回来时，认得出它（正文与附件都一样）——**只显示一份**。
+  const allItems: any[] = React.useMemo(() => {
+    const pending = (echoes || []).filter(
+      (echo: any) =>
+        !items.some(
+          (item: any) =>
+            item.role === 'user' &&
+            String(item.content || '').trim() === String(echo.content || '').trim() &&
+            sameAttachmentList(item.attachments, echo.attachments),
+        ),
+    )
+    return [...items, ...pending]
+  }, [items, echoes])
 
   // 最后一条助手回复：Plan 模式下它要是"在等你批"，就提醒一句切到 Build
   // （契约 v29 第 29.1 节——Plan 模式手里没有写文件的工具）。
@@ -678,15 +820,18 @@ export function ChatPanel() {
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div data-testid="messages" ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto px-6 py-4">
         <div className="mx-auto w-full max-w-[744px]">
-          {items.map((item, index) => {
+          {allItems.map((item, index) => {
             const key = `${conversation?.conversation_id || ''}:${index}`
-            const last = index === items.length - 1 && item.role === 'assistant'
+            const last = index === allItems.length - 1 && item.role === 'assistant'
             const reveal = last && item.content.length > 24 && !revealedKeys.has(key)
             if (reveal) revealedKeys.add(key)
             const user = item.role === 'user'
             // 用时与模型名（契约 v30 第 30.6 节）：量不到就不显示，不拿别的数凑。
             const elapsed = Number(item.elapsed_seconds || 0)
             const modelName = String(item.model || '')
+            const messageAttachments: string[] = Array.isArray(item.attachments)
+              ? item.attachments.map((path: unknown) => String(path))
+              : []
             return (
               <div
                 key={key}
@@ -702,7 +847,20 @@ export function ChatPanel() {
                 )}
               >
                 {user ? (
-                  <div className="whitespace-pre-wrap text-[14px] text-foreground">{item.content}</div>
+                  <>
+                    {item.content ? (
+                      <div className="whitespace-pre-wrap text-[14px] text-foreground">{item.content}</div>
+                    ) : null}
+                    {/* 附件**显示成附件本身**（契约 v36 第 36.4 条）：
+                        图片是小图（点得开大图），文件是文件牌（点得开预览）。
+                        正文里不再出现那句"对方随这条消息附上了这些文件……"。 */}
+                    {messageAttachments.length ? (
+                      <MessageAttachments
+                        paths={messageAttachments}
+                        onOpenImage={(src, name) => setLightbox({ src, name })}
+                      />
+                    ) : null}
+                  </>
                 ) : (
                   <>
                     {/* 思考与工具调用排在**最终答复之前**（契约 v28 第 28.1 节）：
@@ -791,23 +949,22 @@ export function ChatPanel() {
             ) : null}
             {canRun ? (
               <>
-                {/* 附件：缩略图摆在**输入框的上方**（OpenCode 的方式，契约 v32 第 32.2 条）。
-                    图片显示小图（**点得开大图**），其它文件显示文件牌，
-                    每个带一枚看得见的删除按钮（契约 v34 第 34.3 条）。 */}
+                {/* 附件：**图片只显示缩略图**（名字藏在悬停浮窗里，省地方）、
+                **文件显示文件名＋第 2 行类型**（悬停浮窗给全路径）——
+                OpenCode 的做法，契约 v36 第 36.2 条。
+                每个都带一枚看得见的删除按钮（契约 v34 第 34.3 条）。 */}
                 {attachments.length ? (
                   <div className="mb-2 flex flex-wrap items-end gap-2" data-testid="attachments">
                     {attachments.map((path: string) => {
                       const thumb = attachmentThumbs[path]
                       const thumbError = attachmentThumbErrors[path] || ''
                       const name = path.split('/').pop() || path
-                      return (
-                        <div
-                          key={path}
-                          data-testid="attachment-chip"
-                          data-thumb={thumb ? '1' : '0'}
-                          className="relative flex max-w-[220px] items-center gap-2 rounded-lg border border-border bg-card p-1.5 text-[13px]"
-                        >
-                          {thumb ? (
+                      // 悬停浮窗给**完整路径**（这个文件到底在哪儿，契约 v36 第 36.2 条）。
+                      const fullPath = attachmentAbsPaths[path] || path
+                      if (thumb) {
+                        // 图片：**只给缩略图**，名字在浮窗里。
+                        return (
+                          <div key={path} className="group relative" data-testid="attachment-chip" data-kind="image" data-thumb="1">
                             <div className="relative shrink-0">
                               <button
                                 type="button"
@@ -832,21 +989,42 @@ export function ChatPanel() {
                               >
                                 <X className="size-3.5" />
                               </button>
+                              {/* 悬停浮窗：给文件名（省地方，契约 v36 第 36.2 条）。 */}
+                              <HoverCard title={name} lines={[fullPath]} />
                             </div>
-                          ) : null}
-                          <span className="truncate pr-4" title={path}>
-                            {name}
-                          </span>
-                          {!thumb && thumbError ? (
-                            <span
-                              data-testid="attachment-thumb-error"
-                              className="shrink-0 text-[11px] text-muted-foreground"
-                              title={thumbError}
-                            >
-                              缩略图取不到
-                            </span>
-                          ) : null}
-                          {thumb ? null : (
+                          </div>
+                        )
+                      }
+                      // 其它文件：**第 1 行文件名、第 2 行类型**；悬停浮窗给全路径。
+                      return (
+                        <div
+                          key={path}
+                          className="group relative"
+                          data-testid="attachment-chip"
+                          data-kind="file"
+                          data-thumb="0"
+                        >
+                          <div className="relative flex max-w-[220px] items-center gap-2 rounded-lg border border-border bg-card p-1.5 text-[13px]">
+                            <div className="min-w-0">
+                              <div className="truncate pr-4" title={path}>
+                                {name}
+                              </div>
+                              <div
+                                data-testid="attachment-kind"
+                                className="truncate pr-4 text-[11px] text-muted-foreground"
+                              >
+                                {fileKindLabel(name)}
+                              </div>
+                            </div>
+                            {thumbError ? (
+                              <span
+                                data-testid="attachment-thumb-error"
+                                className="shrink-0 text-[11px] text-muted-foreground"
+                                title={thumbError}
+                              >
+                                缩略图取不到
+                              </span>
+                            ) : null}
                             <button
                               type="button"
                               data-testid="attachment-remove"
@@ -856,7 +1034,9 @@ export function ChatPanel() {
                             >
                               <X className="size-3.5" />
                             </button>
-                          )}
+                            {/* 悬停浮窗：给**完整路径**（契约 v36 第 36.2 条）。 */}
+                            <HoverCard title={name} lines={[fullPath]} />
+                          </div>
                         </div>
                       )
                     })}
@@ -883,12 +1063,22 @@ export function ChatPanel() {
                       void (async () => {
                         await useWorkbench.getState().work(async () => {
                           if (files.length) {
+                            // 一个一个收：**某一个重复了，不影响后面的**
+                            // （提示照给，如「此文件已上传」）。
+                            let firstError = ''
                             for (const file of files) {
-                              await importAttachment({
-                                filename: file.name || '粘贴文件',
-                                content_base64: await readFileAsBase64(file),
-                              })
+                              try {
+                                await importAttachment({
+                                  filename: file.name || '粘贴文件',
+                                  content_base64: await readFileAsBase64(file),
+                                })
+                              } catch (error) {
+                                if (!firstError) {
+                                  firstError = (error as Error)?.message || String(error)
+                                }
+                              }
                             }
+                            if (firstError) throw new Error(firstError)
                             return
                           }
                           // 剪贴板里是文件（从资源管理器复制的）：走主进程那条路。

@@ -236,6 +236,29 @@ def _task_text(req: RunRequest, conversation: bool = False) -> str:
     return "\n".join(lines)
 
 
+def _human_message(req: RunRequest) -> HumanMessage:
+    """这一轮的第一条消息：**主人原话** ＋ **附件清单**。
+
+    口径（契约 v36 第 36.4 条）：
+
+    - **气泡里摆主人的原话**：那句「对方随这条消息附上了这些文件……」是
+      **写给模型看的**（模型要靠它知道去哪儿读附件），**不给人看**。
+    - **附件清单记在消息自己身上**（随断点落盘）：界面据此把附件显示成
+      小图／文件牌，点得开大图、点得开预览。
+    - **清单仍然给模型**：目标（goal）里那句话原样保留。
+    """
+    from langchain_core.messages import HumanMessage
+
+    task_text = _task_text(req, conversation=bool(req.conversation))
+    human_text = task_text
+    if req.conversation and str(req.request_text or "").strip():
+        human_text = str(req.request_text)
+    return HumanMessage(
+        content=human_text,
+        additional_kwargs={"attachments": list(req.attachments or [])},
+    )
+
+
 def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -> None:
     """后台跑一次任务（跑在调用方的租户作用域里）。
 
@@ -270,9 +293,12 @@ def _invoke(run_id: str, req: RunRequest, tenant_id: str, workspace: str = "") -
         from . import runcfg
 
         task_text = _task_text(req, conversation=bool(req.conversation))
+        # 主人自己那条气泡里摆**他的原话**：附件清单那句是给模型看的，
+        # 不给人看（契约 v36 第 36.4 条）。清单仍然随目标（goal）给模型——
+        # 模型照样知道这些文件在哪儿、按什么路径读。
         state = graph.invoke(
             {
-                "messages": [HumanMessage(content=task_text)],
+                "messages": [_human_message(req)],
                 "task": task_text,
                 # 这一轮什么时候开始的（页面显示「已用时」用；续跑不覆盖它）。
                 "started_at": datetime.now().isoformat(timespec="seconds"),

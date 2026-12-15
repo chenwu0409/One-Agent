@@ -320,6 +320,14 @@ export interface WorkbenchState {
   conversation: Conversation | null
   detail: any
   nextCursor: string | null
+  /**
+   * **刚发出去、后台还没回传的那几条消息**（本地先摆上去）。
+   *
+   * 契约 v36 第 36.3 条：主人按下发送，**自己那句话立刻上屏**——
+   * 不等后台往返，更不等模型回话。后台把这条消息送回来时，
+   * 界面认得出它是刚才那句（正文与附件都一样），**只显示一份**。
+   */
+  echoes: any[]
   draft: any
   uploadFile: UploadFile | null
   error: string
@@ -369,6 +377,13 @@ export interface WorkbenchState {
    */
   attachmentThumbErrors: Record<string, string>
   /**
+   * 附件的磁盘完整路径（相对路径 → 完整路径）。
+   *
+   * 用途：悬停浮窗里告诉主人"这个文件到底在哪儿"（契约 v36 第 36.2 条）。
+   * 模型那边仍然只拿项目内相对路径——模型不需要、也不该知道本机磁盘布局。
+   */
+  attachmentAbsPaths: Record<string, string>
+  /**
    * 右侧预览面板：同时开着几个窗口（契约 v33 第 33.4 条）。
    *
    * 以前这里只有一个窗口：点第二个文件会把第一个顶掉。
@@ -415,7 +430,7 @@ export interface WorkbenchActions {
   closePreviewPane(id: string): void
   /** 面板收起／展开（图标随状态变；收起不是关掉，窗口都还在）。 */
   togglePreviewCollapsed(): void
-  addAttachment(path: string): void
+  addAttachment(path: string, absolutePath?: string): void
   removeAttachment(path: string): void
   clearAttachments(): void
   /** 取一张附件的缩略图（data URL；不是图片就取不到）。 */
@@ -480,6 +495,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   conversationsCursor: null,
   conversation: null,
   detail: null,
+  echoes: [],
   nextCursor: null,
   draft: null,
   uploadFile: null,
@@ -509,6 +525,11 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   attachments: [],
   attachmentThumbs: {},
   attachmentThumbErrors: {},
+  /** 附件在磁盘上的完整路径（按项目内相对路径索引）。
+   *
+   * 用途：悬停浮窗里告诉主人"这个文件到底在哪儿"（契约 v36 第 36.2 条）。
+   * 模型那边仍然只拿相对路径——模型不该知道本机磁盘布局。 */
+  attachmentAbsPaths: {},
   // 右侧预览面板：默认不占地方（契约 v29 第 29.3 节；多格见 v33 第 33.4 条）。
   previewPanes: [],
   previewCollapsed: false,
@@ -702,6 +723,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       conversation: null,
       conversations: [],
       detail: null,
+      echoes: [],
       chatTask: null,
       openTabs: [],
       tabBusy: {},
@@ -756,6 +778,8 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       draftText: '',
       page: 'chat',
       mode: rememberedMode || 'build',
+      // 换会话：刚才那条"先摆上去"的消息不属于这条会话，清掉。
+      echoes: [],
     })
     const detail = await bridge().call('messages', { conversationId: id })
     await get().loadApprovals(id)
@@ -837,10 +861,25 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   },
 
   async sendAsUser(content) {
+    const conversationId = get().conversation?.conversation_id
+    if (!conversationId) {
+      await get().work(async () => {
+        throw new Error('还没有选会话')
+      })
+      return
+    }
+    const attachments = [...get().attachments]
+    // **主人按下发送，自己那句话立刻上屏**（契约 v36 第 36.3 条）：
+    // 不等后台往返、更不等模型回话。
+    // 后台把这条消息送回来时，界面认得出它是刚才那句（正文与附件一样），只显示一份。
+    const echo = {
+      echo_id: crypto.randomUUID(),
+      role: 'user',
+      content: String(content || ''),
+      attachments,
+    }
+    set({ echoes: [...get().echoes, echo], busy: true })
     await get().work(async () => {
-      const conversationId = get().conversation?.conversation_id
-      if (!conversationId) throw new Error('还没有选会话')
-      const attachments = [...get().attachments]
       await bridge().call(
         'sendMessage',
         { conversationId },
@@ -855,7 +894,8 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
           attachments,
         },
       )
-      set({ draftText: '', attachments: [], attachmentThumbs: {}, attachmentThumbErrors: {} })
+      // 附件清掉，但**缩略图留着**：消息气泡里那张小图还要用。
+      set({ draftText: '', attachments: [], attachmentThumbErrors: {} })
       const detail = await bridge().call('messages', { conversationId })
       set({ detail, busy: true })
       await get().reloadConversations()
@@ -1031,12 +1071,19 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
     set({ previewCollapsed: !get().previewCollapsed })
   },
 
-  addAttachment(path) {
+  addAttachment(path, absolutePath) {
     const value = String(path || '').trim()
     if (!value) return
     const current = get().attachments
     if (current.includes(value)) return
-    set({ attachments: [...current, value] })
+    const abs = String(absolutePath || '').trim()
+    set({
+      attachments: [...current, value],
+      // 悬停浮窗里给主人看"这个文件到底在哪儿"（契约 v36 第 36.2 条）。
+      attachmentAbsPaths: abs
+        ? { ...get().attachmentAbsPaths, [value]: abs }
+        : get().attachmentAbsPaths,
+    })
     // 图片附件顺手取一张缩略图（摆在输入框上方，契约 v32 第 32.2 条）。
     void get().loadAttachmentThumb(value)
   },
@@ -1095,8 +1142,9 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       { filename: input.filename, content_base64: input.content_base64 },
     )
     // 后台把文件收进项目的「附件」目录，回一个项目内相对路径。
-    // 模型只看这个相对路径，看不到电脑上的绝对路径。
-    get().addAttachment(result?.relative_path || '')
+    // 模型只看这个相对路径，看不到电脑上的绝对路径；
+    // 完整路径只给**界面**（悬停浮窗里告诉主人文件在哪儿，契约 v36 第 36.2 条）。
+    get().addAttachment(result?.relative_path || '', result?.absolute_path || '')
   },
 
   async attachFromComputer() {
@@ -1118,14 +1166,21 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       return
     }
     await get().work(async () => {
+      // 一个一个收：某一个重复了（如「此文件已上传」），**后面的照样收**。
+      let firstError = ''
       for (const file of files) {
         const content = file.content_base64
         if (!content) continue
-        await get().importAttachment({
-          filename: file.filename || '附件',
-          content_base64: content,
-        })
+        try {
+          await get().importAttachment({
+            filename: file.filename || '附件',
+            content_base64: content,
+          })
+        } catch (error) {
+          if (!firstError) firstError = (error as Error)?.message || String(error)
+        }
       }
+      if (firstError) throw new Error(firstError)
     })
   },
 

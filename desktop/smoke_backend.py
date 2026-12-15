@@ -1,6 +1,7 @@
 """Disposable loopback backend for Electron UI smoke checks; no model calls."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import dataclasses
 import os
@@ -407,6 +408,53 @@ def seed(home: Path, scopes: tuple[str, ...]) -> None:
         seed_running_conversation(approver, approval_project)
 
 
+class SlowMarkerMiddleware:
+    """把带标记的那条请求**故意拖慢几秒**（只给界面验收用）。
+
+    目的：证明"主人按下发送，自己那句话立刻上屏"——
+    后台还在等、还没回话的时候，界面上已经有那句话了（说明那是界面自己先摆的，
+    不是等后台转回来才出现的）。
+
+    没有这个拖慢，界面与后台都快，"立刻"就分不出来。
+    """
+
+    MARKER = "SLOW_ECHO_PROBE"
+    DELAY_SECONDS = 3.0
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        body = b""
+        while True:
+            message = await receive()
+            if message.get("type") == "http.disconnect":
+                return
+            body += message.get("body", b"")
+            if not message.get("more_body", False):
+                break
+        if self.MARKER.encode() in body:
+            await asyncio.sleep(self.DELAY_SECONDS)
+        pending = [body]
+
+        async def replay():
+            """把刚才读出来的请求体还给应用。
+
+            **注意**：只能还一次。第二次往后必须**继续等真正的 receive()**——
+            一旦回一句 "http.disconnect"，Starlette 的流式响应会以为客户端
+            断线，**当场把事件流掐掉**（SSE 一条都推不出去，界面就一直
+            停在"正在生成"）。
+            """
+            if pending:
+                return {"type": "http.request", "body": pending.pop(), "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay, send)
+
+
 def build_control_app(tokens: tuple[TokenSpec, ...], revoked: set[str]) -> Starlette:
     """给一次性后台加一个**仅本机**的吊销入口：把某个令牌从租户里摘掉。
 
@@ -429,7 +477,7 @@ def build_control_app(tokens: tuple[TokenSpec, ...], revoked: set[str]) -> Starl
 
     return Starlette(routes=[Route("/_smoke/revoke-token", revoke_token, methods=["POST"]),
                              Route("/_smoke/health", health, methods=["GET"]),
-                             Mount("/", app=app)])
+                             Mount("/", app=SlowMarkerMiddleware(app))])
 
 
 def main() -> None:

@@ -114,6 +114,13 @@ class ConversationMessage(Record):
     model: str = ""
     #: 这条回复等了多久（秒）。0 = 没量到，不显示。
     elapsed_seconds: float = 0.0
+    #: 这一条**带上了哪些附件**（项目内相对路径）。
+    #:
+    #: 用户发的那条消息才有：界面把它显示成**附件本身**（图片小图、文件牌），
+    #: 点得开大图／点得开预览（契约 v36 第 36.4 条）。
+    #: 正文里不再出现那句"对方随这条消息附上了这些文件……"——
+    #: 那句话是给模型看的，不给人看。
+    attachments: list[str] = Field(default_factory=list)
 
 
 class ConversationMessages(Record):
@@ -287,6 +294,35 @@ def check_model_choice(model: str) -> str:
     return key
 
 
+#: 附件清单那句说明（**给模型看的**，不给主人看）。
+#: 格式固定，界面据此把它从正文里摘掉，并把它里面列的路径取出来当附件清单。
+_ATTACHMENT_NOTE = (
+    "（对方随这条消息附上了这些文件，请一并考虑；需要时用只读工具按路径读：{listed}）"
+)
+
+
+def _split_attachment_note(content: str) -> tuple[str, list[str]]:
+    """把"附件清单那句"从正文里摘出来。
+
+    返回 (干净正文, 附件清单)。
+
+    **为什么摘**：那句话是**写给模型看的**——模型要靠它知道去哪儿读附件。
+    但它出现在主人自己那条气泡里，就是一堆没用的技术话（契约 v36 第 36.4 条）。
+    附件本身在气泡里显示成小图／文件牌，那句话就不该再占正文。
+    """
+    text = str(content or "")
+    marker = "（对方随这条消息附上了这些文件，请一并考虑；需要时用只读工具按路径读："
+    index = text.rfind(marker)
+    if index < 0:
+        return text, []
+    tail = text[index + len(marker):]
+    if not tail.endswith("）"):
+        return text, []
+    listed = tail[:-1].strip()
+    paths = [item.strip() for item in listed.split("、") if item.strip()]
+    return text[:index].rstrip(), paths
+
+
 def _attachment_paths(items: Sequence[str]) -> list[str]:
     """附件必须是**项目目录里的相对路径**。
 
@@ -370,7 +406,11 @@ def send_message(conversation_id: str, body: SendMessage, identity: Identity) ->
         service.submit_run(
             contract.RunRequest(
                 task=_task_text(body.content, attachments),
-                request_text=body.content, thread_id=conversation_id,
+                request_text=body.content,
+                # 附件清单（项目内相对路径）：**给模型看**，也**给人看**——
+                # 模型靠它知道去哪儿读；界面靠它把附件显示成小图／文件牌
+                # （契约 v36 第 36.4 条）。
+                attachments=list(attachments), thread_id=conversation_id,
                 project_id=item["project_id"],
                 # 对话链路默认就有只读联网能力（查天气、查资料自己就能查），
                 # 用户不必先指定接口或 MCP。开了项目文件才另给项目读写与命令。
@@ -454,10 +494,31 @@ def _conversation_items(
             # 否则主人展开也看不到"它当时想了什么"。
             pending.extend(parts[index])
             continue
-        content = (customer_message_text(message["content"]) if customer
-                   else message_body(message["content"], identity))
+        content = str(message.get("content") or "")
+        # 主人发的那条：附件清单那句是给模型看的，不给人看（契约 v36 第 36.4 条）。
+        # 附件本身在气泡里显示成小图／文件牌。
+        attachments: list[str] = []
+        if message.get("type") == "human":
+            content, noted = _split_attachment_note(content)
+            # 附件清单的来源，按可靠程度依次找（契约 v36 第 36.4 条）：
+            # ① 消息自己的 `attachments` 字段（随断点落盘，界面据此摆小图／文件牌）；
+            # ② 消息的 `additional_kwargs`（老断点里也有这个形状）；
+            # ③ 正文里那句给模型看的说明（历史消息只能这么反解）。
+            attachments = [str(item) for item in (message.get("attachments") or [])]
+            if not attachments:
+                attachments = [
+                    str(item)
+                    for item in (message.get("additional_kwargs") or {}).get("attachments") or []
+                ]
+            if not attachments:
+                attachments = noted
+        # 对外正文裁剪（思考过程、通道标记）**在摘完附件清单之后**做——
+        # 顺序反了会把「【原话（逐字，不得改写）】」这类标记放回去。
+        content = (customer_message_text(content) if customer
+                   else message_body(content, identity))
         # 对外正文裁剪后可能什么都不剩（例如只有模型思考过程）——那就不占一条气泡。
-        if not str(content or "").strip():
+        # **但主人发的那条不一样**：他只发图不发字也是一条消息（附件就是内容）。
+        if not str(content or "").strip() and not attachments:
             pending.extend(parts[index])
             continue
         actions = pending + parts[index]
@@ -473,6 +534,7 @@ def _conversation_items(
             # 量不到就留空——界面不显示，也不拿别的数凑。
             model=str(message.get("model") or ""),
             elapsed_seconds=float(message.get("elapsed_seconds") or 0.0),
+            attachments=attachments,
             actions=(
                 [ActionView(
                     kind=str(a.get("kind", "")),

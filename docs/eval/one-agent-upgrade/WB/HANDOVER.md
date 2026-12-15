@@ -1,4 +1,23 @@
 # 工作台与多身份包：交接记录
+## 2026-12-15 第二十二轮：所有者第八轮实测五条的落地（当前；先于下方各段）
+**发生了什么**：所有者 2026-12-15 提了五条实测反馈（同一份文件不许重复传、附件区省地方、发出去立刻上屏、消息里显示附件本身、正文里不要那句技术说明）。
+**口径（契约 v36 第三十六节）**：
+1. **同一份不重复收**：判据是**内容摘要**（改名再传同一份也拒；同名但内容不同照收，加序号另存）；后台回「此文件已上传」，界面原样显示。
+2. **附件区省地方**：图片**只给缩略图**（名字在悬停浮窗里，点缩略图仍然看大图）；文件**第 1 行文件名、第 2 行文件类型**；浮窗里给**完整路径**（本机身份给磁盘绝对路径，模型侧只见项目内相对路径）。
+3. **发出去立刻上屏**：界面自己先摆主人那句话；后台回传同一条时按「正文＋附件」认得出，**只显示一份**。
+4. **气泡里显示附件本身**：图片是小图、文件是文件牌；正文里那句「对方随这条消息附上了这些文件……」**只给模型看，不给人看**（清单仍随目标给模型）。
+**落点（接手的人按这个找代码）**：
+1. `src/apcore/workbench/file_api.py`——`import_attachment` 按 SHA-256 判重，回「此文件已上传」；`FileItem`／`AttachmentImported` 带 `absolute_path`（本机身份才有）。
+2. `src/apcore/workbench/access.py`——附件入口 `POST /v3/workbench/projects/{id}/attachments` 进客户安全白名单（原先主人自己的令牌传附件直接 403）。
+3. `src/apcore/service.py`——`_human_message()`：原话进气泡，**附件清单记在消息的 `additional_kwargs` 里**（随断点落盘）；`src/apcore/contract.py`——`RunRequest.attachments` 与 `MessageView.attachments`。
+4. `src/apcore/webui.py`——`_message_view()` 把清单带出来（原先被丢掉，气泡里只剩一句话）。
+5. `src/apcore/workbench/project_api.py`——`_split_attachment_note()` 摘掉那句说明；`_conversation_items()` 按「消息自带字段 → 附加字段 → 正文反解」的顺序取清单；**先摘清单、再做对外正文裁剪**（顺序反了会把「【原话（逐字，不得改写）】」放回正文）。
+6. `desktop/ui/src/store/workbench.ts`——`echoes`（先摆自己那句话）、`attachmentAbsPaths`（完整路径只给本机身份）、`sendAsUser` 先摆 echo 再发、批量导入逐个捕获错误（某一个重复了不影响后面的）。
+7. `desktop/ui/src/components/chat/chat-panel.tsx`——附件区样式、`HoverCard`（纯 CSS 悬停浮窗）、`MessageAttachments`（气泡里的小图与文件牌）、`sameAttachmentList`（回传去重）。
+8. `desktop/smoke_backend.py`——一次性后台的 `SlowMarkerMiddleware`（带 `SLOW_ECHO_PROBE` 标记的请求**故意拖慢 3 秒**，用来确定性地证明「立刻上屏」）；`desktop/smoke_ui.cjs`——第八轮的断言与抓图。
+**读数**：新回归 `tests/test_workbench_round8_attachments.py` **12 项全过**；前端 `npm --prefix desktop/ui run typecheck` 与 `run build` 通过；**全仓回归 `pytest tests -q` 2278 项全过、0 失败**；**窗口级验收 74 屏／74 张不同，全过**；新增抓图 `18e-duplicate-upload.png`、`18f-attachment-compact.png`、`18g-message-attachment.png`。
+**接手的人注意两个坑**：①**别在跑测试的时候改后台源码**——有测试用 `inspect.getsource` 读源码，文件在跑的过程中被改会读到错位的片段、出现莫名其妙的失败；②**一次性后台同一条命令里先停再启会起不来**，须分两条（先 `Stop-Process`，再单独 `Start-Process`）。
+
 ## 2026-12-15 第二十一轮：所有者反馈「发图片仍然不显示缩略图」的补修（当前；先于下方各段）
 **发生了什么**：所有者 2026-12-15 反馈：「你是需要重启工作台吗，我现在测试的工作台，发图片仍然不显示缩略图。」
 **查实的真因（两处叠加）**：①**后台按体积直接拒**——取缩略图的入口原先对**超过 2 MB 的图**回"图片太大，摆不了缩略图"；主人发的是**手机照片**（实测那张 **4.1 MB**）——这条入口直接拒绝（实测 HTTP 400）。②**界面静默吞错**——取不到时界面**一声不吭**，只剩一个文件牌，主人看不出**这是图**、更看不出**为什么**。另外：**后台是独立进程，代码改了确实要重启**才吃得到；但**光重启不够**——按原口径那张 4 MB 的图照样被拒。

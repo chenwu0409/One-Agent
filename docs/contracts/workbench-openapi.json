@@ -503,6 +503,13 @@
             "title": "Actions",
             "type": "array"
           },
+          "attachments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
           "content": {
             "title": "Content",
             "type": "string"
@@ -1518,6 +1525,11 @@
       "FileItem": {
         "additionalProperties": false,
         "properties": {
+          "absolute_path": {
+            "default": "",
+            "title": "Absolute Path",
+            "type": "string"
+          },
           "kind": {
             "title": "Kind",
             "type": "string"

@@ -47,9 +47,9 @@ dialog.showSaveDialog = async (...args) => {
   return {canceled: false, filePath: path.join(savedCopies, `${Date.now()}-${name}`)};
 };
 
-async function waitFor(win, predicate, label) {
+async function waitFor(win, predicate, label, ms = timeout) {
   const started = Date.now();
-  while (Date.now() - started < timeout) {
+  while (Date.now() - started < ms) {
     const found = await win.webContents.executeJavaScript(predicate, true);
     if (found) return;
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -797,6 +797,129 @@ async function run(win) {
   await waitFor(win, "!document.querySelector('[data-testid=\"attachment-chip\"]')", 'big photo removed');
   console.log('STEP attachment thumbnail');
   await assertNoError(win, 'attachment thumbnail');
+  // -- 第八轮（所有者 2026-12-15 实测反馈的五条）---------------------------------
+  //   ① 同一份文件不许传第二遍（提示「此文件已上传」）；
+  //   ② 附件区省地方：图片只给缩略图、文件两行，浮窗里给完整路径；
+  //   ③ 发出去立刻上屏（不等后台往返）；
+  //   ④ 气泡里显示附件本身，正文里没有那句技术说明。
+  const pasteFile = async (name, content) => {
+    await win.webContents.executeJavaScript(`(() => {
+      const box = document.querySelector('[data-testid="composer-frame"] textarea');
+      if (!box) throw new Error('composer textarea not found');
+      const data = new DataTransfer();
+      data.items.add(new File([new TextEncoder().encode(${JSON.stringify(content)})],
+        ${JSON.stringify(name)}, {type: 'text/plain'}));
+      box.dispatchEvent(new ClipboardEvent('paste',
+        {clipboardData: data, bubbles: true, cancelable: true}));
+    })()`);
+  };
+  // ① 同一份文件传第二次：被拒，界面原样给出「此文件已上传」。
+  await pasteFile('验收样张.txt', '第八轮：同一份文件只收一次。');
+  await waitFor(win, "[...document.querySelectorAll('[data-testid=\"attachment-chip\"]')]"
+    + ".some(c => c.textContent.includes('验收样张.txt'))", 'pasted file attached');
+  await pasteFile('验收样张.txt', '第八轮：同一份文件只收一次。');
+  await waitFor(win, "document.querySelector('[data-testid=\"notice\"][data-variant=\"error\"]')"
+    + "?.textContent.includes('此文件已上传')", 'duplicate upload rejected');
+  // 被拒的那一次**没有**再加一个附件（附件数不变）。
+  assert.equal(await win.webContents.executeJavaScript(
+    "document.querySelectorAll('[data-testid=\"attachment-chip\"]').length"), 1,
+    'the rejected duplicate did not add a second attachment');
+  console.log('STEP duplicate upload rejected');
+  await capture(win, '18e-duplicate-upload', shots, '此文件已上传');
+  // ② 附件区省地方：图片**只给缩略图**（名字藏在悬停浮窗里），
+  //    文件是**文件名＋第 2 行类型**，浮窗里给**完整路径**。
+  await pointerClick(win, '[data-testid="composer-plus"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"menu-add-image\"]')", 'add image menu');
+  await pointerClick(win, '[data-testid="menu-add-image"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"attach-样张.png\"]')", 'image picker');
+  await pointerClick(win, '[data-testid="attach-样张.png"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"attachment-chip\"][data-kind=\"image\"]')",
+    'image attachment chip');
+  const compact = await win.webContents.executeJavaScript(`(() => {
+    const chips = [...document.querySelectorAll('[data-testid="attachment-chip"]')];
+    const image = chips.find(c => c.dataset.kind === 'image');
+    const file = chips.find(c => c.dataset.kind === 'file');
+    const hover = (chip) => (chip
+      ? (chip.querySelector('[data-testid="attachment-hover"]')?.textContent || '') : '');
+    return {
+      imageVisible: image ? image.innerText : '',
+      imageHover: hover(image),
+      fileVisible: file ? file.innerText : '',
+      fileKind: file ? (file.querySelector('[data-testid="attachment-kind"]')?.textContent || '') : '',
+      fileHover: hover(file),
+    };
+  })()`);
+  // 图片那一格**看不见文件名**（只有缩略图）；名字在浮窗里。
+  assert.ok(!compact.imageVisible.includes('样张.png'),
+    'the image chip shows only a thumbnail, not the file name');
+  assert.ok(compact.imageHover.includes('样张.png'),
+    'the image hover card carries the file name');
+  // 文件那一格是两行：第 1 行文件名、第 2 行类型。
+  assert.ok(compact.fileVisible.includes('验收样张.txt'), 'the file chip shows the file name');
+  assert.ok(compact.fileKind.includes('TXT'), 'the file chip shows the file type on the second line');
+  // 浮窗给**完整路径**（磁盘上的绝对路径）：本机身份才有。
+  assert.match(compact.fileHover, /[A-Za-z]:[\\/].*验收样张\.txt/,
+    'the file hover card carries the full path');
+  console.log('STEP attachment area is compact');
+  await capture(win, '18f-attachment-compact', shots);
+  // ③ 发出去**立刻上屏**：后台被一次性后台**故意拖慢 3 秒**
+  //    （消息里带了 SLOW_ECHO_PROBE 标记），所以这一秒多里气泡若已经有
+  //    主人那句话，就只能是界面自己先摆上去的那份。
+  const probeText = '第八轮：这句话应当立刻上屏 SLOW_ECHO_PROBE';
+  await win.webContents.executeJavaScript(`(() => {
+    const box = document.querySelector('[data-testid="composer-frame"] textarea');
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(box, ${JSON.stringify(probeText)});
+    box.dispatchEvent(new Event('input', {bubbles: true}));
+  })()`);
+  await waitFor(win, "document.querySelector('[data-testid=\"composer-send\"]')?.dataset.state === 'ready'",
+    'send button ready with attachments');
+  const immediate = await win.webContents.executeJavaScript(`(async () => {
+    document.querySelector('[data-testid="composer-send"]').click();
+    const started = Date.now();
+    while (Date.now() - started < 2500) {
+      const mine = [...document.querySelectorAll('[data-testid="message"][data-role="user"]')]
+        .filter(m => m.textContent.includes(${JSON.stringify(probeText)}));
+      if (mine.length) {
+        return {
+          shown: true,
+          ms: Date.now() - started,
+          count: mine.length,
+          thumbs: mine[0].querySelectorAll('[data-testid="message-attachment-thumb"]').length,
+          files: mine[0].querySelectorAll('[data-testid="message-attachment-file"]').length,
+          note: mine[0].textContent.includes('随这条消息附上了这些文件'),
+        };
+      }
+      await new Promise(r => setTimeout(r, 50));
+    }
+    return {shown: false, ms: -1, count: 0, thumbs: 0, files: 0, note: false};
+  })()`);
+  assert.ok(immediate.shown, 'the message is on screen before the backend answers');
+  assert.ok(immediate.ms < 2500, 'the message is on screen within a couple of seconds');
+  assert.equal(immediate.count, 1, 'the message shows up exactly once');
+  // ④ 气泡里显示**附件本身**：小图＋文件牌；正文里没有那句技术说明。
+  assert.ok(immediate.thumbs >= 1, 'the bubble shows the image itself');
+  assert.ok(immediate.files >= 1, 'the bubble shows the file itself');
+  assert.equal(immediate.note, false, 'the bubble does not carry the technical attachment note');
+  console.log('STEP message on screen at once');
+  await capture(win, '18g-message-attachment', shots);
+  // 后台把同一条送回来时**只显示一份**（等这一轮跑完再数）。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"composer-stop\"]')", 'round started', 30000);
+  await waitFor(win, "!document.querySelector('[data-testid=\"composer-stop\"]')", 'round finished', 60000);
+  const settled = await win.webContents.executeJavaScript(`(() => {
+    const mine = [...document.querySelectorAll('[data-testid="message"][data-role="user"]')]
+      .filter(m => m.textContent.includes(${JSON.stringify(probeText)}));
+    return {
+      count: mine.length,
+      thumbs: document.querySelectorAll('[data-testid="message-attachment-thumb"]').length,
+      files: document.querySelectorAll('[data-testid="message-attachment-file"]').length,
+    };
+  })()`);
+  assert.equal(settled.count, 1, 'the message is still shown exactly once after the backend replied');
+  assert.ok(settled.thumbs >= 1, 'the image stays in the bubble');
+  assert.ok(settled.files >= 1, 'the file stays in the bubble');
+  console.log('STEP message shown once');
+  await assertNoError(win, 'round eight attachments');
   await nav(win, '项目文件');
   await waitFor(win, "document.querySelector('h1')?.textContent === '项目文件' && document.body.textContent.includes('清单.txt')", 'project files');
   console.log('STEP project files');

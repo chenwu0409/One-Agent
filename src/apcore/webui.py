@@ -101,6 +101,11 @@ def _message_view(message: Any) -> dict[str, Any]:
     meta = getattr(message, "response_metadata", None)
     meta = meta if isinstance(meta, dict) else {}
     elapsed = meta.get("apcore_elapsed_seconds")
+    # 主人这条消息带的附件（项目内相对路径）——随消息落盘（契约 v36 第 36.4 条）。
+    # 不带出来的话，界面拿不到附件清单，气泡里就摆不出小图／文件牌。
+    extra = getattr(message, "additional_kwargs", None)
+    extra = extra if isinstance(extra, dict) else {}
+    attachments = [str(item) for item in (extra.get("attachments") or [])]
     return {
         "type": getattr(message, "type", "unknown"),
         "content": content[:MAX_CONTENT_CHARS],
@@ -109,6 +114,7 @@ def _message_view(message: Any) -> dict[str, Any]:
         "name": getattr(message, "name", None),
         "model": str(meta.get("apcore_model") or meta.get("model_name") or ""),
         "elapsed_seconds": float(elapsed) if isinstance(elapsed, (int, float)) else 0.0,
+        "attachments": attachments,
     }
 
 

@@ -33,6 +33,11 @@ class FileItem(Record):
     relative_path: str
     kind: str
     size_bytes: int | None = None
+    #: 这个文件在磁盘上的**完整路径**（本机服务才给；远端身份一律空）。
+    #:
+    #: 用途：界面悬停浮窗里给主人看"这个文件到底在哪儿"（契约 v36 第 36.2 条）。
+    #: 模型那边仍然只拿项目内相对路径——模型不需要、也不该知道磁盘布局。
+    absolute_path: str = ""
 
 
 class FileList(Record):
@@ -86,6 +91,9 @@ class AttachmentImported(Record):
     project_id: str
     relative_path: str
     size_bytes: int
+    #: 收进来之后它在磁盘上的**完整路径**（只给本机身份）。
+    #: 界面悬停浮窗里给主人看（契约 v36 第 36.2 条）。
+    absolute_path: str = ""
 
 
 class ProposeFileWrite(Record):
@@ -166,6 +174,8 @@ def list_files(project_id: str, identity: Identity, relative_path: str = "") -> 
             name=entry.name, relative_path=item_path,
             kind="directory" if entry.is_dir() else "file",
             size_bytes=None if entry.is_dir() else entry.stat().st_size,
+            # 完整路径只给本机身份（远端身份看不到本机磁盘布局）。
+            absolute_path=str(entry) if identity.local and not entry.is_dir() else "",
         ))
     return FileList(project_id=project_id, relative_path=rel, items=tuple(items))
 
@@ -414,6 +424,20 @@ def import_attachment(project_id: str, body: ImportAttachment, identity: Identit
     name = _safe_filename(body.filename)
     folder = root / ATTACHMENT_DIR
     folder.mkdir(parents=True, exist_ok=True)
+    # 同一份不收第二遍（契约 v36 第 36.1 条）：按**内容摘要**判重，
+    # 不按文件名——改名再传也是同一份。OpenCode 的提示是「此文件已上传」。
+    digest = hashlib.sha256(payload).hexdigest()
+    for existing in sorted(folder.iterdir()):
+        if not existing.is_file() or existing.name.startswith("."):
+            continue
+        try:
+            if existing.stat().st_size != len(payload):
+                continue
+            if hashlib.sha256(existing.read_bytes()).hexdigest() != digest:
+                continue
+        except OSError:
+            continue
+        raise service.ServiceError(contract.ERROR_CONFLICT, "此文件已上传")
     # 同名文件不覆盖：加序号另存一份（主人上一次传的那份还在）。
     candidate = folder / name
     index = 1
@@ -424,6 +448,7 @@ def import_attachment(project_id: str, body: ImportAttachment, identity: Identit
     target.write_bytes(payload)
     return AttachmentImported(
         project_id=project_id, relative_path=rel, size_bytes=len(payload),
+        absolute_path=str(target) if identity.local else "",
     )
 
 
