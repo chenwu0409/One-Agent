@@ -1,5 +1,4 @@
 """Explicit scope for future isolated-check manifests, sharing one parent grant."""
-from pathlib import Path
 from typing import Literal
 
 from pydantic import Field,field_validator,model_validator
@@ -80,7 +79,8 @@ def get_check_dispatch_scope(store,task_id,criterion_id,*,revision_id=None):
     if revision_id is not None and task.current_revision_id!=revision_id:
         raise Conflict("check_binding_requirements_changed")
     project=projects.get_project(task.project_id) if task.project_id else None
-    if project is None or not Path(project.root).is_dir():
+    from ..workbench.artifacts import workspace_root
+    if workspace_root(project) is None:
         raise Conflict("check_binding_project_unavailable")
     revision=store.get_revision(task.current_revision_id)
     requirement=next((item for item in revision.required_checks if item.criterion.id==criterion_id),None)

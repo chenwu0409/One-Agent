@@ -143,10 +143,12 @@ def get_lookup(store,session_id):
 
 def configure(store,conn,session,policy):
     from .. import projects
+    from ..workbench.artifacts import bound_root
     project=projects.get_project(session.project_id) if session.project_id else None
-    if project is None or not Path(project.root).is_dir():raise ValueError("lookup requires a registered project")
+    root=bound_root(project)
+    if root is None:raise ValueError("材料调取需要项目绑定了目录（这个项目没绑定目录）")
     state=IntakeLookupState(lookup_id=uuid4().hex,session_id=session.session_id,reserved_task_id=session.reserved_task_id,
-        project_id=project.id,workspace=str(Path(project.root).resolve()),policy=policy,version=1,status="configured",
+        project_id=project.id,workspace=str(root),policy=policy,version=1,status="configured",
         reason_code="not_enabled",created_at=store._now(),updated_at=store._now())
     _put(conn,state);return state.lookup_id
 
@@ -191,12 +193,14 @@ def stop(store,conn,session,attempt_id):
 
 def _scope(store,state,*,check_budget=True):
     from .. import projects,cancel,budget
+    from ..workbench.artifacts import bound_root
     from .intake_sessions import get_session
     session=get_session(store,state.session_id)
     project=projects.get_project(state.project_id)
+    root=bound_root(project)
     if (session.lookup_id!=state.lookup_id or session.reserved_task_id!=state.reserved_task_id or
             session.confirmed_task_id is not None or cancel.stop_requested(state.reserved_task_id) or
-            project is None or Path(project.root).resolve()!=Path(state.workspace) or not Path(state.workspace).is_dir()):
+            root is None or root!=Path(state.workspace) or not Path(state.workspace).is_dir()):
         raise Conflict("intake_lookup_scope_changed")
     if check_budget and not budget.check(state.reserved_task_id).get("allowed"):raise Conflict("intake_lookup_budget_unavailable")
     return session

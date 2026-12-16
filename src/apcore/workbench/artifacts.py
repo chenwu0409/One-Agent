@@ -17,6 +17,18 @@
 2. **按项目分开**：不同项目的产物不混在一个文件夹里。
 3. **目录名要清洗**：项目名里的非法字符（`\\ / : * ? " < > |`）换成横线，不越出用户目录。
 4. **只创建目录，不写文件**：这里的动作只是"把工作区准备好"。
+
+**两件事要分清（2026-12-16 补）**：
+
+| 要什么 | 用哪个函数 | 没绑目录时 |
+| --- | --- | --- |
+| **产物落在哪**／**任务的工作目录** | `workspace_root()`、`workspace_for()` | 默认产物目录 `文档/One Agent/<项目名>` |
+| **客户自己的文件在哪**（材料调取要读的那批文件） | `bound_root()` | **没有**——项目根本没登记目录 |
+
+早先有几处判"项目目录可用"写成 `Path(project.root).is_dir()`。项目没登记目录时
+这个值是**空串**，而 `Path("")` 解析成**程序当前所在目录**——于是工作目录会算成
+产品仓库根（开发期）或安装目录（发行版）。现任务侧一律走 `workspace_root()`，
+不许再直接读 `project.root`；客户自己的文件那一侧走 `bound_root()`。
 """
 from __future__ import annotations
 
@@ -51,10 +63,11 @@ def safe_folder(name: str) -> str:
 
 
 def workspace_root(project, *, create: bool = False) -> Path | None:
-    """项目的工作区目录（不建目录时不创建任何东西）。
+    """项目的工作目录（产物落点，也是任务干活的地方）。
 
     绑了目录就用目录本身；没绑目录就用这个项目自己的默认产物目录。
-    项目根本身不存在时返回 `None`——调用方据此说"项目不可用"。
+    登记了目录但那个目录已经不在盘上（被删掉、被改名）时返回 `None`——
+    调用方据此明确拒绝，**不许**退到程序当前所在目录。
     """
     if project is None:
         return None
@@ -72,6 +85,35 @@ def workspace_root(project, *, create: bool = False) -> Path | None:
     return path
 
 
+def bound_root(project) -> Path | None:
+    """项目登记的真实目录（**没登记目录就是没有**）。
+
+    这是"客户自己的文件在哪、能不能读它们"的唯一判据，
+    和 `workspace_root()`（产物落点）不是一回事：
+
+    | 要什么 | 用哪个 | 没绑目录时 |
+    | --- | --- | --- |
+    | 产物落在哪／任务的工作目录 | `workspace_root()` | 默认产物目录 |
+    | 客户自己的文件在哪 | `bound_root()` | **没有** |
+
+    为什么要分开：契约写明"root 空表示无目录，不能读写文件或开工具"。
+    所以没绑目录的项目**读不到客户自己目录里的文件**（材料调取就是这一类），
+    更不能退到**程序当前所在目录**（开发期那就是产品仓库根）。
+
+    目录登记了但已经不在盘上（被删掉、被改名）同样返回 `None`——
+    "没有"和"没了"对调用方是一件事：项目不可用。
+    """
+    if project is None:
+        return None
+    root = str(getattr(project, "root", "") or "").strip()
+    if not root:
+        return None
+    resolved = Path(root).resolve()
+    if not resolved.is_dir():
+        return None
+    return resolved
+
+
 def default_workspace(project) -> Path:
     """没绑目录的项目的默认工作区（按项目区分）。
 
@@ -82,7 +124,11 @@ def default_workspace(project) -> Path:
 
 
 def workspace_for(project) -> str:
-    """项目的工作区：绑了目录就用目录本身，没绑就用默认产物目录。"""
+    """项目的工作目录（字符串版）：绑了目录用目录本身，没绑用默认产物目录。
+
+    项目目录已经不在盘上时返回**空串**——调用方必须据此明确拒绝，
+    不许把空串当成"没项目"再退到程序当前所在目录。
+    """
     path = workspace_root(project, create=True)
     return str(path) if path is not None else ""
 
@@ -97,6 +143,6 @@ def default_artifact_name(title: str) -> str:
 
 
 __all__ = [
-    "ROOT_FOLDER", "default_artifact_name", "default_root", "default_workspace",
-    "safe_folder", "workspace_for", "workspace_root",
+    "ROOT_FOLDER", "bound_root", "default_artifact_name", "default_root",
+    "default_workspace", "safe_folder", "workspace_for", "workspace_root",
 ]

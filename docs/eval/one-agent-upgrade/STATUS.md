@@ -1,7 +1,17 @@
 ﻿# One Agent 优化：最新执行状态
 
 ## 当前接续状态
-**2026-12-16 评测集设计与最佳实践调研已落盘（研究轮；同一分支 `feature/workbench-ui-layout`；**本轮未改任何产品代码**）**：
+**2026-12-16 工作目录口径统一已落地（真缺陷修复轮；同一分支 `feature/workbench-ui-layout`；**本轮改了产品代码**）**：
+- **做什么**：所有者 2026-12-16 问「One Agent 是不是有 2 个工作目录、需不需要／能否合并」。查证结论：**只有一个概念、两种取值**——项目目录／默认产物目录（`用户目录/文档/One Agent/<项目名>`）是同一个概念的两种情况；运行数据根（发行版 `%USERPROFILE%\.one-agent`、开发期仓库 `.agent`）是**产品自己的数据**，不是工作目录，**不合并**。顺手查出一条**真缺陷（第三条落点）**：早先有几处判"项目目录可用"写成 `Path(project.root).is_dir()`，项目没登记目录时这个值是**空串**，而 `Path("")` 在 Windows 上解析成**进程当前所在目录**（已实测＝`F:\projects\oneagent-ui`）——于是工作目录会算成**产品仓库根**（开发期）或安装目录（发行版），主人在产品自己的代码仓库里看到自己的产出。
+- **口径**（契约 v49 第四十八节 48.1–48.6）：①**两件事分清**——**任务的工作目录／产物落点**＝项目目录或默认产物目录（`workbench/artifacts.workspace_root()`／`workspace_for()`）；**客户自己的文件在哪**＝项目登记的真实目录（`bound_root()`），没绑目录就是**没有**；②**任务侧一律走产物落点口径**（不再各写各的），**材料调取**仍走客户目录那一侧——没绑目录**明确拒绝**且说的是人话；③**第三种落点消除**——项目在、目录已不在盘上→**明确拒绝**（`project_directory_unavailable` 或 `ServiceError`），不许把空目录当"没项目"再退到程序当前所在目录；④**一处口径冲突改正**：`tasks/service.py::_workspace` 仍按"必须有项目目录"拒绝未绑目录项目，与第 21.4 节及既有回归 `test_project_without_a_folder_uses_the_default_workspace` 冲突——现改为与产物落点一致（未绑目录项目在默认产物目录里一路跑到交付）；⑤**被替换的旧说法**：上一轮我口头说「任务侧五处应改为拒绝未绑目录项目」**作废**，正确口径是「**与产物落点一致**」。
+- **落点**：`src/apcore/workbench/artifacts.py`（两套口径的唯一出处）、`src/apcore/tasks/{continuation,service,repair_evidence,intake_lookup}.py`、`src/apcore/verification/{automation,check_dispatch}.py`、`src/apcore/workbench/auto_push.py`、`src/apcore/service.py`、`src/apcore/graph.py`（说明文字）、`desktop/ui/src/pages/tasks.tsx`、`src/apcore/static/task-workbench.js`。
+- **契约**：`docs/contracts/workbench-multi-identity.md` 升 **v49**（新增第四十八节；48.3 写明与既有条款的关系与两处澄清——契约第 198 行、第 236 行的历史条款**原文未改**，按 48.3 分两句读），`docs/contracts/README.md` 索引同步；`DEVELOPMENT.md` 升 1.126。
+- **读数**：新回归 `tests/test_workspace_resolution.py` **11 项全过**；既有守门人 `tests/test_workbench_auto_push.py` 等 **49 项全过**；前端 `typecheck` 通过；**全仓回归 `pytest tests -q` 2393 passed、8 failed、5 errors**（30 分 37 秒）——**那 8 失败与 5 错误全部是改动前既有失败**（两组"进程中途退出"恢复用例的子进程 `PYTHONPATH` 只给 `src`、拿不到 `site-packages`；MCP 演示服务器起不来），**已用 `git stash` 撤掉本轮改动逐条对照基线，结果完全相同**；`scripts/check_development_docs.py` **PASS**、`tests/test_development_docs.py` **9 passed**；详细读数见 `docs/eval/one-agent-upgrade/I12/RESULTS.md`。
+- **本轮明确不做**：**阶段三评测集 12→20 条并跑「父 Agent 自己动手 vs 派子 Agent」对照**（I00，仍卡所有者四条裁决）、**角色级 Agent 拆分**、界面新功能。
+- **仍未验收**：所有者尚未亲自在界面上复测本轮；真实客户数据联调与人类第三方独立审核至今未发生；**未部署、未推送**；付费真实模型评测由所有者统一跑。
+- **接下来**：等所有者把阶段三那四条裁决给下来即可开工 I00；本轮的两处历史条款（第 198／236 行）是否改原文，等所有者一句话。
+
+**2026-12-16 评测集设计与最佳实践调研已落盘（研究轮；上一轮；同一分支 `feature/workbench-ui-layout`；**本轮未改任何产品代码**）**：
 - **做什么**：所有者 2026-12-16 要求「对于 One Agent 的核心目标主旨，以及我们建立评测集要达到的目标，做个调研——评测集的好评论文以及最佳实践是怎样的，有哪些值得参考借鉴」。本轮用**五角色研究团队**做外部证据调研（PM 拆解 → Expert 领域深挖／Explorer 跨学科反直觉 → Critic 批评复核 → Synthesizer 合成），**只出文档**。
 - **产出**：`docs/research/2026-12-16-评测集设计与最佳实践调研.md`（文档 ID `EVAL-SET-RESEARCH` 0.1；12 章 + 105 条参考文献 + 「本次调研未做的事」）；`DEVELOPMENT.md` 升 1.125、版本清单新增一行；上游共享报告在 `.scratch/research/`（不入库）。
 - **三条最重要的结论**：①**新增 8 条与其后对照，最该先补的不是「题」而是「判据可信」与「结论形式」**——主流基准审计显示 10 个基准里 7 个结果有效性不合格、7 个任务有效性不合格、相对误差最高达 100%；OpenAI 用 93 名开发者／1,699 条样本／3 人独立标注剔除了 **68.3%** 的样本；**判断类任务没有自动 oracle**，等价物是「人工黄金交付样例 ＋ 关键判据点清单 ＋ 假交付变异体」——8 条不配这三件套，等于把「不可判」换成「不可信」（⚠️）。②**20 条、每题跑 1 次的同任务对照在统计上只能证伪、不能证成**——精确 McNemar 检验下真实检出概率 15.1%／58.4%／53.2%／97.9%（自算 🔬），量表内部一致性 12→20 条由 0.39 升到 0.51、相对误差 78.3%→69.8%；**「两个架构差不多」「派子 Agent 更好」这两类结论这次都拿不出来**；建议把结论改成「是否达到事先写死的委托标准」的合格判定形式（⚠️）。③**扩到 20 条提高的是题目层面的信息量、不会提高单次运行的可重复性**；成本改按「每解决一题」记账，人工监督负担与自主准确率并列写（⚠️）。

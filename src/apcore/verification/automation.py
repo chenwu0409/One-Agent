@@ -1,6 +1,5 @@
 """Durable task review configuration; reuse the existing single-dispatch Job runner."""
 import json
-from pathlib import Path
 from uuid import uuid4
 
 from .. import budget, cancel, projects
@@ -168,7 +167,9 @@ def _prepare_automation(store,task_id,request,*,actor,continuation_id=None):
     if not set(request.criterion_ids).issubset(methods):
         raise ValueError("automation requires declared semantic review methods")
     project = projects.get_project(task.project_id) if task.project_id else None
-    if project is None or not Path(project.root).is_dir():
+    from ..workbench.artifacts import workspace_root
+    root = workspace_root(project, create=True)
+    if root is None:
         raise Conflict("review automation requires a current project directory")
     try:
         get_spec(request.model_key)
@@ -179,7 +180,7 @@ def _prepare_automation(store,task_id,request,*,actor,continuation_id=None):
     if request.max_model_calls > policy.max_model_calls:
         raise ValueError("requested review calls exceed the server limit")
     config = ReviewAutomation(continuation_id=continuation_id,automation_id=uuid4().hex, task_id=task_id, revision_id=task.current_revision_id,
-        project_id=task.project_id, workspace=str(Path(project.root).resolve()), criterion_ids=request.criterion_ids,
+        project_id=task.project_id, workspace=str(root), criterion_ids=request.criterion_ids,
         model_key=request.model_key, preauth_id=request.preauth_id, dry=request.dry, max_model_calls=request.max_model_calls,
         actor=actor, dispatch_wait_seconds=policy.dispatch_wait_seconds, version=1, status="active", reason_code="configured", created_at=store._now(), updated_at=store._now())
     return config

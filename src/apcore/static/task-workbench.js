@@ -134,6 +134,7 @@ const TaskWorkbench = (() => {
         const reasons = { planning_result_pending:'原模型调用结果尚未确认；不会重复付费调用。', planning_unavailable:'规划未形成可用修复方案。',
           repair_attempt_limit:'已达到本任务版本的修复上限。', requirements_changed:'任务要求已变化，需按新要求处理。',
           project_unavailable:'登记项目不可用。', project_workspace_changed:'项目位置已变化。', capability_scope_changed:'方案需要原运行工具范围之外的能力。',
+          project_directory_unavailable:'登记项目的目录用不了（可能已经被删掉或者改名了），需要重新选一个目录。',
           execution_requires_decision:'执行需人工决定或补充授权。', action_reconciliation_required:'动作结果待对账，不能重新提交。',
           repair_evidence_unavailable:'失败证据已变化或不可用，需要先核对。', verification_unavailable:'复验仍未知或受阻，不能声明修好。',
           task_has_unfinished_work:'同一委托还有未完成的运行或规划，修复已暂停等待处理。' };
@@ -378,6 +379,7 @@ const TaskWorkbench = (() => {
           receipt_changed:'执行回执已变化。', receipt_invalid:'执行回执无法核实。', reservation_reconciliation_required:'额度结算仍需对账。',
           control_unavailable:'控制记录暂不可用。', file_path_denied:'产物位置受保护，不能读取。', artifact_unavailable:'产物不可用。',
           project_unavailable:'登记项目不可用。', project_workspace_changed:'登记项目位置已变化。',
+          project_directory_unavailable:'登记项目的目录用不了（可能已经被删掉或者改名了），需要重新选一个目录。',
           requirements_changed:'原运行对应的任务要求已变化。', stop_requested:'已要求停止。' };
         add(box, 'p', '自动检查受阻：' + (reasons[verification.reason_code] || '需要核对原执行记录。'));
       }

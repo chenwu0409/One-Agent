@@ -391,10 +391,20 @@ def _project_workspace(project) -> str:
 
     跟 `workbench.artifacts.workspace_for` 同一套口径——产物、续跑、文档
     落一处，不各写各的。
+
+    项目登记了目录、但那个目录已经不在盘上时**明确拒绝**：
+    返回空串会被下游当成"没有项目"，然后退到产品仓库根——那是产品自己的
+    代码，不是主人的产出。
     """
     from .workbench.artifacts import workspace_for
 
-    return workspace_for(project)
+    workspace = workspace_for(project)
+    if not workspace:
+        raise ServiceError(
+            contract.ERROR_CONFLICT,
+            "这个项目的目录已经不在本机上了（被删掉或者改名了），请重新选一个目录",
+        )
+    return workspace
 
 
 def _resolve_workspace(

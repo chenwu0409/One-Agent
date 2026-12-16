@@ -243,6 +243,8 @@ function blockerText(reasonCode: string) {
     planning_context_stale: '规划用的上下文已经过期，需要重新规划一次。',
     planning_result_pending: '规划结果还没落定，稍等一下它会自己继续。',
     project_workspace_changed: '项目的工作目录变了，需要你确认后再继续。',
+    project_directory_unavailable:
+      '这个项目的目录用不了（可能已经被删掉或者改名了），任务跑不了。重新给项目选一个目录就能继续。',
     prior_revision_actions_unresolved: '上一版要求的动作还有没收尾的，需要先处理完。',
   }
   if (table[reasonCode]) return table[reasonCode]

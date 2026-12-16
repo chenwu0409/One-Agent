@@ -35,9 +35,10 @@ def load_repair_evidence(store: TaskStore, task_id: str, revision_id: str, deliv
     if run.status != RunStatus.ENDED or cancel.stop_requested(run.run_id) or cancel.stop_requested(task_id):
         raise Conflict("repair source execution is not eligible")
     project = projects.get_project(task.project_id) if task.project_id else None
-    if project is None or not Path(project.root).is_dir():
+    from ..workbench.artifacts import workspace_root
+    root = workspace_root(project, create=True)
+    if root is None:
         raise Conflict("repair project is unavailable")
-    root = Path(project.root).resolve()
     if run.execution_config and root != Path(run.execution_config.workspace).resolve():
         raise Conflict("repair project workspace changed")
     if delivery.check_basis != "revision_bound" or not store.get_revision(revision_id).required_checks:

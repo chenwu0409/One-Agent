@@ -153,9 +153,14 @@ def derive_policy(revision, task, authorization, model_key: str = "") -> tuple[C
     artifact = artifact_of(revision)
     if not artifact:
         return None, "没有说清产物放在哪个文件，验收没有对象"
+    # 工作目录＝产物落点：绑了目录用项目目录，没绑目录用用户目录下的默认产物目录。
+    # 项目目录登记了但已经不在盘上时，明确说清原因，不许退到程序当前所在目录。
     workspace = workspace_of(task)
     if not workspace:
-        return None, "任务没有落到项目上，没有地方放产物"
+        project = projects.get_project(task.project_id) if task.project_id else None
+        if project is None:
+            return None, "任务没有落到项目上，没有地方放产物"
+        return None, "这个项目的目录已经不在本机上了（被删掉或者改名了），任务跑不了"
     key = (str(model_key or "") or str(getattr(task, "model_key", "") or "")
            or str(getattr(authorization, "model_key", "") or ""))
     if not key:

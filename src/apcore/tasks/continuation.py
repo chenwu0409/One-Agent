@@ -94,7 +94,7 @@ def _guard_facts(store, item):
     from ..workbench.artifacts import workspace_root
 
     root = workspace_root(project)
-    if root is None or not root.is_dir():
+    if root is None:
         return "project_unavailable"
     if root.resolve() != Path(item.workspace).resolve():
         return "project_workspace_changed"
@@ -194,13 +194,15 @@ def create_continuation(store, task_id, request: CreateContinuationRequest, *, a
         validate_binding(store,binding)
     project = projects.get_project(task.project_id) if task.project_id else None
     if project is None:
-        raise Conflict("continuation requires a registered project directory")
-    # 绑了目录就用目录本身；**没绑目录就用这个项目自己的默认产物目录**
-    # （按项目区分，放在用户目录下——所有者 2026-12-13 的口径）。
+        raise Conflict("project_directory_unavailable")
+    # 任务的工作目录＝产物落点：绑了目录用项目目录，没绑目录用用户目录下的
+    # 默认产物目录（按项目区分）。项目登记的目录已经不在盘上时明确拒绝，
+    # 不许退到程序当前所在目录（2026-12-16 口径）。
     from ..workbench.artifacts import workspace_for
 
     workspace = workspace_for(project)
-    Path(workspace).mkdir(parents=True, exist_ok=True)
+    if not workspace:
+        raise Conflict("project_directory_unavailable")
     with store._connection(write=True) as conn:
         replay = store._replay(conn,operation,request.client_request_id,payload,TaskContinuation)
         if replay is not None:
@@ -293,9 +295,11 @@ def assert_owned_dispatch(store, kind, identity, *, tool=None, args=None, preaut
             if kind!="planning" or not item.enabled or item.disposition not in {"active","needs_decision"}:
                 raise Conflict("planning_parent_does_not_allow_factual_admission")
             project=projects.get_project(item.project_id)
+            from ..workbench.artifacts import workspace_root
+            root=workspace_root(project)
             if (store._get(connection,item.task_id,Task).current_revision_id!=item.revision_id or
-                    cancel.stop_requested(item.task_id) or project is None or not Path(project.root).is_dir() or
-                    Path(project.root).resolve()!=Path(item.workspace)):
+                    cancel.stop_requested(item.task_id) or root is None or
+                    root.resolve()!=Path(item.workspace).resolve()):
                 raise Conflict("planning_observation_scope_changed")
         else:
             if not item.enabled or item.disposition != "active":

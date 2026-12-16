@@ -778,14 +778,27 @@ def resume_run(run_id: str, request: ResumeRunRequest, identity: Identity) -> Re
 
 
 def _workspace(store: TaskStore, task_id: str, identity: Identity) -> Path:
+    """这个任务的工作目录（产物落点）。
+
+    口径与 `workbench.artifacts` 同一套：绑了目录用项目目录，
+    没绑目录用用户目录下的默认产物目录（按项目区分）。
+    项目登记的目录已经不在盘上时明确拒绝，**不许**退到程序当前所在目录。
+    """
     from .. import projects
     task = store.get_task(task_id)
     project = projects.get_project(task.project_id, tenant_id=identity.tenant_id) if task.project_id else None
-    if project is None or not project.root or not Path(project.root).is_dir():
-        raise ServiceError(contract.ERROR_CONFLICT, "task requires an available registered project")
+    if project is None:
+        raise ServiceError(contract.ERROR_CONFLICT, "任务没有落到项目上，不知道东西该放在哪")
+    from ..workbench.artifacts import workspace_root
+    root = workspace_root(project, create=True)
+    if root is None:
+        raise ServiceError(
+            contract.ERROR_CONFLICT,
+            "这个项目的目录已经不在本机上了（被删掉或者改名了），请重新选一个目录",
+        )
     from ..workbench.ownership import require_visible
     require_visible(project.owner, identity, "这个项目不属于你")
-    return Path(project.root)
+    return root
 
 
 def _require_project_visible(project_id: str, identity: Identity) -> None:
