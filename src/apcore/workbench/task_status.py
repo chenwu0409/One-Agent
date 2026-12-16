@@ -48,8 +48,13 @@ STATUS_WAITING_DECISION = "waiting_decision"
 STATUS_ENDED = "ended"
 #: 这一轮出错了。
 STATUS_FAILED = "failed"
-#: 这一轮被叫停了。
+#: 这一轮被叫停了（主人手动喊停的）。
 STATUS_STOPPED = "stopped"
+#: 因改目标停在半路（契约 v46 第四十五节）。
+#:
+#: 与「已叫停」**分开**：已叫停＝主人手动叫停那一轮；
+#: 已中断＝主人改了目标，正在进行的那一件停在半路。
+STATUS_INTERRUPTED = "interrupted"
 
 #: 状态的人话标签：页面、SDK、日志统一用这套说法。
 STATUS_LABELS: dict[str, str] = {
@@ -62,6 +67,7 @@ STATUS_LABELS: dict[str, str] = {
     STATUS_ENDED: "已结束",
     STATUS_FAILED: "已失败",
     STATUS_STOPPED: "已叫停",
+    STATUS_INTERRUPTED: "已中断",
 }
 
 #: 这些状态算「已经结束」——事情有结论了。
@@ -129,11 +135,14 @@ def status_from_facts(
     jobs: Iterable[Any] = (),
     task_created_at: datetime | None = None,
     updated_at: datetime | None = None,
+    interrupted_at: datetime | None = None,
 ) -> TaskStatus:
     """按三类事实算出任务现在的处境。
 
     判定顺序（先看"还在动的事"，再看"最近发生的事"）：
 
+    0. **因改目标停在半路** → **已中断**（契约 v46 第四十五节）：
+       主人改了目标、那一轮停在半路，而且还没有按新目标重开一轮；
     1. 有运行在进行 → **进行中**（跑着就是跑着，哪怕同时有人在提新的推进请求）；
     2. 有运行停在要人拍板的地方 → **等待你处理**；
     3. 有规划作业在跑 → **规划中**；规划缺材料 → **等待你处理**；
@@ -152,6 +161,14 @@ def status_from_facts(
     ever_started = bool(runs) or any(status == "released" for status in start_statuses) or bool(jobs)
 
     stamp = _latest(task_created_at, updated_at)
+
+    # 0) 改目标停在半路：没有比这更新的一轮，就还停在这儿。
+    if interrupted_at is not None:
+        newer = [run for run in runs
+                 if (_as_datetime(getattr(run, "created_at", None)) or interrupted_at) > interrupted_at]
+        if not newer:
+            return _status(STATUS_INTERRUPTED, started=True, finished=False,
+                           updated_at=interrupted_at)
 
     # 1) 还在跑的事最要紧。
     if any(status in _ACTIVE_RUN_STATUSES for status in run_statuses):
@@ -203,7 +220,11 @@ def status_from_facts(
         elif kind == "failed":
             status = _status(STATUS_FAILED, started=True, finished=True, updated_at=when)
         elif kind == "stopped":
-            status = _status(STATUS_STOPPED, started=True, finished=True, updated_at=when)
+            if getattr(run, "interrupted", False):
+                # 因改目标停在半路：与主人手动叫停分开说。
+                status = _status(STATUS_INTERRUPTED, started=True, finished=False, updated_at=when)
+            else:
+                status = _status(STATUS_STOPPED, started=True, finished=True, updated_at=when)
         else:
             status = _status(STATUS_RUNNING, started=True, finished=False, updated_at=when)
         events.append((when, 0, status))
@@ -285,10 +306,15 @@ def status_in_store(store, task) -> TaskStatus:
         runs=runs, starts=starts, jobs=jobs,
         task_created_at=getattr(task, "created_at", None),
         updated_at=_latest_event_time(store, task_id),
+        interrupted_at=getattr(task, "interrupted_at", None),
     )
     facts = push_facts(store, task)
     # 自动推进在跑的时候，状态说的是**这一段**：规划中／执行中／等你处理。
     stage = facts["push_stage"]
+    if result.status == STATUS_INTERRUPTED:
+        # 改目标停在半路时，自动推进那一段的话**不盖掉它**：
+        # 任务现在的处境是「已中断」，不是「进行中」（契约 v46 第四十五节）。
+        return result.model_copy(update=facts)
     if stage in {"planning", "executing", "enabled"}:
         result = result.model_copy(update={
             "status": STATUS_RUNNING, "status_label": STATUS_LABELS[STATUS_RUNNING],
@@ -325,7 +351,7 @@ def statuses_for_tasks(tasks, identity: Identity) -> dict[str, TaskStatus]:
 
 
 __all__ = [
-    "FINISHED_STATUSES", "STATUS_FAILED", "STATUS_ENDED", "STATUS_LABELS",
+    "FINISHED_STATUSES", "STATUS_FAILED", "STATUS_ENDED", "STATUS_INTERRUPTED", "STATUS_LABELS",
     "STATUS_NOT_STARTED", "STATUS_PLANNING", "STATUS_PLAN_READY", "STATUS_RUNNING",
     "STATUS_STOPPED", "STATUS_WAITING_DECISION", "STATUS_WAITING_RELEASE",
     "TaskStatus", "status_for_task", "status_from_facts", "status_in_store",

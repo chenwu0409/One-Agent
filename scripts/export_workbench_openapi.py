@@ -44,6 +44,11 @@ PATHS = (
     "/v3/workbench/file-proposals/{proposal_id}/apply",
     "/v3/workbench/tasks/{task_id}/progress",
     "/v3/workbench/tasks/{task_id}/revisions",
+    # 归档与软删（契约 v46 第四十五节）。
+    "/v3/workbench/tasks/{task_id}",
+    "/v3/workbench/tasks/{task_id}/archive",
+    "/v3/workbench/tasks/{task_id}/unarchive",
+    "/v3/workbench/tasks/{task_id}/restore",
     "/v3/workbench/tasks/{task_id}/start-requests",
     "/v3/workbench/start-requests/{request_id}/release",
     "/v3/workbench/tasks/{task_id}/decisions",

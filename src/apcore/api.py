@@ -913,9 +913,18 @@ def task_workbench_js():
 @app.get("/v3/tasks", response_model=TaskPage | TaskClientPage, operation_id="listTasks")
 def list_tasks_v3(request: Request, view: str | None = Query(None),
                   limit: int = Query(50, ge=1, le=100), after: str | None = Query(None, max_length=64),
-                  project_id: str | None = Query(None, max_length=100)):
+                  project_id: str | None = Query(None, max_length=100),
+                  section: str = Query("active", max_length=16)):
+    """任务清单。
+
+    **分区**（契约 v46 第四十五节）：`section=active`（默认）是日常列表，
+    `section=archived` 是归档任务，`section=deleted` 是被删掉（软删）的任务。
+    """
     identity = current_identity(request)
-    page = task_service.list_tasks(identity, limit=limit, after=after, project_id=project_id)
+    if section not in task_service.TASK_SECTIONS:
+        raise service.ServiceError(contract.ERROR_INVALID, "任务分区不认识。")
+    page = task_service.list_tasks(identity, limit=limit, after=after, project_id=project_id,
+                                    section=section)
     if is_internal(resolve_view(view, identity)):
         return page
     # 状态按任务库里已有的事实算（有没有启动、有没有结束）——一次开库批量算完。
@@ -1069,6 +1078,60 @@ def revise_task_v3(task_id: str, body: ReviseTaskRequest, request: Request):
 @app.get("/v3/tasks/{task_id}/revisions/{revision_id}", response_model=Revision, operation_id="getTaskRevision")
 def get_revision_v3(task_id: str, revision_id: str, request: Request):
     return task_service.get_revision(task_id, revision_id, current_identity(request))
+
+
+# --------------------------------------------------------------------------
+# 归档与软删（契约 v46 第四十五节）
+#
+# 四条口径：
+# 1. **归档不是删除**：东西都还在，只是不摆在日常列表里；随时能取消。
+# 2. **删除是留痕的软删**：记录仍在库里，可另找入口翻出来，不是物理抹掉。
+# 3. **归档任务在任务列表里单独一个分区**（`section=archived`）。
+# 4. 「已叫停」与「已中断」分开：改目标停在半路是「已中断」，
+#    主人手动叫停那一轮是「已叫停」。
+# --------------------------------------------------------------------------
+
+
+def _task_response(task, identity: Identity, view: str | None):
+    if is_internal(resolve_view(view, identity)):
+        return task
+    return task_view(task, identity, view)
+
+
+@app.post("/v3/workbench/tasks/{task_id}/archive", response_model=Task | TaskClientView,
+          operation_id="archiveWorkbenchTask")
+def archive_workbench_task(task_id: str, request: Request, view: str | None = Query(None)):
+    """标记归档：东西都还在，只是不摆在日常列表里。"""
+    identity = current_identity(request)
+    task = task_service.archive_task(task_id, identity)
+    return _task_response(task, identity, view)
+
+
+@app.post("/v3/workbench/tasks/{task_id}/unarchive", response_model=Task | TaskClientView,
+          operation_id="unarchiveWorkbenchTask")
+def unarchive_workbench_task(task_id: str, request: Request, view: str | None = Query(None)):
+    """取消归档：回到日常列表。"""
+    identity = current_identity(request)
+    task = task_service.unarchive_task(task_id, identity)
+    return _task_response(task, identity, view)
+
+
+@app.delete("/v3/workbench/tasks/{task_id}", response_model=Task | TaskClientView,
+            operation_id="deleteWorkbenchTask")
+def delete_workbench_task(task_id: str, request: Request, view: str | None = Query(None)):
+    """删除任务：**留痕的软删**——记录仍在库里，可另找入口翻出来。"""
+    identity = current_identity(request)
+    task = task_service.delete_task(task_id, identity)
+    return _task_response(task, identity, view)
+
+
+@app.post("/v3/workbench/tasks/{task_id}/restore", response_model=Task | TaskClientView,
+          operation_id="restoreWorkbenchTask")
+def restore_workbench_task(task_id: str, request: Request, view: str | None = Query(None)):
+    """把删掉（软删）的任务找回来。"""
+    identity = current_identity(request)
+    task = task_service.restore_task(task_id, identity)
+    return _task_response(task, identity, view)
 
 
 # --------------------------------------------------------------------------

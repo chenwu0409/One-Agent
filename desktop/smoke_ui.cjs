@@ -1250,6 +1250,104 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '结论验证任务' && document.body.textContent.includes('已有人给出结论')", 'customer task detail');
   console.log('STEP customer task detail');
   await assertNoError(win, 'customer task detail');
+  // -- 归档与留痕的软删（契约 v46 第四十五节）--------------------------------------
+  // 归档不是删除：东西都还在，只是不摆在日常列表里；归档任务单独一个分区。
+  await click(win, '归档这件任务');
+  await waitFor(win, "document.body.textContent.includes('这件任务已归档')", 'task archived');
+  console.log('STEP task archived');
+  await assertNoError(win, 'task archived');
+  await nav(win, '我的任务');
+  // 等**分区里的那一条真的摆出来**（分区标题是一直都在的，不能拿它当"已经加载好了"）。
+  await waitFor(win, `(() => {
+    const panel = [...document.querySelectorAll('[data-testid="panel"]')].find(p => p.textContent.includes('已归档的任务'));
+    if (!panel) return false;
+    const rows = [...document.querySelectorAll('[data-testid="list-row"]')];
+    const named = rows.filter(r => r.textContent.includes('结论验证任务'));
+    const inside = named.filter(r => panel.contains(r)).length;
+    const outside = named.filter(r => !panel.contains(r)).length;
+    return inside === 1 && outside === 0;
+  })()`, 'archived section listed');
+  const archivedLayout = await win.webContents.executeJavaScript(`(() => {
+    const panel = [...document.querySelectorAll('[data-testid="panel"]')].find(p => p.textContent.includes('已归档的任务'));
+    const rows = [...document.querySelectorAll('[data-testid="list-row"]')];
+    const named = rows.filter(r => r.textContent.includes('结论验证任务'));
+    return {
+      panel: !!panel,
+      inside: named.filter(r => panel && panel.contains(r)).length,
+      outside: named.filter(r => !panel || !panel.contains(r)).length,
+    };
+  })()`);
+  assert.equal(archivedLayout.panel, true, 'the archived section is shown');
+  assert.equal(archivedLayout.inside, 1,
+    'the archived task is in the archived section: ' + JSON.stringify(archivedLayout));
+  assert.equal(archivedLayout.outside, 0,
+    'the archived task left the daily list: ' + JSON.stringify(archivedLayout));
+  console.log('STEP archived section listed');
+  await assertNoError(win, 'archived section listed');
+  await capture(win, '64-task-archived-section', shots, '已归档的任务');
+  // 取消归档：回到日常列表。
+  await click(win, '取消归档');
+  await waitFor(win, `(() => {
+    const panel = [...document.querySelectorAll('[data-testid="panel"]')].find(p => p.textContent.includes('已归档的任务'));
+    const rows = [...document.querySelectorAll('[data-testid="list-row"]')];
+    const named = rows.filter(r => r.textContent.includes('结论验证任务'));
+    return named.filter(r => !panel || !panel.contains(r)).length === 1;
+  })()`, 'task unarchived');
+  console.log('STEP task unarchived');
+  await assertNoError(win, 'task unarchived');
+
+  // 删除是留痕的软删：记录还在，能翻出来、能恢复。
+  await rowAction(win, '界面验收任务', '详情');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收任务'", 'task detail before delete');
+  await click(win, '删除这件任务');
+  await waitFor(win, "document.body.textContent.includes('这件任务已经删掉了')", 'task deleted');
+  console.log('STEP task deleted');
+  await assertNoError(win, 'task deleted');
+  await nav(win, '我的任务');
+  await waitFor(win, `(() => {
+    const panel = [...document.querySelectorAll('[data-testid="panel"]')].find(p => p.textContent.includes('已删掉的任务'));
+    if (!panel) return false;
+    const rows = [...document.querySelectorAll('[data-testid="list-row"]')];
+    const named = rows.filter(r => r.textContent.includes('界面验收任务'));
+    const inside = named.filter(r => panel.contains(r)).length;
+    const outside = named.filter(r => !panel.contains(r)).length;
+    return inside === 1 && outside === 0;
+  })()`, 'deleted section listed');
+  const deletedLayout = await win.webContents.executeJavaScript(`(() => {
+    const panel = [...document.querySelectorAll('[data-testid="panel"]')].find(p => p.textContent.includes('已删掉的任务'));
+    const rows = [...document.querySelectorAll('[data-testid="list-row"]')];
+    const named = rows.filter(r => r.textContent.includes('界面验收任务'));
+    return {
+      panel: !!panel,
+      inside: named.filter(r => panel && panel.contains(r)).length,
+      outside: named.filter(r => !panel || !panel.contains(r)).length,
+    };
+  })()`);
+  assert.equal(deletedLayout.panel, true, 'the deleted section is shown');
+  assert.equal(deletedLayout.inside, 1,
+    'the deleted task can be found back: ' + JSON.stringify(deletedLayout));
+  assert.equal(deletedLayout.outside, 0,
+    'the deleted task left the daily list: ' + JSON.stringify(deletedLayout));
+  console.log('STEP deleted section listed');
+  await assertNoError(win, 'deleted section listed');
+  await capture(win, '65-task-deleted-section', shots, '已删掉的任务');
+  // 恢复：回到日常列表。
+  await click(win, '恢复这件任务');
+  await waitFor(win, `(() => {
+    const panel = [...document.querySelectorAll('[data-testid="panel"]')].find(p => p.textContent.includes('已删掉的任务'));
+    const rows = [...document.querySelectorAll('[data-testid="list-row"]')];
+    const named = rows.filter(r => r.textContent.includes('界面验收任务'));
+    return named.filter(r => !panel || !panel.contains(r)).length === 1;
+  })()`, 'task restored');
+  console.log('STEP task restored');
+  await assertNoError(win, 'task restored');
+  // 回到那条任务的详情（后面的步骤接着走）。
+  await rowAction(win, '结论验证任务', '详情');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '结论验证任务' && document.body.textContent.includes('已有人给出结论')",
+    'customer task detail again');
+  console.log('STEP customer task detail again');
+  await assertNoError(win, 'customer task detail again');
+
   await click(win, '按新要求重做');
   await waitFor(win, "document.body.textContent.includes('按新要求重做的请求') && document.body.textContent.includes('已请求推进，等有权的人放行')", 'redo requested');
   console.log('STEP redo requested');

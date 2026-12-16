@@ -133,6 +133,10 @@ class TaskClientView(Record):
     finished: bool = False
     #: 最近一次变化的时间。
     updated_at: datetime | None = None
+    #: 是不是被标记归档了（契约 v46 第四十五节）：归档不是删除，东西都还在。
+    archived: bool = False
+    #: 是不是被软删掉了（契约 v46 第四十五节）：留痕的软删，可另找入口翻出来。
+    deleted: bool = False
     #: 自动推进现在到哪一步（机器读；没开自动推进就是空）。
     push_stage: str = ""
     #: 自动推进这一步的人话（界面直接显示）。
@@ -286,6 +290,8 @@ def task_view(task, identity: Identity, view: str, *, status=None) -> TaskClient
         push_stage_label=getattr(status, "push_stage_label", "") or "",
         artifact_path=getattr(status, "artifact_path", "") or "",
         artifact_location=getattr(status, "artifact_location", "") or "",
+        archived=bool(getattr(task, "archived", False)),
+        deleted=bool(getattr(task, "deleted", False)),
     )
 
 
@@ -299,10 +305,14 @@ def run_view(run, identity: Identity, view: str, *, owner: str = "", group_id: s
     if config is not None:
         model_key = getattr(config, "model_key", "") or ""
     status = getattr(run, "status", "")
+    state = status_label(getattr(status, "value", status) or "")
+    if getattr(run, "interrupted", False):
+        # 因改目标停在半路：与主人手动叫停分开说（契约 v46 第四十五节）。
+        state = "已中断"
     return RunClientView(
         run_id=run.run_id,
         task_id=run.task_id,
-        state=status_label(getattr(status, "value", status) or ""),
+        state=state,
         tier=tier_label(tier_for(identity, model_key)),
         tenant_id=identity.tenant_id,
         owner=owner,

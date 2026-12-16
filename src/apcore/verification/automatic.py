@@ -105,6 +105,10 @@ def _state_reason(run, task, store=None):
     from ..tasks.planning_context import is_context_run
     if run.executor_version=="context-read-v1" or (store is not None and is_context_run(store,run)):
         return "context_read_not_delivery"
+    if getattr(run,"interrupted",False) and task.current_revision_id != run.revision_id:
+        # 因改目标停在半路（契约 v46 第四十五节）：这是"要求变了"，
+        # 不是"主人叫停"——两句话不能混成一句。
+        return "requirements_changed"
     if cancel.stop_requested(run.run_id) or cancel.stop_requested(run.task_id) or run.status == RunStatus.STOPPED:
         return "stop_requested"
     if task.current_revision_id != run.revision_id:

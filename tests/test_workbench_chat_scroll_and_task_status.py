@@ -267,9 +267,13 @@ def test_chat_keeps_the_scroll_position_across_a_redraw():
 
 
 def test_desktop_task_routes_use_the_client_view():
-    """任务列表与详情取对外视图——状态字段在对外视图里。"""
+    """任务列表与详情取对外视图——状态字段在对外视图里。
+
+    任务列表这条路由还带一个 `section`（契约 v46 第四十五节）：
+    日常（默认）／归档／已删除三个分区各算各的。
+    """
     text = (ROOT / "desktop" / "main.cjs").read_text(encoding="utf-8")
-    assert "clientQuery('project_id', 'after')" in text
+    assert "clientQuery('project_id', 'after', 'section')" in text
     assert "`/v3/tasks/${id('taskId')}?view=client`" in text
 
 

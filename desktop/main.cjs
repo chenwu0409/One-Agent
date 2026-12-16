@@ -126,9 +126,15 @@ function endpoint(name, params = {}) {
     clearApprovalHabits: ['DELETE', '/v1/approval-habits'],
     // 批完从断点继续跑（这一轮接着往下做，不重开一轮）。
     resumeRun: ['POST', `/v1/runs/${id('runId')}/resume`],
-    tasks: ['GET', `/v3/tasks${clientQuery('project_id', 'after')}`],
+    tasks: ['GET', `/v3/tasks${clientQuery('project_id', 'after', 'section')}`],
     createTask: ['POST', '/v3/tasks'],
     task: ['GET', `/v3/tasks/${id('taskId')}?view=client`],
+    // 归档与软删（契约 v46 第四十五节）：归档＝不摆在日常列表里；
+    // 删除＝留痕的软删（记录还在，可另找入口翻出来）。
+    archiveTask: ['POST', `/v3/workbench/tasks/${id('taskId')}/archive`],
+    unarchiveTask: ['POST', `/v3/workbench/tasks/${id('taskId')}/unarchive`],
+    deleteTask: ['DELETE', `/v3/workbench/tasks/${id('taskId')}`],
+    restoreTask: ['POST', `/v3/workbench/tasks/${id('taskId')}/restore`],
     progress: ['GET', `/v3/workbench/tasks/${id('taskId')}/progress`],
     // 这个任务走到哪一步了（契约 v42 第四十二节）。
     taskSteps: ['GET', `/v3/workbench/tasks/${id('taskId')}/steps`],

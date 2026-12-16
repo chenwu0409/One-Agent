@@ -25,9 +25,19 @@ export function TasksPage() {
   const more = useWorkbench((s) => s.more)
   const loadTaskDetail = useWorkbench((s) => s.loadTaskDetail)
   const startStandaloneTaskDraft = useWorkbench((s) => s.startStandaloneTaskDraft)
+  const archivedTasks = useWorkbench((s) => s.archivedTasks)
+  const deletedTasks = useWorkbench((s) => s.deletedTasks)
+  const unarchiveTask = useWorkbench((s) => s.unarchiveTask)
+  const restoreTask = useWorkbench((s) => s.restoreTask)
   // 列表页拿到的必须是数组：切页瞬间 detail 可能还是详情对象。
   const items: any[] = Array.isArray(detail) ? detail : []
   const canRun = (identity?.scopes || []).includes('run')
+  const openDetail = (taskId: string) => {
+    void (async () => {
+      const loaded = await loadTaskDetail(taskId)
+      useWorkbench.setState({ detail: loaded, page: 'task-detail' })
+    })()
+  }
 
   return (
     <>
@@ -50,12 +60,7 @@ export function TasksPage() {
           title={item.title}
           note={`创建于 ${item.created_at || ''}　${taskStatusText(item)}`}
           actionLabel="详情"
-          onAction={() => {
-            void (async () => {
-              const loaded = await loadTaskDetail(item.task_id)
-              useWorkbench.setState({ detail: loaded, page: 'task-detail' })
-            })()
-          }}
+          onAction={() => openDetail(item.task_id)}
         />
       ))}
       {nextCursor ? (
@@ -63,6 +68,65 @@ export function TasksPage() {
           加载更多任务
         </Button>
       ) : null}
+
+      {/* 归档任务单独一个分区（契约 v46 第四十五节）：
+          东西都还在，只是不摆在日常列表里；随时能取消归档。 */}
+      <Panel
+        title="已归档的任务"
+        description={
+          archivedTasks.length
+            ? `归档不是删除：东西都还在，只是不摆在日常列表里。这里有 ${archivedTasks.length} 件。`
+            : '归档不是删除：东西都还在，只是不摆在日常列表里。现在还没有归档的任务。'
+        }
+      >
+        {archivedTasks.map((item: any) => (
+          <ListRow
+            key={`archived-${item.task_id}`}
+            title={item.title}
+            note={`创建于 ${item.created_at || ''}　${taskStatusText(item)}`}
+            actionLabel="详情"
+            onAction={() => openDetail(item.task_id)}
+          />
+        ))}
+        {canRun
+          ? archivedTasks.map((item: any) => (
+              <div key={`archived-action-${item.task_id}`} className="mt-1">
+                <Button variant="outline" onClick={() => void unarchiveTask(item.task_id)}>
+                  取消归档
+                </Button>
+              </div>
+            ))
+          : null}
+      </Panel>
+
+      {/* 已删掉的任务：删除是留痕的软删，记录还在，这里能翻出来。 */}
+      <Panel
+        title="已删掉的任务"
+        description={
+          deletedTasks.length
+            ? `删除是留痕的软删：记录仍然在库里，翻出来就能恢复。这里有 ${deletedTasks.length} 件。`
+            : '删除是留痕的软删：记录仍然在库里，翻出来就能恢复。现在没有删掉的任务。'
+        }
+      >
+        {deletedTasks.map((item: any) => (
+          <ListRow
+            key={`deleted-${item.task_id}`}
+            title={item.title}
+            note={`创建于 ${item.created_at || ''}　${taskStatusText(item)}`}
+            actionLabel="详情"
+            onAction={() => openDetail(item.task_id)}
+          />
+        ))}
+        {canRun
+          ? deletedTasks.map((item: any) => (
+              <div key={`deleted-action-${item.task_id}`} className="mt-1">
+                <Button variant="outline" onClick={() => void restoreTask(item.task_id)}>
+                  恢复这件任务
+                </Button>
+              </div>
+            ))
+          : null}
+      </Panel>
     </>
   )
 }
@@ -400,6 +464,10 @@ export function TaskDetailPage() {
   const stopContinuation = useWorkbench((s) => s.stopContinuation)
   const resumeContinuation = useWorkbench((s) => s.resumeContinuation)
   const loadTaskDetail = useWorkbench((s) => s.loadTaskDetail)
+  const archiveTask = useWorkbench((s) => s.archiveTask)
+  const unarchiveTask = useWorkbench((s) => s.unarchiveTask)
+  const deleteTask = useWorkbench((s) => s.deleteTask)
+  const restoreTask = useWorkbench((s) => s.restoreTask)
   const [stopRunId, setStopRunId] = React.useState('')
   const canRun = (identity?.scopes || []).includes('run')
   // 恢复要绑一次人的结论——结论本身是有"人批准"权限的人给的，所以恢复也归这一层。
@@ -545,6 +613,39 @@ export function TaskDetailPage() {
         >
           修订任务要求
         </Button>
+      ) : null}
+
+      {/* 归档与删除（契约 v46 第四十五节）：归档不是删除，删除是留痕的软删。 */}
+      {canRun ? (
+        <Panel
+          title="收起来／删掉"
+          description={
+            task.deleted
+              ? '这件任务已经删掉了：记录还在，可以找回来。'
+              : task.archived
+                ? '这件任务已归档：东西都还在，只是不摆在日常列表里。'
+                : '归档＝东西都还在，只是不摆在日常列表里；删除＝留痕地删掉，记录还在，可以找回来。'
+          }
+        >
+          {task.deleted ? (
+            <Button variant="outline" onClick={() => void restoreTask(task.task_id)}>
+              恢复这件任务
+            </Button>
+          ) : task.archived ? (
+            <Button variant="outline" onClick={() => void unarchiveTask(task.task_id)}>
+              取消归档
+            </Button>
+          ) : (
+            <>
+              <Button variant="outline" onClick={() => void archiveTask(task.task_id)}>
+                归档这件任务
+              </Button>
+              <Button variant="outline" onClick={() => void deleteTask(task.task_id)}>
+                删除这件任务
+              </Button>
+            </>
+          )}
+        </Panel>
       ) : null}
 
       {(detail?.progress?.runs || [])

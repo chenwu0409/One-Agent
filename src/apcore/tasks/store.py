@@ -429,6 +429,73 @@ class TaskStore:
             self._remember(conn, operation, client_request_id, payload, revision)
             return revision
 
+    def mark_interrupted(self, task_id: str) -> Task:
+        """改目标：还在跑的那一轮停在半路（契约 v46 第四十五节）。
+
+        **为什么要有这一步**：改目标之后，旧版本那一轮**不能接着往下做**
+        （要求已经变了）；但它也不能一直占着"这一轮还没完"的名分——
+        否则按新目标重开一轮会被挡住。停在这里，并且把**停的原因**记成
+        「因改目标停在半路」：与主人手动叫停分开记，界面才说得出两句话。
+
+        没有在跑的一轮时**什么都不做**：事情本来就没停在半路上。
+        """
+        in_flight = {RunStatus.QUEUED, RunStatus.RUNNING,
+                     RunStatus.WAITING_DECISION, RunStatus.RECOVERING}
+        with self._connection(write=True) as conn:
+            task = self._get(conn, task_id, Task)
+            rows = conn.execute(
+                "SELECT data FROM records WHERE kind='Run' AND task_id=?", (task_id,)).fetchall()
+            interrupted = False
+            for row in rows:
+                run = Run.model_validate_json(row[0])
+                if run.status in in_flight:
+                    self._put(conn, run.model_copy(update={
+                        "status": RunStatus.STOPPED, "interrupted": True,
+                        "version": run.version + 1}), "run.interrupted")
+                    interrupted = True
+            if not interrupted:
+                return task
+            now = datetime.now(timezone.utc)
+            # **任务版本不动**：版本说的是"要求改到了第几版"，
+            # 中断是另一件事（改目标这一步本身已经改过版本了）。
+            # 动它会让界面把"要求变了"判错。
+            updated = task.model_copy(update={"interrupted_at": now})
+            self._put(conn, updated, "task.interrupted")
+            return updated
+
+    def set_archived(self, task_id: str, archived: bool) -> Task:
+        """归档／取消归档（契约 v46 第四十五节）。
+
+        **归档不是删除**：东西都还在，只是不摆在日常列表里；
+        记录上留一道归档标记，随时能翻出来、也能取消。
+
+        **任务版本不动**：版本说的是"要求改到了第几版"，归档是另一件事；
+        动它会让界面把"要求变了"判错（主人只是把任务收起来了）。
+        """
+        with self._connection(write=True) as conn:
+            task = self._get(conn, task_id, Task)
+            now = datetime.now(timezone.utc)
+            updated = task.model_copy(update={
+                "archived": archived, "archived_at": now if archived else None})
+            self._put(conn, updated, "task.archived" if archived else "task.unarchived")
+            return updated
+
+    def set_deleted(self, task_id: str, deleted: bool) -> Task:
+        """软删／恢复（契约 v46 第四十五节）。
+
+        **删除是留痕的软删**：记录仍然留在库里（可另找入口翻出来），
+        不是物理抹掉、不可恢复。删除的时间也记下来。
+
+        **任务版本不动**：版本说的是"要求改到了第几版"，删掉／找回来是另一件事。
+        """
+        with self._connection(write=True) as conn:
+            task = self._get(conn, task_id, Task)
+            now = datetime.now(timezone.utc)
+            updated = task.model_copy(update={
+                "deleted": deleted, "deleted_at": now if deleted else None})
+            self._put(conn, updated, "task.deleted" if deleted else "task.restored")
+            return updated
+
     def create_run(self, task_id: str, revision_id: str, executor_version: str, *, client_request_id: str | None = None,
                    plan_id: str | None = None) -> Run:
         with self._connection(write=True) as conn:

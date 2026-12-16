@@ -2804,6 +2804,11 @@
             "title": "Executor Version",
             "type": "string"
           },
+          "interrupted": {
+            "default": false,
+            "title": "Interrupted",
+            "type": "boolean"
+          },
           "plan_id": {
             "anyOf": [
               {
@@ -3382,6 +3387,23 @@
       "Task": {
         "additionalProperties": false,
         "properties": {
+          "archived": {
+            "default": false,
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
           "company_id": {
             "default": "",
             "title": "Company Id",
@@ -3396,10 +3418,39 @@
             "title": "Current Revision Id",
             "type": "string"
           },
+          "deleted": {
+            "default": false,
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
           "group_id": {
             "default": "",
             "title": "Group Id",
             "type": "string"
+          },
+          "interrupted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interrupted At"
           },
           "model_key": {
             "default": "",
@@ -3489,6 +3540,11 @@
         "additionalProperties": false,
         "description": "任务（对外视图）。",
         "properties": {
+          "archived": {
+            "default": false,
+            "title": "Archived",
+            "type": "boolean"
+          },
           "artifact_location": {
             "default": "",
             "title": "Artifact Location",
@@ -3507,6 +3563,11 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "deleted": {
+            "default": false,
+            "title": "Deleted",
+            "type": "boolean"
           },
           "finished": {
             "default": false,
@@ -4992,6 +5053,7 @@
     },
     "/v3/tasks": {
       "get": {
+        "description": "任务清单。\n\n**分区**（契约 v46 第四十五节）：`section=active`（默认）是日常列表，\n`section=archived` 是归档任务，`section=deleted` 是被删掉（软删）的任务。",
         "operationId": "listTasks",
         "parameters": [
           {
@@ -5054,6 +5116,17 @@
                 }
               ],
               "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "section",
+            "required": false,
+            "schema": {
+              "default": "active",
+              "maxLength": 16,
+              "title": "Section",
+              "type": "string"
             }
           }
         ],
@@ -6549,6 +6622,134 @@
         "summary": "Release Workbench Task Start"
       }
     },
+    "/v3/workbench/tasks/{task_id}": {
+      "delete": {
+        "description": "删除任务：**留痕的软删**——记录仍在库里，可另找入口翻出来。",
+        "operationId": "deleteWorkbenchTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "View"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Task"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TaskClientView"
+                    }
+                  ],
+                  "title": "Response Deleteworkbenchtask"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Workbench Task"
+      }
+    },
+    "/v3/workbench/tasks/{task_id}/archive": {
+      "post": {
+        "description": "标记归档：东西都还在，只是不摆在日常列表里。",
+        "operationId": "archiveWorkbenchTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "View"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Task"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TaskClientView"
+                    }
+                  ],
+                  "title": "Response Archiveworkbenchtask"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive Workbench Task"
+      }
+    },
     "/v3/workbench/tasks/{task_id}/decisions": {
       "get": {
         "operationId": "listWorkbenchTaskDecisions",
@@ -6677,6 +6878,70 @@
           }
         },
         "summary": "Get Workbench Task Progress"
+      }
+    },
+    "/v3/workbench/tasks/{task_id}/restore": {
+      "post": {
+        "description": "把删掉（软删）的任务找回来。",
+        "operationId": "restoreWorkbenchTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "View"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Task"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TaskClientView"
+                    }
+                  ],
+                  "title": "Response Restoreworkbenchtask"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Workbench Task"
       }
     },
     "/v3/workbench/tasks/{task_id}/revisions": {
@@ -6817,6 +7082,70 @@
           }
         },
         "summary": "Request Workbench Task Start"
+      }
+    },
+    "/v3/workbench/tasks/{task_id}/unarchive": {
+      "post": {
+        "description": "取消归档：回到日常列表。",
+        "operationId": "unarchiveWorkbenchTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "View"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Task"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TaskClientView"
+                    }
+                  ],
+                  "title": "Response Unarchiveworkbenchtask"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unarchive Workbench Task"
       }
     }
   }

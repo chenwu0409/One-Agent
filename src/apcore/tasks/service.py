@@ -402,16 +402,39 @@ def _require_task_visible(task: Task, identity: Identity) -> None:
     require_visible(task.owner, identity, "这条任务不属于你")
 
 
+#: 任务列表的三个分区（契约 v46 第四十五节）：
+#: 日常（没归档也没删）／归档／已删除。
+TASK_SECTIONS = ("active", "archived", "deleted")
+
+
+def _in_section(task: Task, section: str) -> bool:
+    """这条任务属于哪个分区。
+
+    - 日常：没归档、没删掉——日常列表只摆这些；
+    - 归档：标了归档、还没删掉；
+    - 已删除：软删掉的（删了就是删了，哪怕之前标过归档）。
+    """
+    if section == "archived":
+        return task.archived and not task.deleted
+    if section == "deleted":
+        return task.deleted
+    return not task.archived and not task.deleted
+
+
 def list_tasks(identity: Identity, *, limit: int = 50, after: str | None = None,
-               project_id: str | None = None) -> TaskPage:
+               project_id: str | None = None, section: str = "active") -> TaskPage:
     """任务清单：**服务端过滤**——只返回调用方看得见的那部分。
 
     分页语义不变（按不透明 ID 排序，`after` 是上页 `next_cursor`）：
     过滤发生在分页之内，翻页时看不到的那几条不占位。
+
+    **分区**（契约 v46 第四十五节）：日常列表只给「没归档、没删掉」的那些；
+    归档任务另有单独一个分区，已删掉的（软删）另有单独一个分区——翻页按分区各算各的。
     """
     from ..workbench.ownership import visible_to
     if project_id is not None:
         _require_project_visible(project_id, identity)
+    section = section if section in TASK_SECTIONS else "active"
 
     with _store(identity, contract.SCOPE_READ) as store:
         items: list[Task] = []
@@ -420,7 +443,9 @@ def list_tasks(identity: Identity, *, limit: int = 50, after: str | None = None,
         while True:
             page = store.list_tasks(limit, cursor)
             for task in page.items:
-                if visible_to(task.owner, identity) and (project_id is None or task.project_id == project_id):
+                if (visible_to(task.owner, identity)
+                        and (project_id is None or task.project_id == project_id)
+                        and _in_section(task, section)):
                     items.append(task)
                     if len(items) >= limit:
                         break
@@ -432,6 +457,25 @@ def list_tasks(identity: Identity, *, limit: int = 50, after: str | None = None,
                 break
             cursor = page.next_cursor
         return TaskPage(items=tuple(items), next_cursor=next_cursor)
+
+
+#: 任务列表的三个分区（契约 v46 第四十五节）：
+#: 日常（没归档也没删）／归档／已删除。
+TASK_SECTIONS = ("active", "archived", "deleted")
+
+
+def _in_section(task: Task, section: str) -> bool:
+    """这条任务属于哪个分区。
+
+    - 日常：没归档、没删掉——日常列表只摆这些；
+    - 归档：标了归档、还没删掉；
+    - 已删除：软删掉的（删了就是删了，哪怕之前标过归档）。
+    """
+    if section == "archived":
+        return task.archived and not task.deleted
+    if section == "deleted":
+        return task.deleted
+    return not task.archived and not task.deleted
 
 
 def list_capabilities(identity: Identity) -> tuple[CapabilityView, ...]:
@@ -529,10 +573,46 @@ def get_revision(task_id: str, revision_id: str, identity: Identity) -> Revision
 
 
 def revise_task(task_id: str, request: ReviseTaskRequest, identity: Identity) -> Revision:
+    """修订任务要求＝**按新目标重做任务**（契约 v46 第四十五节）。
+
+    改完之后，还在跑的那一轮**停在半路**（状态是「已中断」，
+    与主人手动叫停的「已叫停」分开）；已经做过的都留着，不抹掉。
+    """
     with _store(identity, contract.SCOPE_RUN) as store:
         _require_task_visible_by_id(store, task_id, identity)
-        return store.revise(task_id, request.expected_revision_id, request.spec,
-                            client_request_id=request.client_request_id)
+        revision = store.revise(task_id, request.expected_revision_id, request.spec,
+                                client_request_id=request.client_request_id)
+        # 改目标那一刻还在跑的那一轮：停在半路（只在真有在跑的一轮时才记）。
+        store.mark_interrupted(task_id)
+        return revision
+
+
+def archive_task(task_id: str, identity: Identity) -> Task:
+    """标记归档：东西都还在，只是不摆在日常列表里（契约 v46 第四十五节）。"""
+    with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, task_id, identity)
+        return store.set_archived(task_id, True)
+
+
+def unarchive_task(task_id: str, identity: Identity) -> Task:
+    """取消归档：回到日常列表。"""
+    with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, task_id, identity)
+        return store.set_archived(task_id, False)
+
+
+def delete_task(task_id: str, identity: Identity) -> Task:
+    """删除任务：**留痕的软删**——记录仍在库里，可另找入口翻出来。"""
+    with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, task_id, identity)
+        return store.set_deleted(task_id, True)
+
+
+def restore_task(task_id: str, identity: Identity) -> Task:
+    """把软删的任务找回来。"""
+    with _store(identity, contract.SCOPE_RUN) as store:
+        _require_task_visible_by_id(store, task_id, identity)
+        return store.set_deleted(task_id, False)
 
 
 def get_draft(draft_id: str, identity: Identity) -> StoredDraft:

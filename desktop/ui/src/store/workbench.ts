@@ -374,6 +374,19 @@ export interface WorkbenchState {
   approvalStanding: Record<string, string>
   chatTask: any
   /**
+   * 已归档的任务（契约 v46 第四十五节）。
+   *
+   * 归档不是删除：东西都还在，只是不摆在日常列表里——
+   * 任务列表页另开一个分区摆它。
+   */
+  archivedTasks: any[]
+  /**
+   * 已删掉（软删）的任务（契约 v46 第四十五节）。
+   *
+   * 删除是留痕的软删：记录仍在库里，这里就是"另找入口翻出来"的那个入口。
+   */
+  deletedTasks: any[]
+  /**
    * 这条会话碰过的文件（契约 v40 第四十节）。
    *
    * 清单由后台给（后台已经按归属裁过、只给项目内相对路径），
@@ -532,6 +545,11 @@ export interface WorkbenchActions {
   /** 把剪贴板里的图片或文件当附件（直接粘贴）。 */
   attachFromClipboard(): Promise<void>
   loadTaskDetail(taskId: string): Promise<any>
+  // 归档与软删（契约 v46 第四十五节）
+  archiveTask(taskId: string): Promise<void>
+  unarchiveTask(taskId: string): Promise<void>
+  deleteTask(taskId: string): Promise<void>
+  restoreTask(taskId: string): Promise<void>
   // 各页面的具体动作
   createProject(input: { name: string; note: string; root: string | null }): Promise<void>
   createConversation(): Promise<void>
@@ -608,6 +626,9 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   approvalHabits: {},
   approvalStanding: {},
   chatTask: null,
+  // 归档与软删的任务另放两个分区（契约 v46 第四十五节）。
+  archivedTasks: [],
+  deletedTasks: [],
   // 这条会话碰过的文件（契约 v40 第四十节）。
   conversationFiles: [],
   // 这条会话的待办清单与子任务（契约 v42 第四十二节）。
@@ -732,7 +753,23 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       }
       if (page === 'tasks') {
         const result = await call('tasks', projectId ? { project_id: projectId } : {})
-        if (epoch === get().epoch) set({ detail: result.items, nextCursor: result.next_cursor })
+        // 归档与已删除的另开分区摆（契约 v46 第四十五节）：日常列表只摆没归档也没删的。
+        const archived = await call('tasks', {
+          ...(projectId ? { project_id: projectId } : {}),
+          section: 'archived',
+        })
+        const deleted = await call('tasks', {
+          ...(projectId ? { project_id: projectId } : {}),
+          section: 'deleted',
+        })
+        if (epoch === get().epoch) {
+          set({
+            detail: result.items,
+            nextCursor: result.next_cursor,
+            archivedTasks: archived.items || [],
+            deletedTasks: deleted.items || [],
+          })
+        }
       }
       if (page === 'materials') {
         const result = await call('uploads')
@@ -1614,6 +1651,39 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       const taskId = get().detail?.task?.task_id
       if (taskId) set({ detail: await loadTaskDetail(taskId) })
       else set({ busy: false })
+    })
+  },
+
+  // 归档与软删（契约 v46 第四十五节）：归档不是删除，删除是留痕的软删。
+  async archiveTask(taskId) {
+    await get().work(async () => {
+      await bridge().call('archiveTask', { taskId })
+      if (get().page === 'task-detail') set({ detail: await loadTaskDetail(taskId) })
+      else await get().refresh()
+    })
+  },
+
+  async unarchiveTask(taskId) {
+    await get().work(async () => {
+      await bridge().call('unarchiveTask', { taskId })
+      if (get().page === 'task-detail') set({ detail: await loadTaskDetail(taskId) })
+      else await get().refresh()
+    })
+  },
+
+  async deleteTask(taskId) {
+    await get().work(async () => {
+      await bridge().call('deleteTask', { taskId })
+      if (get().page === 'task-detail') set({ detail: await loadTaskDetail(taskId) })
+      else await get().refresh()
+    })
+  },
+
+  async restoreTask(taskId) {
+    await get().work(async () => {
+      await bridge().call('restoreTask', { taskId })
+      if (get().page === 'task-detail') set({ detail: await loadTaskDetail(taskId) })
+      else await get().refresh()
     })
   },
 

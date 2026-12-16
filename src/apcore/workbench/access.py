@@ -26,6 +26,16 @@ def customer_route_allowed(method: str, path: str) -> bool:
         return method == "GET"
     if re.fullmatch(r"/v3/workbench/tasks/[^/]+/revisions", path):
         return method == "POST"
+    # 归档与软删（契约 v46 第四十五节）：主人自己管自己那条任务——
+    # 归档＝不摆在日常列表里，删除＝留痕的软删，都只动自己看得见的任务。
+    if re.fullmatch(r"/v3/workbench/tasks/[^/]+/archive", path):
+        return method == "POST"
+    if re.fullmatch(r"/v3/workbench/tasks/[^/]+/unarchive", path):
+        return method == "POST"
+    if re.fullmatch(r"/v3/workbench/tasks/[^/]+/restore", path):
+        return method == "POST"
+    if re.fullmatch(r"/v3/workbench/tasks/[^/]+", path):
+        return method == "DELETE"
     if re.fullmatch(r"/v3/workbench/tasks/[^/]+/start-requests", path):
         return method in {"GET", "POST"}
     if re.fullmatch(r"/v3/workbench/tasks/[^/]+/decisions", path):

@@ -101,6 +101,21 @@ class Task(Record):
     #: 客户钉在任务上的模型（模型键）。空＝没钉，按服务端既定策略取。
     #: 钉住以后，任务的规划与执行都用它（见契约第十三节）。
     model_key: str = ""
+    #: 因改目标而停在半路的时间（契约 v46 第四十五节）。
+    #:
+    #: 事实，不是界面自己写的判断：**主人改了目标**（形成新版本），
+    #: 而改的那一刻**还有一轮在跑**——那一轮停在半路，任务的状态是「已中断」。
+    #: 空＝没有发生过这件事。
+    interrupted_at: datetime | None = None
+    #: 归档标记（契约 v46 第四十五节）：东西都还在，只是不摆在日常列表里。
+    archived: bool = False
+    #: 归档的时间。
+    archived_at: datetime | None = None
+    #: 软删标记（契约 v46 第四十五节）：**留痕的软删**——记录仍在库里，
+    #: 可另找入口翻出来，不是物理抹掉。
+    deleted: bool = False
+    #: 软删的时间。
+    deleted_at: datetime | None = None
 
 
 class Revision(RevisionSpec):
@@ -157,6 +172,11 @@ class Run(Record):
     execution_config: ExecutionConfig | None = None
     plan_id: str | None = None
     problem: RunProblem | None = None
+    #: 这一轮是不是**因改目标停在半路**（契约 v46 第四十五节）。
+    #:
+    #: 与「主人手动叫停」分开：手动叫停的轮次这一项为假。
+    #: 界面据此把两件事说成两句话，不共用一个说法。
+    interrupted: bool = False
 
 
 class RunLease(Record):
