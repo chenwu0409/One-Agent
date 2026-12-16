@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from typing import Annotated, Any, Sequence, TypedDict
 
@@ -23,9 +24,10 @@ from .. import sandbox, modelcall
 from ..memory import layers
 from ..memory.assemble import estimate_messages, estimate_tokens
 from ..models import build_chat_model
-from ..settings import budget_for
+from ..settings import budget_for, subagent_model
 from .. import scenario as scenario_mod
 from ..runtime_ctx import register_workspace
+from ..tasks.parallel import ResourceLocks
 from ..tool_gate import execute_one, plan as gate_plan, rejection_message, tool_map
 from ..tools import all_tools, token_cost
 from ..trace import TraceWriter
@@ -37,6 +39,13 @@ from .contract import (
     render_request,
 )
 from .roles import RoleSpec, get_role, tool_round_cap
+
+
+#: 会写文件的工具：同一路径的写操作要串行（契约 v47 第四十六节）。
+WRITE_TOOLS = frozenset({"write_file", "stage_file"})
+
+#: 跨线程共享的写锁：并行委派时，两个子 Agent 写同一个文件要一个写完另一个再写。
+_WRITE_LOCKS = ResourceLocks()
 
 
 class SubAgentState(TypedDict, total=False):
@@ -59,6 +68,22 @@ class SubAgentState(TypedDict, total=False):
 def _tool_subset(names: Sequence[str]) -> list[Any]:
     wanted = set(names)
     return [t for t in all_tools() if getattr(t, "name", "") in wanted]
+
+
+def _write_lock_key(item: Any, workspace: str) -> str:
+    """写操作的路径键：同一个绝对路径的写要串行。
+
+    相对路径按子图的工作根目录（与父任务一致）解析；解析不出来就不锁。
+    """
+    if str(getattr(item, "name", "")) not in WRITE_TOOLS:
+        return ""
+    args = getattr(item, "args", {}) or {}
+    path = str(args.get("path") or "").strip()
+    if not path:
+        return ""
+    if not os.path.isabs(path) and workspace:
+        path = os.path.join(workspace, path)
+    return os.path.normcase(os.path.abspath(path))
 
 
 def _assemble_payload(state: SubAgentState, role: RoleSpec) -> list[BaseMessage]:
@@ -131,6 +156,9 @@ def build_subagent_graph(
     scenario：场景（作用域）名——父任务收掉的能力，子 Agent 也一样收掉。
     """
     role = get_role(role_key)
+    # 模型**配置优先**（契约 v47 第四十六节）：评测时要把几个角色指到同一个模型，
+    # 否则架构差异里混着模型差异，读数不可解释。
+    model_key = subagent_model(role.key, role.model)
     tools = _tool_subset(role.tools)
     # 作用域收能力：父任务关掉的工具，子 Agent 也拿不到
     if scenario:
@@ -147,12 +175,12 @@ def build_subagent_graph(
     tools_tokens, raw_tools_tokens = token_cost(tools)
 
     def model_for(with_tools: bool):
-        ck = f"{role.model}:{with_tools}"
+        ck = f"{model_key}:{with_tools}"
         if ck not in model_cache:
             if model_factory is not None:
-                model_cache[ck] = model_factory(role.model, with_tools)
+                model_cache[ck] = model_factory(model_key, with_tools)
             else:
-                base = build_chat_model(role.model)
+                base = build_chat_model(model_key)
                 model_cache[ck] = base.bind_tools(tools) if with_tools else base
         return model_cache[ck]
 
@@ -201,7 +229,7 @@ def build_subagent_graph(
                 "blocked_reason": f"载荷 {tokens} token 超过硬水位 {hard}",
             }
         model = model_for(with_tools=True)
-        outcome = modelcall.call_model(key=role.model, model=model, payload=payload,
+        outcome = modelcall.call_model(key=model_key, model=model, payload=payload,
             thread_id=thread_id, budget_task_id=spend_task, trace=trace, node="subagent",
             estimated_tokens=int(tokens), output_reserve=int(budget.get("output_reserve", 0)),
             profile=role.budget_profile, calibrate_extra=raw_tools_tokens)
@@ -213,7 +241,7 @@ def build_subagent_graph(
         trace.write(
             "subagent_model_call",
             role=role.key,
-            model=role.model,
+            model=model_key,
             tokens=tokens,
             tool_calls=[tc.get("name") for tc in (ai.tool_calls or [])],
         )
@@ -291,7 +319,12 @@ def build_subagent_graph(
                     )
                 )
                 continue
-            messages.append(execute_one(tool, item))
+            # 写同一路径时按路径串行（契约 v47 第四十六节）：
+            # 并行委派的两个子 Agent 同改一个文件时，一个写完另一个再写，
+            # 不是互相覆盖，也不是让后写的把先写的悄悄盖掉。
+            lock_key = _write_lock_key(item, workspace)
+            with _WRITE_LOCKS.hold(lock_key):
+                messages.append(execute_one(tool, item))
 
         return {
             "messages": messages,
@@ -339,7 +372,7 @@ def build_subagent_graph(
         model = model_for(with_tools=False)
         sent = list(payload) + [instruction]
         tokens = int(estimate_messages(sent))
-        outcome = modelcall.call_model(key=role.model, model=model, payload=sent,
+        outcome = modelcall.call_model(key=model_key, model=model, payload=sent,
             thread_id=thread_id, budget_task_id=spend_task, trace=trace, node="subagent_finalize",
             estimated_tokens=tokens, output_reserve=int(budget.get("output_reserve", 0)),
             over_hard=tokens > hard, profile=role.budget_profile)

@@ -4,14 +4,17 @@
 1. 交接单先校验，字段不全直接退回，不让子 Agent 瞎猜；
 2. 子图状态写到独立 thread，主图与子图的状态互不可见、可分别回放；
 3. 深度封顶：子 Agent 不再往下派（工具集里没有委派工具），这里再做一次显式拦截；
-4. 回执有 token 上限，避免子 Agent 的长篇流水账灌爆主 Agent 的上下文。
+4. 回执有 token 上限，避免子 Agent 的长篇流水账灌爆主 Agent 的上下文；
+5. 深度是**显式字段**（契约 v47 第四十六节）：交接单带 depth，回执带 depth，
+   上限判定按"子图深度 = 父级深度 + 1"计算，不再靠"字段恒为 0"碰巧成立；
+6. 失败自动重派：这一趟失败（不是被挡回）时按配置重跑，重派次数写进回执。
 """
 from __future__ import annotations
 
 import re
 from typing import Any
 
-from ..settings import limits, max_subagent_depth
+from ..settings import limits, max_subagent_depth, subagent_retry_attempts
 from .contract import (
     STATUS_FAILED,
     DelegationResult,
@@ -36,6 +39,10 @@ def build_request(args: dict[str, Any]) -> dict[str, Any]:
     走的是同一套交接格式（契约 v26 第 26.2 节）。
     """
     data = args if isinstance(args, dict) else {}
+    try:
+        depth = int(data.get("depth", 0) or 0)
+    except (TypeError, ValueError):
+        depth = 0
     return {
         "role": str(data.get("role", "") or ""),
         "objective": str(data.get("objective", "") or ""),
@@ -43,6 +50,8 @@ def build_request(args: dict[str, Any]) -> dict[str, Any]:
         "inputs": split_items(str(data.get("inputs", "") or "")),
         "constraints": split_items(str(data.get("constraints", "") or "")),
         "task_id": str(data.get("task_id", "") or "") or "T1",
+        # 发起这次委派的父级深度（0 = 主图）。子图深度 = 本值 + 1。
+        "depth": max(0, depth),
         "notes": str(data.get("notes", "") or ""),
         # 同一次回复里可能同时派好几个子任务：靠这个把子线程区分开，
         # 免得两个子任务挤在同一条线程里互相覆盖。
@@ -95,12 +104,15 @@ def delegate(
             "tokens_used": 0,
             "budget_tokens": 0,
             "sub_thread": "",
+            "attempts": 0,
         }
 
-    # 委派深度：**0 或负数 = 不设限**（契约 v38 第三十八节）。
+    # 委派深度（契约 v47 第四十六节）：**子图深度 = 父级深度 + 1**。
+    # 上限按子图深度判定；父级深度写进交接单，判定过程可复算。
     max_depth = max_subagent_depth()
-    depth = int(request.get("depth", 0) or 0)
-    if max_depth is not None and depth >= max_depth:
+    parent_depth = int(request.get("depth", 0) or 0)
+    child_depth = parent_depth + 1
+    if max_depth is not None and child_depth > max_depth:
         return {
             "task_id": task_id,
             "role": role,
@@ -112,6 +124,8 @@ def delegate(
             "tokens_used": 0,
             "budget_tokens": 0,
             "sub_thread": "",
+            "attempts": 0,
+            "depth": child_depth,
         }
 
     sub_thread = f"sub-{parent}-{task_id}"
@@ -134,18 +148,31 @@ def delegate(
     # 父任务的工作根目录带进子图：子 Agent 也在同一个项目目录里干活，
     # 不能让子 Agent 掉回默认根去读写别处。
     child_workspace = workspace if workspace is not None else get_workspace(parent)
-    result = run_subagent(
-        request,
-        thread_id=sub_thread,
-        profile=profile,
-        model_factory=factory,
-        checkpointer=get_store().saver,
-        grants=child_grants,
-        workspace=child_workspace,
-        # 子 Agent 花的钱记在**父任务**头上：否则父任务的预算闸门管不到它。
-        task_id=budget_task if budget_task is not None else get_budget_task(parent),
-        scenario=child_scenario,
-    )
+
+    # 失败自动重派（契约 v47 第四十六节）：只有"这一趟真的失败"才重派；
+    # 被挡回（预算、权限、拿不到人）不重派——重跑一遍还是同样的结果。
+    max_attempts = 1 + max(0, int(subagent_retry_attempts()))
+    attempts = 0
+    result: DelegationResult = {}
+    while attempts < max_attempts:
+        attempts += 1
+        attempt_thread = sub_thread if attempts == 1 else f"{sub_thread}-r{attempts}"
+        result = run_subagent(
+            request,
+            thread_id=attempt_thread,
+            profile=profile,
+            model_factory=factory,
+            checkpointer=get_store().saver,
+            grants=child_grants,
+            workspace=child_workspace,
+            # 子 Agent 花的钱记在**父任务**头上：否则父任务的预算闸门管不到它。
+            task_id=budget_task if budget_task is not None else get_budget_task(parent),
+            scenario=child_scenario,
+        )
+        if result.get("status") != STATUS_FAILED:
+            break
+    result["attempts"] = attempts
+    result["depth"] = child_depth
     return result
 
 

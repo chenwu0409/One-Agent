@@ -183,12 +183,169 @@ def test_delegate_depth_is_capped(tmp_path):
         store.close()
 
 
-def test_role_tool_sets_are_narrow():
-    """评审 Agent 不给写文件能力，编码 Agent 有。"""
-    assert "write_file" in get_role("coder").tools
-    assert "write_file" not in get_role("reviewer").tools
-    assert "write_file" not in get_role("tester").tools
-    assert "delegate_task" not in get_role("coder").tools, "子 Agent 不允许继续下派"
+def test_role_tool_sets_follow_capability_baseline():
+    """角色能力基线（契约 v47 第四十六节）。
+
+    - 编码与测试角色**能写**（测试角色写测试文件）；评审角色**只读**；
+    - 三个角色**都能联网**（否则做数据分析、写行业报告这类活连一步都迈不出去）；
+    - 三个角色都**不能继续下派**。
+    """
+    coder = get_role("coder").tools
+    reviewer = get_role("reviewer").tools
+    tester = get_role("tester").tools
+    assert "write_file" in coder
+    assert "write_file" not in reviewer, "评审角色只读，不给改文件的能力"
+    assert "write_file" in tester, "测试角色要能写测试文件"
+    for tools in (coder, reviewer, tester):
+        assert "http_fetch" in tools and "web_search" in tools, "联网是角色的默认能力"
+        assert "read_document" in tools, "非代码交付物要读得进原始材料"
+        assert "delegate_task" not in tools, "子 Agent 不允许继续下派"
+
+
+def test_role_tool_rounds_have_factory_bounds():
+    """出厂的子 Agent 工具轮次上限必须是**有界**的（不再是全 0＝不设限）。"""
+    from apcore.settings import subagent_tool_rounds
+
+    for role in ("coder", "reviewer", "tester"):
+        cap = subagent_tool_rounds(role)
+        assert cap is not None and cap > 0, f"{role} 的工具轮次上限出厂应当有界"
+
+
+def test_render_result_stays_valid_json_when_truncated():
+    """回执超长被截断后**仍然是合法 JSON**。
+
+    旧口径把「已截断」提示追加在 JSON 后面，读取端解析失败，
+    子任务面板就永远停在「进行中」。
+    """
+    import json
+
+    from apcore.subagents.contract import render_result
+
+    text = render_result(
+        {
+            "task_id": "T1",
+            "role": "coder",
+            "status": STATUS_DONE,
+            "summary": "很长的结论。" * 5000,
+            "evidence": [f"证据{i}" for i in range(200)],
+            "open_issues": [],
+            "artifacts": [],
+            "tokens_used": 10,
+        },
+        max_tokens=150,
+    )
+    data = json.loads(text)  # 解析失败会直接抛错
+    assert data["truncated"] is True
+    assert data["status"] == STATUS_DONE
+    assert data["task_id"] == "T1"
+
+
+def test_delegate_records_depth_and_attempts(tmp_path, monkeypatch):
+    """回执要写明这一趟的**深度**与**跑了几趟**（契约 v47 第四十六节）。"""
+    store = CheckpointStore(tmp_path / "cp.db", "sqlite")
+    monkeypatch.setattr("apcore.checkpoint.store.get_store", lambda *a, **k: store)
+    factory, _ = _shared_factory(_script())
+    try:
+        result = delegate(
+            {"role": "coder", "objective": "写个函数"},
+            parent_thread="main",
+            model_factory=factory,
+        )
+        assert result["status"] == STATUS_DONE, result
+        assert result["depth"] == 1, "主图（深度 0）派出的子图深度是 1"
+        assert result["attempts"] == 1
+    finally:
+        store.close()
+
+
+def test_delegate_retries_a_failed_run(tmp_path, monkeypatch):
+    """这一趟真失败时按配置自动重派；重派次数写进回执。"""
+    import importlib
+
+    delegate_mod = importlib.import_module("apcore.subagents.delegate")
+    store = CheckpointStore(tmp_path / "cp.db", "sqlite")
+    monkeypatch.setattr("apcore.checkpoint.store.get_store", lambda *a, **k: store)
+    monkeypatch.setattr(delegate_mod, "subagent_retry_attempts", lambda: 1)
+    # 每次都回一句不是 JSON 的话 → 收口时解析失败 → 这一趟算 failed
+    model = ScriptedChatModel(
+        model_key="fake",
+        script=[AIMessage(content="这不是结构化回执。") for _ in range(6)],
+    )
+
+    def factory(key: str, with_tools: bool):
+        return model
+
+    try:
+        result = delegate(
+            {"role": "coder", "objective": "写个函数"},
+            parent_thread="main",
+            model_factory=factory,
+        )
+        assert result["status"] == "failed"
+        assert result["attempts"] == 2, "失败后自动再跑一趟"
+    finally:
+        store.close()
+
+
+def test_delegate_does_not_retry_a_blocked_run(tmp_path, monkeypatch):
+    """被挡回（预算到线）不重派——重跑一遍还是同样的结果。"""
+    import importlib
+
+    delegate_mod = importlib.import_module("apcore.subagents.delegate")
+    store = CheckpointStore(tmp_path / "cp.db", "sqlite")
+    monkeypatch.setattr("apcore.checkpoint.store.get_store", lambda *a, **k: store)
+    monkeypatch.setattr(delegate_mod, "subagent_retry_attempts", lambda: 1)
+    factory, model = _shared_factory(_script())
+    try:
+        huge = "占位内容。" * 20000
+        result = delegate(
+            {"role": "coder", "objective": "处理一份巨大的输入", "inputs": [huge]},
+            parent_thread="main",
+            model_factory=factory,
+        )
+        assert result["status"] == STATUS_BLOCKED
+        assert result["attempts"] == 1, "被挡回不重派"
+        assert model.cursor == 0, "超预算时不应该调用模型"
+    finally:
+        store.close()
+
+
+def test_same_path_writes_are_serialized(tmp_path):
+    """并行委派时，同一路径的写操作按路径串行，不互相覆盖。"""
+    import threading
+
+    from apcore.subagents.graph import _WRITE_LOCKS, _write_lock_key
+
+    class _Item:
+        name = "write_file"
+
+        def __init__(self, path: str):
+            self.args = {"path": path}
+
+    workspace = str(tmp_path)
+    key_a = _write_lock_key(_Item("out/report.md"), workspace)
+    key_b = _write_lock_key(_Item(str(tmp_path / "out" / "report.md")), workspace)
+    assert key_a and key_a == key_b, "同一路径要拿到同一把锁"
+    assert _write_lock_key(_Item("out/other.md"), workspace) != key_a
+    assert _write_lock_key(_Item(""), workspace) == ""
+
+    order: list[str] = []
+
+    def worker(tag: str) -> None:
+        with _WRITE_LOCKS.hold(key_a):
+            order.append(f"{tag}-start")
+            order.append(f"{tag}-end")
+
+    threads = [threading.Thread(target=worker, args=(t,)) for t in ("A", "B")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    # 串行 ⇒ 每一段的 start/end 必然相邻，不会交叉
+    assert order in (
+        ["A-start", "A-end", "B-start", "B-end"],
+        ["B-start", "B-end", "A-start", "A-end"],
+    )
 
 
 def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
@@ -270,10 +427,13 @@ def test_parallel_delegations_run_at_the_same_time(tmp_path, monkeypatch):
     get_settings.cache_clear()
 
     calls: list[dict] = []
+    spans: dict[str, tuple[float, float]] = {}
 
     def fake_delegate_to_text(request, **kwargs):
         calls.append(dict(request))
+        started = time.monotonic()
         time.sleep(0.4)
+        spans[str(request.get("task_id"))] = (started, time.monotonic())
         return '{"status": "done", "summary": "好了"}'
 
     import importlib
@@ -306,7 +466,6 @@ def test_parallel_delegations_run_at_the_same_time(tmp_path, monkeypatch):
 
         from apcore.graph import run_task
 
-        started = time.monotonic()
         state = run_task(
             "并行派活",
             thread_id="main-p",
@@ -314,13 +473,17 @@ def test_parallel_delegations_run_at_the_same_time(tmp_path, monkeypatch):
             checkpointer=store.saver,
             snapshot=False,
         )
-        elapsed = time.monotonic() - started
         assert len(calls) == 2, calls
         # 两路都派出去了，而且各是各的子任务（不共用一条子线程）。
         assert {c["task_id"] for c in calls} == {"A", "B"}
         assert len({c["sub_id"] for c in calls}) == 2, "并行派活要能区分子任务"
-        # 串行的话至少要 0.8 秒；并行走 0.4 秒出头。
-        assert elapsed < 0.7, f"两路委派没有并行，耗时 {elapsed:.2f}s"
+        # 两路要真的**重叠**：各自的执行区间必须有交集。
+        # （早先这里比的是总墙钟 < 0.7 秒，那是"并行快"的间接代理，
+        #  在机器忙的时候会假失败；区间重叠才是"确实并行"的直接证据。）
+        (a_start, a_end) = spans["A"]
+        (b_start, b_end) = spans["B"]
+        overlap = min(a_end, b_end) - max(a_start, b_start)
+        assert overlap > 0, f"两路委派没有重叠（各跑各的）：{spans}"
         tool_msgs = [m for m in state["messages"] if getattr(m, "type", "") == "tool"]
         assert len(tool_msgs) == 2, tool_msgs
     finally:

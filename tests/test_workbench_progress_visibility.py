@@ -284,12 +284,16 @@ def test_a_missing_section_means_no_limit(monkeypatch):
     assert roles.tool_round_cap(roles.get_role("coder")) is None
 
 
-def test_the_shipped_config_leaves_every_role_unlimited():
-    """出厂配置：三个角色一律 0（不设限）。"""
+def test_the_shipped_config_gives_every_role_a_bound():
+    """出厂配置：三个角色都有**有界**的工具轮次上限（契约 v47 第四十六节）。
+
+    原决定→新决定：以前出厂一律 0＝不设限（等于没有成本闸门），
+    现在按角色给一个够用又不放肆的上限；要放开就把对应角色改成 0。
+    """
     from apcore import settings
 
     limits = settings.limits()
     section = limits.get("subagent_tool_rounds")
     assert isinstance(section, dict)
     assert set(section) >= {"coder", "reviewer", "tester"}
-    assert all(int(value) <= 0 for value in section.values())
+    assert all(int(value) > 0 for value in section.values()), "出厂上限要是有界"

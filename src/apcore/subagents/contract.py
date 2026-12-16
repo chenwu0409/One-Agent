@@ -30,6 +30,7 @@ class DelegationRequest(TypedDict, total=False):
     acceptance: list[str]  # 完成判据
     constraints: list[str]  # 硬约束引用（原文引用，不是转述）
     budget_tokens: int  # 本次委派的独立预算上限
+    depth: int  # 发起这次委派的父级深度（0 = 主图）；子图深度 = 本值 + 1
     notes: str
 
 
@@ -46,6 +47,8 @@ class DelegationResult(TypedDict, total=False):
     tokens_used: int
     budget_tokens: int
     sub_thread: str  # 子图自己的 thread，回放/审计用
+    attempts: int  # 实际跑了几趟（失败自动重派后 > 1）
+    depth: int  # 这一趟的子图深度
 
 
 REQUIRED_REQUEST_FIELDS = ("role", "objective")
@@ -99,7 +102,12 @@ def render_request(req: dict[str, Any]) -> str:
 
 
 def render_result(result: dict[str, Any], max_tokens: int = 1500) -> str:
-    """把回执渲染成回给主 Agent 的文本，并按 token 上限截断。"""
+    """把回执渲染成回给主 Agent 的文本，并按 token 上限截断。
+
+    **截断后仍然是合法 JSON**（契约 v47 第四十六节）：截断标记放进字段里，
+    不再往 JSON 后面追加文字——追加会让读取端解析失败，子任务面板就永远
+    显示「进行中」（旧口径的实际表现）。
+    """
     payload = {
         "task_id": result.get("task_id", ""),
         "role": result.get("role", ""),
@@ -110,6 +118,9 @@ def render_result(result: dict[str, Any], max_tokens: int = 1500) -> str:
         "artifacts": result.get("artifacts", []),
         "tokens_used": result.get("tokens_used", 0),
         "sub_thread": result.get("sub_thread", ""),
+        "attempts": result.get("attempts", 1),
+        "depth": result.get("depth", 1),
+        "truncated": False,
     }
     text = json.dumps(payload, ensure_ascii=False, indent=2)
     limit_chars = max(200, max_tokens * 3)  # 中文约 1.2 字符/token，留 3 倍余量足够宽松
@@ -118,6 +129,7 @@ def render_result(result: dict[str, Any], max_tokens: int = 1500) -> str:
         trimmed["summary"] = str(trimmed.get("summary", ""))[: limit_chars // 2]
         trimmed["evidence"] = list(trimmed.get("evidence", []))[:10]
         trimmed["open_issues"] = list(trimmed.get("open_issues", []))[:10]
+        trimmed["truncated"] = True
+        trimmed["truncation_note"] = f"已按 {max_tokens} token 上限截断"
         text = json.dumps(trimmed, ensure_ascii=False, indent=2)
-        text += f"\n[已按 {max_tokens} token 上限截断]"
     return text

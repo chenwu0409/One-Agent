@@ -396,13 +396,46 @@ def max_subagent_depth() -> int | None:
     return limit_value("max_subagent_depth", 1)
 
 
+def subagent_retry_attempts() -> int:
+    """子 Agent 这一趟失败后**自动重派**几次（契约 v47 第四十六节）。
+
+    口径：只有"这一趟真的失败"才重派；被挡回（预算到线、权限不足、
+    子 Agent 拿不到人）不重派——重跑一遍还是同样的结果。
+    出厂 1（失败后自动再跑一趟）；改成 0 就是不自动重派。
+    """
+    data = limits().get("subagent_retry_attempts", 1)
+    try:
+        value = int(data)
+    except (TypeError, ValueError):
+        return 0
+    return max(0, value)
+
+
+def subagent_model(role: str, default: str) -> str:
+    """某个子 Agent 角色用哪个模型（契约 v47 第四十六节）。
+
+    **配置优先**：`config/budgets.yaml` 的 `limits.subagent_models.<角色>`。
+    角色定义里的模型只是默认值；配置没给就用默认值。
+
+    为什么做成可配：对照评测时必须能把几个角色指向**同一个模型**，
+    否则"架构差异"里混着"模型差异"，读数不可解释。
+    """
+    data = limits().get("subagent_models")
+    if isinstance(data, dict):
+        raw = str(data.get(str(role or ""), "") or "").strip()
+        if raw:
+            return raw
+    return default
+
+
 def subagent_tool_rounds(role: str) -> int | None:
     """子 Agent 某个角色的**工具轮次上限**（契约 v43 第四十三节）。
 
     口径与其它上限字段一致（契约 v38 第三十八节）：
     **0 或负数 = 不设限；正数 = 具体上限**。
 
-    出厂一律 0（不设限）。要设具体数值时改 `config/budgets.yaml` 的
+    出厂给有界默认值（0 = 不设限，需要时把上限调大或改成 0）。
+    要设具体数值时改 `config/budgets.yaml` 的
     `limits.subagent_tool_rounds.<角色>` 即可，不用改代码。
 
     **与跑飞保护不是一回事**：跑飞保护（`recursion_limit`）管的是"图走太多步就停"，
