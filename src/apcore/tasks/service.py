@@ -480,7 +480,8 @@ def _in_section(task: Task, section: str) -> bool:
 
 def list_capabilities(identity: Identity) -> tuple[CapabilityView, ...]:
     require_scope(identity, contract.SCOPE_READ)
-    return default_registry().views()
+    # 角色类能力（kind="agent"）也摆在目录里：主人能一眼看见「有哪些子 Agent 可以派」。
+    return default_registry(include_agents=True).views()
 
 
 def create_plan(task_id: str, request: CreatePlanRequest, identity: Identity) -> ValidatedPlan:
@@ -797,12 +798,30 @@ def _require_project_visible(project_id: str, identity: Identity) -> None:
     require_visible(project.owner, identity, "这个项目不属于你")
 
 
+def _record_knowledge_validations(store, run_id: str) -> None:
+    """交付检查有结论之后，补记经验验证读数（阶段二）。
+
+    读数由产品自己按检查结果算。补记失败**不掀掉交付结论**：
+    交付成不成立与知识层的账是两件事。
+    """
+    from ..knowledge.validations import record_validations_for_run
+
+    try:
+        record_validations_for_run(store, run_id)
+    except Exception:  # noqa: BLE001 读数补记失败不改变交付判定
+        return
+
+
 def create_delivery(run_id: str, request: deliveries.CreateDeliveryRequest, identity: Identity) -> deliveries.Delivery:
     with _store(identity, contract.SCOPE_RUN) as store:
         run = store.get_run(run_id)
         _require_task_visible_by_id(store, run.task_id, identity)
-        return deliveries.create_delivery(store, run_id, _workspace(store, run.task_id, identity), request.specs,
-                                          client_request_id=request.client_request_id)
+        delivery = deliveries.create_delivery(store, run_id, _workspace(store, run.task_id, identity), request.specs,
+                                              client_request_id=request.client_request_id)
+        # 交付检查有了结论 → 为这次试用过的候选补记验证读数（阶段二）：
+        # 读数由产品自己按检查结果算，不采信任何人的自述。
+        _record_knowledge_validations(store, run_id)
+        return delivery
 
 
 def get_delivery(delivery_id: str, identity: Identity) -> deliveries.Delivery:

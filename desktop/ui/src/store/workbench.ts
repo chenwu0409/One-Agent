@@ -343,6 +343,18 @@ export interface WorkbenchState {
   detail: any
   nextCursor: string | null
   /**
+   * 经验闭环里可指派的任务（提报选来源、试用选目标）。
+   *
+   * 只摆任务标题与标识——界面上主人看得懂"哪个任务"，看不到内部旋钮。
+   */
+  knowledgeTasks: any[]
+  /**
+   * 一条候选的试用登记（谁把它交给哪个任务试了）。
+   *
+   * 只追加：撤回之后历史照样读得到——"试过没有"是事实，不因撤回消失。
+   */
+  knowledgeTrials: any[]
+  /**
    * **刚发出去、后台还没回传的那几条消息**（本地先摆上去）。
    *
    * 契约 v36 第 36.3 条：主人按下发送，**自己那句话立刻上屏**——
@@ -569,6 +581,14 @@ export interface WorkbenchActions {
   openDeliveryReview(deliveryId: string): Promise<void>
   publishKnowledge(candidateId: string, basis: string, reason: string): Promise<void>
   revokeKnowledge(candidateId: string, basis: string, reason: string): Promise<void>
+  /** 取可指派的任务（提报选来源、试用选目标用）。 */
+  loadKnowledgeTasks(): Promise<void>
+  /** 提报一条经验候选（人工提报：主人自己点、自己写做法）。 */
+  proposeKnowledge(input: { taskId: string; title: string; statement: string }): Promise<void>
+  /** 把一条未发布的候选交给某个任务试用（主人自己指派）。 */
+  trialKnowledge(input: { candidateId: string; taskId: string; reason: string }): Promise<void>
+  /** 读一条候选的试用登记。 */
+  loadKnowledgeTrials(candidateId: string): Promise<void>
   createUpload(file: UploadFile, consent: { consented_by: string; basis: string; scope: string }, projectId?: string): Promise<void>
   revokeUpload(uploadId: string, reason: string): Promise<void>
   downloadOriginal(uploadId: string, filename: string): Promise<void>
@@ -603,6 +623,8 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   conversationsCursor: null,
   conversation: null,
   detail: null,
+  knowledgeTasks: [],
+  knowledgeTrials: [],
   echoes: [],
   nextCursor: null,
   draft: null,
@@ -1772,6 +1794,50 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
         },
       )
       set({ detail: await bridge().call('knowledgeCandidate', { candidateId }) })
+    })
+  },
+
+  async loadKnowledgeTasks() {
+    await get().work(async () => {
+      const result = await bridge().call('tasks', {})
+      const items = (result?.items || []).map((item: any) => ({
+        task_id: item.task_id,
+        title: item.title || item.task_id,
+      }))
+      set({ knowledgeTasks: items })
+    })
+  },
+
+  async proposeKnowledge(input) {
+    await get().work(async () => {
+      // 来源留空：产品自己取这个任务最近一次已结束的运行当来源。
+      await bridge().call('proposeKnowledge', {}, {
+        task_id: input.taskId,
+        title: input.title.trim(),
+        statement: input.statement.trim(),
+      })
+      const candidates = (await bridge().call('knowledgeCandidates')).items
+      const experiences = (await bridge().call('knowledgeExperiences')).items
+      set({ detail: { candidates, experiences } })
+    })
+  },
+
+  async trialKnowledge(input) {
+    await get().work(async () => {
+      await bridge().call('trialKnowledge', { candidateId: input.candidateId }, {
+        task_id: input.taskId,
+        reason: input.reason.trim(),
+      })
+      set({
+        detail: await bridge().call('knowledgeCandidate', { candidateId: input.candidateId }),
+        knowledgeTrials: await bridge().call('knowledgeTrials', { candidateId: input.candidateId }),
+      })
+    })
+  },
+
+  async loadKnowledgeTrials(candidateId) {
+    await get().work(async () => {
+      set({ knowledgeTrials: await bridge().call('knowledgeTrials', { candidateId }) })
     })
   },
 

@@ -282,8 +282,9 @@ def propose_plan(store: TaskStore, task_id: str, expected_revision_id: str, *, m
     current_revision()
     revision = store.get_revision(expected_revision_id)
     # 能力目录按**本次任务的适用范围**登记：范围外的经验不会作为可选分支
-    # 交给模型，撤回掉的经验也不会出现在目录里。
-    registry = default_registry(scope=task_scope(store, task_id))
+    # 交给模型，撤回掉的经验也不会出现在目录里。**被指派给这个任务试用的
+    # 候选**也在这里登记（阶段二）：这次试哪一条，仍由模型在目录里选。
+    registry = default_registry(scope=task_scope(store, task_id), store=store, task_id=task_id)
     # Nothing usable right now: stop before spending a model call, and say so.
     if not _usable_capabilities(registry):
         return PlanningResult(status="unknown", plan=None, detail="no_available_capability")

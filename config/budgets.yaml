@@ -82,6 +82,41 @@ budgets:
     tail_keep_messages: 8
     tool_mask_keep: 3
 
+  # 业务向角色（契约 v48 第四十七节）：调研／数据分析／文档撰写。
+  # 口径沿用评审与测试那档：只读角色不写代码，预算按"读多写少"给。
+  subagent_researcher:
+    context_window: 204800
+    effective: 24000
+    soft: 18000
+    hard: 32000
+    output_reserve: 4000
+    protect_tail: 6000
+    prune_min_gain: 4000
+    tail_keep_messages: 6
+    tool_mask_keep: 3
+
+  subagent_analyst:
+    context_window: 204800
+    effective: 28000
+    soft: 20000
+    hard: 36000
+    output_reserve: 4000
+    protect_tail: 6000
+    prune_min_gain: 4000
+    tail_keep_messages: 8
+    tool_mask_keep: 3
+
+  subagent_writer:
+    context_window: 204800
+    effective: 28000
+    soft: 20000
+    hard: 36000
+    output_reserve: 4000
+    protect_tail: 6000
+    prune_min_gain: 4000
+    tail_keep_messages: 8
+    tool_mask_keep: 3
+
 routing:
   # 预计载荷低于阈值走便宜模型；跨文件、长历史才上大窗口
   simple_max_tokens: 60000
@@ -148,6 +183,9 @@ limits:
     coder: 12
     reviewer: 8
     tester: 10
+    researcher: 8
+    analyst: 10
+    writer: 10
   # 子 Agent 这一趟失败后自动重派几次（契约 v47 第四十六节）。
   # 只有"这一趟真的失败"才重派；被挡回（预算到线、权限不足、拿不到人）不重派。
   # 0 = 不自动重派；出厂 1（失败后自动再跑一趟，重派次数写进回执的 attempts）。
@@ -159,6 +197,9 @@ limits:
     coder: ""
     reviewer: ""
     tester: ""
+    researcher: ""
+    analyst: ""
+    writer: ""
   max_concurrency: 4
   # 熔断阈值：连续出问题就停下来，别再重复烧钱
   # 口径同上限字段：**0 或负数 = 不设限**（熔断不触发）。

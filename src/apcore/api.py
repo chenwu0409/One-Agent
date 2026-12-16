@@ -795,7 +795,19 @@ def capabilities_v3(request: Request):
 # 发布与撤回都要 approve 权限范围 + 人批准留档；模型与客户端触发不了。
 
 from .knowledge import workbench as knowledge_workbench
-from .knowledge.api_models import PublishApprovalRequest, RevokeApprovalRequest
+from .knowledge.api_models import (ProposeCandidateRequest, PublishApprovalRequest,
+                                   RegisterTrialRequest, RevokeApprovalRequest)
+
+
+@app.post("/v3/knowledge/candidates",
+          response_model=knowledge_workbench.KnowledgeCandidateView,
+          operation_id="proposeKnowledgeCandidate")
+def propose_knowledge_candidate_v3(body: ProposeCandidateRequest, request: Request):
+    """提报一条经验候选（人工提报；模型与客户端触发不了）。"""
+    return knowledge_workbench.propose_candidate(
+        task_id=body.task_id, title=body.title, statement=body.statement,
+        source_kind=body.source_kind, source_ref=body.source_ref,
+        identity=current_identity(request))
 
 
 @app.get("/v3/knowledge/candidates",
@@ -850,6 +862,31 @@ def list_knowledge_revocations_v3(candidate_id: str, request: Request):
          operation_id="listKnowledgeAdoptions")
 def list_knowledge_adoptions_v3(candidate_id: str, request: Request):
     return knowledge_workbench.list_adoptions(candidate_id, current_identity(request))
+
+
+@app.get("/v3/knowledge/candidates/{candidate_id}/trials",
+         response_model=tuple[knowledge_workbench.KnowledgeTrialView, ...],
+         operation_id="listKnowledgeTrials")
+def list_knowledge_trials_v3(candidate_id: str, request: Request):
+    return knowledge_workbench.list_trials(candidate_id, current_identity(request))
+
+
+@app.get("/v3/knowledge/candidates/{candidate_id}/uses",
+         response_model=tuple[knowledge_workbench.KnowledgeUseView, ...],
+         operation_id="listKnowledgeUses")
+def list_knowledge_uses_v3(candidate_id: str, request: Request):
+    return knowledge_workbench.list_uses(candidate_id, current_identity(request))
+
+
+@app.post("/v3/knowledge/candidates/{candidate_id}/trials",
+          response_model=knowledge_workbench.KnowledgeTrialView,
+          operation_id="registerKnowledgeTrial")
+def register_knowledge_trial_v3(candidate_id: str, body: RegisterTrialRequest,
+                                 request: Request):
+    """把一条未发布的候选交给某个新任务试用（要人点头）。"""
+    return knowledge_workbench.register_trial(
+        candidate_id, task_id=body.task_id, reason=body.reason,
+        identity=current_identity(request))
 
 
 @app.post("/v3/knowledge/candidates/{candidate_id}/publish",

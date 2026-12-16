@@ -16,6 +16,7 @@ import re
 from datetime import datetime, timezone
 
 from ..memory import layers
+from ..tasks.models import Run, RunStatus
 from ..tasks.store import NotFound, TaskStore
 from .candidates import CandidateRecord, CandidateSource, UnresolvableSource
 
@@ -65,6 +66,31 @@ def resolve_source(store: TaskStore, source: CandidateSource) -> str:
             raise UnresolvableSource(f"refuted entry not found: {source.ref}")
         return entry
     raise UnresolvableSource(f"unknown source kind: {source.kind}")
+
+
+def latest_ended_run(store: TaskStore, task_id: str) -> str:
+    """某个任务**最近一次已结束**的运行标识；没有就是空串。
+
+    来源指针留空时用它兜底：界面上不必让人去翻运行号，产品自己挑
+    "这个任务最近做完的那一次"作为来源。
+
+    只取**已结束**的运行——没跑完的运行还不是"已经记录的事实"，
+    当来源会让读数失去意义。挑最近的那次（按创建时间），
+    不按运行号排序（运行号是随机串，不是时间）。
+    """
+    with store._connection() as conn:
+        rows = conn.execute(
+            "SELECT data FROM records WHERE kind='Run' AND task_id=?", (task_id,)).fetchall()
+    best = ""
+    best_at = None
+    for row in rows:
+        run = Run.model_validate_json(row[0])
+        if run.status != RunStatus.ENDED:
+            continue
+        if best_at is None or run.created_at > best_at:
+            best_at = run.created_at
+            best = run.run_id
+    return best
 
 
 def record_failure_evidence(attempt: str, cause: str, evidence: str) -> str:

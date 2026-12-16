@@ -58,7 +58,8 @@ def _context(store, run_id):
     revision = store.get_revision(run.revision_id)
     if plan.task_id != run.task_id or plan.revision_id != run.revision_id:
         raise Conflict("run plan binding is invalid")
-    registry = default_registry(scope=task_scope(store, run.task_id))
+    registry = default_registry(scope=task_scope(store, run.task_id), store=store,
+                                task_id=run.task_id)
     validate_plan(PlanProposal.model_validate(plan.model_dump(exclude={"plan_id", "task_id", "revision_id"})),
                   revision, registry.keys(),
                   capability_selection=plan.capability_selection)
@@ -272,8 +273,28 @@ class _Execution:
                 scope=self.task_scope, actor="product",
                 reason="本次任务实际采用了这条经验")
         except AdoptionRefused:
-            # 范围外或已撤回：产品不写采用记录。可用性检查本该在动手前就拦住，
-            # 这里是第二道——采用事实只写产品确实认可的那一次。
+            # 这条候选还没发布过：它走的是**试用**那条路（阶段二），
+            # 写一条试用采用事实（带建议原文快照）。
+            # 已撤回或范围外的，试用那一步也会被产品侧拒收——历史一概保留。
+            self._record_trial_use(candidate_id)
+            return
+
+    def _record_trial_use(self, candidate_id: str) -> None:
+        """这次任务**试用**了哪条候选——产品自己写下采用快照（阶段二）。
+
+        未发布的候选走的是另一条路：它还没发布，写不了"引用记录"，
+        写的是**试用采用事实**（带建议原文快照）。这条事实是验证读数的
+        自动来源：交付检查完成后，产品据此为这条候选记一次读数。
+        """
+        from ..knowledge.registry import KnowledgeRegistry, UseRefused
+
+        try:
+            KnowledgeRegistry(self.store).record_use(
+                candidate_id, task_id=self.plan.task_id, run_id=self.lease.run_id,
+                actor="product",
+                reason="本次任务试用并采用了这条候选的建议")
+        except UseRefused:
+            # 没登记试用、范围外或已撤回：产品不写采用事实。
             return
 
     def _failed_action_code(self, action) -> str:

@@ -23,11 +23,14 @@ from ..records import Record
 #: 只有这个工具算"派子任务"。
 TOOL_NAME = "delegate_task"
 
-#: 角色 → 人话。
+#: 角色 → 人话（受控选项目录的六个角色，契约 v48 第四十七节）。
 ROLE_LABELS: dict[str, str] = {
     "coder": "编码 Agent",
     "reviewer": "代码评审 Agent",
     "tester": "测试 Agent",
+    "researcher": "调研 Agent",
+    "analyst": "数据分析 Agent",
+    "writer": "文档撰写 Agent",
 }
 
 #: 回执状态 → 人话。

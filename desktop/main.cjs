@@ -174,6 +174,12 @@ function endpoint(name, params = {}) {
     knowledgeExperience: ['GET', `/v3/knowledge/experiences/${id('candidateId')}?view=client`],
     publishKnowledge: ['POST', `/v3/knowledge/candidates/${id('candidateId')}/publish`],
     revokeKnowledge: ['POST', `/v3/knowledge/candidates/${id('candidateId')}/revoke`],
+    // 经验闭环的两个入口（阶段二）：提报、试用登记。
+    proposeKnowledge: ['POST', '/v3/knowledge/candidates'],
+    trialKnowledge: ['POST', `/v3/knowledge/candidates/${id('candidateId')}/trials`],
+    knowledgeTrials: ['GET', `/v3/knowledge/candidates/${id('candidateId')}/trials`],
+    // 内部视图只用来知道"这条候选是从哪个任务提的"（试用目标不能是它自己）。
+    knowledgeCandidateInternal: ['GET', `/v3/knowledge/candidates/${id('candidateId')}?view=internal`],
     // 模型目录与接入信息：设置页加模型、输入框下方选模型都走这几条。
     models: ['GET', '/v1/models'],
     testModel: ['POST', '/v1/models/test'],

@@ -320,6 +320,129 @@ def _register_experience_capabilities(registry: CapabilityRegistry, *, scope: st
             availability_probe=_experience_probe(store, candidate.candidate_id, scope)))
 
 
+def _trial_description(candidate: Any, trial: Any) -> str:
+    """目录条目（试用项）：说清这是"待验证的建议"，不是已生效的经验。"""
+    return (f"待验证的经验候选「{candidate.title}」：本次任务被指派试用它"
+            f"（试用登记 {trial.trial_id}，适用范围 {candidate.scope}，"
+            f"来源 {candidate.source.ref}，版本 v{candidate.version}）；"
+            f"它还没有发布，用过之后由产品自己记验证读数。")
+
+
+def _trial_tool(candidate_id: str, reader: Callable[[], str]) -> Any:
+    """试用项的执行体：读出交给这次任务的建议原文（快照）。
+
+    与已发布经验同一把尺子：**目录条目里没有正文**，正文在真正调用时才读。
+    """
+    from langchain_core.tools import tool as _langchain_tool
+
+    def read_trial_advice() -> str:
+        """读取这次任务被指派试用的经验候选：建议原文、适用范围、来源与版本。"""
+        return reader()
+
+    read_trial_advice.__name__ = f"read_experience_trial_{candidate_id}"
+    read_trial_advice.__doc__ = (
+        "读取这次任务被指派试用的经验候选：建议原文与依据（来源、适用范围、版本、试用登记）。"
+        "只读，不改任何状态，也不带任何新的权限。"
+    )
+    return _langchain_tool(read_trial_advice)
+
+
+def _trial_reader(store: Any, trial: Any) -> Callable[[], str]:
+    """读出这次试用登记交给任务的建议原文与依据。"""
+    import json
+
+    def read() -> str:
+        from .knowledge.registry import KnowledgeRegistry
+        from .knowledge.store import KnowledgeLedger
+
+        knowledge = KnowledgeRegistry(store, KnowledgeLedger(store))
+        current = KnowledgeLedger(store).current(trial.candidate_id)
+        if current is None:
+            return json.dumps({"error": "这条经验候选已经不在产品知识层里了"},
+                              ensure_ascii=False)
+        return json.dumps({
+            "candidate_id": current.candidate_id,
+            "title": current.title,
+            "statement": trial.statement,
+            "statement_digest": trial.statement_digest,
+            "source": current.source.model_dump(mode="json"),
+            "scope": trial.scope,
+            "version": trial.version,
+            "trial_id": trial.trial_id,
+            "published": bool(knowledge.publications_for(trial.candidate_id)),
+            "revoked": knowledge.is_revoked(trial.candidate_id),
+        }, ensure_ascii=False)
+
+    return read
+
+
+def _trial_probe(store: Any, trial: Any, scope: str
+                 ) -> Callable[[str | None], tuple[str, str]]:
+    """试用项的可用性探针：每次问都回知识层重新判一次。
+
+    与已发布经验同一口径：**撤回经人批准后即刻生效**，撤回之后这条候选
+    就不再进新的模型/工具派发。
+    """
+    from .knowledge.candidates import scope_matches
+    from .knowledge.registry import KnowledgeRegistry
+    from .knowledge.store import KnowledgeLedger
+
+    def probe(requested_scope: str | None) -> tuple[str, str]:
+        knowledge = KnowledgeRegistry(store, KnowledgeLedger(store))
+        current = KnowledgeLedger(store).current(trial.candidate_id)
+        if current is None:
+            return ("not_observed", "读不到这条候选的记录，可用性未观察到")
+        if knowledge.is_revoked(trial.candidate_id):
+            return ("unavailable", "这条候选已被撤回，撤回即刻生效，不能再试用")
+        if current.state not in {"proposed", "evaluated"}:
+            return ("unavailable", f"这条候选已经是「{current.state}」，不再作为试用项")
+        effective = requested_scope if requested_scope is not None else scope
+        if effective and not scope_matches(current.scope, effective):
+            return ("unavailable",
+                    f"不在本次任务的适用范围内（适用范围 {current.scope}，本次 {effective}）")
+        return ("available",
+                f"待验证的经验候选（试用登记 {trial.trial_id}），适用范围 {current.scope}")
+
+    return probe
+
+
+def _register_trial_capabilities(registry: CapabilityRegistry, *, scope: str,
+                                  store: Any, task_id: str) -> None:
+    """把**被指派给这个任务试用**的候选登记进目录（``kind="skill"``）。
+
+    五条口径（阶段二）：
+
+    1. **只登记被指派到这个任务的**：别的任务的试用项不在这次的可选集合里；
+    2. **未发布才登记**：已发布的是能力目录里的正式经验，不需要再试用；
+    3. **撤回即刻生效**：撤回之后不再登记，也不再进入新的模型/工具派发；
+    4. **范围外不误用**：范围不覆盖本次任务时判为不可用，不作为可选分支；
+    5. **不引入新的权限来源**：试用项不带任何权限字段，能不能动手仍走既有授权网关。
+
+    谁在这次任务里用哪条候选，仍由**模型在目录里选**（固定的选项集，不许临场组装）。
+    """
+    from .knowledge.registry import KnowledgeRegistry
+    from .knowledge.store import KnowledgeLedger
+
+    ledger = KnowledgeLedger(store)
+    knowledge = KnowledgeRegistry(store, ledger)
+    for trial in knowledge.trials_for_task(task_id):
+        current = ledger.current(trial.candidate_id)
+        if current is None:
+            continue
+        if knowledge.is_revoked(trial.candidate_id):
+            continue
+        if current.state not in {"proposed", "evaluated"}:
+            continue
+        identity = experience_capability_id(trial.candidate_id)
+        registry.register(RegisteredCapability(
+            id=identity, version=f"v{current.version}", kind="skill",
+            description=_trial_description(current, trial),
+            required_permissions=(), side_effect="none",
+            input_model=ExperienceUseRequest, output_type=str,
+            tool=_trial_tool(trial.candidate_id, _trial_reader(store, trial)),
+            availability_probe=_trial_probe(store, trial, scope)))
+
+
 def _policy_probe(tool_name: str) -> Callable[[str | None], tuple[str, str]]:
     """Ask the product's own tool policy whether this capability can be used now.
 
@@ -340,12 +463,65 @@ def _policy_probe(tool_name: str) -> Callable[[str | None], tuple[str, str]]:
     return probe
 
 
-def default_registry(*, scope: str | None = None, store: Any = None) -> CapabilityRegistry:
+def _agent_probe(role_key: str) -> Callable[[str | None], tuple[str, str]]:
+    """角色类能力的可用性探针：**问产品自己的委派口径**。
+
+    与工具能力用同一把尺子（`config/sandbox.yaml` 加上作用域那一层），
+    所以目录不会和闸门各说各话：只读角色自动放行、会改文件的角色要人点头，
+    场景禁用的角色直接不可用。
+    """
+    def probe(scope: str | None) -> tuple[str, str]:
+        from . import sandbox
+
+        decision = sandbox.classify("delegate_task", {"role": role_key}, scope=scope)
+        if decision.action == sandbox.DENY:
+            return ("unavailable", decision.reason or "当前口径禁止派这个角色")
+        if decision.action == sandbox.APPROVE:
+            return ("available", f"需人工点头后放行（{decision.reason or '按最严口径处理'}）")
+        return ("available", f"自动放行（{decision.reason or '只读免审'}）")
+    return probe
+
+
+def _register_agent_capabilities(registry: CapabilityRegistry) -> None:
+    """把受控选项目录里的角色登记成能力目录条目（``kind="agent"``）。
+
+    四条口径（契约 v48 第四十七节）：
+
+    1. **目录条目一一对应**：目录里一个角色 = 目录里一条能力（``agent_<角色>``）；
+    2. **角色固定**：这一条的入参里角色是写死的那一个（模型不能在选这条能力时
+       换成别的角色）；
+    3. **不新增权限来源**：可用性问的是产品自己的委派口径，不是新开的口子；
+    4. **只登记不扩权**：登记进目录**不等于**给了权限——能不能动手仍走既有授权网关。
+    """
+    from .subagents.roles import ROLES as ROLE_SPECS
+    from .subagents.roles import role_request_model
+    from .tools import delegate_task
+
+    for role in ROLE_SPECS.values():
+        registry.register(RegisteredCapability(
+            id=f"agent_{role.key}", version="v1", kind="agent",
+            description=f"{role.title}：{role.summary}",
+            required_permissions=("file.write",) if role.writes else ("file.read",),
+            side_effect="local_write" if role.writes else "none",
+            input_model=role_request_model(role.key), output_type=str, tool=delegate_task,
+            availability_probe=_agent_probe(role.key)))
+
+
+def default_registry(*, scope: str | None = None, store: Any = None,
+                     include_agents: bool = False, task_id: str | None = None) -> CapabilityRegistry:
     """产品自己登记的能力目录。
 
     ``scope`` 是**本次任务的适用范围**（有项目归属的任务就是它的项目标识）。
     给了范围，才登记经验类能力——范围未知就不登记：
     目录不替产品冒充"这条经验现在能用"。
+
+    ``task_id`` 是**本次任务**。给了它，才登记"被指派给这个任务试用"的候选
+    （阶段二）：别的任务的试用项不在这次的可选集合里。
+
+    ``include_agents`` 决定**角色类能力**（``kind="agent"``）是否登记进来。
+    对外的能力目录接口（`list_capabilities`）把它打开，于是目录里看得见
+    「有哪些子 Agent 可以派」；计划编排器那一侧保持关闭——
+    委派由主 Agent 通过 `delegate_task` 走（契约 v48 第四十七节）。
     """
     from .tools import read_file, write_file
     registry = CapabilityRegistry()
@@ -381,4 +557,11 @@ def default_registry(*, scope: str | None = None, store: Any = None) -> Capabili
             from .tasks.store import TaskStore
             store = TaskStore()
         _register_experience_capabilities(registry, scope=scope, store=store)
+    if scope and task_id:
+        if store is None:
+            from .tasks.store import TaskStore
+            store = TaskStore()
+        _register_trial_capabilities(registry, scope=scope, store=store, task_id=task_id)
+    if include_agents:
+        _register_agent_capabilities(registry)
     return registry

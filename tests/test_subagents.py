@@ -351,8 +351,10 @@ def test_same_path_writes_are_serialized(tmp_path):
 def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
     """主图通过 delegate_task 工具委派，子 Agent 跑完把结构化回执交回来。
 
-    口径（契约 v26 第 26.2 节）：**委派本身不再等人批**——
-    父 Agent 自己决定要不要派子任务，挂了也不停。
+    口径（契约 v48 第四十七节）：**按角色能力分流**——
+    只读角色的委派不再等人批（父 Agent 自己决定要不要派子任务，挂了也不停）；
+    会改文件的角色（coder／tester／analyst／writer）这次委派要人点头
+    （另见 `tests/test_subagent_role_catalog.py`）。
     """
     from apcore import approvals
     from apcore.settings import get_settings
@@ -364,14 +366,14 @@ def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
     try:
         script = [
             AIMessage(
-                content="这活我派给编码子 Agent。",
+                content="这活我派给评审子 Agent。",
                 tool_calls=[
                     {
                         "name": "delegate_task",
                         "args": {
-                            "role": "coder",
-                            "objective": "补一个工具函数",
-                            "acceptance": "有单元测试",
+                            "role": "reviewer",
+                            "objective": "看一遍这段实现",
+                            "acceptance": "有问题给证据指针",
                             "task_id": "T7",
                         },
                         "id": "d1",
@@ -394,9 +396,9 @@ def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
             checkpointer=store.saver,
             snapshot=False,
         )
-        # 父 Agent 自主决定要不要派子任务：这里不该挂起等人批。
-        assert "__interrupt__" not in state, "委派不该再挂起等人批"
-        assert not approvals.pending("main-1"), "委派不该再进待批清单"
+        # 只读角色的委派：父 Agent 自主决定要不要派子任务，这里不该挂起等人批。
+        assert "__interrupt__" not in state, "只读角色的委派不该挂起等人批"
+        assert not approvals.pending("main-1"), "只读角色的委派不该再进待批清单"
         tool_msgs = [m for m in state["messages"] if getattr(m, "type", "") == "tool"]
         assert tool_msgs, "主图没有产生工具调用"
         payload = str(tool_msgs[0].content)
@@ -415,7 +417,8 @@ def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
 def test_parallel_delegations_run_at_the_same_time(tmp_path, monkeypatch):
     """一次回复里派好几个子任务：它们**同时**跑，父 Agent 不被一个一个拖住。
 
-    口径（契约 v26 第 26.2 节）：并行派活不拖慢主任务。
+    口径（契约 v26 第 26.2 节、v48 第四十七节）：并行派活不拖慢主任务；
+    这里两路都用**只读角色**（只读的委派自动放行，不必等人批）。
     """
     import time
 
@@ -447,12 +450,12 @@ def test_parallel_delegations_run_at_the_same_time(tmp_path, monkeypatch):
                 tool_calls=[
                     {
                         "name": "delegate_task",
-                        "args": {"role": "coder", "objective": "甲", "task_id": "A"},
+                        "args": {"role": "reviewer", "objective": "甲", "task_id": "A"},
                         "id": "d1",
                     },
                     {
                         "name": "delegate_task",
-                        "args": {"role": "tester", "objective": "乙", "task_id": "B"},
+                        "args": {"role": "researcher", "objective": "乙", "task_id": "B"},
                         "id": "d2",
                     },
                 ],

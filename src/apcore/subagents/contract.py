@@ -8,16 +8,53 @@
 from __future__ import annotations
 
 import json
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
+
+from pydantic import BaseModel, Field
 
 ROLE_CODER = "coder"
 ROLE_REVIEWER = "reviewer"
 ROLE_TESTER = "tester"
-ROLES = (ROLE_CODER, ROLE_REVIEWER, ROLE_TESTER)
+#: 业务向角色（契约 v48 第四十七节）：受控选项目录的扩展项。
+ROLE_RESEARCHER = "researcher"
+ROLE_ANALYST = "analyst"
+ROLE_WRITER = "writer"
+
+#: 全部可选角色的键。**这是模型能选的全集**（固定选项集，不许临场自由组装）。
+ROLES = (
+    ROLE_CODER,
+    ROLE_REVIEWER,
+    ROLE_TESTER,
+    ROLE_RESEARCHER,
+    ROLE_ANALYST,
+    ROLE_WRITER,
+)
 
 STATUS_DONE = "done"
 STATUS_BLOCKED = "blocked"
 STATUS_FAILED = "failed"
+
+
+class DelegateTaskRequest(BaseModel):
+    """委派工具的入参：**角色从受控选项目录里选**，不许临场自由组装。
+
+    契约 v48 第四十七节：`role` 是**枚举**（固定选项集），模型只能在这几个里挑；
+    挑了目录里没有的角色 → 运行时拒绝，并把可选项列给它（不静默换成别的角色）。
+    """
+
+    role: Literal[ROLES] = Field(  # type: ignore[valid-type]
+        description=(
+            "子 Agent 角色，必须从受控选项目录里选一个："
+            + "、".join(ROLES)
+            + "。不要自己拼装新角色名。"
+        )
+    )
+    objective: str = Field(description="这个子 Agent 要达成的目标，一句话说清")
+    acceptance: str = Field(default="", description="完成判据，每行一条")
+    inputs: str = Field(default="", description="相关文件路径或证据指针，每行一条")
+    constraints: str = Field(default="", description="必须遵守的硬约束，每行一条（会与 L0 宪法叠加）")
+    task_id: str = Field(default="T1", description="子任务编号，默认 T1")
+    notes: str = Field(default="", description="补充说明")
 
 
 class DelegationRequest(TypedDict, total=False):

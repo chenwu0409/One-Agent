@@ -894,6 +894,146 @@
         "title": "KnowledgeRevocationView",
         "type": "object"
       },
+      "KnowledgeTrialView": {
+        "additionalProperties": false,
+        "description": "一次试用登记的对外视图（\"把这条候选交给某个任务试试\"）。",
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "trial_id": {
+            "title": "Trial Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "trial_id",
+          "candidate_id",
+          "scope",
+          "version",
+          "statement",
+          "at",
+          "actor",
+          "reason"
+        ],
+        "title": "KnowledgeTrialView",
+        "type": "object"
+      },
+      "KnowledgeUseView": {
+        "additionalProperties": false,
+        "description": "一条试用采用事实的对外视图（\"这次任务真的用上了它\"）。",
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "use_id": {
+            "title": "Use Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "use_id",
+          "candidate_id",
+          "scope",
+          "version",
+          "at",
+          "actor",
+          "reason"
+        ],
+        "title": "KnowledgeUseView",
+        "type": "object"
+      },
+      "ProposeCandidateRequest": {
+        "description": "提报一条经验候选的请求体（阶段二）。\n\n``source_kind`` 与 ``source_ref`` 是**来源指针**：必须指得到产品已经记录的\n事实（一次运行／一份交付／一条决策／一条已证伪条目），\n指不到就不入库。\n\n``source_ref`` **可以留空**：留空时产品自己取该任务**最近一次已结束**的\n运行作为来源（界面上不必让人去翻运行号）。一个已结束的运行都找不到，\n就拒收。\n\n范围**不由调用方写**：产品按来源任务所属的项目算——范围写错会让这条\n经验在别的任务里被误用。",
+        "properties": {
+          "source_kind": {
+            "default": "run",
+            "enum": [
+              "run",
+              "delivery",
+              "decision",
+              "refuted"
+            ],
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_ref": {
+            "default": "",
+            "title": "Source Ref",
+            "type": "string"
+          },
+          "statement": {
+            "minLength": 1,
+            "title": "Statement",
+            "type": "string"
+          },
+          "task_id": {
+            "minLength": 1,
+            "title": "Task Id",
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "title",
+          "statement"
+        ],
+        "title": "ProposeCandidateRequest",
+        "type": "object"
+      },
       "PublishApprovalRequest": {
         "description": "发布批准的请求体。",
         "properties": {
@@ -925,6 +1065,27 @@
           "reason"
         ],
         "title": "PublishApprovalRequest",
+        "type": "object"
+      },
+      "RegisterTrialRequest": {
+        "description": "把一条候选交给某个任务试用的请求体（阶段二）。\n\n``task_id`` 是被指派去试的任务——**不得**等于候选的归属任务。",
+        "properties": {
+          "reason": {
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "task_id": {
+            "minLength": 1,
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "reason"
+        ],
+        "title": "RegisterTrialRequest",
         "type": "object"
       },
       "RevokeApprovalRequest": {
@@ -1086,6 +1247,43 @@
           }
         },
         "summary": "List Knowledge Candidates V3"
+      },
+      "post": {
+        "description": "提报一条经验候选（人工提报；模型与客户端触发不了）。",
+        "operationId": "proposeKnowledgeCandidate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeCandidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeCandidateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Propose Knowledge Candidate V3"
       }
     },
     "/v3/knowledge/candidates/{candidate_id}": {
@@ -1327,6 +1525,140 @@
           }
         },
         "summary": "Revoke Knowledge Candidate V3"
+      }
+    },
+    "/v3/knowledge/candidates/{candidate_id}/trials": {
+      "get": {
+        "operationId": "listKnowledgeTrials",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KnowledgeTrialView"
+                  },
+                  "title": "Response Listknowledgetrials",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Knowledge Trials V3"
+      },
+      "post": {
+        "description": "把一条未发布的候选交给某个新任务试用（要人点头）。",
+        "operationId": "registerKnowledgeTrial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterTrialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeTrialView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register Knowledge Trial V3"
+      }
+    },
+    "/v3/knowledge/candidates/{candidate_id}/uses": {
+      "get": {
+        "operationId": "listKnowledgeUses",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KnowledgeUseView"
+                  },
+                  "title": "Response Listknowledgeuses",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Knowledge Uses V3"
       }
     },
     "/v3/knowledge/experiences": {

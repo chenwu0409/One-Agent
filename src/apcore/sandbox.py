@@ -267,6 +267,37 @@ def _shell_action(command: str) -> Decision:
     return Decision(action=ALLOW, reason="只读命令，不改任何状态")
 
 
+def _delegate_action(args: dict[str, Any]) -> Decision:
+    """委派按**角色能力**分流（契约 v48 第四十七节）。
+
+    三条口径：
+
+    1. **只读角色自动放行**：不改任何东西的委派不必打断人；
+    2. **会改文件的角色要人点头**：点了头，这次委派才带写入授权下去；
+    3. **目录里没有的角色直接拒**：并把可选项列出来——
+       不静默换成别的角色（换角色等于换了一件事，主人点头的点也会对不上）。
+    """
+    from .subagents.roles import catalog_keys, role_writes
+
+    role = str((args or {}).get("role", "") or "")
+    keys = catalog_keys()
+    if role not in keys:
+        return Decision(
+            action=DENY,
+            reason=f"未知角色「{role or '空'}」，可选：{'、'.join(keys)}",
+        )
+    if role_writes(role):
+        return Decision(
+            action=APPROVE,
+            reason=f"这次委派由「{role}」执行，会改项目文件，需要人工确认",
+            grant="delegate",
+        )
+    return Decision(
+        action=ALLOW,
+        reason=f"「{role}」是只读角色，不改任何东西，自动放行",
+    )
+
+
 def classify(
     tool_name: str,
     args: dict[str, Any] | None = None,
@@ -288,8 +319,11 @@ def classify(
     grant = str(rule.get("grant", ""))
 
     if action == "dynamic":
-        # 只有 run_shell 用动态判定
-        decision = _shell_action(str(args.get("command", "")))
+        # 动态判定：按命令内容（run_shell）或按角色能力（delegate_task）分流。
+        if tool_name == "delegate_task":
+            decision = _delegate_action(args)
+        else:
+            decision = _shell_action(str(args.get("command", "")))
     elif action == ALLOW:
         # 放行也**带着规则里写明的 grant**：规则说"这次委派带什么权限下去"，
         # 就得让执行方看得见（契约 v26 第 26.2 节）。
@@ -315,8 +349,20 @@ def describe(tool_name: str, args: dict[str, Any] | None = None) -> str:
     if tool_name == "write_file":
         return f"写入文件：{args.get('path', '')}"
     if tool_name == "delegate_task":
-        role = args.get("role", "")
-        return f"委派子任务（{role}）：{args.get('objective', '')}"
+        role = str(args.get("role", "") or "")
+        title = role
+        writes = True
+        try:
+            from .subagents.roles import ROLES as ROLE_SPECS
+
+            spec = ROLE_SPECS.get(role)
+            if spec is not None:
+                title = f"{spec.title}（{role}）"
+                writes = spec.writes
+        except Exception:  # noqa: BLE001 说清楚就行，描述失败不该拦住流程
+            pass
+        tail = "会改项目文件" if writes else "只读，不改任何东西"
+        return f"派子任务给{title}（{tail}）：{args.get('objective', '')}"
     if tool_name == "read_file":
         return f"读取文件：{args.get('path', '')}"
     parsed = parse_mcp_tool_name(tool_name)

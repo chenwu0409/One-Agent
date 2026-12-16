@@ -50,6 +50,15 @@ from .candidates import (
     scope_matches,
 )
 from .store import KnowledgeLedger
+from .trials import (
+    TRIAL_KIND,
+    USE_KIND,
+    KnowledgeTrial,
+    KnowledgeUse,
+    TrialRefused,
+    UseRefused,
+    statement_digest,
+)
 
 #: 验证读数在任务库 records 表里的种类（新增，不改既有表结构）。
 VALIDATION_KIND = "KnowledgeValidation"
@@ -219,11 +228,14 @@ class KnowledgeRegistry:
 
         验证通过时候选进入"已评估"；验证未通过或缺测时**候选留在"已提出"**，
         但这次尝试作为**被否定的尝试**留在验证记录里——反例要读得到。
+
+        已经"已评估"的候选**可以再试一次**：只追加读数，不再改状态
+        （一条候选可能被试很多次，每次都要有自己的读数）。
         """
         current = self._ledger.current(candidate_id)
         if current is None:
             raise LookupError(f"candidate not found: {candidate_id}")
-        if current.state != "proposed":
+        if current.state not in {"proposed", "evaluated"}:
             raise ValueError(f"only a proposed candidate can be evaluated: {current.state}")
         if not actor.strip() or not reason.strip():
             raise ValueError("actor and reason required")
@@ -246,6 +258,9 @@ class KnowledgeRegistry:
             actor=actor,
         ))
         if verdict != "passed":
+            return validation
+        if current.state == "evaluated":
+            # 已经评估过：这次读数照旧留档，状态不再变（一条候选可以试很多次）。
             return validation
         self._ledger.transition(
             candidate_id,
@@ -435,6 +450,98 @@ class KnowledgeRegistry:
         )
         return self._append_adoption(adoption)
 
+    # -- 试用 ---------------------------------------------------------------
+
+    def register_trial(self, candidate_id: str, *, task_id: str, actor: str,
+                       reason: str) -> KnowledgeTrial:
+        """把一条**未发布**的候选交给某个新任务试用（登记一次试用）。
+
+        五道门，缺一不可：
+
+        1. 候选得存在，且**没有处在生效的撤回之下**——撤回即刻生效，
+           撤回之后不再有新的试用；
+        2. 候选得处在"已提出／已评估"——**已发布**的经验不需要再试用，
+           它已经是能力目录里的东西；
+        3. 试用任务得存在；
+        4. 试用任务**不得等于候选的归属任务**——拿提出它的那批材料自己复问，
+           读数没有意义；
+        5. 试用任务的项目得在候选的**适用范围之内**——范围外不试。
+        """
+        current = self._ledger.current(candidate_id)
+        if current is None:
+            raise LookupError(f"candidate not found: {candidate_id}")
+        if not actor.strip() or not reason.strip():
+            raise ValueError("actor and reason required")
+        if self.is_revoked(candidate_id):
+            raise TrialRefused(f"candidate is revoked: {candidate_id}")
+        if current.state not in {"proposed", "evaluated"}:
+            raise TrialRefused(f"only an unpublished candidate can be tried: {current.state}")
+        try:
+            self._store.get_task(task_id)
+        except NotFound as exc:
+            raise TrialRefused(f"task not found: {task_id}") from exc
+        if task_id == current.task_id:
+            raise TrialRefused("a candidate must be tried on a new task, not its own task")
+        scope = self._task_scope(task_id)
+        if not scope:
+            raise TrialRefused("the trial task has no project scope")
+        if not scope_matches(current.scope, scope):
+            raise TrialRefused(
+                f"candidate scope {current.scope} does not cover {scope}")
+        trial = KnowledgeTrial(
+            trial_id=self._next_trial_id(candidate_id),
+            candidate_id=candidate_id,
+            task_id=task_id,
+            scope=scope,
+            version=current.version,
+            statement=current.statement,
+            statement_digest=statement_digest(current.statement),
+            at=datetime.now(timezone.utc),
+            actor=actor,
+            reason=reason,
+        )
+        return self._append_trial(trial)
+
+    def record_use(self, candidate_id: str, *, task_id: str, run_id: str,
+                   actor: str, reason: str) -> KnowledgeUse:
+        """记一条"这次任务真的用上了这条候选的建议"的事实。
+
+        三道门：
+
+        1. 这次任务得**登记过试用**——没登记就不许用（试用是显式指派的）；
+        2. 候选不能处在生效的撤回之下；
+        3. 同一候选在同一次运行里只记一条（重复动手不重复计数）。
+        """
+        current = self._ledger.current(candidate_id)
+        if current is None:
+            raise LookupError(f"candidate not found: {candidate_id}")
+        if not actor.strip() or not reason.strip():
+            raise ValueError("actor and reason required")
+        trials = [item for item in self.trials_for(candidate_id) if item.task_id == task_id]
+        if not trials:
+            raise UseRefused(f"task {task_id} has no registered trial: {candidate_id}")
+        if self.is_revoked(candidate_id):
+            raise UseRefused(f"candidate is revoked: {candidate_id}")
+        existing = [item for item in self.uses_for(candidate_id) if item.run_id == run_id]
+        if existing:
+            return existing[0]
+        trial = trials[-1]
+        use = KnowledgeUse(
+            use_id=self._next_use_id(candidate_id),
+            candidate_id=candidate_id,
+            trial_id=trial.trial_id,
+            task_id=task_id,
+            run_id=run_id,
+            scope=trial.scope,
+            version=trial.version,
+            statement=trial.statement,
+            statement_digest=trial.statement_digest,
+            at=datetime.now(timezone.utc),
+            actor=actor,
+            reason=reason,
+        )
+        return self._append_use(use)
+
     # -- 读取 ---------------------------------------------------------------
 
     def validations(self, candidate_id: str) -> tuple[Validation, ...]:
@@ -495,6 +602,38 @@ class KnowledgeRegistry:
                                 (ADOPTION_KIND, f"{candidate_id}:%")).fetchall()
         items = [Adoption.model_validate_json(row[0]) for row in rows]
         return tuple(sorted(items, key=lambda item: (item.at, item.adoption_id)))
+
+    def trials_for(self, candidate_id: str) -> tuple[KnowledgeTrial, ...]:
+        with self._store._connection() as conn:
+            rows = conn.execute(
+                "SELECT data FROM records WHERE kind=? AND id LIKE ? ORDER BY id",
+                (TRIAL_KIND, f"{candidate_id}:%")).fetchall()
+        items = [KnowledgeTrial.model_validate_json(row[0]) for row in rows]
+        return tuple(sorted(items, key=lambda item: (item.at, item.trial_id)))
+
+    def trials_for_task(self, task_id: str) -> tuple[KnowledgeTrial, ...]:
+        with self._store._connection() as conn:
+            rows = conn.execute(
+                "SELECT data FROM records WHERE kind=? ORDER BY id", (TRIAL_KIND,)).fetchall()
+        items = [KnowledgeTrial.model_validate_json(row[0]) for row in rows]
+        return tuple(sorted((item for item in items if item.task_id == task_id),
+                            key=lambda item: (item.at, item.trial_id)))
+
+    def uses_for(self, candidate_id: str) -> tuple[KnowledgeUse, ...]:
+        with self._store._connection() as conn:
+            rows = conn.execute(
+                "SELECT data FROM records WHERE kind=? AND id LIKE ? ORDER BY id",
+                (USE_KIND, f"{candidate_id}:%")).fetchall()
+        items = [KnowledgeUse.model_validate_json(row[0]) for row in rows]
+        return tuple(sorted(items, key=lambda item: (item.at, item.use_id)))
+
+    def uses_for_run(self, run_id: str) -> tuple[KnowledgeUse, ...]:
+        with self._store._connection() as conn:
+            rows = conn.execute(
+                "SELECT data FROM records WHERE kind=? ORDER BY id", (USE_KIND,)).fetchall()
+        items = [KnowledgeUse.model_validate_json(row[0]) for row in rows]
+        return tuple(sorted((item for item in items if item.run_id == run_id),
+                            key=lambda item: (item.at, item.use_id)))
 
     def available_candidates(self, scope: str) -> tuple[CandidateRecord, ...]:
         """某个范围内**现在可用**的候选（发布过、没被撤回、在适用范围内）。
@@ -576,6 +715,61 @@ class KnowledgeRegistry:
                 (ADOPTION_KIND, f"{candidate_id}:%")).fetchone()[0]
         return f"{candidate_id}:a{count + 1:04d}"
 
+    def _next_trial_id(self, candidate_id: str) -> str:
+        """下一条试用登记的标识：``<候选号>:t<序号>``（四位）。"""
+        with self._store._connection() as conn:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM records WHERE kind=? AND id LIKE ?",
+                (TRIAL_KIND, f"{candidate_id}:%")).fetchone()[0]
+        return f"{candidate_id}:t{count + 1:04d}"
+
+    def _next_use_id(self, candidate_id: str) -> str:
+        """下一条采用事实的标识：``<候选号>:u<序号>``（四位）。"""
+        with self._store._connection() as conn:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM records WHERE kind=? AND id LIKE ?",
+                (USE_KIND, f"{candidate_id}:%")).fetchone()[0]
+        return f"{candidate_id}:u{count + 1:04d}"
+
+    def _task_scope(self, task_id: str) -> str:
+        """任务的适用范围：任务所属项目的标识（与能力目录同一把尺子）。"""
+        from ..capabilities import task_scope
+
+        try:
+            return task_scope(self._store, task_id)
+        except Exception:  # noqa: BLE001 读不到任务就是没有范围
+            return ""
+
+    def _append_trial(self, trial: KnowledgeTrial) -> KnowledgeTrial:
+        """追加一条试用登记（只追加；同标识不同内容报冲突）。"""
+        row_id = trial.trial_id
+        payload = trial.model_dump_json()
+        with self._store._connection(write=True) as conn:
+            row = conn.execute("SELECT data FROM records WHERE id=?", (row_id,)).fetchone()
+            if row is not None:
+                if row[0] != payload:
+                    raise KnowledgeConflict(
+                        f"trial record already exists with different content: {row_id}")
+                return trial
+            conn.execute("INSERT INTO records(id,kind,task_id,data) VALUES (?,?,?,?)",
+                         (row_id, TRIAL_KIND, trial.task_id, payload))
+        return trial
+
+    def _append_use(self, use: KnowledgeUse) -> KnowledgeUse:
+        """追加一条采用事实（只追加；同标识不同内容报冲突）。"""
+        row_id = use.use_id
+        payload = use.model_dump_json()
+        with self._store._connection(write=True) as conn:
+            row = conn.execute("SELECT data FROM records WHERE id=?", (row_id,)).fetchone()
+            if row is not None:
+                if row[0] != payload:
+                    raise KnowledgeConflict(
+                        f"use record already exists with different content: {row_id}")
+                return use
+            conn.execute("INSERT INTO records(id,kind,task_id,data) VALUES (?,?,?,?)",
+                         (row_id, USE_KIND, use.task_id, payload))
+        return use
+
     def _append_adoption(self, adoption: Adoption) -> Adoption:
         """追加一条引用记录（只追加；同标识不同内容报冲突）。"""
         row_id = adoption.adoption_id
@@ -635,5 +829,6 @@ class KnowledgeRegistry:
 __all__ = [
     "ADOPTION_KIND", "Adoption", "AdoptionRefused", "KnowledgeRegistry",
     "PUBLICATION_KIND", "Publication", "PublicationRefused", "REVOCATION_KIND",
-    "Revocation", "RevocationRefused", "VALIDATION_KIND", "Validation", "Verdict",
+    "Revocation", "RevocationRefused", "TRIAL_KIND", "TrialRefused", "USE_KIND",
+    "UseRefused", "VALIDATION_KIND", "Validation", "Verdict",
 ]

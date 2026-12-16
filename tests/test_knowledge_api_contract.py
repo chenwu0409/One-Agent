@@ -30,6 +30,8 @@ EXPECTED_PATHS = {
     "/v3/knowledge/experiences/{candidate_id}",
     "/v3/knowledge/candidates/{candidate_id}/revocations",
     "/v3/knowledge/candidates/{candidate_id}/adoptions",
+    "/v3/knowledge/candidates/{candidate_id}/trials",
+    "/v3/knowledge/candidates/{candidate_id}/uses",
     "/v3/knowledge/candidates/{candidate_id}/publish",
     "/v3/knowledge/candidates/{candidate_id}/revoke",
 }

@@ -14,7 +14,7 @@ import subprocess
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from langchain_core.tools import tool
+from langchain_core.tools import StructuredTool, tool
 
 from .memory import layers
 from .settings import get_settings
@@ -22,6 +22,7 @@ from . import todos
 
 from .execution.file_chunks import ReadFileChunkRequest
 from .sales_contracts import SummarizeSalesCsvRequest, SalesPolicy
+from .subagents.contract import ROLES, DelegateTaskRequest
 
 MAX_INLINE = 8000
 SHELL_PREVIEW = 1200
@@ -983,23 +984,30 @@ def record_refuted(attempt: str, cause: str, evidence: str = "无") -> str:
     return "已记录 " + layers.append_refuted(attempt, cause, evidence)
 
 
-@tool
-def delegate_task(
+def _delegate_task(
     role: str,
     objective: str,
     acceptance: str = "",
     inputs: str = "",
     constraints: str = "",
-    task_id: str = "",
+    task_id: str = "T1",
     notes: str = "",
 ) -> str:
-    """把一个子任务委派给独立子 Agent 执行（编码/代码评审/测试）。
+    """把一个子任务委派给独立子 Agent 执行。
 
     什么时候用：主任务里有独立、边界清楚、能被单独验证的子任务时，
     委派出去比自己一口气做完更稳，也省主 Agent 的上下文。
 
+    角色从**受控选项目录**里选（参数 role 是固定枚举，不能临场自由组装）：
+    - coder：改代码、实现功能并自检（会改文件，这次委派要人点头）
+    - reviewer：只读不改地审代码，给出问题与证据指针
+    - tester：写测试、跑验证并如实报告结果（只写测试产物）
+    - researcher：联网查证、读原始材料，给结论与出处（只读）
+    - analyst：读数据、算指标并把分析结果写成文件（会改文件）
+    - writer：把材料写成能交付的文档并落盘（会改文件）
+
     参数说明：
-    - role：coder（编码）/ reviewer（代码评审）/ tester（测试）三者选一
+    - role：上面目录里的角色名，**只能照抄**，不要自己拼
     - objective：这个子 Agent 要达成的目标，一句话说清
     - acceptance：完成判据，每行一条
     - inputs：相关文件路径或证据指针，每行一条
@@ -1021,6 +1029,26 @@ def delegate_task(
         "notes": notes,
     })
     return delegate_to_text(request)
+
+
+def _delegate_validation_error(exc: Exception) -> str:
+    """角色不在目录里 → 说清拒绝原因，并列出可选项（不静默换成别的角色）。"""
+    return (
+        "这次委派被拒：角色不在受控选项目录里。"
+        f"可选角色：{'、'.join(ROLES)}。请从上面这些里选一个再委派。"
+    )
+
+
+#: 委派工具（契约 v48 第四十七节）。
+#:
+#: 这里**不用** `@tool` 装饰器：要给它一份带枚举的入参 schema，
+#: 并且把"角色不在目录里"转成**给模型看的回执**（而不是把整轮跑崩）。
+delegate_task = StructuredTool.from_function(
+    func=_delegate_task,
+    name="delegate_task",
+    args_schema=DelegateTaskRequest,
+    handle_validation_error=_delegate_validation_error,
+)
 
 
 @tool(args_schema=todos.TodoUpdateRequest)

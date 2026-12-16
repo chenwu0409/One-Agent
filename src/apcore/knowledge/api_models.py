@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -37,4 +38,37 @@ class RevokeApprovalRequest(HumanApprovalRequest):
     replaces: str = ""
 
 
-__all__ = ["HumanApprovalRequest", "PublishApprovalRequest", "RevokeApprovalRequest"]
+class ProposeCandidateRequest(BaseModel):
+    """提报一条经验候选的请求体（阶段二）。
+
+    ``source_kind`` 与 ``source_ref`` 是**来源指针**：必须指得到产品已经记录的
+    事实（一次运行／一份交付／一条决策／一条已证伪条目），
+    指不到就不入库。
+
+    ``source_ref`` **可以留空**：留空时产品自己取该任务**最近一次已结束**的
+    运行作为来源（界面上不必让人去翻运行号）。一个已结束的运行都找不到，
+    就拒收。
+
+    范围**不由调用方写**：产品按来源任务所属的项目算——范围写错会让这条
+    经验在别的任务里被误用。
+    """
+
+    task_id: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    statement: str = Field(min_length=1)
+    source_kind: Literal["run", "delivery", "decision", "refuted"] = "run"
+    source_ref: str = ""
+
+
+class RegisterTrialRequest(BaseModel):
+    """把一条候选交给某个任务试用的请求体（阶段二）。
+
+    ``task_id`` 是被指派去试的任务——**不得**等于候选的归属任务。
+    """
+
+    task_id: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+
+__all__ = ["HumanApprovalRequest", "PublishApprovalRequest", "RevokeApprovalRequest",
+           "ProposeCandidateRequest", "RegisterTrialRequest"]

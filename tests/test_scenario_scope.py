@@ -44,12 +44,13 @@ def test_maef_scenario_denies_the_three_tools():
 def test_default_scenario_keeps_them_working():
     """默认场景不额外收放：三个工具照常用。
 
-    委派的口径按 v26 第 26.2 节改了：父 Agent 自主决定要不要派子任务，
-    委派本身不再等人批（写文件仍然要人点头）。
+    委派的口径按 v48 第四十七节改了：**按角色能力分流**——
+    只读角色的委派自动放行；会改文件的角色这次委派要人点头。
     """
     assert sandbox.classify("write_file", {"path": "a.txt"}).action == sandbox.APPROVE
     assert sandbox.classify("run_shell", {"command": "git status"}).action == sandbox.ALLOW
-    assert sandbox.classify("delegate_task", {"role": "coder"}).action == sandbox.ALLOW
+    assert sandbox.classify("delegate_task", {"role": "reviewer"}).action == sandbox.ALLOW
+    assert sandbox.classify("delegate_task", {"role": "coder"}).action == sandbox.APPROVE
 
 
 def test_scenario_deny_beats_tenant_allow():

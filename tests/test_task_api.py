@@ -219,7 +219,13 @@ def test_plan_api_uses_registered_capability_versions():
     with TestClient(app) as http:
         task = LocalClient().create_task(request())
         capabilities = http.get("/v3/capabilities").json()
-        assert {item["id"] for item in capabilities} == {"read_file", "write_file", "read_file_chunk", "summarize_sales_csv", "merge_branch_outputs"}
+        # 能力目录里除了工具能力，还有受控选项目录里的角色（契约 v48 第四十七节）：
+        # 主人一眼看得见有哪些子 Agent 可以派——登记不等于给了权限。
+        assert {item["id"] for item in capabilities} == {
+            "read_file", "write_file", "read_file_chunk", "summarize_sales_csv",
+            "merge_branch_outputs",
+            "agent_coder", "agent_reviewer", "agent_tester", "agent_researcher",
+            "agent_analyst", "agent_writer"}
         body = {"client_request_id":"plan-one", "expected_revision_id":task.current_revision_id,
             "proposal":{"rationale":"读取已有材料", "steps":[{"id":"read", "objective":"读材料",
                 "capability":"read_file", "acceptance_ids":["criterion-1"],

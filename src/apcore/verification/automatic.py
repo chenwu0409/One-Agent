@@ -245,4 +245,19 @@ def verify_predefined_delivery(store: TaskStore, run_id: str) -> AutomaticVerifi
         _select_head(store,conn,run,basis)
         conn.execute("INSERT INTO events(task_id,object_id,kind,created_at) VALUES (?,?,?,?)",
             (run.task_id, result.verification_id, "verification.automatic." + result.status, result.created_at.isoformat()))
+    _record_knowledge_validations(store, run_id)
     return result
+
+
+def _record_knowledge_validations(store, run_id: str) -> None:
+    """交付检查有结论之后，为这次试用过的候选补记验证读数（阶段二）。
+
+    读数由产品自己按交付检查结果算，不采信任何人的自述。
+    补记失败**不掀掉交付结论**：读数是知识层的账，交付成不成立是另一件事。
+    """
+    from ..knowledge.validations import record_validations_for_run
+
+    try:
+        record_validations_for_run(store, run_id)
+    except Exception:  # noqa: BLE001 读数补记失败不改变交付判定
+        return

@@ -27,18 +27,22 @@ from __future__ import annotations
 from datetime import datetime
 
 from .. import contract
-from ..capabilities import experience_capability_id
+from ..capabilities import experience_capability_id, task_scope
 from ..records import Record
 from ..service import ServiceError
 from ..tasks.store import TaskStore
 from ..tenancy import Identity, tenant_scope
-from .candidates import CANDIDATE_KIND, CandidateApproval, CandidateRecord, CandidateState
+from .candidates import CANDIDATE_KIND, CandidateApproval, CandidateRecord, CandidateSource, CandidateState
 from .registry import (
     KnowledgeRegistry,
     PublicationRefused,
     RevocationRefused,
+    TrialRefused,
+    UseRefused,
 )
+from .sources import UnresolvableSource, latest_ended_run
 from .store import KnowledgeLedger
+from .trials import KnowledgeTrial, KnowledgeUse
 
 #: 两种视图。`client` 是对外默认视图（裁剪后），`internal` 是完整视图。
 VIEW_CLIENT = "client"
@@ -194,6 +198,32 @@ class KnowledgePublicationView(Record):
     approval: ApprovalView
     owner: str
     tenant_id: str
+
+
+class KnowledgeTrialView(Record):
+    """一次试用登记的对外视图（"把这条候选交给某个任务试试"）。"""
+
+    trial_id: str
+    candidate_id: str
+    scope: str
+    version: int
+    #: 建议原文快照（交出去的就是这一份）。
+    statement: str
+    at: datetime
+    actor: str
+    reason: str
+
+
+class KnowledgeUseView(Record):
+    """一条试用采用事实的对外视图（"这次任务真的用上了它"）。"""
+
+    use_id: str
+    candidate_id: str
+    scope: str
+    version: int
+    at: datetime
+    actor: str
+    reason: str
 
 
 class KnowledgeCandidatePage(Record):
@@ -530,6 +560,65 @@ def list_adoptions(candidate_id: str, identity: Identity) -> tuple[KnowledgeAdop
         )
 
 
+def list_trials(candidate_id: str, identity: Identity) -> tuple[KnowledgeTrialView, ...]:
+    """一条候选的试用登记（谁把它交给哪个任务试了）。"""
+    if not identity.can(contract.SCOPE_READ):
+        raise ServiceError(contract.ERROR_FORBIDDEN, "缺少权限：read")
+    with _store(identity):
+        store = TaskStore()
+        ledger = KnowledgeLedger(store)
+        registry = KnowledgeRegistry(store, ledger)
+        record = ledger.current(candidate_id)
+        if record is None:
+            raise ServiceError(contract.ERROR_NOT_FOUND, "candidate not found")
+        owners = _owners(store)
+        owner = owners.get(candidate_id, "")
+        if not visible_to(owner, identity):
+            raise ServiceError(contract.ERROR_FORBIDDEN, "这条候选不属于你")
+        return tuple(
+            KnowledgeTrialView(
+                trial_id=item.trial_id,
+                candidate_id=item.candidate_id,
+                scope=item.scope,
+                version=item.version,
+                statement=item.statement,
+                at=item.at,
+                actor=item.actor,
+                reason=item.reason,
+            )
+            for item in registry.trials_for(candidate_id)
+        )
+
+
+def list_uses(candidate_id: str, identity: Identity) -> tuple[KnowledgeUseView, ...]:
+    """一条候选的试用采用事实（这次任务真的用上了它）。"""
+    if not identity.can(contract.SCOPE_READ):
+        raise ServiceError(contract.ERROR_FORBIDDEN, "缺少权限：read")
+    with _store(identity):
+        store = TaskStore()
+        ledger = KnowledgeLedger(store)
+        registry = KnowledgeRegistry(store, ledger)
+        record = ledger.current(candidate_id)
+        if record is None:
+            raise ServiceError(contract.ERROR_NOT_FOUND, "candidate not found")
+        owners = _owners(store)
+        owner = owners.get(candidate_id, "")
+        if not visible_to(owner, identity):
+            raise ServiceError(contract.ERROR_FORBIDDEN, "这条候选不属于你")
+        return tuple(
+            KnowledgeUseView(
+                use_id=item.use_id,
+                candidate_id=item.candidate_id,
+                scope=item.scope,
+                version=item.version,
+                at=item.at,
+                actor=item.actor,
+                reason=item.reason,
+            )
+            for item in registry.uses_for(candidate_id)
+        )
+
+
 # --------------------------------------------------------------------- 操作入口
 
 
@@ -546,6 +635,111 @@ def _require_approver(identity: Identity) -> None:
     if not identity.can(contract.SCOPE_APPROVE):
         raise ServiceError(contract.ERROR_FORBIDDEN,
                            "发布与撤回需要人批准权限（approve）")
+
+
+def propose_candidate(*, task_id: str, title: str, statement: str,
+                      source_kind: str = "run", source_ref: str = "",
+                      identity: Identity) -> KnowledgeCandidateView:
+    """提报入口：把一条做法提报成经验候选（**人工提报**，阶段二）。
+
+    六条口径：
+
+    1. **人工提报**：调用方要有人批准范围内的身份——模型与客户端的默认令牌
+       触发不了（契约里的"人工提报"就是这一条，不新增自动提炼的授权面）；
+    2. **来源要能追到已记录的事实**：追不到就**不入库**，并把这次失败写进
+       已证伪清单（只追加）；
+    3. **来源留空时由产品兜底**：取该任务**最近一次已结束**的运行——
+       界面上不必让人去翻运行号；一个已结束的运行都找不到就拒收；
+    4. **范围由产品算**：范围＝来源任务所属的项目；调用方不能自己写范围，
+       范围写错会让它在别的任务里被误用；
+    5. **提报只是候选**：不发布、不进能力目录、不带任何权限字段；
+    6. **归属从创建起就在**：创建者就是调用方主体，别人默认看不见（可见性走
+       既有判定）。
+    """
+    _require_approver(identity)
+    if not title.strip() or not statement.strip():
+        raise ServiceError(contract.ERROR_INVALID, "标题与做法都要填")
+    with _store(identity):
+        store = TaskStore()
+        ledger = KnowledgeLedger(store)
+        registry = KnowledgeRegistry(store, ledger)
+        try:
+            store.get_task(task_id)
+        except Exception as exc:  # noqa: BLE001 任务不存在就是提报不了
+            raise ServiceError(contract.ERROR_NOT_FOUND, "提报的来源任务不存在") from exc
+        scope = task_scope(store, task_id)
+        if not scope:
+            raise ServiceError(contract.ERROR_INVALID,
+                               "来源任务没有项目归属，提报的经验没有适用范围")
+        kind = (source_kind or "run").strip()
+        if kind not in {"run", "delivery", "decision", "refuted"}:
+            raise ServiceError(contract.ERROR_INVALID, f"不认识的来源类型：{kind}")
+        ref = (source_ref or "").strip()
+        if not ref:
+            # 来源留空 → 产品自己挑"这个任务最近做完的那一次"。
+            ref = latest_ended_run(store, task_id)
+            kind = "run"
+            if not ref:
+                raise ServiceError(
+                    contract.ERROR_INVALID,
+                    "来源要指得到已记录的事实：这个任务还没有已结束的运行")
+        try:
+            record = registry.propose(
+                task_id=task_id, title=title.strip(), statement=statement.strip(),
+                scope=scope, version=1,
+                source=CandidateSource(kind=kind, ref=ref),
+                actor=identity.principal or "local")
+        except UnresolvableSource as exc:
+            raise ServiceError(contract.ERROR_INVALID,
+                               f"来源指不到已记录的事实：{exc}") from exc
+        except ValueError as exc:
+            raise ServiceError(contract.ERROR_INVALID, str(exc)) from exc
+        owners = _owners(store)
+        owner = owners.get(record.candidate_id, identity.principal)
+        return _candidate_view(registry, ledger, record, owner, identity.tenant_id,
+                               internal=False)
+
+
+def register_trial(candidate_id: str, *, task_id: str, reason: str,
+                   identity: Identity) -> KnowledgeTrialView:
+    """试用入口：把一条**未发布**的候选交给某个新任务试用（阶段二）。
+
+    四条口径：
+
+    1. **要人点头**：调用方要有人批准范围内的身份（同一个人的决定）；
+    2. **交给哪个任务由人指明**：试用是显式指派，不是产品自己挑一条塞进去；
+    3. **候选没发布、没撤回、范围要覆盖目标任务**：产品侧拒收就是拒收；
+    4. **试用项不带任何权限字段**：能不能动手仍走既有授权网关。
+    """
+    _require_approver(identity)
+    if not reason.strip():
+        raise ServiceError(contract.ERROR_INVALID, "试用要写明为什么试这条")
+    with _store(identity):
+        store = TaskStore()
+        ledger = KnowledgeLedger(store)
+        registry = KnowledgeRegistry(store, ledger)
+        owners = _owners(store)
+        owner = owners.get(candidate_id, "")
+        if not visible_to(owner, identity):
+            raise ServiceError(contract.ERROR_FORBIDDEN, "这条候选不属于你")
+        try:
+            trial = registry.register_trial(
+                candidate_id, task_id=task_id, actor=identity.principal or "local",
+                reason=reason.strip())
+        except LookupError as exc:
+            raise ServiceError(contract.ERROR_NOT_FOUND, "candidate not found") from exc
+        except TrialRefused as exc:
+            raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
+        return KnowledgeTrialView(
+            trial_id=trial.trial_id,
+            candidate_id=trial.candidate_id,
+            scope=trial.scope,
+            version=trial.version,
+            statement=trial.statement,
+            at=trial.at,
+            actor=trial.actor,
+            reason=trial.reason,
+        )
 
 
 def publish_candidate(candidate_id: str, *, approver: str, approved_at: datetime,
@@ -640,8 +834,10 @@ __all__ = [
     "ApprovalView", "INTERNAL_ONLY_FIELDS", "KnowledgeAdoptionView",
     "KnowledgeCandidateInternalView", "KnowledgeCandidatePage", "KnowledgeCandidateView",
     "KnowledgeExperienceInternalView", "KnowledgeExperiencePage", "KnowledgeExperienceView",
-    "KnowledgePublicationView", "KnowledgeRevocationView", "OWNER_SOURCE", "VIEWS",
+    "KnowledgePublicationView", "KnowledgeRevocationView", "KnowledgeTrialView",
+    "KnowledgeUseView", "OWNER_SOURCE", "VIEWS",
     "VIEW_CLIENT", "VIEW_INTERNAL", "get_candidate", "get_experience",
     "list_adoptions", "list_candidates", "list_experiences", "list_revocations",
-    "publish_candidate", "revoke_candidate", "visible_to",
+    "list_trials", "list_uses", "propose_candidate", "publish_candidate",
+    "register_trial", "revoke_candidate", "visible_to",
 ]
