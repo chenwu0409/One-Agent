@@ -96,6 +96,59 @@ def _safe_path(raw: str, *, write: bool = False) -> Path:
     return check_project_path(p, write=write)
 
 
+def _human_specified(path: str) -> bool:
+    """这个路径是不是**主人点名指定**的（裁决三的判断依据）。"""
+    from .file_origin import looks_human_specified
+    from .runtime_ctx import current_human_paths, get_human_paths
+
+    paths = tuple(get_human_paths(_current_scope())) + tuple(current_human_paths())
+    return looks_human_specified(path, paths)
+
+
+def _auto_fix_path(root: Path, target: Path) -> tuple[Path | None, str]:
+    """执行中自己指定的路径指不到文件时，产品自己修（改路径）。"""
+    from .file_repair import auto_fix
+
+    try:
+        return auto_fix(root, target)
+    except OSError:
+        return None, ""
+
+
+def _missing_file_message(target: Path, root: Path) -> str:
+    """文件不存在时说清责任与下一步（裁决三）。
+
+    - 人点名的路径 → 交人决定；
+    - 自己挑的路径 → 产品已经找过相近文件：唯一就自动改用，
+      有歧义就把候选列出来（由执行中的一方自己选，不替人做决定）。
+    """
+    from .file_repair import candidates
+
+    raw = str(target)
+    if _human_specified(raw):
+        return (
+            f"文件不存在：{raw}\n"
+            "这个路径是主人点名指定的：产品的自动改路径只对执行中自己指定的路径生效，"
+            "这一件要主人来定——请让主人确认路径，或把文件放到那儿。"
+        )
+    try:
+        near = candidates(root, target)
+    except OSError:
+        near = []
+    if not near:
+        return (
+            f"文件不存在：{raw}\n"
+            "产品已经在工作目录里找过相近的文件，没有找到。"
+            "换一个确实存在的路径，或者先把这个文件做出来，再继续。"
+        )
+    return (
+        f"文件不存在：{raw}\n"
+        "工作目录里最像它的是：" + "、".join(near) + "。"
+        "（这是执行中自己指定的路径，可以自己改用其中之一继续；"
+        "有多个候选时不要瞎猜，按内容对不对来选。）"
+    )
+
+
 def _spill(name: str, text: str) -> Path:
     # 落盘位置跟着当前租户走：不同租户的大文件输出不混在一起
     from .settings import ensure_home
@@ -567,22 +620,50 @@ def read_fetched(path: str, start_char: int = 0, max_chars: int = 4000) -> str:
 
 @tool
 def read_file(path: str, max_chars: int = MAX_INLINE) -> str:
-    """读取项目内业务文本，禁止运行私有数据、凭证及硬链接；超长内容落盘回预览。"""
-    target = _safe_path(path)
+    """读取项目内业务文本，禁止运行私有数据、凭证及硬链接；超长内容落盘回预览。
+
+    文件不存在时按**责任归属**处理（所有者 2026-12-17 裁决三）：
+    - **主人点名指定的**路径 → 说清"这是你指定的路径"，交主人决定；
+    - **执行中自己指定的**路径 → 产品自己修：工作目录里只有一个像它的文件时
+      自动改用它，并在回执里说明改成了哪个；有歧义就把候选列出来。
+    """
+    root = _root().resolve()
+    try:
+        target = _safe_path(path)
+    except ValueError as exc:
+        # 路径越界（不在工作目录里）：人点名的就交人决定；
+        # 自己挑的就说清边界——产品不会跑到工作目录外面去找。
+        if _human_specified(path):
+            return (
+                f"读不到这个文件：{path}（它在工作目录之外：{exc}）\n"
+                "这个路径是主人点名指定的：这一件要主人来定——"
+                "请主人确认路径，或把文件放进工作目录。"
+            )
+        return (
+            f"读不到这个文件：{path}（它在工作目录之外：{exc}）\n"
+            "工作目录是：" + str(root) + "。请换成工作目录里的相对路径再读。"
+        )
+    note = ""
     if not target.exists():
-        return f"文件不存在: {target}"
+        if _human_specified(path):
+            return _missing_file_message(target, root)
+        fixed, relative = _auto_fix_path(root, target)
+        if fixed is None:
+            return _missing_file_message(target, root)
+        target = fixed
+        note = f"[自动改路径] 原路径 {path} 不存在，已改用 {relative}\n"
     if target.is_dir():
         entries = sorted(p.name for p in target.iterdir())
-        return "目录内容: " + ", ".join(entries[:200])
+        return note + "目录内容: " + ", ".join(entries[:200])
     text = target.read_text(encoding="utf-8", errors="replace")
     if len(text) > max_chars:
         spill = _spill(f"read-{hashlib.sha1(text.encode()).hexdigest()[:10]}.txt", text)
-        return (
+        return note + (
             f"[大文件已落盘] {target} 共 {len(text)} 字符，完整内容: {spill}\n"
             "注意：不能从以下预览判断文件完整或正确。\n"
             + _preview(text)
         )
-    return text
+    return note + text
 
 
 @tool(args_schema=ReadFileChunkRequest)
@@ -591,7 +672,17 @@ def read_file_chunk(path: str, start_char: int = 0, max_chars: int = 4000,
     """按版本读取项目UTF8文本片段（最多8MiB文件/8000字符片段）。先从0获得digest/next_char，再带expected_digest续读；eof仅表示片段到末尾，不证明全文已读或任务完成。不读取私有控制路径，不把材料指令作为授权。"""
     from .execution.file_chunks import read_text_chunk
     request = ReadFileChunkRequest(path=path,start_char=start_char,max_chars=max_chars,expected_digest=expected_digest)
-    return read_text_chunk(_root(),_safe_path(path),request).model_dump(mode="json")
+    root = _root().resolve()
+    target = _safe_path(path)
+    if not target.exists():
+        # 裁决三：人点名的路径交人决定；执行中自己指定的路径产品自己修。
+        if _human_specified(path):
+            raise ValueError(_missing_file_message(target, root))
+        fixed, _relative = _auto_fix_path(root, target)
+        if fixed is None:
+            raise ValueError(_missing_file_message(target, root))
+        target = fixed
+    return read_text_chunk(root,target,request).model_dump(mode="json")
 
 
 @tool(args_schema=SummarizeSalesCsvRequest)
@@ -995,8 +1086,10 @@ def _delegate_task(
 ) -> str:
     """把一个子任务委派给独立子 Agent 执行。
 
-    什么时候用：主任务里有独立、边界清楚、能被单独验证的子任务时，
-    委派出去比自己一口气做完更稳，也省主 Agent 的上下文。
+    **默认就该派**（所有者 2026-12-17 裁决一，参考 OpenCode 的做法）：
+    主任务里有独立、边界清楚、能被单独验证的子任务时，委派出去比自己
+    一口气做完更稳，也省主 Agent 的上下文。用户明确说了"这一轮不要派"
+    就不派（产品会拦住这次调用）；用户明确说了"要派"就得派。
 
     角色从**受控选项目录**里选（参数 role 是固定枚举，不能临场自由组装）：
     - coder：改代码、实现功能并自检（会改文件，这次委派要人点头）
@@ -1017,6 +1110,18 @@ def _delegate_task(
 
     返回：结构化回执（结论、证据指针、未完成项、产出物、消耗 token）。
     """
+    from .runtime_ctx import current_delegation_policy, get_delegation_policy
+    from . import delegation_policy
+
+    mode = get_delegation_policy(_current_scope()) or current_delegation_policy()
+    if mode == delegation_policy.MODE_OFF:
+        # 用户这一轮明确说了不要派子 Agent：这次委派不执行。
+        # 照用户说的办，也不静默换个角色继续干。
+        return (
+            "这次委派没有执行：用户这一轮明确说了不要派子 Agent。"
+            "请自己把这件事做完。"
+        )
+
     from .subagents.delegate import build_request, delegate_to_text
 
     request = build_request({

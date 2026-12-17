@@ -269,6 +269,48 @@ def create_project(
     return project
 
 
+def bind_project_folder(
+    project_id: str,
+    root: str,
+    *,
+    tenant_id: str | None = None,
+    path: Path | None = None,
+    migrate: bool = False,
+) -> tuple[Project, list[str]]:
+    """给项目**换/绑一个本机目录**（用户想迁的时候用）。
+
+    口径（所有者 2026-12-17 裁决二：没绑目录不卡住，但用户想迁就帮他迁）：
+
+    1. 目录必须真实存在且是目录——不存在就明确说清，不替他创建空目录
+       （创建空目录会把路径写错这件事藏起来）；
+    2. `migrate=True` 时，把默认产物目录里的文件搬进新目录
+       （同名不覆盖），搬完**不删源目录**；
+    3. 换目录**不许**把别个项目已登记的目录抢过来。
+
+    返回 `(新项目, 搬过去的文件清单)`。
+    """
+    resolved = _normalize_root(root)
+    target = path or ledger_path(tenant_id)
+    moved: list[str] = []
+    with _LOCK, _FileLock(_lock_path(target)):
+        data = _read(target)
+        items = [Project.from_dict(p) for p in data.get("projects", [])]
+        found = next((item for item in items if item.id == str(project_id)), None)
+        if found is None:
+            raise ProjectError("这个项目不存在")
+        for item in items:
+            if item.id != found.id and item.root == resolved:
+                raise ProjectError(f"这段目录已经登记过了：{resolved}（项目「{item.name}」）")
+        if migrate:
+            from .workbench.artifacts import migrate_default_workspace
+
+            moved = migrate_default_workspace(found, resolved)
+        found.root = resolved
+        data["projects"] = [p.as_dict() for p in items]
+        _write(target, data)
+    return found, moved
+
+
 def list_projects(tenant_id: str | None = None, path: Path | None = None) -> list[Project]:
     """列出本租户的项目。"""
     target = path or ledger_path(tenant_id)

@@ -283,6 +283,9 @@ class RunResponse(BaseModel):
     status_label: str = ""
     # 一句话说清「为什么是这个状态」（缺什么、卡在哪、要不要人出手）。
     detail: str = ""
+    # 工作目录的告知（所有者 2026-12-17 裁决二）：没绑目录或目录不在盘上时，
+    # 说清「产物先落在默认目录 …，随时可以迁过去」——**告知但不挡路**。
+    workspace_note: str = ""
     contract_version: str = CONTRACT_VERSION
 
 
@@ -680,6 +683,22 @@ class ProjectPickRequest(BaseModel):
     """调起系统目录选择框：起点目录（可选）。"""
 
     path: str = ""
+
+
+class ProjectBindFolderRequest(BaseModel):
+    """给项目换/绑一个本机目录（用户想迁的时候用，裁决二）。"""
+
+    path: str = Field(min_length=1)
+    #: 顺带把默认产物目录里的文件搬进新目录（同名不覆盖）。
+    migrate: bool = False
+
+
+class ProjectFolderBoundView(BaseModel):
+    """绑目录的结果：项目视图 + 搬过去的文件 + 一句人话。"""
+
+    project: ProjectView
+    migrated: tuple[str, ...] = ()
+    note: str = ""
 
 
 class ProjectView(BaseModel):

@@ -267,13 +267,12 @@ def test_task_progress_and_decisions_are_project_scoped(clients, monkeypatch):
     assert clients("b", "GET", "/v3/workbench/decisions", params={"project_id": project_id}).status_code == 403
 
 
-def test_unbound_project_cannot_run_legacy_tools(tmp_path, monkeypatch):
-    """没绑目录的项目：**工具能力仍然关闭**，但落点不再是 One Agent 产品仓库。
+def test_unbound_project_works_in_the_default_directory(tmp_path, monkeypatch):
+    """没绑目录的项目：**照常干活**，落点是这个项目自己的默认目录。
 
-    两件事分开（契约 v25 第 25.5 节）：
-    - 工具能力：没绑目录就不给读写文件与命令——这条纪律不变；
-    - 落点：会话落成的文档落在该项目自己的默认目录（`文档/One Agent/<项目名>`），
-      **不落在 One Agent 产品仓库目录里**。
+    口径（所有者 2026-12-17 裁决二：没绑目录不卡住）：
+    - 没绑目录 → 产物落在用户目录下的默认产物目录（按项目区分），并告知用户；
+    - **绝不落在 One Agent 产品仓库目录里**——这条原则不变。
     """
     from apcore import projects, service
 
@@ -281,16 +280,15 @@ def test_unbound_project_cannot_run_legacy_tools(tmp_path, monkeypatch):
     identity = Identity(tenant_id="default", principal="alice",
                         scopes=frozenset((contract.SCOPE_READ, contract.SCOPE_RUN)))
     project = projects.create_project(name="无目录", root="", owner="alice", allow_unbound=True)
-    with pytest.raises(service.ServiceError) as exc:
-        service._resolve_workspace(
-            "thread-safe", contract.RunRequest(task="读文件", project_id=project.id, tools=True), identity,
-        )
-    assert exc.value.code == contract.ERROR_FORBIDDEN
+    # 带工具能力也一样放行（不再 403）。
     workspace, project_id = service._resolve_workspace(
-        "thread-safe", contract.RunRequest(task="只讨论", project_id=project.id, tools=False), identity,
+        "thread-safe", contract.RunRequest(task="读文件", project_id=project.id, tools=True), identity,
     )
     assert project_id == project.id
     # 落点是这个项目自己的默认目录，不是 One Agent 产品仓库。
     assert workspace
     assert pathlib.Path(workspace).name == "无目录"
     assert "oneagent-ui" not in workspace.lower()
+    # 并且要告知用户落在哪儿、可以迁。
+    note = service._workspace_note(project)
+    assert "默认目录" in note

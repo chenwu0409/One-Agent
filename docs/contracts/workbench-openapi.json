@@ -262,6 +262,61 @@
         "title": "Assumption",
         "type": "object"
       },
+      "BindProjectFolder": {
+        "additionalProperties": false,
+        "description": "给项目换/绑一个本机目录（用户想迁的时候用，裁决二）。",
+        "properties": {
+          "client_request_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "migrate": {
+            "default": false,
+            "title": "Migrate",
+            "type": "boolean"
+          },
+          "path": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "path"
+        ],
+        "title": "BindProjectFolder",
+        "type": "object"
+      },
+      "BindProjectFolderResult": {
+        "additionalProperties": false,
+        "properties": {
+          "migrated": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Migrated",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "project": {
+            "$ref": "#/components/schemas/WorkbenchProject"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "title": "BindProjectFolderResult",
+        "type": "object"
+      },
       "BoundCheckFile": {
         "additionalProperties": false,
         "properties": {
@@ -2009,6 +2064,11 @@
               }
             ],
             "title": "Lookup Id"
+          },
+          "lookup_note": {
+            "default": "",
+            "title": "Lookup Note",
+            "type": "string"
           },
           "owner": {
             "default": "",
@@ -4286,6 +4346,11 @@
           },
           "project_id": {
             "title": "Project Id",
+            "type": "string"
+          },
+          "workspace_note": {
+            "default": "",
+            "title": "Workspace Note",
             "type": "string"
           }
         },
@@ -6570,6 +6635,56 @@
           }
         },
         "summary": "Preview Workbench Project File"
+      }
+    },
+    "/v3/workbench/projects/{project_id}/folder": {
+      "post": {
+        "description": "给项目换/绑一个本机目录（用户想迁的时候用，裁决二）。",
+        "operationId": "bindWorkbenchProjectFolder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindProjectFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindProjectFolderResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bind Workbench Project Folder"
       }
     },
     "/v3/workbench/start-requests/{request_id}/release": {

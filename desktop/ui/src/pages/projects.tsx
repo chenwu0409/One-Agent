@@ -31,7 +31,7 @@ export function ProjectsPage() {
         <ListRow
           key={item.project_id}
           title={item.name}
-          note={`${item.folder_bound ? `已绑定 ${item.folder_name}` : '未绑定目录，文件能力关闭'} · ${item.conversation_count} 条会话`}
+          note={`${item.folder_bound ? `已绑定 ${item.folder_name}` : '未绑定目录，产物先落在默认目录（随时可迁）'} · ${item.conversation_count} 条会话`}
           actionLabel="进入项目"
           onAction={() => void setProject(item)}
         />
@@ -54,7 +54,7 @@ export function ProjectSetupPage() {
 
   return (
     <>
-      <Section title="新建项目与目录" subtitle="未选目录也可以对话；文件读写与命令保持关闭。" />
+      <Section title="新建项目与目录" subtitle="未选目录也可以对话；产物先落在默认目录，随时能迁到自己的目录。" />
       <Panel title="项目范围">
         <FormRow label="项目名称">
           <Input value={name} placeholder="例如 客户访谈" onChange={(event) => setName(event.target.value)} />
@@ -87,6 +87,9 @@ export function ProjectSetupPage() {
 export function ProjectHomePage() {
   const project = useWorkbench((s) => s.project)
   const switchPage = useWorkbench((s) => s.switchPage)
+  const chooseFolderPath = useWorkbench((s) => s.chooseFolderPath)
+  const bindProjectFolder = useWorkbench((s) => s.bindProjectFolder)
+  const [root, setRoot] = React.useState('')
 
   return (
     <>
@@ -94,9 +97,39 @@ export function ProjectHomePage() {
       <Panel
         title="目录状态"
         description={
-          project?.folder_bound ? `已绑定 ${project.folder_name}` : '无目录项目：可对话，文件能力关闭。'
+          project?.folder_bound ? `已绑定 ${project.folder_name}` : '没绑定目录：产物先落在默认目录，照常干活，随时可以迁到自己的目录。'
         }
-      />
+      >
+        {/* 没绑目录／目录不在了：**告知但不挡路**（裁决二）。 */}
+        {project?.workspace_note ? <Notice message={project.workspace_note} /> : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            readOnly
+            value={root}
+            placeholder="选一个本机目录（与后台同机）"
+            className="max-w-md"
+          />
+          <Button
+            variant="outline"
+            onClick={() => {
+              void (async () => {
+                setRoot(await chooseFolderPath())
+              })()
+            }}
+          >
+            选择目录
+          </Button>
+          <Button
+            disabled={!root || !project}
+            onClick={() => {
+              if (!project || !root) return
+              void bindProjectFolder({ projectId: project.project_id, path: root, migrate: true })
+            }}
+          >
+            绑定并迁过去
+          </Button>
+        </div>
+      </Panel>
       {/* 会话列表搬到这里（契约 v26 第 26.4 节）：会话是项目的一部分，
           该在项目自己的地方看，不该挤在左下角。 */}
       <Panel

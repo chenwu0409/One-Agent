@@ -41,6 +41,8 @@ export interface Project {
   folder_bound?: boolean
   folder_name?: string
   conversation_count?: number
+  /** 工作目录的告知（裁决二）：没绑目录时产物先落在默认目录，这里说清怎么迁。 */
+  workspace_note?: string
   [key: string]: unknown
 }
 
@@ -564,6 +566,8 @@ export interface WorkbenchActions {
   restoreTask(taskId: string): Promise<void>
   // 各页面的具体动作
   createProject(input: { name: string; note: string; root: string | null }): Promise<void>
+  /** 换/绑项目的本机目录，并把默认目录里的东西迁过去（裁决二）。 */
+  bindProjectFolder(input: { projectId: string; path: string; migrate: boolean }): Promise<void>
   createConversation(): Promise<void>
   renameConversation(title: string): Promise<void>
   startTaskDraft(): Promise<void>
@@ -1519,6 +1523,25 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       const result = await bridge().call('projects')
       set({ projects: result.items, projectsCursor: result.next_cursor })
       await get().setProject(created)
+    })
+  },
+
+  async bindProjectFolder(input) {
+    await get().work(async () => {
+      const result = await bridge().call(
+        'bindProjectFolder',
+        { projectId: input.projectId },
+        {
+          client_request_id: crypto.randomUUID(),
+          path: input.path,
+          migrate: input.migrate,
+        },
+      )
+      const list = await bridge().call('projects')
+      set({ projects: list.items, projectsCursor: list.next_cursor })
+      if (get().project?.project_id === input.projectId) {
+        set({ project: result.project })
+      }
     })
   },
 

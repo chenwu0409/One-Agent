@@ -139,12 +139,15 @@ def _state_reason(store, cycle):
     project = projects.get_project(task.project_id) if task.project_id else None
     if project is None:
         return "project_unavailable"
-    from ..workbench.artifacts import workspace_root
+    from ..workbench.artifacts import workspace_state
 
-    root = workspace_root(project)
-    if root is None or not root.is_dir():
+    state = workspace_state(project, create=True)
+    if state is None:
         return "project_unavailable"
-    if root.resolve() != Path(cycle.execution_config.workspace).resolve():
+    root = state.path
+    if not root.is_dir():
+        return "project_unavailable"
+    if not state.degraded and root.resolve() != Path(cycle.execution_config.workspace).resolve():
         return "project_workspace_changed"
     return None
 

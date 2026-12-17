@@ -104,6 +104,8 @@ function endpoint(name, params = {}) {
     me: ['GET', '/v1/me'],
     projects: ['GET', `/v3/workbench/projects${query('after')}`],
     createProject: ['POST', '/v3/workbench/projects'],
+    // 换/绑项目的本机目录（裁决二：用户想迁时帮他迁）。
+    bindProjectFolder: ['POST', `/v3/workbench/projects/${id('projectId')}/folder`],
     project: ['GET', `/v3/workbench/projects/${id('projectId')}`],
     conversations: ['GET', `/v3/workbench/projects/${id('projectId')}/conversations${query('after')}`],
     createConversation: ['POST', `/v3/workbench/projects/${id('projectId')}/conversations`],
@@ -201,6 +203,9 @@ async function call(name, params = {}, body = undefined) {
   if (name === 'createProject' && body?.root && body.root !== selectedFolder) {
     throw new Error('项目目录必须通过本机目录选择框选定');
   }
+  if (name === 'bindProjectFolder' && body?.path && body.path !== selectedFolder) {
+    throw new Error('项目目录必须通过本机目录选择框选定');
+  }
   const response = await fetch(new URL(route, backend), {
     method,
     headers: {
@@ -221,6 +226,7 @@ async function call(name, params = {}, body = undefined) {
   }
   if (!response.ok) throw new Error(result.message || result.detail?.message || `请求失败（${response.status}）`);
   if (name === 'createProject') selectedFolder = null;
+  if (name === 'bindProjectFolder') selectedFolder = null;
   return result;
 }
 

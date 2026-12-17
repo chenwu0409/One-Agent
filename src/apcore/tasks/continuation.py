@@ -91,12 +91,16 @@ def _guard_facts(store, item):
     project = projects.get_project(item.project_id)
     if project is None:
         return "project_unavailable"
-    from ..workbench.artifacts import workspace_root
+    from ..workbench.artifacts import workspace_state
 
-    root = workspace_root(project)
-    if root is None:
+    state = workspace_state(project)
+    if state is None:
         return "project_unavailable"
-    if root.resolve() != Path(item.workspace).resolve():
+    root = state.path
+    if not state.degraded and root.resolve() != Path(item.workspace).resolve():
+        # 项目目录还在、只是换了位置 → 这属于"前提变了"，要人重新确认。
+        # 但如果项目登记的目录**已经不在盘上**（`degraded`），那不是人的决定问题，
+        # 是环境问题：产物落回默认目录照常做（所有者 2026-12-17 裁决二：不卡住）。
         return "project_workspace_changed"
     from .ownership import owned_work
     with store._connection() as conn:
@@ -196,8 +200,9 @@ def create_continuation(store, task_id, request: CreateContinuationRequest, *, a
     if project is None:
         raise Conflict("project_directory_unavailable")
     # 任务的工作目录＝产物落点：绑了目录用项目目录，没绑目录用用户目录下的
-    # 默认产物目录（按项目区分）。项目登记的目录已经不在盘上时明确拒绝，
-    # 不许退到程序当前所在目录（2026-12-16 口径）。
+    # 默认产物目录（按项目区分）。项目登记的目录已经不在盘上时**也落默认目录**
+    # 并照常推进（所有者 2026-12-17 裁决二：没绑目录不卡住），
+    # 但绝不退到程序当前所在目录（2026-12-16 口径）。
     from ..workbench.artifacts import workspace_for
 
     workspace = workspace_for(project)
@@ -295,11 +300,12 @@ def assert_owned_dispatch(store, kind, identity, *, tool=None, args=None, preaut
             if kind!="planning" or not item.enabled or item.disposition not in {"active","needs_decision"}:
                 raise Conflict("planning_parent_does_not_allow_factual_admission")
             project=projects.get_project(item.project_id)
-            from ..workbench.artifacts import workspace_root
-            root=workspace_root(project)
+            from ..workbench.artifacts import workspace_state
+            state=workspace_state(project)
+            root=state.path if state is not None else None
             if (store._get(connection,item.task_id,Task).current_revision_id!=item.revision_id or
                     cancel.stop_requested(item.task_id) or root is None or
-                    root.resolve()!=Path(item.workspace).resolve()):
+                    (not state.degraded and root.resolve()!=Path(item.workspace).resolve())):
                 raise Conflict("planning_observation_scope_changed")
         else:
             if not item.enabled or item.disposition != "active":

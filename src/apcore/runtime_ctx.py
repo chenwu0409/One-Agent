@@ -20,6 +20,13 @@ _SCENARIOS: dict[str, str] = {}
 # 按作用域登记的工作根目录（项目的本地目录）
 _WORKSPACES: dict[str, str] = {}
 _BUDGET_TASKS: dict[str, str] = {}
+#: 每个作用域这一轮的委派口径（"auto" 默认派 / "off" 用户说不派 / "on" 用户说要派）。
+_DELEGATION: dict[str, str] = {}
+#: 每个作用域里**人点名指定过**的路径（裁决三：人指定的文件缺失 → 交给人决定）。
+_HUMAN_PATHS: dict[str, tuple[str, ...]] = {}
+#: 当前这一次调用所在的上下文（工具层读它，不必依赖 thread 作用域）。
+_CURRENT_DELEGATION: ContextVar[str] = ContextVar("delegation_policy", default="")
+_CURRENT_HUMAN_PATHS: ContextVar[tuple[str, ...]] = ContextVar("human_paths", default=())
 _LOCK = threading.Lock()
 _EXECUTION_WORKSPACE: ContextVar[str] = ContextVar("execution_workspace", default="")
 
@@ -63,6 +70,10 @@ def clear_model_factories() -> None:
         _SCENARIOS.clear()
         _WORKSPACES.clear()
         _BUDGET_TASKS.clear()
+        _DELEGATION.clear()
+        _HUMAN_PATHS.clear()
+        _CURRENT_DELEGATION.set("")
+        _CURRENT_HUMAN_PATHS.set(())
 
 
 def register_budget_task(scope: str, task_id: str) -> None:
@@ -131,3 +142,75 @@ def get_workspace(scope: str | None) -> str:
         return ""
     with _LOCK:
         return str(_WORKSPACES.get(scope) or "")
+
+
+def register_delegation_policy(scope: str, mode: str) -> None:
+    """登记某个作用域这一轮的委派口径（所有者 2026-12-17 裁决一）。
+
+    口径来自**用户这一轮说的话**：默认派（auto）、用户说不派（off）、
+    用户说要派（on）。工具层据此守住"用户说不派就不派"。
+    """
+    if not scope:
+        return
+    with _LOCK:
+        if not mode:
+            _DELEGATION.pop(scope, None)
+        else:
+            _DELEGATION[scope] = str(mode)
+
+
+def get_delegation_policy(scope: str | None) -> str:
+    """取某个作用域这一轮的委派口径（没有登记就是空串 = 按默认口径派）。"""
+    if not scope:
+        return ""
+    with _LOCK:
+        return str(_DELEGATION.get(scope) or "")
+
+
+def register_human_paths(scope: str, paths) -> None:
+    """登记**人点名指定过**的路径（所有者 2026-12-17 裁决三）。
+
+    这条登记只用来判断责任：文件不存在时，是人点名的就交给人决定，
+    是执行中自己挑的就产品自己修。
+    """
+    if not scope:
+        return
+    values = tuple(str(item) for item in (paths or ()) if str(item or "").strip())
+    with _LOCK:
+        if not values:
+            _HUMAN_PATHS.pop(scope, None)
+        else:
+            _HUMAN_PATHS[scope] = values
+
+
+def get_human_paths(scope: str | None) -> tuple[str, ...]:
+    """取这个作用域里人点名指定过的路径。"""
+    if not scope:
+        return ()
+    with _LOCK:
+        return tuple(_HUMAN_PATHS.get(scope) or ())
+
+
+def set_current_delegation_policy(mode: str) -> None:
+    """把这一轮的委派口径放进**当前上下文**（工具层直接读，不必认 thread）。
+
+    为什么两套都有：thread 作用域那一套按会话记，跑得久也准；
+    上下文这一套跟着这一次调用走，工具层拿到手就是对的。
+    """
+    _CURRENT_DELEGATION.set(str(mode or ""))
+
+
+def current_delegation_policy() -> str:
+    """当前上下文里的委派口径（没有就是空串 = 按默认口径派）。"""
+    return _CURRENT_DELEGATION.get()
+
+
+def set_current_human_paths(paths) -> None:
+    """把这一轮**人点名指定过**的路径放进当前上下文。"""
+    values = tuple(str(item) for item in (paths or ()) if str(item or "").strip())
+    _CURRENT_HUMAN_PATHS.set(values)
+
+
+def current_human_paths() -> tuple[str, ...]:
+    """当前上下文里人点名指定过的路径。"""
+    return tuple(_CURRENT_HUMAN_PATHS.get() or ())

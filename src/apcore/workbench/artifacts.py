@@ -29,10 +29,23 @@
 这个值是**空串**，而 `Path("")` 解析成**程序当前所在目录**——于是工作目录会算成
 产品仓库根（开发期）或安装目录（发行版）。现任务侧一律走 `workspace_root()`，
 不许再直接读 `project.root`；客户自己的文件那一侧走 `bound_root()`。
+
+**没绑目录不卡住（所有者 2026-12-17 裁决二）**：
+
+| 情况 | 现在的做法 |
+| --- | --- |
+| 项目没登记目录 | 产物落在默认产物目录，**照常干活**，并告知用户「先落在默认目录，随时可迁」 |
+| 登记的目录已经不在盘上 | 同样落默认产物目录，**照常干活**，并告知用户「目录不在了，重新选一个就能迁过去」 |
+
+不再因为"没绑目录"或"目录不在了"就把任务挡在门外——那属于**卡住**。
+真正要卡的是**原则性问题**（例如产物绝不能落进产品仓库根），那一条仍然守着：
+默认目录永远在用户目录下，不在产品仓库里。
 """
 from __future__ import annotations
 
 import re
+import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
 #: 用户目录下的默认产物根目录名。
@@ -62,27 +75,83 @@ def safe_folder(name: str) -> str:
     return cleaned or "未命名项目"
 
 
-def workspace_root(project, *, create: bool = False) -> Path | None:
-    """项目的工作目录（产物落点，也是任务干活的地方）。
+@dataclass(frozen=True)
+class WorkspaceState:
+    """这一轮的工作目录落点 + 要不要告知用户。
 
-    绑了目录就用目录本身；没绑目录就用这个项目自己的默认产物目录。
-    登记了目录但那个目录已经不在盘上（被删掉、被改名）时返回 `None`——
-    调用方据此明确拒绝，**不许**退到程序当前所在目录。
+    | 字段 | 意思 |
+    | --- | --- |
+    | `path` | 真正用的目录（产物落这儿，任务在这儿干活） |
+    | `source` | `"bound"`＝项目自己的目录；`"default"`＝默认产物目录 |
+    | `degraded` | 项目登记过目录、但那个目录已经不在盘上（这时要告知用户） |
+    | `note` | 要给用户看的一句话（没有问题就是空串） |
+    """
+
+    path: Path
+    source: str
+    degraded: bool = False
+    note: str = ""
+
+
+def workspace_state(project, *, create: bool = False) -> WorkspaceState | None:
+    """工作目录落点 + 告知文案（**不卡住**的那一版口径）。
+
+    所有者 2026-12-17 裁决二：没绑目录、或者登记的目录已经不在盘上，
+    都**不挡路**——一律落默认产物目录，照常干活，同时给用户一句告知：
+
+    - 没绑目录：「产物先落在默认目录 …，想放到自己的目录里随时可以迁」；
+    - 目录没了：「登记的目录已经不在本机上了，先落在默认目录 …，
+      重新选一个目录就能迁过去」。
+
+    绝不退到程序当前所在目录（开发期那就是产品仓库根）——这条原则不变。
     """
     if project is None:
         return None
     root = str(getattr(project, "root", "") or "").strip()
+    name = getattr(project, "name", "") or getattr(project, "project_id", "") or "未命名项目"
+
+    def _fallback() -> Path:
+        path = default_root() / safe_folder(name)
+        if create:
+            path.mkdir(parents=True, exist_ok=True)
+            return path.resolve()
+        return path
+
     if root:
         resolved = Path(root).resolve()
         if resolved.is_dir():
-            return resolved
-        return None
-    name = getattr(project, "name", "") or getattr(project, "project_id", "") or "未命名项目"
-    path = default_root() / safe_folder(name)
-    if create:
-        path.mkdir(parents=True, exist_ok=True)
-        return path.resolve()
-    return path
+            return WorkspaceState(resolved, "bound", False, "")
+        fallback = _fallback()
+        return WorkspaceState(
+            fallback,
+            "default",
+            True,
+            f"这个项目登记的目录已经不在本机上了（{resolved}，被删掉或改名了）："
+            f"这一轮的产物先落在默认目录 {fallback}，任务照常往下做；"
+            "想放回自己的目录，重新选一个目录就能迁过去。",
+        )
+    fallback = _fallback()
+    return WorkspaceState(
+        fallback,
+        "default",
+        False,
+        f"这个项目还没绑定本机目录：产物先落在默认目录 {fallback}，任务照常往下做；"
+        "想放到自己的目录里，随时可以选一个目录迁过去。",
+    )
+
+
+def workspace_root(project, *, create: bool = False) -> Path | None:
+    """项目的工作目录（产物落点，也是任务干活的地方）。
+
+    绑了目录就用目录本身；没绑目录就用这个项目自己的默认产物目录。
+    登记了目录但那个目录已经不在盘上（被删掉、被改名）时，**落回默认产物目录**
+    （所有者 2026-12-17 裁决二：没绑目录不卡住工作），要告知用户用
+    `workspace_state()` 取告知文案。
+
+    绝不退到程序当前所在目录（那在开发期就是产品仓库根）。
+    """
+    state = workspace_state(project, create=create)
+    return state.path if state is not None else None
 
 
 def bound_root(project) -> Path | None:
@@ -126,11 +195,46 @@ def default_workspace(project) -> Path:
 def workspace_for(project) -> str:
     """项目的工作目录（字符串版）：绑了目录用目录本身，没绑用默认产物目录。
 
-    项目目录已经不在盘上时返回**空串**——调用方必须据此明确拒绝，
-    不许把空串当成"没项目"再退到程序当前所在目录。
+    项目目录已经不在盘上时**落回默认产物目录**（所有者 2026-12-17 裁决二：
+    没绑目录不卡住工作），并由 `workspace_state()` 给出告知文案。
+
+    只有"根本没有这个项目"才会返回空串。
     """
     path = workspace_root(project, create=True)
     return str(path) if path is not None else ""
+
+
+def migrate_default_workspace(project, target: str | Path) -> list[str]:
+    """把默认产物目录里的东西搬到新目录（用户要求迁过去时用）。
+
+    口径：
+
+    1. **只搬文件**，目录结构原样保留；
+    2. **目标已有同名文件不覆盖**（那是用户的东西，不许被默认目录里的旧件盖掉）；
+    3. 搬完**源文件仍留在默认目录**（复制而不是剪切——删用户的东西风险太大，
+       要不要清理由用户自己定）。
+
+    返回搬过去的相对路径清单（搬了几个、搬了哪些）。
+    """
+    destination = Path(target).expanduser()
+    destination.mkdir(parents=True, exist_ok=True)
+    source = default_root() / safe_folder(
+        getattr(project, "name", "") or getattr(project, "project_id", "") or "未命名项目"
+    )
+    if not source.is_dir() or source.resolve() == destination.resolve():
+        return []
+    moved: list[str] = []
+    for path in sorted(source.rglob("*")):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(source)
+        target_path = destination / relative
+        if target_path.exists():
+            continue
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(str(path), str(target_path))
+        moved.append(relative.as_posix())
+    return moved
 
 
 def default_artifact_name(title: str) -> str:
@@ -143,6 +247,7 @@ def default_artifact_name(title: str) -> str:
 
 
 __all__ = [
-    "ROOT_FOLDER", "bound_root", "default_artifact_name", "default_root",
-    "default_workspace", "safe_folder", "workspace_for", "workspace_root",
+    "ROOT_FOLDER", "WorkspaceState", "bound_root", "default_artifact_name",
+    "default_root", "default_workspace", "migrate_default_workspace",
+    "safe_folder", "workspace_for", "workspace_root", "workspace_state",
 ]

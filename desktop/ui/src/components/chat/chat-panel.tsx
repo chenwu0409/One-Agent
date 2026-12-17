@@ -826,6 +826,16 @@ export function ChatPanel() {
         </div>
       ) : null}
 
+      {project?.workspace_note ? (
+        <div
+          data-testid="chat-workspace-note"
+          className="border-b border-border bg-muted/60 px-6 py-2 text-xs text-muted-foreground"
+        >
+          {/* 没绑目录／目录不在了：**告知但不挡路**（裁决二）。 */}
+          {project.workspace_note}
+        </div>
+      ) : null}
+
       {/* 本次会话碰过的文件（契约 v40 第四十节）：交付物散在气泡、任务页、
           预览面板三处，这里聚成一棵树。点文件走现有右侧预览。 */}
       <ConversationFiles />

@@ -29,6 +29,7 @@ from .contract import (
     ModelRegisterRequest,
     ModelTestRequest,
     PreAuthRequest,
+    ProjectBindFolderRequest,
     ProjectCreateRequest,
     ProviderTestRequest,
     ProjectPickRequest,
@@ -90,6 +91,15 @@ def create_workbench_project(body: workbench_projects.CreateWorkbenchProject, re
          operation_id="getWorkbenchProject")
 def get_workbench_project(project_id: str, request: Request):
     return workbench_projects.get_project(project_id, current_identity(request))
+
+
+@app.post("/v3/workbench/projects/{project_id}/folder",
+          response_model=workbench_projects.BindProjectFolderResult,
+          operation_id="bindWorkbenchProjectFolder")
+def bind_workbench_project_folder(project_id: str, body: workbench_projects.BindProjectFolder,
+                                  request: Request):
+    """给项目换/绑一个本机目录（用户想迁的时候用，裁决二）。"""
+    return workbench_projects.bind_project_folder(project_id, body, current_identity(request))
 
 
 @app.get("/v3/workbench/projects/{project_id}/conversations",
@@ -1690,6 +1700,19 @@ def v1_pick_project_dir(request: Request, req: ProjectPickRequest) -> dict[str, 
     identity = current_identity(request)
     try:
         return service.pick_project_dir(req.path, identity)
+    except service.ServiceError as exc:
+        raise exc
+
+
+@app.post("/v1/projects/{project_id}/folder")
+def v1_bind_project_folder(project_id: str, request: Request, req: ProjectBindFolderRequest) -> dict[str, Any]:
+    """给项目换/绑一个本机目录（用户想迁的时候用，裁决二）。
+
+    `migrate=true` 时把默认产物目录里的文件搬进新目录（同名不覆盖，源目录保留）。
+    """
+    identity = current_identity(request)
+    try:
+        return service.bind_project_folder(project_id, req, identity).model_dump()
     except service.ServiceError as exc:
         raise exc
 

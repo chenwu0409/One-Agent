@@ -4,14 +4,15 @@
 项目没登记目录时这个值是**空串**，而 `Path("")` 解析成**程序当前所在目录**——
 于是工作目录会算成产品仓库根（开发期）或者安装目录（发行版）。
 
-现在口径是：
+现在的口径（所有者 2026-12-17 裁决二：**没绑目录不卡住**）：
 
 | 要什么 | 用哪个 | 没绑目录时 | 目录登记了但没了 |
 | --- | --- | --- | --- |
-| 产物落在哪／任务的工作目录 | `workspace_root()`、`workspace_for()` | 用户目录下的默认产物目录（按项目区分） | 明确拒绝 |
-| 客户自己的文件在哪 | `bound_root()` | **没有**（读不到客户目录里的文件） | 明确拒绝 |
+| 产物落在哪／任务的工作目录 | `workspace_root()`、`workspace_for()` | 用户目录下的默认产物目录（按项目区分） | 同样落默认产物目录，并告知用户 |
+| 客户自己的文件在哪 | `bound_root()` | **没有**（读不到客户目录里的文件） | **没有** |
 
-**任何一种情况都不许退到程序当前所在目录**。
+**任何一种情况都不许退到程序当前所在目录**；材料调取缺目录时**不挡路**，
+只是这一步做不了（会话上写明原因）。
 
 不联网、不调模型；只用合成替身。
 """
@@ -87,26 +88,32 @@ def test_bound_project_lands_in_the_project_directory(tmp_path):
     assert artifacts.workspace_for(project) == str(root.resolve())
 
 
-def test_a_deleted_project_directory_is_unavailable_not_a_silent_fallback(tmp_path):
-    """目录登记了但已经不在盘上：明确不可用，不静默换地方。"""
+def test_a_deleted_project_directory_falls_back_to_the_default_directory_and_says_so(tmp_path):
+    """目录登记了但已经不在盘上：落默认目录继续做，并说清为什么（不卡住）。"""
     project, root = bound_project(tmp_path)
     shutil.rmtree(root)
-    assert artifacts.workspace_root(project) is None
+    fallback = (artifacts.default_root() / artifacts.safe_folder(project.name)).resolve()
+    assert artifacts.workspace_root(project) == fallback
+    # 客户自己的文件仍然读不到——那是另一件事。
     assert artifacts.bound_root(project) is None
-    assert artifacts.workspace_for(project) == ""
+    assert artifacts.workspace_for(project) == str(fallback)
+    state = artifacts.workspace_state(project)
+    assert state is not None and state.degraded is True
+    assert "不在本机上" in state.note
 
 
-def test_the_chat_path_refuses_a_project_whose_directory_is_gone(tmp_path):
-    """对话那条路也不许把空目录退成产品仓库根——明确拒绝。"""
+def test_the_chat_path_keeps_working_when_the_directory_is_gone(tmp_path):
+    """对话那条路也不许把工作目录退成产品仓库根——落默认目录继续做，并告知。"""
     from apcore import service
-    from apcore.contract import ERROR_CONFLICT
 
     project, root = bound_project(tmp_path)
     shutil.rmtree(root)
-    with pytest.raises(service.ServiceError) as excinfo:
-        service._project_workspace(project)
-    assert excinfo.value.code == ERROR_CONFLICT
-    assert "不在本机" in str(excinfo.value)
+    fallback = (artifacts.default_root() / artifacts.safe_folder(project.name)).resolve()
+    assert service._project_workspace(project) == str(fallback)
+    note = service._workspace_note(project)
+    assert "不在本机上" in note
+    # 关键：绝不落进程序当前所在目录（开发期那就是产品仓库根）。
+    assert Path(service._project_workspace(project)).resolve() != Path.cwd()
 
 
 # ------------------------------------------- 客户自己的文件是另一件事
@@ -118,8 +125,8 @@ def test_unbound_project_has_no_customer_files_to_read():
     assert artifacts.bound_root(None) is None
 
 
-def test_intake_lookup_refuses_a_project_without_a_directory():
-    """建任务时调取材料：没绑目录就明确拒绝，不许拿程序当前目录当工作目录。"""
+def test_intake_lookup_is_skipped_when_the_project_has_no_directory():
+    """建任务时调取材料：没绑目录就**不挡路**——这一步跳过，原因写在会话上。"""
     from apcore.tasks.intake_lookup import configure, IntakeLookupPolicy
     from apcore.tasks.store import TaskStore
 
@@ -130,9 +137,8 @@ def test_intake_lookup_refuses_a_project_without_a_directory():
     session.reserved_task_id = "t1"
     session.project_id = project.id
     with store._connection(write=True) as conn:
-        with pytest.raises(ValueError) as excinfo:
-            configure(store, conn, session, IntakeLookupPolicy(paths=("notes.txt",), preauth_id="g"))
-        assert "绑定" in str(excinfo.value)
+        lookup_id = configure(store, conn, session, IntakeLookupPolicy(paths=("notes.txt",), preauth_id="g"))
+    assert lookup_id is None
 
 
 # --------------------------------------------- 任务侧不许直接读 project.root
@@ -185,8 +191,8 @@ def test_continuation_for_an_unbound_project_uses_the_default_directory():
     assert artifacts.workspace_root(project).resolve() == Path(item.workspace).resolve()
 
 
-def test_continuation_refuses_a_project_whose_directory_is_gone(tmp_path):
-    """目录没了：明确拒绝，不许把空目录当工作目录用。"""
+def test_continuation_uses_the_default_directory_when_the_project_directory_is_gone(tmp_path):
+    """目录没了：落默认目录继续推进（不卡住），工作目录随之改落点。"""
     from apcore.tasks.continuation import create_continuation
     from apcore.tasks.continuation_models import CreateContinuationRequest
     from apcore.tasks.store import TaskStore
@@ -196,13 +202,12 @@ def test_continuation_refuses_a_project_whose_directory_is_gone(tmp_path):
     shutil.rmtree(root)
     request = CreateContinuationRequest(
         client_request_id="delegate", expected_revision_id=task.current_revision_id, policy=_policy())
-    with pytest.raises(Conflict) as excinfo:
-        create_continuation(TaskStore(), task.task_id, request, actor="tester")
-    assert str(excinfo.value) == "project_directory_unavailable"
+    item = create_continuation(TaskStore(), task.task_id, request, actor="tester")
+    assert Path(item.workspace) == (artifacts.default_root() / artifacts.safe_folder(project.name)).resolve()
 
 
-def test_auto_push_explains_why_a_project_without_a_directory_cannot_run(tmp_path):
-    """界面上要看见人话原因，不是一个英文错误码。"""
+def test_auto_push_keeps_working_when_the_project_directory_is_gone(tmp_path):
+    """目录没了不是推进的拦路虎：工作目录落默认目录，原因里不许拿"目录"当挡箭牌。"""
     from apcore.workbench import auto_push
     from apcore.criteria import ArtifactRequirement, TextContains
 
@@ -219,9 +224,11 @@ def test_auto_push_explains_why_a_project_without_a_directory_cannot_run(tmp_pat
         model_key = "m27"
 
     policy, reason = auto_push.derive_policy(_Revision(), _Task(), None)
+    # 没有模型授权这一项会先挡住推进；工作目录这一段不该再拿"目录不在"当理由。
     assert policy is None
-    assert "目录" in reason
-    assert "不在本机" in reason
+    assert "目录" not in reason
+    assert auto_push.workspace_of(_Task()) == str(
+        (artifacts.default_root() / artifacts.safe_folder(project.name)).resolve())
 
 
 def test_auto_push_for_an_unbound_project_uses_the_default_directory():

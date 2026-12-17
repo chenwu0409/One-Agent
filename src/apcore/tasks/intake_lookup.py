@@ -146,7 +146,11 @@ def configure(store,conn,session,policy):
     from ..workbench.artifacts import bound_root
     project=projects.get_project(session.project_id) if session.project_id else None
     root=bound_root(project)
-    if root is None:raise ValueError("材料调取需要项目绑定了目录（这个项目没绑定目录）")
+    if root is None:
+        # 没绑定目录 → 客户自己的文件读不到（材料调取就是这一类）。
+        # **不挡路**（所有者 2026-12-17 裁决二）：这一步不建，任务照常往下走，
+        # 原因由会话上的 `lookup_note` 说清楚。
+        return None
     state=IntakeLookupState(lookup_id=uuid4().hex,session_id=session.session_id,reserved_task_id=session.reserved_task_id,
         project_id=project.id,workspace=str(root),policy=policy,version=1,status="configured",
         reason_code="not_enabled",created_at=store._now(),updated_at=store._now())

@@ -39,6 +39,8 @@ PATHS = (
     "/v3/workbench/projects/{project_id}/files",
     "/v3/workbench/projects/{project_id}/files/preview",
     "/v3/workbench/projects/{project_id}/files/image",
+    # 换/绑项目的本机目录（所有者 2026-12-17 裁决二：没绑目录不卡住，但用户想迁就帮他迁）。
+    "/v3/workbench/projects/{project_id}/folder",
     "/v3/workbench/projects/{project_id}/file-proposals",
     "/v3/workbench/file-proposals/{proposal_id}",
     "/v3/workbench/file-proposals/{proposal_id}/apply",

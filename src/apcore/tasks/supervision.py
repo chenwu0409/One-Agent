@@ -159,12 +159,13 @@ def _decision(store, conn, run, task, actions, grant_id, verification=None,busin
     project = projects.get_project(task.project_id) if task.project_id else None
     if project is None:
         return "replan", "project_unavailable"
-    from ..workbench.artifacts import workspace_root
+    from ..workbench.artifacts import workspace_state
 
-    root = workspace_root(project)
-    if root is None or not root.is_dir():
+    state = workspace_state(project, create=True)
+    if state is None or not state.path.is_dir():
         return "replan", "project_unavailable"
-    if root.resolve() != Path(run.execution_config.workspace).resolve():
+    root = state.path
+    if not state.degraded and root.resolve() != Path(run.execution_config.workspace).resolve():
         return "replan", "project_workspace_changed"
     grant = preauth.get(grant_id)
     if grant is None or not grant.active:

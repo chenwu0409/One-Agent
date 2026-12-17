@@ -28,9 +28,12 @@ from langgraph.types import Command, interrupt
 
 from . import approvals as approvals_mod
 from . import cancel as cancel_mod
+from . import delegation_policy
+from . import file_origin
 from . import grants as grants_mod
 from . import mcp
 from . import modelcall
+from . import runtime_ctx
 from . import observability as obs
 from . import sandbox
 from .checkpoint.audit import snapshot_checkpoint, snapshot_state
@@ -49,6 +52,8 @@ from . import runcfg
 from . import scenario as scenario_mod
 from .runtime_ctx import (
     get_grants,
+    register_delegation_policy,
+    register_human_paths,
     register_model_factory,
     register_scenario,
     register_workspace,
@@ -428,12 +433,15 @@ def _stop_patch(
     """
     reason = _STOP_REASON_BY_KIND.get(str(getattr(outcome, "kind", "")), "model_error")
     kind = str(getattr(outcome, "kind", "") or "")
+    raw_error = str(getattr(outcome, "error", "") or "")
     detail = str(getattr(outcome, "detail", "") or getattr(outcome, "error", "") or "本轮已停下。")
     patch: dict[str, Any] = {
         "messages": [AIMessage(content=f"[系统] {detail}")],
         "model_stopped": True,
         "stop_reason": reason,
-        "stop_note": "",
+        # 原始报错原样带出（所有者 2026-12-17 裁决四）：对外那句人话后面
+        # 附上服务商/模型自己报的错，不做转义。
+        "stop_note": raw_error or detail,
         "payload_report": payload_report or state.get("payload_report", {}),
     }
     if reason == "model_error":
@@ -827,6 +835,24 @@ def make_nodes(
             "continuation": continuation,
             "turn_started_at": turn_started_at,
         }
+        # 委派口径（所有者 2026-12-17 裁决一）：默认按 OpenCode 口径主动派子 Agent。
+        # 用户明说"不要派／要派"就照用户说的办——这条优先于默认口径。
+        # 口径记进状态：续跑、压缩之后都还按它来。
+        goal_text = str(state.get("task", "") or "")
+        mode = str(state.get("delegation_mode") or "") or delegation_policy.detect(goal_text)
+        register_delegation_policy(thread_id, mode)
+        # 同一份口径也放进**当前上下文**：工具层直接读，不必认 thread 作用域。
+        runtime_ctx.set_current_delegation_policy(mode)
+        # 口径只在**这一轮真能派**的时候才说：没给委派工具的场合（只读联网的对话轮、
+        # Plan 模式、收尾那一轮）说"去派子 Agent"是空话。
+        can_delegate = "delegate_task" in tools_by_name
+        delegation_note = delegation_policy.note(mode) if can_delegate else ""
+        turn_patch["delegation_mode"] = mode
+        # 人点名指定过的路径（裁决三）：文件不存在时，是人点名的就交给人决定，
+        # 是执行中自己挑的就产品自己修。
+        human_paths = file_origin.extract_paths(goal_text)
+        register_human_paths(thread_id, human_paths)
+        runtime_ctx.set_current_human_paths(human_paths)
         payload, report = build_payload(
             messages,
             digest=state.get("digest", ""),
@@ -844,6 +870,9 @@ def make_nodes(
             conversation=conversation,
             # Plan 模式：只出方案，不动手。
             plan_mode=plan_mode,
+            # 委派口径（所有者 2026-12-17 裁决一）：默认主动派子 Agent；
+            # 用户明说不要派／要派，就照用户说的办。
+            delegation_note=delegation_note,
         )
         key = force_model or route(report.total_tokens, history_depth=len(messages))
         try:
@@ -1451,6 +1480,8 @@ def make_nodes(
             include_task_ledger=constraint_scope == "tenant",
             conversation=conversation,
             plan_mode=plan_mode,
+            # 收尾这一轮不绑工具、也不能派子 Agent：不谈委派口径。
+            delegation_note="",
         )
         key = force_model or route(
             report.total_tokens, history_depth=len(state.get("messages", []))

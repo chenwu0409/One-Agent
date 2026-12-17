@@ -155,6 +155,7 @@ def build_payload(
     include_task_ledger: bool = True,
     conversation: bool = False,
     plan_mode: bool = False,
+    delegation_note: str | None = None,
 ) -> tuple[list[BaseMessage], PayloadReport]:
     """装配最终送进模型的消息序列。顺序固定，前缀稳定，便于命中缓存。
 
@@ -175,6 +176,13 @@ def build_payload(
 
     plan_mode：这一轮是**Plan 模式**（只出方案，不动手）。工具集已经收成只读，
     但仍要把口径说清楚：模型要给出可执行的方案，而不是"我这就去做"。
+
+    delegation_note：**这一轮的委派口径**（所有者 2026-12-17 裁决一）。
+    默认主动派子 Agent（跟 OpenCode 一个做法）；用户明说不要派或要派，
+    就照用户说的办。这段话每轮都带着，模型压缩过几轮也不会忘了口径。
+
+    `None`（缺省）＝用**默认口径**（主动派）；`""`＝这一轮**不谈委派**
+    （例如这一轮根本没给委派工具，说了也是空话）。
     """
     budget = budget_for(profile)
     report = PayloadReport()
@@ -223,6 +231,19 @@ def build_payload(
             )
         )
     )
+
+    if not plan_mode:
+        # 委派口径（所有者 2026-12-17 裁决一）：默认主动派子 Agent。
+        # 放在系统层、每轮都带——模型压缩过几轮之后也不会忘了该不该派。
+        # Plan 模式不派（那一轮工具已经收成只读），所以不重复说。
+        if delegation_note is None:
+            # 没人显式给口径时，**默认口径自己顶上**（默认主动派子 Agent）：
+            # 这条不能因为某个调用方忘了传就消失。
+            from ..delegation_policy import MODE_AUTO, note as delegation_note_of
+
+            delegation_note = delegation_note_of(MODE_AUTO)
+        if delegation_note:
+            head.append(SystemMessage(content=delegation_note))
 
     if plan_mode:
         # Plan 模式：只出方案，不动手。

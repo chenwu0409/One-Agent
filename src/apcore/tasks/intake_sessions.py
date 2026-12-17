@@ -14,6 +14,8 @@ from .store import TaskStore, NotFound, Conflict
 
 class IntakeSession(Record):
     lookup_id: str | None = Field(default=None,exclude_if=lambda value:value is None)
+    # 材料调取没启用时的告知（没绑定目录就读不到客户自己的文件）。
+    lookup_note: str = Field(default="",exclude_if=lambda value:not value)
     session_id: str
     reserved_task_id: str
     request_text: str
@@ -144,7 +146,17 @@ def create_session(store: TaskStore, request: CreateIntakeSessionRequest, *, own
             created_at=store._now(), version=1, owner=owner, group_id=group_id, company_id=company_id)
         if request.lookup_policy is not None:
             from .intake_lookup import configure
-            session=session.model_copy(update={"lookup_id":configure(store,conn,session,request.lookup_policy)})
+            lookup_id=configure(store,conn,session,request.lookup_policy)
+            session=session.model_copy(update={
+                "lookup_id":lookup_id,
+                # 没绑定目录 → 这一步调取做不了（客户自己的文件读不到）。
+                # **不挡路**（所有者 2026-12-17 裁决二）：任务照常往下走，
+                # 只把原因说清楚，用户绑定目录后可以再调取。
+                "lookup_note":"" if lookup_id else (
+                    "材料调取这一步没有启用：这个项目没绑定本机目录，"
+                    "客户自己的文件读不到。绑定一个目录就能调取。"
+                ),
+            })
         conn.execute("INSERT INTO intake_sessions VALUES (?,?,?)", (session.session_id, session.reserved_task_id, session.model_dump_json()))
         _event(store, conn, session, session.session_id, "intake.created")
         store._remember(conn, "create_intake_session", request.client_request_id, payload, session)

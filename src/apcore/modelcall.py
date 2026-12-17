@@ -504,6 +504,10 @@ def call_model(
                 detail = (
                     f"{detail[:-1]}，已自动重试 {attempt - 1} 次仍未成功。"
                 )
+            # **服务商与模型的原始报错原样带出**（所有者 2026-12-17 裁决四）：
+            # 分类只是附加说明，**不替换原文**——把报错转成一句人话，
+            # 有用的细节（错误码、字段名、原文）就丢了。
+            detail = f"服务商/模型原始报错：{error}（{detail}）"
             return CallOutcome(
                 ok=False,
                 kind=kind,
