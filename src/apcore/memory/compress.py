@@ -144,6 +144,7 @@ def make_digest(
     *,
     stage: str = "",
     archive_ref: str = "",
+    summary_text: str = "",
 ) -> str:
     """模板化摘要卡：字段固定，不允许自由发挥。
 
@@ -154,6 +155,12 @@ def make_digest(
     - **早期约束固定保留**。摘要卡默认只留最后 3 条人类诉求，
       但用户明确说过的"不得/必须"这类句子单独抽出来保留，
       不受那条规则的限制——它们是模型最容易违反的东西。
+
+    summary_text：**模型写的阶段小结**（OpenCode 的做法：压缩时让模型自己
+    把这一段讲清楚，而不是只留一张模板卡片）。
+    它被放进摘要卡的一个独立小节里；模板的固定字段与证据指针**原样保留**，
+    所以质量那把尺子（证据指针逐字一致、宪法条款不许改写、用户约束必须还在）
+    仍然照常适用。小结里如果混进了像证据指针或像宪法条款的行，一律剔掉。
     """
     # 证据从每条消息的完整正文里抽，不走 render_transcript（它有长度上限，会截断）
     source_parts: list[str] = []
@@ -201,7 +208,42 @@ def make_digest(
         "",
         "> 本卡由压缩器生成，属于 L2 视图；原文已在 L3 归档，不做二次摘要。",
     ]
+    summary = _clean_model_summary(summary_text)
+    if summary:
+        lines += [
+            "",
+            "## 模型写的阶段小结（压缩时由模型自己讲清楚这一段）",
+            "",
+            summary,
+            "",
+            "> 这段小结是模型写的**概括**，不是原文；细节与证据指针以上面的原文分片为准。",
+        ]
     return "\n".join(lines)
+
+
+# 模型写的小结里，这两类行不能留：
+#   - 像证据指针的行（`- \`src/a.py\``）——它没经过"逐字取自原文"的校验，
+#     留在卡里会被质量判定当成真指针，红线级；
+#   - 像宪法条款的行（`- C3 …`）——那会被判成"改写了宪法"。
+_CLAUSE_LINE_RE = re.compile(r"^\s*-\s*C\d+\b")
+_POINTER_LINE_RE = re.compile(r"^\s*-\s*`")
+
+
+def _clean_model_summary(text: str) -> str:
+    """把模型写的小结收拾干净（剔掉指针样、条款样的行）。"""
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    out: list[str] = []
+    for line in raw.splitlines():
+        if _CLAUSE_LINE_RE.match(line) or _POINTER_LINE_RE.match(line):
+            continue
+        out.append(line.rstrip())
+    cleaned = "\n".join(out).strip()
+    # 太短就不要了（模板卡已经够用，模型写了个"做完了"反而没信息量）
+    if len(cleaned) < 40:
+        return ""
+    return cleaned[:4000]
 
 
 def _align_cut(messages: Sequence[BaseMessage], start: int) -> int:
@@ -239,6 +281,52 @@ def _align_cut(messages: Sequence[BaseMessage], start: int) -> int:
     return start
 
 
+def _count_by_tokens(messages: Sequence[BaseMessage], budget_tokens: int) -> int:
+    """从尾部往前数，能装进这个 token 预算的消息条数。
+
+    OpenCode 的做法：压缩时**最近的一段原文照原样留着**（按 token 预算，
+    默认约 15k），其余交给摘要。我们早先按"最近几条消息"算，
+    工具返回一大段就多留几条、返回一小段就少留几条——同样叫"最近"，
+    实际保住的上下文量差着好几倍。改成按 token 算才是同一把尺子。
+    """
+    if budget_tokens <= 0:
+        return 0
+    total = 0
+    count = 0
+    for m in reversed(list(messages)):
+        cost = estimate_tokens(m.content if isinstance(m.content, str) else str(m.content)) + 6
+        if count > 0 and total + cost > budget_tokens:
+            break
+        total += cost
+        count += 1
+    return count
+
+
+def plan_cut(
+    messages: Sequence[BaseMessage],
+    *,
+    level: str,
+    profile: str | None = None,
+    keep_tokens: int | None = None,
+) -> int:
+    """算出保留区的起点（切点落在合法边界上）。
+
+    保留区 = 切点之后的全部消息；其余全部进归档。
+    """
+    b = budget_for(profile)
+    tail_keep = int(b["tail_keep_messages"])
+    if level == "L4":
+        # 全量重写：至少留两条，再按 token 预算往前留原文。
+        keep_count = max(2, tail_keep // 2)
+    else:
+        keep_count = tail_keep
+    if keep_tokens:
+        by_tokens = _count_by_tokens(messages, int(keep_tokens))
+        keep_count = max(keep_count, by_tokens)
+    raw_start = max(0, len(messages) - keep_count)
+    return _align_cut(messages, raw_start)
+
+
 def compress(
     messages: Sequence[BaseMessage],
     *,
@@ -246,11 +334,22 @@ def compress(
     stage: str = "",
     force_level: str | None = None,
     archive_home: Path | None = None,
+    keep_tokens: int | None = None,
+    summary_text: str = "",
+    start: int | None = None,
 ) -> CompressionResult:
     """压缩一段历史。
 
     archive_home：指定 L3 归档写到哪个目录。默认写进项目的 `.agent/archive/`。
     评测集传临时目录，避免评测污染真实归档。
+
+    keep_tokens：**最近保留多少 token 的原文**（OpenCode 的 `keep.tokens`）。
+    给了就按 token 算保留区，不按"最近几条消息"算。
+
+    summary_text：**模型写的阶段小结**（压缩时模型自己讲清楚这一段）。
+    空 = 只用模板卡片。
+
+    start：外部已经算好的切点（给"先写摘要再压缩"用）。不给就自己算。
 
     三条硬保证：
 
@@ -259,7 +358,6 @@ def compress(
     2. **切点落在工具调用边界上。** 保留区不会出现孤立的工具结果。
     3. **摘要卡不改写证据指针。** 指针必须是原文里的完整片段。
     """
-    b = budget_for(profile)
     before = estimate_messages(messages)
     level = force_level or decide_level(before, profile)
     if level == "none":
@@ -267,15 +365,10 @@ def compress(
             "none", before, before, 0, "", notes=["未达水位"], kept=list(messages)
         )
 
-    tail_keep = int(b["tail_keep_messages"])
-    if level == "L4":
-        # 全量重写：保留尾部砍到一半
-        keep_count = max(2, tail_keep // 2)
-    else:
-        keep_count = tail_keep
-
-    raw_start = max(0, len(messages) - keep_count)
-    start = _align_cut(messages, raw_start)
+    if start is None:
+        start = plan_cut(
+            messages, level=level, profile=profile, keep_tokens=keep_tokens
+        )
 
     # 保留区 = start 之后的全部；其余全部进归档。
     # 关键：这里用 start 而不是 raw_start，
@@ -301,7 +394,9 @@ def compress(
         )
         archive_ref = f"{path.name}#{shard}"
 
-    digest = make_digest(dropped, stage=stage, archive_ref=archive_ref)
+    digest = make_digest(
+        dropped, stage=stage, archive_ref=archive_ref, summary_text=summary_text
+    )
     after = estimate_messages(kept) + estimate_tokens(digest)
     notes = ["触发硬水位，已降级到全量重写"] if level == "L4" else None
     return CompressionResult(

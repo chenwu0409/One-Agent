@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Sequence
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
@@ -60,6 +61,27 @@ def estimate_messages(messages: Sequence[BaseMessage]) -> int:
     if factor == 1.0:
         return raw
     return max(0, int(round(raw * factor)))
+
+
+_WEEKDAYS = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")
+
+
+def _today_line(now: datetime | None = None) -> str:
+    """今天的日期（系统层每轮都带）。
+
+    模型不知道"今天是哪天"：不给它，它会拿训练数据里的旧年份去回答
+    "今年什么时候比赛""最新版本是几"这类问题——答得像模像样，事实是错的。
+    """
+    moment = now or datetime.now()
+    weekday = _WEEKDAYS[moment.weekday()] if 0 <= moment.weekday() < 7 else ""
+    stamp = f"{moment:%Y-%m-%d}"
+    head = f"今天是 {stamp}"
+    if weekday:
+        head += f"（{weekday}）"
+    return (
+        f"{head}。涉及日期、时效、\"最新\"\"当前\"这类问题，一律以这个日期为准；"
+        "不确定具体日期时，说明你按哪一天算的。"
+    )
 
 
 def _content_text(message: BaseMessage) -> str:
@@ -188,6 +210,15 @@ def build_payload(
     report = PayloadReport()
 
     head: list[BaseMessage] = []
+    # 当天日期（每轮都带，系统层）。
+    #
+    # 为什么必须有：模型**不知道今天是哪天**。不给它，它就拿训练数据里的
+    # 旧年份回答"今年什么时候比赛""现在什么行情""最新版本是几"这类问题——
+    # 答得像模像样，事实却是错的。日期放进系统层，压缩过几轮也不丢。
+    today = _today_line()
+    head.append(SystemMessage(content=today))
+    report.constitution_tokens += estimate_tokens(today)
+
     cons = layers.constitution()
     if cons:
         head.append(SystemMessage(content="以下是本任务的宪法层（不可违反）：\n" + cons))

@@ -10,6 +10,8 @@ compress 在每次进模型前跑一次预算检查，这是"不撞窗口"的闸
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -46,6 +48,7 @@ from .memory.assemble import (
     build_payload,
     estimate_messages,
     estimate_tokens,
+    render_transcript,
 )
 from .models import METER, build_chat_model, guard_price_tier, route
 from . import runcfg
@@ -63,10 +66,12 @@ from .settings import (
     auto_continue_cap,
     budget_for,
     checkpoint_keep,
+    compact_keep_tokens,
     conversation_turn_round_cap,
     limits,
     model_error_threshold,
     recursion_budget,
+    repeat_result_threshold,
     snapshot_mode,
     tool_cap,
     tool_failure_threshold,
@@ -131,6 +136,11 @@ class AgentState(TypedDict, total=False):
     last_message_at: float
     # 熔断计数：工具连续失败、模型连续报错、压缩连续没收益
     tool_failures: dict[str, int]
+    # 「结果没变化」熔断的记账（契约 v53 第五十三节）：
+    # 键 = 工具名 + 参数指纹，值 = {"hash": 上次返回内容的指纹, "count": 连续相同次数}。
+    # 失败熔断只看"有没有报错"，真正烧额度的是"没报错、也没变化"——
+    # 2026-12-17 那一轮有 51 次工具返回内容与之前逐字相同，一次都没"失败"。
+    tool_signatures: dict[str, dict[str, Any]]
     model_errors: int
     compress_misses: int
     # 压缩连续压出红线级质量问题的次数（与"没收益"分开计数）
@@ -404,6 +414,67 @@ def _tool_failed(message: ToolMessage) -> bool:
     return content.startswith("工具执行失败：") or content.startswith("工具不存在：")
 
 
+# 可以**并行**跑的只读工具：读文件、读文档、读图、联网取数。
+#
+# 分界只有一条：**会不会改东西**。会改的（写文件、暂存文件、记台账、
+# 报待办、跑命令、派子任务）一律串行——并行会打架。
+_PARALLEL_SAFE_TOOLS = frozenset(
+    {
+        "read_file",
+        "read_file_chunk",
+        "read_fetched",
+        "read_document",
+        "read_image",
+        "http_fetch",
+        "web_search",
+        "weather_forecast",
+        "summarize_sales_csv",
+    }
+)
+
+
+def _is_readonly_tool(name: str) -> bool:
+    """这个工具是不是只读的（可以并行跑）。"""
+    return str(name or "") in _PARALLEL_SAFE_TOOLS
+
+
+def _tool_signature(item: Any) -> str:
+    """工具名 + 参数的指纹：用来认"这是同一组参数"。"""
+    args = getattr(item, "args", None)
+    if not isinstance(args, dict):
+        args = {}
+    try:
+        blob = json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        blob = repr(args)
+    digest = hashlib.sha1(blob.encode("utf-8", "replace")).hexdigest()[:16]
+    return f"{getattr(item, 'name', '')}:{digest}"
+
+
+def _content_digest(text: str) -> str:
+    return hashlib.sha1(str(text or "").encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def _remember_signature(
+    signatures: dict[str, Any], signature: str, content: str
+) -> dict[str, Any]:
+    """记下"这一组参数这次返回了什么"，并算连续相同次数。
+
+    连续相同次数 ≥ 阈值时，下一次同样的调用会被拦下（见 tools_node）。
+    记账只留最近的若干条，别让状态无限长。
+    """
+    digest = _content_digest(content)
+    previous = signatures.get(signature) or {}
+    if str(previous.get("hash", "")) == digest:
+        count = int(previous.get("count", 0) or 0) + 1
+    else:
+        count = 1
+    signatures[signature] = {"hash": digest, "count": count}
+    if len(signatures) > 200:
+        signatures = dict(list(signatures.items())[-100:])
+    return signatures
+
+
 def _tools_cost(tools) -> tuple[int, int]:
     """工具签名的 token 成本：返回 (校准后估算, 未校准估算)。
 
@@ -575,6 +646,63 @@ def make_nodes(
                 model_cache[ck] = base.bind_tools(tools) if with_tools else base
         return model_cache[ck]
 
+    def _model_summary(dropped: list[BaseMessage]) -> str:
+        """让模型自己把被摘掉的那一段讲清楚（OpenCode 的做法）。
+
+        为什么要有这一段：早先的摘要卡是**模板**——列了"原文分片""用户诉求"
+        "证据指针"，但没有"这件事到底进展到哪一步、为什么这么判断"。
+        模型下一轮看到的是一堆线索，不是结论。压缩的**当下**它刚读完这一段，
+        让它自己总结一次最准。
+
+        写不出、调用失败、或不值得写 → 照旧用模板卡片（不挡路）。
+        这一段只进摘要卡，不进对话历史，主人看到的历史一个字没少。
+        """
+        if not dropped:
+            return ""
+        transcript = render_transcript(dropped, limit_chars=40000)
+        if not transcript.strip():
+            return ""
+        prompt = (
+            "你要把刚才这一段工作压缩成一段**能接着干**的摘要（最多 800 字）。\n"
+            "写这几件事，用小标题分点，不要寒暄：\n"
+            "1. 目标与用户诉求：这一段要达成什么、用户明确要求过什么；\n"
+            "2. 已完成：做成了什么（按事实，别写没做过的）；\n"
+            "3. 关键结论与理由：查到了什么、为什么这么判断；\n"
+            "4. 已证伪的路径：试过但行不通的，别让人再试一遍；\n"
+            "5. 未完成与下一步：还差什么、下一步做什么；\n"
+            "6. 需要人拍板的事项：没有就写「无」。\n\n"
+            "纪律：**不要编造文件路径或行号**（要指路就写原文里出现过的路径，"
+            "拿不准就别写）；**不要改写任何编号条款**；"
+            "用户说过的硬约束原样保留。"
+        )
+        payload = [SystemMessage(content=prompt), HumanMessage(content=transcript)]
+        try:
+            key = force_model or route(
+                estimate_tokens(transcript), history_depth=len(dropped)
+            )
+            outcome = modelcall.call_model(
+                key=key,
+                budget_task_id=budget_task_id,
+                preflight=model_preflight,
+                model=model_for(key, with_tools=False),
+                payload=payload,
+                thread_id=thread_id,
+                trace=trace,
+                node=obs.NODE_COMPRESS,
+                estimated_tokens=estimate_tokens(transcript),
+                profile=profile,
+                report={},
+            )
+        except Exception as exc:  # noqa: BLE001 写不出摘要不该挡住压缩
+            trace.write("compress_summary_failed", error=f"{type(exc).__name__}: {exc}")
+            return ""
+        if not outcome.ok:
+            trace.write("compress_summary_failed", kind=outcome.kind)
+            return ""
+        text = _ai_text(outcome.message).strip()
+        trace.write("compress_summary", chars=len(text))
+        return text
+
     def compress_node(state: AgentState) -> dict[str, Any]:
         messages = state.get("messages", [])
         tokens = estimate_messages(messages)
@@ -594,7 +722,30 @@ def make_nodes(
             trace.write("compress_quality_breaker", misses=quality_misses, tokens=tokens)
             return {"compress_misses": misses, "compress_quality_misses": quality_misses}
 
-        result = comp.compress(messages, profile=profile, stage=state.get("task", "")[:40])
+        level = comp.decide_level(tokens, profile)
+        keep_tokens = compact_keep_tokens()
+        previous_mask = int(state.get("mask_before", 0) or 0)
+        start: int | None = None
+        summary = ""
+        if level != "none":
+            # 先算切点，再让模型把**被摘掉的那一段**讲清楚——
+            # 它刚读完这一段的时候总结最准（OpenCode 的做法）。
+            start = comp.plan_cut(
+                messages, level=level, profile=profile, keep_tokens=keep_tokens
+            )
+            # 只在"确实又摘掉了一段新内容"时才让模型再总结一次：
+            # 上一轮已经总结过的那段，摘要卡里已经有了，不必再花一次模型调用。
+            if start > previous_mask:
+                summary = _model_summary(list(messages[previous_mask:start]))
+        result = comp.compress(
+            messages,
+            profile=profile,
+            stage=state.get("task", "")[:40],
+            force_level=level,
+            keep_tokens=keep_tokens,
+            summary_text=summary,
+            start=start,
+        )
 
         budget = budget_for(profile)
         min_gain = int(budget.get("prune_min_gain", 20000))
@@ -1123,10 +1274,18 @@ def make_nodes(
         # 让它换条路。
         failures = dict(state.get("tool_failures", {}) or {})
         threshold = tool_failure_threshold()
+        # 「结果没变化」熔断（契约 v53 第五十三节）：同一个工具、同一组参数，
+        # 返回内容**完全一样**连续 N 次 → 下一次直接拦下。
+        # 失败熔断管的是"报错了"，这道管的是"没报错、也没变化"——
+        # 2026-12-17 那一轮 51 次工具返回逐字相同，一次都没"失败"，旧熔断一次没拦。
+        signatures = dict(state.get("tool_signatures", {}) or {})
+        repeat_cap = repeat_result_threshold()
 
         messages: list[ToolMessage] = []
         # 委派先攒着，最后一起并发跑（位置、要跑的工具、是不是主人点过头的）。
         pending: list[tuple[int, Any, bool]] = []
+        # 其余已放行的调用也先攒着：**只读的并行跑，会改东西的照旧串行**。
+        executable: list[tuple[int, Any, bool, str]] = []
         for call in calls:
             call_id = str(call.get("id", ""))
             item = by_call.get(call_id)
@@ -1185,36 +1344,89 @@ def make_nodes(
                     ToolMessage(content="", tool_call_id=call_id, name=item.name)
                 )
                 continue
-            message = _run_tool(item)
-            if call_id in auto_approved:
-                # 自动放行要看得见（契约 v32 第 32.1 条第 6 款）。
-                from .workbench import approval_options
-
-                label = approval_options.category_label(auto_approved[call_id])
-                message = ToolMessage(
-                    content=(
-                        f"[已按你的习惯自动放行]（{label}这一类以后不再逐条问你）\n"
-                        f"{message.content}"
-                    ),
-                    tool_call_id=message.tool_call_id,
-                    name=message.name,
-                    additional_kwargs=dict(getattr(message, "additional_kwargs", None) or {}),
+            # 「结果没变化」熔断：同一组参数已经返回过一模一样的内容 N 次。
+            # 这一次的答案不会比上一次多任何东西——拦下来，把额度留给别的做法。
+            signature = _tool_signature(item)
+            seen = signatures.get(signature) or {}
+            same_count = int(seen.get("count", 0) or 0)
+            if repeat_cap is not None and repeat_cap > 0 and same_count >= repeat_cap:
+                trace.write(
+                    "tool_repeat_breaker",
+                    tool=item.name,
+                    repeats=same_count,
+                    threshold=repeat_cap,
                 )
-            messages.append(message)
-            failed = _tool_failed(message)
-            failures = obs.bump_tool_failure(failures, item.name, failed)
-            if failed:
-                trace.write("tool_failure", tool=item.name, content=message.content[:200])
+                messages.append(
+                    ToolMessage(
+                        content=(
+                            f"[未执行] {item.name}：这一组参数已经连续 {same_count} 次"
+                            "返回**完全一样**的内容，再调一次也不会有新东西，已停止重复调用。"
+                            "请换个做法（换关键词、换网址、换工具），"
+                            "或者先把已经拿到的内容用起来。"
+                        ),
+                        tool_call_id=call_id,
+                        name=item.name,
+                    )
+                )
+                continue
+            # 已放行、可以跑：先占位，跑完再把结果填回这个位置（保持原有顺序）。
+            executable.append((len(messages), item, call_id in auto_approved, signature))
+            messages.append(
+                ToolMessage(content="", tool_call_id=call_id, name=item.name)
+            )
 
-        # 委派：多个子任务**同时**跑，父 Agent 不被一个一个拖住。
+        # 执行：**只读的并行，会改东西的串行**（OpenCode 的做法）。
+        # 一次要查几个网址时，串行就是几倍的等待；写文件、记台账、跑命令
+        # 照旧按原顺序一个个来，免得同一个文件被两个动作同时改。
+        #
+        # 顺序上有一处讲究：**子 Agent 先派出去（后台跑）**，父 Agent 同一轮里
+        # 做的其它事与它**并行**——子任务跑得越久，父 Agent 越不该干等着。
+        pool: ThreadPoolExecutor | None = None
+        futures: list[tuple[int, Any, bool, Any]] = []
         if pending:
-            results = _run_delegations([(item, approved) for _, item, approved in pending])
-            for (index, item, approved), message in zip(pending, results):
+            pool = ThreadPoolExecutor(
+                max_workers=len(pending), thread_name_prefix="delegate"
+            )
+            for index, item, approved in pending:
+                futures.append(
+                    (index, item, approved, pool.submit(_run_delegation, item, approved=approved))
+                )
+        try:
+            if executable:
+                results = _run_tools([item for _, item, _, _ in executable])
+                for (index, item, auto, signature), message in zip(executable, results):
+                    if auto:
+                        # 自动放行要看得见（契约 v32 第 32.1 条第 6 款）。
+                        from .workbench import approval_options
+
+                        label = approval_options.category_label(auto_approved[item.call_id])
+                        message = ToolMessage(
+                            content=(
+                                f"[已按你的习惯自动放行]（{label}这一类以后不再逐条问你）\n"
+                                f"{message.content}"
+                            ),
+                            tool_call_id=message.tool_call_id,
+                            name=message.name,
+                            additional_kwargs=dict(getattr(message, "additional_kwargs", None) or {}),
+                        )
+                    messages[index] = message
+                    failed = _tool_failed(message)
+                    failures = obs.bump_tool_failure(failures, item.name, failed)
+                    if failed:
+                        trace.write("tool_failure", tool=item.name, content=message.content[:200])
+                    signatures = _remember_signature(signatures, signature, message.content)
+
+            # 收回执：子 Agent 在后台跑完了，把它的回执交给父 Agent。
+            for index, item, _approved, future in futures:
+                message = future.result()
                 messages[index] = message
                 failed = _tool_failed(message)
                 failures = obs.bump_tool_failure(failures, item.name, failed)
                 if failed:
                     trace.write("tool_failure", tool=item.name, content=message.content[:200])
+        finally:
+            if pool is not None:
+                pool.shutdown(wait=True)
 
         # 记账：这一轮工具产出多少内容（下一轮模型要把它们全吃进去）
         patch = obs.node_patch(
@@ -1235,6 +1447,7 @@ def make_nodes(
             "turn_rounds": int(state.get("turn_rounds", 0) or 0) + 1,
             "turn_total_rounds": int(state.get("turn_total_rounds", 0) or 0) + 1,
             "tool_failures": failures,
+            "tool_signatures": signatures,
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_TOOLS, patch),
             # 主人叫停：这一轮就此收场（已经发出的动作另行对账）。
             **(
@@ -1254,14 +1467,55 @@ def make_nodes(
                 name=item.name,
             )
         started_at = time.time()
-        if tool_runner is not None:
-            message = tool_runner(tool, item)
-        else:
-            message = execute_one(tool, item)
+        try:
+            if tool_runner is not None:
+                message = tool_runner(tool, item)
+            else:
+                message = execute_one(tool, item)
+        except Exception as exc:  # noqa: BLE001 工具失败要回给模型，不是崩掉
+            message = ToolMessage(
+                content=f"工具执行失败：{type(exc).__name__}: {exc}",
+                tool_call_id=item.call_id,
+                name=item.name,
+            )
         return _stamp_tool_elapsed(message, time.time() - started_at)
+
+    def _run_tools(items: list[Any]) -> list[ToolMessage]:
+        """执行一批已放行的调用：**只读的并行，会改东西的串行**。
+
+        为什么这么分：模型一轮里常常要查好几样东西（几个网址、几个文件），
+        一个个跑就是几倍的等待（OpenCode 就是并行跑工具调用）。
+        但写文件、记台账、报待办、跑命令这些会改东西的，并行会打架
+        （同一个文件被两个动作同时改），所以照旧按原来的顺序一个个来。
+
+        返回顺序与传入顺序一致——模型看到的工具结果顺序不变。
+        """
+        if len(items) <= 1:
+            return [_run_tool(item) for item in items]
+        results: list[ToolMessage | None] = [None] * len(items)
+        read_only = [(i, item) for i, item in enumerate(items) if _is_readonly_tool(item.name)]
+        others = [(i, item) for i, item in enumerate(items) if not _is_readonly_tool(item.name)]
+        if read_only:
+            with ThreadPoolExecutor(
+                max_workers=min(8, len(read_only)), thread_name_prefix="tool"
+            ) as pool:
+                futures = {index: pool.submit(_run_tool, item) for index, item in read_only}
+                for index, future in futures.items():
+                    results[index] = future.result()
+        for index, item in others:
+            results[index] = _run_tool(item)
+        return [
+            message
+            if message is not None
+            else ToolMessage(content="工具没有返回结果。", tool_call_id="", name="")
+            for message in results
+        ]
 
     def _run_delegation(item, *, approved: bool) -> ToolMessage:
         """跑一次委派，并把回执交回父 Agent。
+
+        这个函数跑在**后台线程**里（见 tools_node）：子 Agent 干活的时候，
+        父 Agent 同一轮里别的动作照跑，不用干等着（OpenCode 的做法）。
 
         **权限只落在子任务里**（契约 v26 第 26.2 节）：
 
@@ -1288,21 +1542,6 @@ def make_nodes(
         except Exception as exc:  # noqa: BLE001 委派失败要回给模型，不是崩掉
             content = f"工具执行失败：{type(exc).__name__}: {exc}"
         return ToolMessage(content=content, tool_call_id=item.call_id, name=item.name)
-
-    def _run_delegations(pairs: list[tuple[Any, bool]]) -> list[ToolMessage]:
-        """跑一批委派：多个子任务**同时**跑，父 Agent 不被一个一个拖住。
-
-        只派一个的时候按原样顺序执行（不额外开线程），
-        这样"没有并行"的运行与之前的串行行为完全一致。
-        """
-        if len(pairs) <= 1:
-            return [_run_delegation(item, approved=approved) for item, approved in pairs]
-        with ThreadPoolExecutor(max_workers=len(pairs), thread_name_prefix="delegate") as pool:
-            futures = [
-                pool.submit(_run_delegation, item, approved=approved)
-                for item, approved in pairs
-            ]
-            return [future.result() for future in futures]
 
     def after_tools(state: AgentState) -> str:
         """这一段还能不能接着做。
@@ -1554,6 +1793,19 @@ def make_nodes(
             return patch_out
         ai = outcome.message
         trace.write("finalize", model=key, tokens=report.total_tokens)
+        # 收尾保底：模型这一轮要是**什么都没说**（空回复），
+        # 不能就这么把一轮交出去——主人看到的是一片空白。
+        # 这时按事实给一句人话：这一轮做了多少次工具调用、还差什么、
+        # 主人回一句话就能接着做。
+        if not _ai_text(ai).strip():
+            rounds = int(state.get("turn_total_rounds", 0) or 0)
+            ai = AIMessage(
+                content=(
+                    f"[系统] 这一轮已经到线（工具调用 {rounds} 次），但收尾时没有产出文字结论。\n"
+                    "已完成的动作与产物都还在；还没做完的部分需要主人回一句话才能接着做。"
+                )
+            )
+            trace.write("finalize_empty", rounds=rounds)
         # 记账：收尾这一轮同样算钱
         patch = modelcall.record_node_usage(
             key, obs.NODE_FINALIZE, outcome.usage, int(report.total_tokens)

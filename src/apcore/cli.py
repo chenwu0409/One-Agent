@@ -1823,7 +1823,18 @@ def _doctor_compress_quality(ok_all: bool) -> bool:
 
             original_compress = comp.compress
 
-            def _fake_compress(messages, *, profile=None, stage="", force_level=None, archive_home=None):
+            def _fake_compress(
+                messages,
+                *,
+                profile=None,
+                stage="",
+                force_level=None,
+                archive_home=None,
+                keep_tokens=None,
+                summary_text="",
+                start=None,
+                **_ignored,
+            ):
                 return comp.CompressionResult(
                     level="L3",
                     before_tokens=51000,

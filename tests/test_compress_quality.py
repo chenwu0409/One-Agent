@@ -142,7 +142,17 @@ def sandbox_home(tmp_path, monkeypatch):
 def _patched_compress(monkeypatch, digest: str, gain: int = 50000):
     """把压缩器换成一个"坏摘要卡"，用来验证图里的处置。"""
 
-    def fake_compress(messages, *, profile=None, stage="", force_level=None, archive_home=None):
+    def fake_compress(
+        messages,
+        *,
+        profile=None,
+        stage="",
+        force_level=None,
+        archive_home=None,
+        keep_tokens=None,
+        summary_text="",
+        start=None,
+    ):
         return comp.CompressionResult(
             level="L3",
             before_tokens=gain + 1000,

@@ -11,6 +11,7 @@ import hashlib
 import os
 import re
 import subprocess
+import threading
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -156,7 +157,11 @@ def _spill(name: str, text: str) -> Path:
     folder = ensure_home() / "archive"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / name
-    path.write_text(text, encoding="utf-8")
+    # 先写临时文件再原子替换：多个只读工具并行跑时，两个线程可能落同一个
+    # 文件名（内容相同），直接写会把文件写花。
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
     return path
 
 
@@ -332,11 +337,13 @@ def web_search(query: str, max_results: int = 5) -> str:
     - max_results：最多回几条（默认 5）
 
     返回：每条一段「标题 / 链接 / 摘要」。摘要被截断很正常——要细节就再取那个链接。
+
+    **有多个来源，会自动换源**：第一个来源失败（限流、报错）或没命中，
+    自动换下一个来源（必应 RSS → DuckDuckGo Lite → 维基百科检索）。
+    全部都没命中时，回执会写清每个来源各自为什么没成——
+    据此判断该换词还是换路子，不要换个网址一遍遍重试。
     """
-    import urllib.error
-    import urllib.parse
-    import urllib.request
-    import xml.etree.ElementTree as ET
+    from .search import search_text
 
     raw = str(query or "").strip()
     if not raw:
@@ -345,59 +352,7 @@ def web_search(query: str, max_results: int = 5) -> str:
         limit = max(1, min(int(max_results or 5), 10))
     except (TypeError, ValueError):
         limit = 5
-    url = (
-        "https://www.bing.com/search?q="
-        + urllib.parse.quote(raw)
-        + "&format=rss&count="
-        + str(limit)
-    )
-    allowed, why = _domain_allowed(url)
-    if not allowed:
-        return why
-    req = urllib.request.Request(
-        url, headers={"User-Agent": "apcore-agent/1.0 (+read-only search)"}, method="GET"
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            body = resp.read(_MAX_FETCH_BYTES)
-    except urllib.error.HTTPError as exc:
-        return f"[HTTP {exc.code}] 搜索没成功（{raw[:60]}）。"
-    except Exception as exc:  # noqa: BLE001 网络异常一律如实报，不编内容
-        return f"搜索没成功：{exc}（搜索词：{raw[:60]}）"
-
-    text = body.decode("utf-8", errors="replace")
-    # 外部返回的 XML 一律不解析带实体声明的内容（DOCTYPE/ENTITY）：
-    # 那类声明能用来做实体膨胀，把内存吃光。带了就如实说，不解析。
-    if "<!DOCTYPE" in text or "<!ENTITY" in text:
-        return "搜索返回的内容里带了实体声明，按安全规矩不解析。"
-    try:
-        root = ET.fromstring(text)
-    except Exception:  # noqa: BLE001 返回的不是 RSS 就如实说
-        return f"搜索返回的不是可解析的结果页（前 200 字符：{text[:200]}）"
-
-    blocks: list[str] = []
-    for item in root.iter():
-        if not str(item.tag).endswith("item"):
-            continue
-        title = link = desc = ""
-        for child in item:
-            tag = str(child.tag).lower()
-            if tag.endswith("title"):
-                title = (child.text or "").strip()
-            elif tag.endswith("link"):
-                link = (child.text or "").strip()
-            elif tag.endswith("description"):
-                desc = (child.text or "").strip()
-        if not title and not link:
-            continue
-        desc = re.sub(r"<[^>]+>", " ", desc)
-        desc = re.sub(r"\s+", " ", desc).strip()[:400]
-        blocks.append(f"- {title}\n  {link}\n  {desc}".rstrip())
-        if len(blocks) >= limit:
-            break
-    if not blocks:
-        return f"没搜到结果（搜索词：{raw}）。换个说法再试，或换个关键词。"
-    return "搜索结果：\n" + "\n".join(blocks)
+    return search_text(raw, limit)
 
 
 @tool

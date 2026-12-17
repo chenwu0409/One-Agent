@@ -387,6 +387,38 @@ def model_error_threshold() -> int | None:
     return limit_value("model_error_threshold", 3)
 
 
+def repeat_result_threshold() -> int | None:
+    """同一个工具、同一组参数，**返回内容完全一样**连续几次就不再调它。
+
+    这是"结果没变化"的那道熔断（契约 v53 第五十三节）：
+    失败熔断只看"这次有没有报错"，但真正烧额度的是**没报错、也没变化**——
+    2026-12-17 那一轮有 51 次工具返回内容与之前**逐字相同**，
+    一次都没"失败"，所以旧熔断一次都没拦住。
+
+    口径：连续返回同样内容达到这个次数后，**下一次同样的调用**直接拦下，
+    并告诉模型"结果没变化，换个做法"。
+
+    0 或负数 = **不设限**（不拦）。出厂 2（即同样的结果出现 2 次后，第 3 次拦下）。
+    """
+    return limit_value("repeat_result_threshold", 2)
+
+
+def compact_keep_tokens() -> int:
+    """压缩时**最近保留多少 token 的原文**（OpenCode 的 `keep.tokens`）。
+
+    早先的口径是"最近几条消息"——工具返回一大段就多留几条、返回一小段就
+    少留几条，同样叫"最近"，实际保住的上下文量差着好几倍。
+    改成按 token 算：最近这一段原文照原样留着，其余交给摘要。
+
+    出厂 15000（与 OpenCode 同一个量级）。0 = 不按 token 算（退回"最近几条消息"）。
+    """
+    try:
+        value = int(limits().get("compact_keep_tokens", 15000) or 0)
+    except (TypeError, ValueError):
+        return 0
+    return max(0, value)
+
+
 def max_subagent_depth() -> int | None:
     """子 Agent 还能往下派几层。
 

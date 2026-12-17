@@ -149,5 +149,88 @@
 - **同一次复盘列出的其余优化项未动**（等所有者圈定范围）：搜索多源与故障转移、
   "结果没变化"的重复调用熔断、收尾保底（撤工具强制给文字结论）、
   压缩改用模型摘要并保留原文、系统层注入当天日期、超时后回填后台结果。
+  ↑ **这段已被第 6 节取代**（所有者当晚圈定范围并要求「按照 OpenCode 的来改」，
+  上述优化项已在本轮实现；「超时后回填后台结果」**仍未做**，见第 6.5 节）。
 - **未部署、未推送**；本轮只做本地代码与文档改动。
 - **所有者尚未亲自在界面上复测**本轮口径。
+
+## 6. 追加轮三：按 OpenCode 的做法补齐七件事
+
+**触发**：所有者 2026-12-17 晚的两条——
+①「**按照 OpenCode 的来改**」；
+②「**这些不应该是 LangChain 内置的基础功能吗？还需要外部代码来修改吗？**」。
+契约：`docs/contracts/workbench-multi-identity.md` **v53 第五十三节**。
+
+### 6.1 先答那句「LangChain 内置吗」（有据）
+
+| 问题 | 核实结果 |
+| --- | --- |
+| 库里有没有现成的件 | **有**：`langchain 1.5.2` 的 `langchain.agents.middleware` 提供 `SummarizationMiddleware`、`ModelCallLimitMiddleware`、`ModelFallbackMiddleware`、`ModelRetryMiddleware`；`langchain.messages.trim_messages` 也可用 |
+| 为什么用不上 | **我们的循环是手写的 `StateGraph`（`src/apcore/graph.py`），不走 `create_agent`**——中间件**不会自动生效**；要让它们生效得把整个循环重写成 `create_agent`，那不是"改一处" |
+| 库里有没有另外四样 | **没有**：并行工具执行、搜索故障转移、后台子 Agent、日期注入，**LangChain 与 LangGraph 都没有** |
+| 结论 | 这七项**仍需自写代码**——本轮就是这么写的 |
+
+### 6.2 改了什么
+
+| 事项 | 落点 |
+| --- | --- |
+| **搜索多源＋故障转移** | 新增 `src/apcore/search.py`（**唯一出处**）：`source_order()` 按查询语言挑先试的源（中文先 360、外文先必应）；`search()` 逐级换源（360 → 必应 → DDG Lite → 维基百科）；`render()` 如实列出各源原因。`tools.py` 的 `web_search` 改走它 |
+| **「结果没变化」熔断** | `graph.py`：`AgentState.tool_signatures` 通道、`_tool_signature()`（工具名＋参数指纹）、`_content_digest()`、`_remember_signature()`（连续相同计数）；`settings.py::repeat_result_threshold()`；`config/budgets.yaml`：`limits.repeat_result_threshold: 2` |
+| **收尾保底** | `graph.py::finalize_node`：模型空回复时按事实给一句人话（到线、工具调用次数、已完成的进展还在、主人回一句话可接着做） |
+| **只读工具并行** | `graph.py`：`_PARALLEL_SAFE_TOOLS`（读文件／读文档／读图／联网取数／天气／汇总 CSV）、`_is_readonly_tool()`、`_run_tools()`（结果顺序不变）；会改东西的照旧串行。`tools.py::_spill()` 改**临时文件＋原子替换** |
+| **系统层注入当天日期** | `memory/assemble.py::_today_line()`（`今天是 YYYY-MM-DD（星期X）`，每轮带、压缩后不丢） |
+| **压缩：模型写小结＋按 token 留原文** | `graph.py`：`compress_node` 改两段式（先 `plan_cut()` 算切点 → 再 `_model_summary()` 让模型写小结），**只在切点真的前进时才再花一次模型调用**；`memory/compress.py`：`make_digest(summary_text=)`、`_clean_model_summary()`（剔指针样／条款样行）、`_count_by_tokens()`、`plan_cut()`、`compress(keep_tokens/summary_text/start)`；`settings.py::compact_keep_tokens()`；`config/budgets.yaml`：`limits.compact_keep_tokens: 15000` |
+| **子 Agent 后台并行** | `graph.py::tools_node` 改为「**子任务先派到后台线程 → 父 Agent 同一轮里其它动作并行 → 轮末收回执**」；回执 JSON 形状不变，子任务面板照常按回执显示状态 |
+
+### 6.3 读数
+
+- 新回归 `tests/test_opencode_alignment_2026_12_17.py`：**13 项全过**
+  （多源与故障转移／全失败时逐个列原因／中文查询先试中文源／同样内容第 3 次被拦下／
+  结果变了不拦／阈值配 0 不熔断／只读并行且顺序不变／会改的照旧串行／
+  系统层有当天日期／按 token 预算留原文／模型小结进摘要卡且指针样条款样被剔掉／
+  太短的小结不要／收尾空回复给一句人话）。
+- 改写回归 `tests/test_compress_quality.py`：假压缩器签名跟新参数（`keep_tokens`／
+  `summary_text`／`start`）；连 `tests/test_compress_fixes.py`、`tests/test_memory.py`、
+  `tests/test_eval.py` 合跑 **59 项全过**；
+  `tests/test_subagents.py`＋`tests/test_subagent_role_catalog.py`＋新回归合跑 **44 项全过**。
+- **实测读数（本机真联网）**：
+  - 中文查询「2026 广州马拉松 时间」→ **先走 360 搜索**，得到
+    「2026 广马定档 12 月 20 日」「2026 广州马拉松怎么报名(入口+时间+流程+费用)」
+    这类**正面回答**的页面；
+  - 外文查询「opencode agent steps limit」→ **先走必应 RSS**，得到 opencode.ai 官网；
+  - **实测不可用**（已如实记进回执、不作首选）：搜狗＝人机验证页、Mojeek＝HTTP 403、
+    Brave＝HTTP 429、DuckDuckGo Lite＝人机验证页；
+  - 对照：只走必应 RSS 时，同一个中文查询给的是"2026年日历""放假安排"这类**泛页面**——
+    这就是"按语言挑先试的源"这条口径的由来。
+- 全仓回归 `pytest tests -q`：**见第 6.4 节**。
+
+### 6.4 全仓回归读数
+
+- **命令**：`pytest tests -q`（输入：HEAD `268be12` ＋本轮未提交改动
+  ＝新增 `src/apcore/search.py`、`tests/test_opencode_alignment_2026_12_17.py`，
+  以及 `src/apcore/graph.py`、`src/apcore/tools.py`、`src/apcore/memory/assemble.py`、
+  `src/apcore/memory/compress.py`、`src/apcore/settings.py`、`config/budgets.yaml`、
+  `tests/test_compress_quality.py` 的改动；文档改动在回归之后补记）。
+- **首跑结果**：**2428 passed、9 failed、5 errors**（20 分 19 秒）。
+- **多出来的那 1 项失败是本轮改动造成的，已修**：
+  `tests/test_constraints.py::test_self_check_does_not_pollute_ledger`——
+  `cli.py` 里 doctor 用的压缩替身（`_fake_compress`）签名没跟上 `compress()` 新增的
+  `keep_tokens/summary_text/start`，跑 doctor 自检时抛 `TypeError`。
+  已把替身签名补齐（并留 `**_ignored` 兜住以后新增的键），
+  **复跑 `tests/test_constraints.py`：12 passed**。
+  这是**代码漏改**，不是产品行为问题：doctor 自检本来就该跑得通。
+- **其余 8 项失败与 5 个错误是改动前就有的既有失败**（两组"进程中途退出"恢复用例的
+  子进程 `PYTHONPATH` 只给 `src`、拿不到 `site-packages`；MCP 演示服务器起不来），
+  与基线（2411 passed、8 failed、5 errors）**逐项相同**。
+- 修完那 1 项后的全仓读数：**并入阶段 1/2 之后的那一次合并回归**（见第 7 节），
+  本节不再单独再跑一遍——所有者 2026-12-17 晚的决定是「改后和刚改完的一起回归」。
+- `scripts/check_development_docs.py`：**PASS**；`tests/test_development_docs.py`：**9 passed**。
+
+### 6.5 未做（如实记）
+
+- **完整的「子 Agent 后台投递」未做**（派出去后父 Agent **另起一轮**收回执）：
+  那需要后台注册表＋新消息注入机制，且要保住子任务面板按回执 JSON 显示状态
+  （回执必须留在原 `tool_call_id` 上）。本轮落地的是**同一轮内并行**。
+- **「超时后回填后台结果」未做**（第 5.5 节列出的那一项，OpenCode 的超时后回填）。
+- **未部署、未推送**；本轮只做本地代码与文档改动。
+- **所有者尚未亲自在界面上复测**本轮七项。
