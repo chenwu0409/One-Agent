@@ -730,7 +730,9 @@ def make_nodes(
         if level != "none":
             # 先算切点，再让模型把**被摘掉的那一段**讲清楚——
             # 它刚读完这一段的时候总结最准（OpenCode 的做法）。
-            start = comp.plan_cut(
+            # 切点优先用 LangChain 的 SummarizationMiddleware 算
+            # （成对保护更严），算不出来回退我们自己的 plan_cut。
+            start = comp.plan_cut_preferred(
                 messages, level=level, profile=profile, keep_tokens=keep_tokens
             )
             # 只在"确实又摘掉了一段新内容"时才让模型再总结一次：
@@ -1458,7 +1460,15 @@ def make_nodes(
         }
 
     def _run_tool(item) -> ToolMessage:
-        """执行一个已放行的工具调用。"""
+        """执行一个已放行的工具调用。
+
+        **接异常交给 LangChain 的 `ToolErrorMiddleware`**（库件），
+        措辞仍然是我们的（`tool_gate.tool_error_text`）：
+        「工具执行失败：{类型}: {原文}」——一个字都没变。
+        """
+        from . import native_parts
+        from .tool_gate import tool_error_text
+
         tool = tools_by_name.get(item.name)
         if tool is None:
             return ToolMessage(
@@ -1467,17 +1477,22 @@ def make_nodes(
                 name=item.name,
             )
         started_at = time.time()
-        try:
+        request = native_parts.tool_call_request(
+            name=item.name,
+            args=item.args,
+            call_id=item.call_id,
+            tool=tool,
+        )
+
+        def _handler(_request: Any) -> ToolMessage:
             if tool_runner is not None:
-                message = tool_runner(tool, item)
-            else:
-                message = execute_one(tool, item)
-        except Exception as exc:  # noqa: BLE001 工具失败要回给模型，不是崩掉
-            message = ToolMessage(
-                content=f"工具执行失败：{type(exc).__name__}: {exc}",
-                tool_call_id=item.call_id,
-                name=item.name,
-            )
+                return tool_runner(tool, item)
+            return execute_one(tool, item)
+
+        middleware = native_parts.tool_error_middleware(
+            lambda exc, _request: tool_error_text(exc)
+        )
+        message = middleware.wrap_tool_call(request, _handler)
         return _stamp_tool_elapsed(message, time.time() - started_at)
 
     def _run_tools(items: list[Any]) -> list[ToolMessage]:
@@ -1488,6 +1503,10 @@ def make_nodes(
         但写文件、记台账、报待办、跑命令这些会改东西的，并行会打架
         （同一个文件被两个动作同时改），所以照旧按原来的顺序一个个来。
 
+        **只读那一段交给 LangChain 的 `ToolNode`**（库件自带并行与顺序保证），
+        我们不再自己维护一套线程池；**主人看得见的行为照旧**：
+        失败措辞、每个工具的耗时、结果顺序、工具返回非字符串时的转法，都没变。
+
         返回顺序与传入顺序一致——模型看到的工具结果顺序不变。
         """
         if len(items) <= 1:
@@ -1496,12 +1515,9 @@ def make_nodes(
         read_only = [(i, item) for i, item in enumerate(items) if _is_readonly_tool(item.name)]
         others = [(i, item) for i, item in enumerate(items) if not _is_readonly_tool(item.name)]
         if read_only:
-            with ThreadPoolExecutor(
-                max_workers=min(8, len(read_only)), thread_name_prefix="tool"
-            ) as pool:
-                futures = {index: pool.submit(_run_tool, item) for index, item in read_only}
-                for index, future in futures.items():
-                    results[index] = future.result()
+            parallel_results = _run_readonly_parallel([item for _, item in read_only])
+            for (index, _item), message in zip(read_only, parallel_results):
+                results[index] = message
         for index, item in others:
             results[index] = _run_tool(item)
         return [
@@ -1510,6 +1526,105 @@ def make_nodes(
             else ToolMessage(content="工具没有返回结果。", tool_call_id="", name="")
             for message in results
         ]
+
+    def _tool_content(item) -> str:
+        """执行一个调用，返回**给模型看的正文**。
+
+        异常照旧往上抛（由中间件接住并转成失败提示）——
+        这里只负责"跑"和"把结果变成一段文字"。
+        """
+        tool = tools_by_name.get(item.name)
+        if tool is None:
+            return f"工具不存在：{item.name}"
+        if tool_runner is not None:
+            message = tool_runner(tool, item)
+        else:
+            message = execute_one(tool, item)
+        content = getattr(message, "content", message)
+        return content if isinstance(content, str) else str(content)
+
+    def _run_readonly_parallel(items: list[Any]) -> list[ToolMessage]:
+        """只读工具并行执行（**用 LangChain 的 `ToolNode`**）。
+
+        怎么接的：给每个调用配一个**只认一个字符串参数**的内部小工具
+        （参数就是这次调用的 id），把真正要跑的东西藏在闭包里——
+        这样库只管"并行地跑、按顺序回"，**我们的执行逻辑一点没改**。
+
+        照旧的东西：失败措辞（「工具执行失败：{类型}: {原文}」）、
+        每个工具跑了多久（盖在结果上）、返回顺序（与调用顺序一致）、
+        工具返回的不是字符串时（按从前那样转成字符串给模型看）。
+        """
+        from langchain_core.tools import StructuredTool
+        from langgraph.prebuilt import ToolNode
+        from langgraph.runtime import Runtime
+
+        from .tool_gate import tool_error_text
+
+        registry: dict[str, Any] = {item.call_id: item for item in items}
+        elapsed: dict[str, float] = {}
+
+        def _adapter(payload: str) -> str:
+            """内部小工具：参数就是这次调用的 id。"""
+            item = registry[payload]
+            started_at = time.time()
+            try:
+                return _tool_content(item)
+            finally:
+                elapsed[item.call_id] = time.time() - started_at
+
+        adapters = []
+        calls = []
+        for index, item in enumerate(items):
+            adapter_name = f"__apcore_readonly_{index}"
+            adapters.append(
+                StructuredTool.from_function(
+                    _adapter,
+                    name=adapter_name,
+                    description="内部并行执行用的占位工具（主人看不见）。",
+                )
+            )
+            calls.append(
+                {
+                    "name": adapter_name,
+                    "args": {"payload": item.call_id},
+                    "id": item.call_id,
+                    "type": "tool_call",
+                }
+            )
+
+        node = ToolNode(
+            tools=adapters,
+            handle_tool_errors=lambda exc: tool_error_text(exc),
+        )
+        runtime = Runtime(context=None, store=None, stream_writer=None, previous=None)
+        ai = AIMessage(content="", tool_calls=calls)
+        try:
+            output = node.invoke({"messages": [ai]}, runtime=runtime)
+        except Exception as exc:  # noqa: BLE001  库件不好用就照旧一个个跑
+            trace.write("tool_parallel_fallback", error=f"{type(exc).__name__}: {exc}")
+            return [_run_tool(item) for item in items]
+        produced = output.get("messages", []) if isinstance(output, dict) else list(output)
+        by_call_id = {
+            getattr(message, "tool_call_id", ""): message for message in produced
+        }
+        out: list[ToolMessage] = []
+        for item in items:
+            message = by_call_id.get(item.call_id)
+            if message is None:
+                out.append(_run_tool(item))
+                continue
+            content = getattr(message, "content", "")
+            out.append(
+                _stamp_tool_elapsed(
+                    ToolMessage(
+                        content=content if isinstance(content, str) else str(content),
+                        tool_call_id=item.call_id,
+                        name=item.name,
+                    ),
+                    elapsed.get(item.call_id, 0.0),
+                )
+            )
+        return out
 
     def _run_delegation(item, *, approved: bool) -> ToolMessage:
         """跑一次委派，并把回执交回父 Agent。

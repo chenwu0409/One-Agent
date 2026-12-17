@@ -234,3 +234,92 @@
 - **「超时后回填后台结果」未做**（第 5.5 节列出的那一项，OpenCode 的超时后回填）。
 - **未部署、未推送**；本轮只做本地代码与文档改动。
 - **所有者尚未亲自在界面上复测**本轮七项。
+
+## 7. 追加轮四：阶段 0 对照表 ＋ 阶段 1／2 改用 LangChain／LangGraph 原生件
+
+**触发**：所有者 2026-12-17 晚「**按你推荐的路线来走**」
+（阶段 0 对照表 → 阶段 1 低风险 → 阶段 2 中风险），
+并说「**改后和刚改完的一起回归，可能要到明天了**」。
+
+### 7.1 先更正上一轮的一处说法（点名）
+
+上一轮（6.1 节）说库里的件「**但用不上**」——**不准确**。
+我们的循环确实**不走 `create_agent`**（中间件不会自动生效），
+但那几件是**普通函数／普通数据类**，**可以在我们自己的循环里直接调**。
+本机探针实测（`langchain 1.5.2`／`langchain-core 1.8.5`／`langgraph 1.2.24`）：
+
+- `SummarizationMiddleware.before_model(state, runtime)` → 42 条消息压成 12 条
+  （RemoveMessage＋摘要＋保留），**AI 调用与工具结果成对保住**，摘要器被调 1 次；
+- `ModelRetryMiddleware.wrap_model_call(request, handler)` → 可直接调；
+- `ToolErrorMiddleware` → 必须给 `on_error`（我们给了，措辞不变）；
+- `ToolNode.invoke({"messages": [ai]}, runtime=Runtime(...))` → 可用，
+  输出 `{"messages": [...]}`，**顺序与 `tool_call_id` 保持**；
+- `ToolNode` 不带 `runtime=` 会报 `Missing required config key 'N/A' for 'tools'`。
+
+### 7.2 阶段 0：对照表（`docs/plans/2026-12-17-LangChain原生件采用对照表.md`）
+
+- **采用 4 件**：压缩切点、模型重试、工具异常、只读并行；
+- **保留自写 3 件**：调用次数上限（按轮／指令 vs thread／run）、
+  人工审批（类别记忆＋自动放行）、**模型回退到另一个模型**（缺产品口径）；
+- **库里根本没有的 9 类继续自己写**：搜索多源与故障转移、日期注入、
+  子 Agent 后台投递、沙箱授权策略、租户／任务作用域与预算账本、
+  证据归档与质量红线、运行状态机、工作目录与文件责任、任务／工作台层；
+- **阶段 3（整体换 `create_agent`）建议不做**；
+- **重复造轮子的实际量级**：`src/apcore` 共 68,484 行／206 文件，
+  真正与库件重复的约 300–500 行（**不到 1%**）——
+  采用库件的收益主要是**以后升级不再漂移**。
+
+### 7.3 阶段 1／2 改了什么
+
+- **新增 `src/apcore/native_parts.py`**：调库件的**唯一接缝**
+  （切点、重试中间件、工具错误中间件、工具调用请求）——
+  以后库升级只有这个文件要跟着改。
+- **压缩**：`memory/compress.py` 新增 `plan_cut_preferred()`
+  （优先库件、**算不出来回退 `plan_cut`**）；`graph.py::compress_node` 改调它。
+  **归档、摘要卡、证据指针、质量红线、掩码语义仍然归我们**（库是替换式，我们是掩码式）。
+- **模型重试**：`modelcall.py::call_model` 的重试循环改由
+  `ModelRetryMiddleware` 驱动；**判据、次数、退避基数仍 ours**
+  （超时／断线不重试；退避仍是"基数 × 2^(第几次)"，与从前一致）。
+- **工具异常**：`tool_gate.py::execute_one` 与 `graph.py::_run_tool`
+  的异常交给 `ToolErrorMiddleware`；失败措辞的**唯一出处**
+  `tool_gate.tool_error_text`（「工具执行失败：{类型}: {原文}」，一字未改）。
+- **只读并行**：`graph.py::_run_tools` 的只读那一段交给 `ToolNode`
+  （给每个调用配一个只认"调用 id"的内部小工具，真正要跑的东西藏在闭包里，
+  **我们的执行逻辑一点没改**）；**写工具照旧串行**。
+
+### 7.4 读数
+
+- **新增回归 `tests/test_langchain_native_parts_2026_12_17.py`：9 项全过**
+  （切点由库件算且成对、库件炸了回退、保留区无落单的工具结果、
+  归档与摘要卡照旧、超时仍然不重试且过载重试 3 次、工具失败措辞一字不变、
+  只读仍然并行且顺序不变且**每个工具的耗时仍然盖在结果上**、
+  只读失败仍然算失败、写工具仍然串行）。
+- **定向合跑**：v53 七项回归＋压缩四份 **44 项全过**；
+  工具／并行／子 Agent／沙箱／预算／token 校准等 **14 份 189 项全过**；
+  重试与控制类 **6 份 108 项全过**。
+- **全仓回归**：见第 7.5 节（所有者定的"合并后一起跑"那一次）。
+
+### 7.5 全仓回归读数
+
+- **命令**：`pytest tests -q`（输入：HEAD `1894f04` ＋本轮未提交改动
+  ＝新增 `src/apcore/native_parts.py`、`tests/test_langchain_native_parts_2026_12_17.py`、
+  `docs/plans/2026-12-17-LangChain原生件采用对照表.md`，
+  以及 `src/apcore/graph.py`、`src/apcore/memory/compress.py`、`src/apcore/modelcall.py`、
+  `src/apcore/tool_gate.py` 的改动；文档改动在回归之后补记）。
+- **结果**：**2438 passed、8 failed、5 errors**（18 分 34 秒）。
+- **那 8 项失败与 5 个错误与既有基线逐项相同**（两组"进程中途退出"恢复用例的
+  子进程 `PYTHONPATH` 只给 `src`、拿不到 `site-packages`；MCP 演示服务器起不来），
+  **本轮没有新增失败**。
+- **通过数比上一轮多 10 项**：上一轮多出来的那 1 项失败
+  （`tests/test_constraints.py::test_self_check_does_not_pollute_ledger`，
+  doctor 压缩替身签名漏改，已修）**转为通过**（+1），加上本轮新增回归 9 项（+9）。
+- `scripts/check_development_docs.py`：**PASS**；`tests/test_development_docs.py`：**9 passed**
+  （在阶段 1／2 改动与文档补记之后复跑）。
+
+### 7.6 未做（如实记）
+
+- **模型回退到另一个模型未做**（库里有 `ModelFallbackMiddleware`，
+  但"回退到哪个／是否额外计费／要不要告诉主人"缺产品口径）。
+- **调用次数上限与人工审批仍自写**（理由见对照表）。
+- **完整的「子 Agent 后台投递」与「超时后回填后台结果」仍未做**（上一轮遗留）。
+- **未部署、未推送**；所有者尚未亲自在界面上复测。

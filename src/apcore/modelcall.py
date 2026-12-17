@@ -30,7 +30,6 @@ from dataclasses import dataclass, field
 from typing import Any, Sequence, Callable, Literal
 
 import re
-import time
 
 from langchain_core.messages import AIMessage, BaseMessage
 
@@ -444,9 +443,15 @@ def call_model(
     # ⑤ 真的调用。
     #
     # **上游繁忙会自动重试**（契约 v27 第 27.5 节）：服务商那边过载（529）、
-    # 限流、超时、网络抖动——这些是"等一等就好"的临时故障，
+    # 限流、网络抖动——这些是"等一等就好"的临时故障，
     # 不该把主人的一轮直接判死。只有鉴权不对、装不下、预算用尽这些
     # 重试也没用的错，才一次就停。
+    #
+    # **重试这件事交给 LangChain 的 `ModelRetryMiddleware`**（库件，
+    # 见 `docs/plans/2026-12-17-LangChain原生件采用对照表.md`）：
+    # 但**判据、次数、退避基数仍然是我们自己的**——
+    # 库默认会把**超时也重试**，而我们的口径是「结果未知的失败不重试」
+    # （超时／断线重发可能重复扣费、重复干活）。
     try:
         attempts = max(1, int(limits().get("model_call_retry_attempts", 3) or 3))
     except (TypeError, ValueError):
@@ -455,67 +460,104 @@ def call_model(
         retry_delay = max(0.0, float(limits().get("model_call_retry_delay", 3.0) or 0.0))
     except (TypeError, ValueError):
         retry_delay = 3.0
-    attempt = 0
-    while True:
-        attempt += 1
+
+    from langchain.agents.middleware import ModelRequest, ModelResponse
+
+    from . import native_parts
+
+    def _stopped_now() -> bool:
+        return bool(
+            (thread_id and cancel.stop_requested(thread_id))
+            or (budget_task_id and cancel.stop_requested(budget_task_id))
+        )
+
+    def _retry_on(exc: Exception) -> bool:
+        """这个错要不要重试（**我们的口径**，不是库的默认）。"""
+        from .execution.models import ModelNotDispatched
+
+        if isinstance(exc, ModelNotDispatched):
+            # 这次请求根本没发出去——但它也不是"临时故障"，按原样报。
+            return False
+        if _stopped_now():
+            # 主人叫停了：不再发请求。
+            return False
+        return _is_transient(exc, _classify_error(exc))
+
+    attempts_made = {"count": 0}
+
+    def _handler(request: Any):
+        attempts_made["count"] += 1
         try:
-            ai = model.invoke(list(payload))
-            break
+            ai = request.model.invoke(list(request.messages))
         except Exception as exc:  # noqa: BLE001  接口报错要能停下来，而不是整轮崩掉
-            from .execution.models import ModelNotDispatched
-            not_dispatched = isinstance(exc, ModelNotDispatched)
-            kind = KIND_CONTROL if not_dispatched else _classify_error(exc)
-            error = f"{type(exc).__name__}: {exc}"
-            stopped = (
-                (thread_id and cancel.stop_requested(thread_id))
-                or (budget_task_id and cancel.stop_requested(budget_task_id))
-            )
-            transient = (not not_dispatched) and _is_transient(exc, kind)
-            if transient and attempt < attempts and not stopped:
-                # 等一等再来一次：这次没花钱（请求没被处理），不结账。
-                wait_seconds = retry_delay * attempt
-                if trace is not None:
-                    try:
-                        trace.write("model_retry", model=key, kind=kind, attempt=attempt,
-                                   error=error, wait_seconds=wait_seconds)
-                    except Exception:  # noqa: BLE001
-                        pass
-                if wait_seconds > 0:
-                    time.sleep(wait_seconds)
-                continue
-            if reservation is not None:
+            if (
+                attempts_made["count"] <= attempts - 1
+                and _retry_on(exc)
+                and trace is not None
+            ):
+                # 这次会重发：留痕（等多久、错在哪、重试第几次）。
                 try:
-                    if not_dispatched:
-                        budget_mod.release_call(reservation.id)
-                    else:
-                        budget_mod.settle_call(reservation.id, None)
-                except Exception:
-                    pass  # Durable held reservation still consumes the original bounds.
-            if trace is not None:
-                try:
-                    trace.write("model_error", model=key, kind=kind, error=error,
-                                attempts=attempt)
+                    trace.write(
+                        "model_retry",
+                        model=key,
+                        kind=_classify_error(exc),
+                        attempt=attempts_made["count"],
+                        error=f"{type(exc).__name__}: {exc}",
+                        wait_seconds=retry_delay * (2 ** (attempts_made["count"] - 1)),
+                    )
                 except Exception:  # noqa: BLE001
                     pass
-            detail = _KIND_DETAIL.get(kind, _KIND_DETAIL[KIND_UPSTREAM])
-            if attempt > 1 and kind in _RETRYABLE_KINDS:
-                # 说清是**服务商那边**的事、已经自动重试过几次——
-                # 不许把服务商的错说成主人的错（契约 v27 第 27.5 节）。
-                detail = (
-                    f"{detail[:-1]}，已自动重试 {attempt - 1} 次仍未成功。"
-                )
-            # **服务商与模型的原始报错原样带出**（所有者 2026-12-17 裁决四）：
-            # 分类只是附加说明，**不替换原文**——把报错转成一句人话，
-            # 有用的细节（错误码、字段名、原文）就丢了。
-            detail = f"服务商/模型原始报错：{error}（{detail}）"
-            return CallOutcome(
-                ok=False,
-                kind=kind,
-                error=error,
-                detail=detail,
-                model=key,
-                dispatch_state="not_dispatched" if not_dispatched else "unknown",
+            raise
+        return ModelResponse(result=[ai])
+
+    middleware = native_parts.retry_middleware(
+        max_retries=attempts - 1,
+        retry_on=_retry_on,
+        delay=retry_delay,
+    )
+    request = ModelRequest(model=model, messages=list(payload))
+    try:
+        response = middleware.wrap_model_call(request, _handler)
+        ai = response if isinstance(response, AIMessage) else response.result[0]
+    except Exception as exc:  # noqa: BLE001  接口报错要能停下来，而不是整轮崩掉
+        from .execution.models import ModelNotDispatched
+        not_dispatched = isinstance(exc, ModelNotDispatched)
+        kind = KIND_CONTROL if not_dispatched else _classify_error(exc)
+        error = f"{type(exc).__name__}: {exc}"
+        attempt = max(1, attempts_made["count"])
+        if reservation is not None:
+            try:
+                if not_dispatched:
+                    budget_mod.release_call(reservation.id)
+                else:
+                    budget_mod.settle_call(reservation.id, None)
+            except Exception:
+                pass  # Durable held reservation still consumes the original bounds.
+        if trace is not None:
+            try:
+                trace.write("model_error", model=key, kind=kind, error=error,
+                            attempts=attempt)
+            except Exception:  # noqa: BLE001
+                pass
+        detail = _KIND_DETAIL.get(kind, _KIND_DETAIL[KIND_UPSTREAM])
+        if attempt > 1 and kind in _RETRYABLE_KINDS:
+            # 说清是**服务商那边**的事、已经自动重试过几次——
+            # 不许把服务商的错说成主人的错（契约 v27 第 27.5 节）。
+            detail = (
+                f"{detail[:-1]}，已自动重试 {attempt - 1} 次仍未成功。"
             )
+        # **服务商与模型的原始报错原样带出**（所有者 2026-12-17 裁决四）：
+        # 分类只是附加说明，**不替换原文**——把报错转成一句人话，
+        # 有用的细节（错误码、字段名、原文）就丢了。
+        detail = f"服务商/模型原始报错：{error}（{detail}）"
+        return CallOutcome(
+            ok=False,
+            kind=kind,
+            error=error,
+            detail=detail,
+            model=key,
+            dispatch_state="not_dispatched" if not_dispatched else "unknown",
+        )
 
     # ⑥ 记账：用量与费用。
     try:

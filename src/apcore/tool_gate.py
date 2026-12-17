@@ -95,17 +95,42 @@ def tool_map(tools: Sequence[Any]) -> dict[str, Any]:
     return out
 
 
+def tool_error_text(exc: Exception) -> str:
+    """工具失败时给模型看的那句话（**一个字都不许改**）。
+
+    主人在界面上、在归档里看到的失败提示、以及熔断认的那份口径，
+    全都认这一句的开头（见 `graph.py::_tool_failed`）。
+    """
+    return f"工具执行失败：{type(exc).__name__}: {exc}"
+
+
 def execute_one(tool: Any, item: PlannedCall) -> ToolMessage:
     """执行一个已放行的调用，返回给模型的工具结果。
 
     出错不抛：模型需要看到失败原因才能改做法，异常会直接打断整轮。
+
+    **接异常这件事交给 LangChain 的 `ToolErrorMiddleware`**（库件），
+    但**措辞仍然是我们自己的**（`tool_error_text`）——
+    主人和模型看到的失败提示一个字都没变。
     """
-    try:
+    from . import native_parts
+
+    request = native_parts.tool_call_request(
+        name=item.name,
+        args=item.args,
+        call_id=item.call_id,
+        tool=tool,
+    )
+
+    def _handler(_request: Any) -> ToolMessage:
         out = tool.invoke(item.args)
         content = out if isinstance(out, str) else str(out)
-    except Exception as exc:  # noqa: BLE001  工具失败要回给模型，不是崩掉
-        content = f"工具执行失败：{type(exc).__name__}: {exc}"
-    return ToolMessage(content=content, tool_call_id=item.call_id, name=item.name)
+        return native_parts.tool_message(content, call_id=item.call_id, name=item.name)
+
+    middleware = native_parts.tool_error_middleware(
+        lambda exc, _request: tool_error_text(exc)
+    )
+    return middleware.wrap_tool_call(request, _handler)
 
 
 def execute(

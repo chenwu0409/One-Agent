@@ -327,6 +327,38 @@ def plan_cut(
     return _align_cut(messages, raw_start)
 
 
+def plan_cut_preferred(
+    messages: Sequence[BaseMessage],
+    *,
+    level: str,
+    profile: str | None = None,
+    keep_tokens: int | None = None,
+) -> int:
+    """算切点：**优先用 LangChain 的 `SummarizationMiddleware`**，算不出来才回退。
+
+    为什么优先用它（见 `docs/plans/2026-12-17-LangChain原生件采用对照表.md`）：
+    它自带的切点算法与 OpenCode 同源，而且**保证 AI 调用与工具结果成对**，
+    比我们自己手写的对齐更严。token 计数仍然用**我们自己的估算**（带校准斜率），
+    不跟库换一把尺子。
+
+    **回退是常备的**：历史本来就短、库件报错、形状对不上——任何一种情况，
+    都走我们自己的 `plan_cut`，不把异常抛给主人。
+    """
+    from .. import native_parts
+
+    try:
+        cut = native_parts.plan_cut_with_middleware(
+            messages, level=level, profile=profile, keep_tokens=keep_tokens
+        )
+    except Exception:  # noqa: BLE001  库件不好用就回退我们自己的路
+        cut = None
+    if cut is None:
+        return plan_cut(
+            messages, level=level, profile=profile, keep_tokens=keep_tokens
+        )
+    return _align_cut(messages, cut)
+
+
 def compress(
     messages: Sequence[BaseMessage],
     *,
