@@ -33,18 +33,46 @@ def _fake_home(tmp_path, monkeypatch):
 # ===========================================================================
 
 
-def test_the_default_is_to_delegate_like_opencode():
-    """用户没说话时：默认派（这是 OpenCode 的做法）。"""
+def test_the_agent_decides_by_its_own_triggers():
+    """用户没说话时：**Agent 自己按触发条件判断**（不是交给用户的开关）。"""
     from apcore import delegation_policy
 
     assert delegation_policy.detect("把这份报告的结论整理出来") == delegation_policy.MODE_AUTO
     assert delegation_policy.detect("") == delegation_policy.MODE_AUTO
     note = delegation_policy.note(delegation_policy.MODE_AUTO)
-    assert "默认主动派子 Agent" in note
+    # 决定权在 Agent，触发条件每轮都带着。
+    assert "由你自己判断" in note
+    assert "该派的时候" in note
+    assert "不该派的时候" in note
+    assert "不是一个交给用户的开关" in note
     # 角色从受控选项目录里选，不许临场拼装。
     assert "受控选项目录" in note
     for role in ("coder", "reviewer", "researcher"):
         assert role in note
+
+
+def test_the_user_words_are_obedience_not_the_decision():
+    """用户明说的时候照办——那是服从要求，不是把决定权交出去。"""
+    from apcore import delegation_policy
+
+    note = delegation_policy.note(delegation_policy.MODE_AUTO)
+    assert "服从用户的要求" in note
+    assert "不是把决定权交出去" in note
+
+
+def test_the_conversation_also_has_the_delegation_entry():
+    """要有「该派就派」这个选项，这一轮就必须真的有委派工具。
+
+    早先对话那一轮用的只读联网工具集里**没有**委派入口——于是
+    「该派就派」这条口径在对话轮里根本执行不了（2026-12-17 下午实测）。
+    """
+    from apcore import tools
+
+    names = {tool.name for tool in tools.tool_set(tools.TOOL_SET_READONLY_NETWORK)}
+    assert "delegate_task" in names
+    # 但自主不等于放开手脚：写文件、跑命令仍然不在这一套里。
+    assert "write_file" not in names
+    assert "run_shell" not in names
 
 
 def test_the_user_saying_no_delegation_is_obeyed():
@@ -126,7 +154,7 @@ def test_the_delegation_note_is_carried_in_the_system_layer():
     text = "\n".join(
         str(getattr(item, "content", "")) for item in payload
     )
-    assert "默认主动派子 Agent" in text
+    assert "由你自己判断" in text
 
 
 # ===========================================================================

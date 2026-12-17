@@ -20,7 +20,8 @@ _SCENARIOS: dict[str, str] = {}
 # 按作用域登记的工作根目录（项目的本地目录）
 _WORKSPACES: dict[str, str] = {}
 _BUDGET_TASKS: dict[str, str] = {}
-#: 每个作用域这一轮的委派口径（"auto" 默认派 / "off" 用户说不派 / "on" 用户说要派）。
+#: 每个作用域这一轮的委派口径（"auto" Agent 自己按触发条件判断 /
+#: "off" 用户说不派 / "on" 用户说要派）。
 _DELEGATION: dict[str, str] = {}
 #: 每个作用域里**人点名指定过**的路径（裁决三：人指定的文件缺失 → 交给人决定）。
 _HUMAN_PATHS: dict[str, tuple[str, ...]] = {}
@@ -147,7 +148,7 @@ def get_workspace(scope: str | None) -> str:
 def register_delegation_policy(scope: str, mode: str) -> None:
     """登记某个作用域这一轮的委派口径（所有者 2026-12-17 裁决一）。
 
-    口径来自**用户这一轮说的话**：默认派（auto）、用户说不派（off）、
+    口径来自**用户这一轮说的话**：用户没说时由 Agent 自己判（auto）、用户说不派（off）、
     用户说要派（on）。工具层据此守住"用户说不派就不派"。
     """
     if not scope:

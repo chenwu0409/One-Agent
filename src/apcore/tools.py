@@ -1219,7 +1219,17 @@ TOOL_SETS: dict[str, tuple[Any, ...]] = {
     # （实测：取到 8 万字符的页面，只回了预览，模型只能一轮轮换代理空转）。
     # 待办工具也在这一套里：它只写**本会话自己**的清单，不碰文件、不动别的状态，
     # 所以对话链路（连项目文件都没开的）也得能报清单。
-    TOOL_SET_READONLY_NETWORK: (http_fetch, web_search, weather_forecast, read_fetched, update_todos),
+    TOOL_SET_READONLY_NETWORK: (
+        http_fetch, web_search, weather_forecast, read_fetched, update_todos,
+        # 委派入口（所有者 2026-12-17 晚裁决一改写）：
+        # **要不要派由 Agent 自己按触发条件判断**，那就必须**每一轮都有这个选项**——
+        # 早先这一套里没有委派工具，于是"该派就派"这条口径在对话轮里根本执行不了
+        # （2026-12-17 下午「广州马拉松怎么穿搭」那一轮就是这么空转的：
+        # 没有子 Agent、没有并行取数，父 Agent 一个人把同一份搜索结果重复取了几十次）。
+        # 派出去的角色仍从受控选项目录里选；只读角色自动放行、会改文件的角色要人点头
+        # （`config/sandbox.yaml` 里 delegate_task 的动态判定），自主权不越过审批口径。
+        delegate_task,
+    ),
     TOOL_SET_PLAN: (
         http_fetch, web_search, weather_forecast, read_fetched,
         read_file, read_file_chunk, read_image, read_document,

@@ -78,3 +78,76 @@
   哪一份为准需要人定。
 - **未部署、未推送**。
 - 所有者尚未亲自在界面上复测本轮口径。
+
+## 5. 追加轮二：裁决一改写（派不派由 Agent 自判）＋ 修复合并轮的回归
+
+**触发**：所有者 2026-12-17 晚的两条——
+①「我不认为开子 Agent 是要给到用户来决定的，而是 Agent 自己来决定，
+有之前我们探讨过的几个触发条件」；
+②「关于马拉松话题的这个问题，究其原因是因为什么才导致这个结果的呢……
+如何和 LLM 协作，你可以借鉴一下，以此来优化 One Agent」。
+契约：`docs/contracts/workbench-multi-identity.md` **v52 第五十一节、第五十二节**
+（第四十九节第 49.1 节与第十五节第 15.1／15.7 节点名改写）。
+
+### 5.1 那天为什么没答出来（查证结论）
+
+用**运行记录**查的，不是推断：
+
+| 观测项 | 读数 |
+| --- | --- |
+| 子 Agent 参与 | **0 次委派**（trace 里没有一条委派事件；工具集里也没有委派入口） |
+| 模型调用 | 51 次，**全是同一个模型**（m27） |
+| 工具调用 | 103 次：web_search 27／http_fetch 36／read_fetched 29／weather_forecast 11 |
+| 其中**返回内容与之前完全相同**的 | **51 次**（18 组重复：同一份必应结果 11 次、同一份天气 9 次、同一类 DNS 失败 3 次） |
+| 收尾 | **没有交付答案**：14:08:45 界面超时（后台连续 27 次 `TimeoutError`），14:09:35 仍在读网页 |
+| 原因一（结构性） | 对话那一轮用的只读联网工具集**里没有委派入口**——"该派就派"这条口径在对话轮里执行不了 |
+| 原因二（实现回归） | 上一轮把工作目录口径改成三个返回值，调用处还按位置取 → 后台线程抛 `IndexError` 死掉 → 这一轮永远停在「进行中」 |
+
+### 5.2 改了什么
+
+| 事项 | 落点 |
+| --- | --- |
+| 委派口径改写为「**由 Agent 自己按触发条件判断**」 | `src/apcore/delegation_policy.py`（`note()`：写明该派／不该派的触发条件、"这不是一个交给用户的开关"、"服从用户的要求"） |
+| **对话这一轮也要有委派入口** | `src/apcore/tools.py`（`TOOL_SETS[readonly_network]` 纳入 `delegate_task`；Plan 模式仍不委派） |
+| 后台线程异常护栏（出错就落终态） | `src/apcore/service.py`（工作目录按三元组解包后直接传目录本身；线程入口加护栏，任何错都记成"执行失败"并回到同一租户作用域） |
+| 对外保证 | 契约 v52 第五十二节：这一轮不会永远停在「进行中」 |
+
+### 5.3 读数
+
+- 新回归 `tests/test_service_background_failure.py`：**1 项全过**
+  （后台线程出错 → 这一轮落到终态"执行失败"＋原文；撤掉护栏时该用例**失败**，
+  证明它真的能挡住这次回归）。
+- 改写回归 `tests/test_owner_decisions_2026_12_17.py`：裁决一的断言按新口径改写
+  （"Agent 自己按触发条件判断"、"用户的话是服从不是决定权"、"对话这一轮也有委派入口"）；
+  `tests/test_workbench_tool_autonomy.py`：只读联网工具集现在**有**委派入口
+  （但仍没有写文件与跑命令）；`tests/test_workbench_conversation_mode.py`：Plan 模式**仍无**委派入口。
+- 定向合跑（上述三份＋`tests/test_subagents.py`＋`tests/test_subagent_role_catalog.py`）：**61 项全过**。
+- 全仓回归 `pytest tests -q`：**见第 5.4 节的读数**。
+- `scripts/check_development_docs.py` 与 `tests/test_development_docs.py`：**见第 5.4 节**。
+
+### 5.4 全仓回归读数
+
+- **命令**：`pytest tests -q`（输入：HEAD `dfede1e` ＋本轮未提交改动
+  ＝`src/apcore/service.py`、`src/apcore/delegation_policy.py`、`src/apcore/tools.py`、
+  `src/apcore/graph.py`、`src/apcore/memory/assemble.py`、`src/apcore/runtime_ctx.py`、
+  `tests/test_owner_decisions_2026_12_17.py`、`tests/test_workbench_tool_autonomy.py`、
+  新增 `tests/test_service_background_failure.py`；文档改动在回归之后补记，
+  只影响文档检查器，已单独复跑）。
+- **结果**：**2416 passed、8 failed、5 errors**（17 分 31 秒）。
+- **那 8 项失败与 5 个错误是改动前就有的既有失败**（两组"进程中途退出"恢复用例的子进程
+  `PYTHONPATH` 只给 `src`、拿不到 `site-packages`；MCP 演示服务器起不来），
+  与基线（2411 passed、8 failed、5 errors）**逐项相同**，**本轮没有新增失败**。
+- **之前会挂死的那一条现在通过**：`tests/test_sdk.py::test_local_client_runs_and_waits` PASSED
+  （此前在这一步挂住 > 300 秒，界面与 SDK 一直等到超时）。
+- `scripts/check_development_docs.py`：**PASS**；`tests/test_development_docs.py`：**9 passed**
+  （在文档补记之后复跑）。
+
+### 5.5 未做（如实记）
+
+- **子 Agent 后台并行**（OpenCode 那种"全新上下文、始终后台跑、父 Agent 接着做"）本轮**未做**：
+  现行委派是**同步**的（父 Agent 等子 Agent 跑完才继续）。
+- **同一次复盘列出的其余优化项未动**（等所有者圈定范围）：搜索多源与故障转移、
+  "结果没变化"的重复调用熔断、收尾保底（撤工具强制给文字结论）、
+  压缩改用模型摘要并保留原文、系统层注入当天日期、超时后回填后台结果。
+- **未部署、未推送**；本轮只做本地代码与文档改动。
+- **所有者尚未亲自在界面上复测**本轮口径。

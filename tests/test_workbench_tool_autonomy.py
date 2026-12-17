@@ -70,7 +70,13 @@ def test_conversation_binds_readonly_network_tools_without_being_asked(clients, 
 
 
 def test_readonly_network_tool_set_only_covers_readonly_network_tools():
-    """只读联网这一套里没有写文件、也没有跑命令——自主不等于放开手脚。"""
+    """只读联网这一套里没有写文件、也没有跑命令——自主不等于放开手脚。
+
+    委派入口（`delegate_task`）**在**这一套里：所有者 2026-12-17 晚定的是
+    「要不要派由 Agent 自己按触发条件判断」——没有这个选项，那条口径在对话轮里
+    根本执行不了（2026-12-17 下午「广州马拉松怎么穿搭」那一轮就是这么空转的）。
+    派出去的角色仍从受控选项目录里选，只读角色自动放行、会改文件的角色要人点头。
+    """
     from apcore import tools
 
     names = {tool.name for tool in tools.tool_set(tools.TOOL_SET_READONLY_NETWORK)}
@@ -78,10 +84,13 @@ def test_readonly_network_tool_set_only_covers_readonly_network_tools():
     # 没有它，模型拿到长页面就永远拿不到正文（实测：一条消息空转到二十来万 token）。
     # update_todos 是"报自己的待办清单"（契约 v42 第四十二节）：
     # 只写本会话自己的清单，不读文件、不碰项目、不跑命令——所以它进得了这套。
-    assert names == {"http_fetch", "web_search", "weather_forecast", "read_fetched", "update_todos"}
+    # delegate_task 是"派子 Agent"的入口：本身不改任何状态，写不写文件由派出去的角色说了算。
+    assert names == {
+        "http_fetch", "web_search", "weather_forecast", "read_fetched", "update_todos",
+        "delegate_task",
+    }
     assert "write_file" not in names
     assert "run_shell" not in names
-    assert "delegate_task" not in names
     # 名字不认识就当空：不认识的工具集不能悄悄变成"全套工具"。
     assert tools.tool_set("no-such-set") == []
 

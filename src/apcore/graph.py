@@ -835,7 +835,7 @@ def make_nodes(
             "continuation": continuation,
             "turn_started_at": turn_started_at,
         }
-        # 委派口径（所有者 2026-12-17 裁决一）：默认按 OpenCode 口径主动派子 Agent。
+        # 委派口径（所有者 2026-12-17 裁决一，当晚改写）：**要不要派由 Agent 自己按触发条件判断**。
         # 用户明说"不要派／要派"就照用户说的办——这条优先于默认口径。
         # 口径记进状态：续跑、压缩之后都还按它来。
         goal_text = str(state.get("task", "") or "")
@@ -870,7 +870,7 @@ def make_nodes(
             conversation=conversation,
             # Plan 模式：只出方案，不动手。
             plan_mode=plan_mode,
-            # 委派口径（所有者 2026-12-17 裁决一）：默认主动派子 Agent；
+            # 委派口径（所有者 2026-12-17 裁决一，当晚改写）：**要不要派由 Agent 自己按触发条件判断**；
             # 用户明说不要派／要派，就照用户说的办。
             delegation_note=delegation_note,
         )

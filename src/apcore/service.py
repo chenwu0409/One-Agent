@@ -559,8 +559,25 @@ def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
     tenant_id = identity.tenant_id
 
     def _target() -> None:
-        with tenant_scope(tenant_id):
-            ctx.run(_invoke, run_id, req, tenant_id, workspace[0])
+        try:
+            with tenant_scope(tenant_id):
+                # `workspace` 现在就是目录本身（`_resolve_workspace` 已拆成三个返回值：
+                # 目录、项目编号、告知文案）——按位置再取一次会越界，线程当场死掉、
+                # 这一轮永远停在「进行中」，调用方就一直等下去。
+                ctx.run(_invoke, run_id, req, tenant_id, workspace)
+        except BaseException as exc:  # noqa: BLE001
+            # 后台线程自己死在 `_invoke` 之外（例如起线程前的参数就出错了），
+            # 这一轮就会永远停在「进行中」——界面转圈、SDK 等到超时。
+            # 线程里出的任何错都是这一轮的结果：原样记下来，落到终态。
+            # 记的时候要回到同一个租户作用域里——运行记录是按租户分格的，
+            # 写错格子的话，调用方那边照样看不到这次失败。
+            with tenant_scope(tenant_id):
+                _set_run(
+                    run_id,
+                    status=contract.STATUS_FAILED,
+                    detail=str(exc),
+                    answer=str(exc),
+                )
 
     threading.Thread(target=_target, daemon=True).start()
     return RunResponse(
