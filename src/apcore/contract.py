@@ -686,18 +686,19 @@ class ProjectPickRequest(BaseModel):
 
 
 class ProjectBindFolderRequest(BaseModel):
-    """给项目换/绑一个本机目录（用户想迁的时候用，裁决二）。"""
+    """给项目换/绑一个本机目录（用户想换位置时用，一个项目只有一个目录）。"""
 
     path: str = Field(min_length=1)
-    #: 顺带把默认产物目录里的文件搬进新目录（同名不覆盖）。
-    migrate: bool = False
+    #: 顺带把原工作目录里的东西**搬**进新目录（搬，不是复制；同名不覆盖）。
+    migrate: bool = True
 
 
 class ProjectFolderBoundView(BaseModel):
-    """绑目录的结果：项目视图 + 搬过去的文件 + 一句人话。"""
+    """换目录的结果：项目视图 + 搬过去的项 + 跳过的同名项 + 一句人话。"""
 
     project: ProjectView
     migrated: tuple[str, ...] = ()
+    skipped: tuple[str, ...] = ()
     note: str = ""
 
 

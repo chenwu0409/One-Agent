@@ -264,7 +264,7 @@
       },
       "BindProjectFolder": {
         "additionalProperties": false,
-        "description": "给项目换/绑一个本机目录（用户想迁的时候用，裁决二）。",
+        "description": "给项目换/绑一个本机目录（用户想换位置时用，一个项目只有一个目录）。",
         "properties": {
           "client_request_id": {
             "maxLength": 200,
@@ -273,7 +273,7 @@
             "type": "string"
           },
           "migrate": {
-            "default": false,
+            "default": true,
             "title": "Migrate",
             "type": "boolean"
           },
@@ -309,6 +309,14 @@
           },
           "project": {
             "$ref": "#/components/schemas/WorkbenchProject"
+          },
+          "skipped": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Skipped",
+            "type": "array"
           }
         },
         "required": [
@@ -4351,6 +4359,11 @@
           "workspace_note": {
             "default": "",
             "title": "Workspace Note",
+            "type": "string"
+          },
+          "workspace_path": {
+            "default": "",
+            "title": "Workspace Path",
             "type": "string"
           }
         },

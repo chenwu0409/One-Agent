@@ -1,7 +1,8 @@
 # I13 所有者的四条裁决：交接记录
 
 > 承接所有者 2026-12-17 的四条裁决（派子 Agent 默认化／没绑目录不卡住／文件缺失按责任分流／
-> 报错原样透出）。契约见 `docs/contracts/workbench-multi-identity.md` **v50 第四十九节**。
+> 报错原样透出），以及 2026-12-17 晚追加的「**两个工作目录合并成一套**」。
+> 契约见 `docs/contracts/workbench-multi-identity.md` **v50 第四十九节**与 **v51 第五十节**。
 > 接手的人先读这份，再读同目录 `DESIGN.md`（开工记录）与 `RESULTS.md`（读数）。
 
 ## 这一轮做了什么
@@ -16,6 +17,7 @@
 - **没绑目录不卡住**：产物落在用户目录下的默认产物目录（`用户目录/文档/One Agent/<项目名>`），
   **照常干活**，并**告知**用户「落在哪儿、怎么迁」；用户想迁的时候有**换/绑目录**入口，
   默认目录里的文件**复制**过去（同名不覆盖、源目录保留）。
+  **（追加轮起：换位置改为"搬家"，原位置不留副本；工作目录只剩一个——见文末追加轮）**
 - **文件缺失按责任分流**：**人点名指定的**路径读不到 → 说清"这是你指定的路径"，交人决定，
   不静默改路径；**执行中自己指定的**路径读不到 → 产品自己修（工作目录里**只有一个**像它的文件时
   自动改用并说明改用了哪个；**有歧义不猜**，把候选列出来让执行中的一方自己选）。
@@ -27,12 +29,28 @@
   契约第四十八节里"目录登记了但不在盘上→明确拒绝"这一条已按第 49.2 节改写。
   仍然成立的原则只有一条：**绝不落在产品仓库根**（产品自己的代码不是主人的产出）。
 
+## 追加轮（2026-12-17 晚）：工作目录只剩一个，换位置是搬家
+
+**一句话**：所有者说「两个工作目录合并在一起」，于是**两套合成一套**。
+
+- **一个项目只有一个工作目录**：登记了就用它；没登记就用用户目录下的默认位置
+  （`文档/One Agent/<项目名>`）——**这个位置就是它的工作目录**，不是"另一套"。
+- **换位置是搬家**：内容**移动**过去；目标已有的同名文件**不覆盖**、跳过并如实报给用户；
+  源目录搬空后**删掉**——磁盘上永远只有一份产物。
+- **登记的目录不在盘上了 → 在原位重建**（不另开一处），照常干活并告知。
+- **告知与目录准备同一次算出**：目录刚被重建好时，事后再看仍是"一切正常"，
+  主人就不知道刚才那个目录被删过又被建回来了。
+- **被替换的旧口径**（点名）：「只有一个概念、**两种取值**」→「一个项目只有一个目录」；
+  「目录没了→**落默认产物目录**」→「**在原位重建**」；「**复制**过去、源目录**保留**」
+  →「**搬家**、原位置不留副本」。
+- **仍然成立**：「绝不落在产品仓库根」、「没绑目录不卡住」、「不许抢别的项目已登记的目录」。
+
 ## 落点（改了哪些文件）
 
 - 新增：`src/apcore/delegation_policy.py`、`src/apcore/file_origin.py`、`src/apcore/file_repair.py`。
 - 委派口径：`src/apcore/memory/assemble.py`（系统层）、`src/apcore/runtime_ctx.py`（两套登记）、
   `src/apcore/graph.py`（检测与登记）、`src/apcore/tools.py`（`off` 时拦下委派）。
-- 工作目录：`src/apcore/workbench/artifacts.py`（`workspace_state()`／回落／`migrate_default_workspace()`）、
+- 工作目录：`src/apcore/workbench/artifacts.py`（`workspace_state()`／回落；**追加轮起改为单一目录口径＋原位重建＋`move_workspace()` 搬家**，旧的 `migrate_default_workspace()` 已删除）、
   `src/apcore/service.py`（不挡路＋`workspace_note`）、`src/apcore/tasks/{intake_lookup,intake_sessions,continuation,repair,supervision}.py`、
   `src/apcore/workbench/auto_push.py`、`src/apcore/projects.py`（`bind_project_folder`）、
   `src/apcore/contract.py`、`src/apcore/api.py`、`src/apcore/workbench/project_api.py`。

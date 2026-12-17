@@ -34,17 +34,29 @@
 
 | 情况 | 现在的做法 |
 | --- | --- |
-| 项目没登记目录 | 产物落在默认产物目录，**照常干活**，并告知用户「先落在默认目录，随时可迁」 |
-| 登记的目录已经不在盘上 | 同样落默认产物目录，**照常干活**，并告知用户「目录不在了，重新选一个就能迁过去」 |
+| 项目没登记目录 | 产物落在默认产物目录，**照常干活**，并告知用户「工作目录在这儿，随时可换位置」 |
+| 登记的目录已经不在盘上 | **在同一个路径重新建起来**（不换地方），照常干活，并告知用户「目录不在了，已按原位置建好」 |
 
 不再因为"没绑目录"或"目录不在了"就把任务挡在门外——那属于**卡住**。
 真正要卡的是**原则性问题**（例如产物绝不能落进产品仓库根），那一条仍然守着：
 默认目录永远在用户目录下，不在产品仓库里。
+
+**一个项目只有一个工作目录（所有者 2026-12-17 晚间裁决，把两套合成一套）**：
+
+早先的做法是"绑定的目录"与"默认目录"两套并存，换位置时**复制**一份过去、源目录还留着
+——于是同一份产物在两个地方各有一份，以后再合并成本越来越高。现在合成一条：
+
+1. **每个项目只有一个工作目录**：登记了就是它，没登记就用用户目录下的默认位置
+   （`文档/One Agent/<项目名>`）——这个位置**就是**这个项目的工作目录，不是"另一套"。
+2. **换位置是搬家，不是复制**：把现有内容**移动**过去（目标已有的同名文件不覆盖），
+   源目录空了就把源目录删掉——**磁盘上永远只有一份产物**。
+3. **目录不见了就在原位重建**，不另开一处。
 """
 from __future__ import annotations
 
 import re
 import shutil
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -77,13 +89,13 @@ def safe_folder(name: str) -> str:
 
 @dataclass(frozen=True)
 class WorkspaceState:
-    """这一轮的工作目录落点 + 要不要告知用户。
+    """这个项目**唯一**的工作目录 + 要不要告知用户。
 
     | 字段 | 意思 |
     | --- | --- |
-    | `path` | 真正用的目录（产物落这儿，任务在这儿干活） |
-    | `source` | `"bound"`＝项目自己的目录；`"default"`＝默认产物目录 |
-    | `degraded` | 项目登记过目录、但那个目录已经不在盘上（这时要告知用户） |
+    | `path` | 这个项目的工作目录（产物落这儿，任务在这儿干活） |
+    | `source` | `"bound"`＝主人登记过的目录；`"default"`＝One Agent 按项目名安排的位置 |
+    | `degraded` | 目录刚才不在盘上、这会儿被重新建起来了（要告知用户） |
     | `note` | 要给用户看的一句话（没有问题就是空串） |
     """
 
@@ -93,15 +105,29 @@ class WorkspaceState:
     note: str = ""
 
 
+#: 本进程里**按原位置重建过**的工作目录（路径 → 重建时间）。
+#:
+#: 为什么要有这个账：目录刚被重建好时，事后再去看就是"一切正常"，
+#: 主人就不知道刚才那个目录被删过又被建回来了。记一笔，
+#: 后面每一次看这个项目都仍然如实说"刚才不在了，已按原位置建好"。
+_REBUILT: dict[str, float] = {}
+
+#: 重建记录保留多久之内还算数（秒）。一小时：足够覆盖"这一次任务"，
+#: 又不会让一句旧话一直挂在每天的运行结果上。
+_REBUILT_TTL = 3600.0
+
+
 def workspace_state(project, *, create: bool = False) -> WorkspaceState | None:
-    """工作目录落点 + 告知文案（**不卡住**的那一版口径）。
+    """这个项目的工作目录落点 + 告知文案（**一个项目只有一个目录**）。
 
-    所有者 2026-12-17 裁决二：没绑目录、或者登记的目录已经不在盘上，
-    都**不挡路**——一律落默认产物目录，照常干活，同时给用户一句告知：
+    所有者 2026-12-17 晚间裁决：早先"绑定的目录"与"默认目录"两套并存，
+    换位置时复制一份、源目录还留着——同一份产物在两处各有一份，
+    以后合并成本越来越高。现合成一条：
 
-    - 没绑目录：「产物先落在默认目录 …，想放到自己的目录里随时可以迁」；
-    - 目录没了：「登记的目录已经不在本机上了，先落在默认目录 …，
-      重新选一个目录就能迁过去」。
+    - **登记了目录** → 那个目录就是它的工作目录；目录不在盘上 → **在同一个路径重建**
+      （不另开一处），并告知用户；
+    - **没登记目录** → 用用户目录下的默认位置 `文档/One Agent/<项目名>`，建好并告知
+      「工作目录在这儿，想换位置随时说」。
 
     绝不退到程序当前所在目录（开发期那就是产品仓库根）——这条原则不变。
     """
@@ -110,43 +136,81 @@ def workspace_state(project, *, create: bool = False) -> WorkspaceState | None:
     root = str(getattr(project, "root", "") or "").strip()
     name = getattr(project, "name", "") or getattr(project, "project_id", "") or "未命名项目"
 
-    def _fallback() -> Path:
-        path = default_root() / safe_folder(name)
-        if create:
-            path.mkdir(parents=True, exist_ok=True)
-            return path.resolve()
-        return path
-
     if root:
         resolved = Path(root).resolve()
         if resolved.is_dir():
+            # 这个目录刚才**是我们按原位置重建的**（被删过/改过名）——
+            # 仍然如实告诉用户，不让它事后看起来像"一切正常"。
+            rebuilt = _REBUILT.get(str(resolved))
+            if rebuilt and (time.time() - rebuilt) <= _REBUILT_TTL:
+                return WorkspaceState(
+                    resolved,
+                    "bound",
+                    True,
+                    f"这个项目的目录刚才不在本机上了（{resolved}，被删掉或改名了），"
+                    "已经按原位置重新建好：产物仍然落在这个目录里，没有换地方。",
+                )
             return WorkspaceState(resolved, "bound", False, "")
-        fallback = _fallback()
+        # 目录不在盘上了：在**同一个路径**重新建起来（保持"只有一个目录"）。
+        if create:
+            try:
+                resolved.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
+            if resolved.is_dir():
+                _REBUILT[str(resolved)] = time.time()
+                return WorkspaceState(
+                    resolved,
+                    "bound",
+                    True,
+                    f"这个项目的目录刚才不在本机上了（{resolved}，被删掉或改名了），"
+                    "已经按原位置重新建好：产物仍然落在这个目录里，没有换地方。",
+                )
+            # 连重建都做不到（权限之类）：退到默认位置，并说清楚。
+            fallback = default_root() / safe_folder(name)
+            try:
+                fallback.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
+            return WorkspaceState(
+                fallback,
+                "default",
+                True,
+                f"这个项目的目录现在用不了（{resolved}）：这一轮的产物先落在 "
+                f"{fallback}，目录恢复后请把它搬回去。",
+            )
+        # 还没建（这一轮只问路径，不动盘）：工作目录**仍然是它**，不另开一处。
         return WorkspaceState(
-            fallback,
-            "default",
+            resolved,
+            "bound",
             True,
-            f"这个项目登记的目录已经不在本机上了（{resolved}，被删掉或改名了）："
-            f"这一轮的产物先落在默认目录 {fallback}，任务照常往下做；"
-            "想放回自己的目录，重新选一个目录就能迁过去。",
+            f"这个项目的目录现在不在本机上了（{resolved}，被删掉或改名了）："
+            "产物仍然落在这个位置，目录恢复后即可用，没有换到别处。",
         )
-    fallback = _fallback()
+
+    fallback = default_root() / safe_folder(name)
+    if create:
+        try:
+            fallback.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
     return WorkspaceState(
         fallback,
         "default",
         False,
-        f"这个项目还没绑定本机目录：产物先落在默认目录 {fallback}，任务照常往下做；"
-        "想放到自己的目录里，随时可以选一个目录迁过去。",
+        f"这个项目的工作目录在这儿：{fallback}"
+        "（One Agent 按项目名给你安排的位置，就这一个目录）。"
+        "想放到别处随时可以换——换的时候是**搬家**，不会留下两份。",
     )
 
 
 def workspace_root(project, *, create: bool = False) -> Path | None:
-    """项目的工作目录（产物落点，也是任务干活的地方）。
+    """这个项目的工作目录（产物落点，也是任务干活的地方）。
 
-    绑了目录就用目录本身；没绑目录就用这个项目自己的默认产物目录。
-    登记了目录但那个目录已经不在盘上（被删掉、被改名）时，**落回默认产物目录**
-    （所有者 2026-12-17 裁决二：没绑目录不卡住工作），要告知用户用
-    `workspace_state()` 取告知文案。
+    **一个项目只有一个目录**：登记了就用登记的，没登记就用默认位置
+    （`文档/One Agent/<项目名>`）。登记的目录已经不在盘上时，
+    **在同一个路径重新建起来**（所有者 2026-12-17 晚间裁决），
+    要告知用户用 `workspace_state()` 取告知文案。
 
     绝不退到程序当前所在目录（那在开发期就是产品仓库根）。
     """
@@ -155,22 +219,21 @@ def workspace_root(project, *, create: bool = False) -> Path | None:
 
 
 def bound_root(project) -> Path | None:
-    """项目登记的真实目录（**没登记目录就是没有**）。
+    """项目**登记过**的真实目录（没登记就是没有）。
 
-    这是"客户自己的文件在哪、能不能读它们"的唯一判据，
+    这是"客户自己的文件在哪、能不能读它们"的判据，
     和 `workspace_root()`（产物落点）不是一回事：
 
-    | 要什么 | 用哪个 | 没绑目录时 |
+    | 要什么 | 用哪个 | 没登记目录时 |
     | --- | --- | --- |
-    | 产物落在哪／任务的工作目录 | `workspace_root()` | 默认产物目录 |
-    | 客户自己的文件在哪 | `bound_root()` | **没有** |
+    | 产物落在哪／任务的工作目录 | `workspace_root()` | 默认位置 `文档/One Agent/<项目名>` |
+    | 客户自己的文件在哪 | `bound_root()` | **没有**（那是 One Agent 自己安排的位置） |
 
-    为什么要分开：契约写明"root 空表示无目录，不能读写文件或开工具"。
-    所以没绑目录的项目**读不到客户自己目录里的文件**（材料调取就是这一类），
-    更不能退到**程序当前所在目录**（开发期那就是产品仓库根）。
+    为什么要分开：客户自己的资料在**主人指定的那个目录**里；
+    One Agent 安排的位置里只有它自己产出的东西，不假装那里有客户资料。
 
     目录登记了但已经不在盘上（被删掉、被改名）同样返回 `None`——
-    "没有"和"没了"对调用方是一件事：项目不可用。
+    "没有"和"没了"对调用方是一件事：那里读不到东西。
     """
     if project is None:
         return None
@@ -193,10 +256,11 @@ def default_workspace(project) -> Path:
 
 
 def workspace_for(project) -> str:
-    """项目的工作目录（字符串版）：绑了目录用目录本身，没绑用默认产物目录。
+    """这个项目的工作目录（字符串版）：**一个项目只有一个目录**。
 
-    项目目录已经不在盘上时**落回默认产物目录**（所有者 2026-12-17 裁决二：
-    没绑目录不卡住工作），并由 `workspace_state()` 给出告知文案。
+    登记了就用登记的，没登记就用默认位置 `文档/One Agent/<项目名>`；
+    登记的目录不在盘上时，在同一个路径重建（不再另开一处），
+    并由 `workspace_state()` 给出告知文案。
 
     只有"根本没有这个项目"才会返回空串。
     """
@@ -204,37 +268,53 @@ def workspace_for(project) -> str:
     return str(path) if path is not None else ""
 
 
-def migrate_default_workspace(project, target: str | Path) -> list[str]:
-    """把默认产物目录里的东西搬到新目录（用户要求迁过去时用）。
+def move_workspace(project, target: str | Path) -> tuple[list[str], list[str]]:
+    """把这个项目工作目录里的东西**搬到**新目录（用户换位置时用）。
 
-    口径：
+    口径（所有者 2026-12-17 晚间裁决：**一个项目只有一个工作目录**）：
 
-    1. **只搬文件**，目录结构原样保留；
-    2. **目标已有同名文件不覆盖**（那是用户的东西，不许被默认目录里的旧件盖掉）；
-    3. 搬完**源文件仍留在默认目录**（复制而不是剪切——删用户的东西风险太大，
-       要不要清理由用户自己定）。
+    1. **搬，不是复制**——内容从原目录**移走**，磁盘上永远只有一份产物，
+       不留"两份以后再合并"的局面；
+    2. **目标已有的同名文件不覆盖**（那是用户的东西），跳过并如实报给用户；
+    3. 源目录搬空后**把源目录删掉**（默认目录那一支尤其重要——不然又多一个空壳目录）；
+    4. 目标必须真实存在且是目录——不存在就明确说清，不替他建空目录。
 
-    返回搬过去的相对路径清单（搬了几个、搬了哪些）。
+    返回 `(搬过去的清单, 跳过的同名清单)`。
     """
     destination = Path(target).expanduser()
-    destination.mkdir(parents=True, exist_ok=True)
-    source = default_root() / safe_folder(
-        getattr(project, "name", "") or getattr(project, "project_id", "") or "未命名项目"
-    )
-    if not source.is_dir() or source.resolve() == destination.resolve():
-        return []
+    if not destination.is_dir():
+        raise ValueError(f"目标目录不存在：{destination}")
+    source = workspace_root(project)
+    if source is None:
+        return [], []
+    try:
+        source = Path(source).resolve()
+        destination = destination.resolve()
+    except OSError:  # pragma: no cover - 极少见的路径错误
+        pass
+    if source == destination or not source.is_dir():
+        return [], []
+
     moved: list[str] = []
-    for path in sorted(source.rglob("*")):
-        if not path.is_file():
-            continue
-        relative = path.relative_to(source)
-        target_path = destination / relative
+    skipped: list[str] = []
+    for child in sorted(source.iterdir(), key=lambda item: item.name.lower()):
+        target_path = destination / child.name
         if target_path.exists():
+            skipped.append(child.name)
             continue
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(str(path), str(target_path))
-        moved.append(relative.as_posix())
-    return moved
+        try:
+            shutil.move(str(child), str(target_path))
+        except (OSError, shutil.Error):
+            skipped.append(child.name)
+            continue
+        moved.append(child.name)
+    # 搬空了就把源目录收掉：不留空壳（这正是"不要两个目录"的关键一步）。
+    try:
+        if source.is_dir() and not any(source.iterdir()):
+            source.rmdir()
+    except OSError:
+        pass
+    return moved, skipped
 
 
 def default_artifact_name(title: str) -> str:
@@ -248,6 +328,6 @@ def default_artifact_name(title: str) -> str:
 
 __all__ = [
     "ROOT_FOLDER", "WorkspaceState", "bound_root", "default_artifact_name",
-    "default_root", "default_workspace", "migrate_default_workspace",
+    "default_root", "default_workspace", "move_workspace",
     "safe_folder", "workspace_for", "workspace_root", "workspace_state",
 ]

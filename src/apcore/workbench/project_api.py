@@ -37,7 +37,9 @@ class WorkbenchProject(Record):
     note: str
     created_at: str
     conversation_count: int
-    #: 工作目录的告知（裁决二）：没绑目录或目录不在盘上时说清落在哪儿、怎么迁。
+    #: 这个项目**唯一**的工作目录（一个项目只有一个目录）。
+    workspace_path: str = ""
+    #: 工作目录的告知：目录在哪儿、想换位置怎么换。
     workspace_note: str = ""
 
 
@@ -158,6 +160,7 @@ def _project_view(project: projects.Project) -> WorkbenchProject:
         note=project.note,
         created_at=project.created_at,
         conversation_count=project.threads,
+        workspace_path=str(state.path) if state is not None else "",
         workspace_note=state.note if state is not None else "",
     )
 
@@ -206,43 +209,47 @@ def create_project(body: CreateWorkbenchProject, identity: Identity) -> Workbenc
 
 
 class BindProjectFolder(Record):
-    """给项目换/绑一个本机目录（用户想迁的时候用，裁决二）。"""
+    """给项目换/绑一个本机目录（用户想换位置时用，一个项目只有一个目录）。"""
 
     client_request_id: str = Field(min_length=1, max_length=200)
     path: str = Field(min_length=1, max_length=2000)
-    #: 顺带把默认产物目录里的文件搬进新目录（同名不覆盖，源目录保留）。
-    migrate: bool = False
+    #: 顺带把原工作目录里的东西**搬**进新目录（搬，不是复制；同名不覆盖）。
+    migrate: bool = True
 
 
 class BindProjectFolderResult(Record):
     project: WorkbenchProject
     migrated: tuple[str, ...] = ()
+    skipped: tuple[str, ...] = ()
     note: str = ""
 
 
 def bind_project_folder(
     project_id: str, body: BindProjectFolder, identity: Identity
 ) -> BindProjectFolderResult:
-    """给项目换/绑一个本机目录，并把默认目录里的东西迁过去（可选）。
+    """给项目换/绑一个本机目录，并把原目录里的东西**搬**过去。
 
-    口径（所有者 2026-12-17 裁决二）：没绑目录**不挡路**（产物先落在默认目录），
-    但用户想迁的时候就得能迁——这一步就是迁的入口。
+    口径（所有者 2026-12-17 晚间裁决：**一个项目只有一个工作目录**）：
+    换位置是**搬家**，不是复制——搬走以后原位置不留副本，
+    磁盘上永远只有一份产物；目标已有的同名文件不覆盖，跳过并如实报给用户。
     """
     require_scope(identity, contract.SCOPE_RUN)
     if not identity.local:
         raise service.ServiceError(contract.ERROR_FORBIDDEN, "本机目录只能绑定同机服务")
     project = _visible_project(project_id, identity)
     try:
-        updated, moved = projects.bind_project_folder(
+        updated, moved, skipped = projects.bind_project_folder(
             project_id, body.path, tenant_id=identity.tenant_id, migrate=bool(body.migrate)
         )
     except projects.ProjectError as exc:
         raise service.ServiceError(contract.ERROR_INVALID, str(exc)) from exc
     note = f"这个项目现在用这个目录：{updated.root}。"
     if moved:
-        note += f"默认目录里的 {len(moved)} 个文件已经搬过去了（同名文件保留原来那份，没覆盖）。"
+        note += f"原目录里的 {len(moved)} 项已经搬过去了（搬走了，原位置不留副本）。"
+    if skipped:
+        note += f"有 {len(skipped)} 项同名的东西那边已经有了，没覆盖：{'、'.join(skipped[:5])}。"
     return BindProjectFolderResult(
-        project=_project_view(updated), migrated=tuple(moved), note=note
+        project=_project_view(updated), migrated=tuple(moved), skipped=tuple(skipped), note=note
     )
 
 

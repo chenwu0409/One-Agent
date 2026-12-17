@@ -141,7 +141,7 @@ def _readable_files(workspace: str, artifact_path: str) -> tuple[str, ...]:
 
 
 def workspace_of(task) -> str:
-    """任务的工作区：绑了目录用目录，没绑用默认产物目录（按项目区分）。"""
+    """任务的工作区：**一个项目只有一个目录**（登记了就用它，没登记用默认位置）。"""
     project = projects.get_project(task.project_id) if task.project_id else None
     if project is None:
         return ""
@@ -153,9 +153,9 @@ def derive_policy(revision, task, authorization, model_key: str = "") -> tuple[C
     artifact = artifact_of(revision)
     if not artifact:
         return None, "没有说清产物放在哪个文件，验收没有对象"
-    # 工作目录＝产物落点：绑了目录用项目目录，没绑目录用用户目录下的默认产物目录。
-    # 项目目录登记了但已经不在盘上时，**也落默认目录继续做**
-    # （所有者 2026-12-17 裁决二：没绑目录不卡住工作），绝不退到程序当前所在目录。
+    # 工作目录＝产物落点：**一个项目只有一个目录**（登记了就用它，没登记用默认位置）。
+    # 登记的目录已经不在盘上时，在**原位重建**（不另开一处），
+    # 绝不退到程序当前所在目录。
     workspace = workspace_of(task)
     if not workspace:
         project = projects.get_project(task.project_id) if task.project_id else None

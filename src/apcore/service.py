@@ -394,36 +394,40 @@ def _project_workspace(project) -> str:
     跟 `workbench.artifacts.workspace_for` 同一套口径——产物、续跑、文档
     落一处，不各写各的。
 
-    **没绑目录不卡住**（所有者 2026-12-17 裁决二）：项目登记的目录已经不在
-    盘上时，**落回默认产物目录**并照常干活，同时给用户一句告知
-    （`_workspace_note`）。不再因此把这一轮挡在门外。
+    **一个项目只有一个工作目录**（所有者 2026-12-17 晚间裁决）：登记了就是它，
+    没登记就是用户目录下的默认位置；登记的目录不在盘上了，**在原位重建**
+    （不另开一处），照常干活，不再把这一轮挡在门外。
     """
-    from .workbench.artifacts import workspace_for
+    return _workspace_of(project)[0]
 
-    return workspace_for(project)
+
+def _workspace_of(project) -> tuple[str, str]:
+    """这个项目的工作目录 + 这一轮要告知用户的话（**一次算清，别算两遍**）。
+
+    告知与目录准备必须**同一次**算出来：目录刚被重建好时，事后再看就是
+    "一切正常"，主人就不知道刚才那个目录被删过又被建回来了。
+    """
+    if project is None:
+        return "", ""
+    from .workbench.artifacts import workspace_state
+
+    state = workspace_state(project, create=True)
+    if state is None:
+        return "", ""
+    return str(state.path), state.note
 
 
 def _workspace_note(project) -> str:
-    """工作目录的告知文案（没有要告知的事就是空串）。
-
-    两种情形会说清一句：
-    - 项目没绑目录 → 产物先落在默认目录，随时可迁；
-    - 绑的目录已经不在盘上 → 先落在默认目录，重新选一个目录就能迁过去。
-    """
-    if project is None:
-        return ""
-    from .workbench.artifacts import workspace_state
-
-    state = workspace_state(project)
-    return state.note if state is not None else ""
+    """工作目录的告知文案（没有要告知的事就是空串）。"""
+    return _workspace_of(project)[1]
 
 
 def _resolve_workspace(
     run_id: str, req: RunRequest, identity: Identity
-) -> tuple[str, str]:
+) -> tuple[str, str, str]:
     """这一轮的工作根目录（项目目录）。
 
-    返回 `(目录, 项目编号)`；目录为空表示这一轮没有项目（用默认根）。
+    返回 `(目录, 项目编号, 要告知用户的话)`；目录为空表示这一轮没有项目（用默认根）。
 
     口径：
     - 给了项目编号 → 必须真实存在；并把这条对话绑到这个项目上。
@@ -442,24 +446,26 @@ def _resolve_workspace(
             )
         from .workbench.ownership import require_visible
         require_visible(project.owner, identity, "这个项目不属于你")
-        # 没绑目录**不挡路**（所有者 2026-12-17 裁决二）：工作目录落默认产物目录，
+        # 没绑目录**不挡路**（所有者 2026-12-17 裁决二）：工作目录落默认位置，
         # 照常干活，同时给用户一句告知（见 `RunResponse.workspace_note`）。
         try:
             projects_mod.bind_thread(run_id, project_id, tenant_id=tenant_id)
         except projects_mod.ProjectError as exc:
             raise ServiceError(contract.ERROR_CONFLICT, str(exc)) from exc
-        return _project_workspace(project), project.id
+        workspace, note = _workspace_of(project)
+        return workspace, project.id, note
 
     bound = projects_mod.project_of_thread(run_id, tenant_id=tenant_id)
     if not bound:
-        return "", ""
+        return "", "", ""
     project = projects_mod.get_project(bound, tenant_id=tenant_id)
     if project is None:
-        return "", ""
+        return "", "", ""
     from .workbench.ownership import require_visible
     require_visible(project.owner, identity, "这个项目不属于你")
     # 同上：没绑目录不挡路（所有者 2026-12-17 裁决二）。
-    return _project_workspace(project), project.id
+    workspace, note = _workspace_of(project)
+    return workspace, project.id, note
 
 
 def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
@@ -527,21 +533,14 @@ def submit_run(req: RunRequest, identity: Identity) -> RunResponse:
     # 项目：这条对话在哪个项目目录里干活。
     # 给了项目编号就绑定（一条对话只属于一个项目，绑过就不换）；
     # 没给就沿用这条对话已经绑过的项目（续跑时目录不变）。
-    workspace = _resolve_workspace(run_id, req, identity)
-    # 工作目录的告知（所有者 2026-12-17 裁决二）：没绑目录／目录不在盘上时
-    # 说清落在哪儿、怎么迁——但不挡路，这一轮照跑。
-    workspace_note = ""
-    if workspace[1]:
-        from . import projects as projects_mod
-
-        workspace_note = _workspace_note(projects_mod.get_project(workspace[1], tenant_id=identity.tenant_id))
+    workspace, project_id, workspace_note = _resolve_workspace(run_id, req, identity)
 
     _set_run(
         run_id,
         status=contract.STATUS_RUNNING,
         answer=None,
         materials=materials,
-        project_id=workspace[1],
+        project_id=project_id,
         workspace_note=workspace_note,
         # 这一轮是聊天还是任务：决定对外用哪套说法（"已回复"还是"结果待核实"）。
         conversation=bool(req.conversation),
@@ -1557,20 +1556,21 @@ def _project_view(item: Any) -> ProjectView:
 def bind_project_folder(
     project_id: str, req: ProjectBindFolderRequest, identity: Identity
 ) -> ProjectFolderBoundView:
-    """给项目换/绑一个本机目录，用户想迁的时候用（裁决二）。
+    """给项目换/绑一个本机目录，用户想换位置时用（一个项目只有一个目录）。
 
     口径：
 
     1. 目录必须真实存在——不存在就明确说清，不替他建空目录；
-    2. `migrate=True` 时把默认产物目录里的文件搬进新目录（同名不覆盖），
-       搬完**不删源目录**；
+    2. 默认把原工作目录里的东西**搬**进新目录（**搬，不是复制**：
+       源目录搬空后删掉，磁盘上永远只有一份产物）；目标已有的同名文件不覆盖，
+       跳过并如实告诉用户；
     3. 换完目录，工作目录（产物落点）随项目一起换过去。
     """
     require_scope(identity, contract.SCOPE_APPROVE)
     from . import projects as projects_mod
 
     try:
-        item, moved = projects_mod.bind_project_folder(
+        item, moved, skipped = projects_mod.bind_project_folder(
             project_id, req.path, tenant_id=identity.tenant_id, migrate=bool(req.migrate)
         )
     except projects_mod.ProjectError as exc:
@@ -1578,16 +1578,21 @@ def bind_project_folder(
 
     note = f"这个项目现在用这个目录：{item.root}。"
     if moved:
-        note += f"默认目录里的 {len(moved)} 个文件已经搬过去了（同名文件保留原来那份，没覆盖）。"
+        note += f"原目录里的 {len(moved)} 项已经搬过去了（搬走了，原位置不留副本）。"
+    if skipped:
+        note += f"有 {len(skipped)} 项同名的东西那边已经有了，没覆盖：{'、'.join(skipped[:5])}。"
     _audit(
         "project.folder_bound",
         identity,
         project_id=item.id,
         root=item.root,
         migrated=len(moved),
+        skipped=len(skipped),
         result="ok",
     )
-    return ProjectFolderBoundView(project=_project_view(item), migrated=tuple(moved), note=note)
+    return ProjectFolderBoundView(
+        project=_project_view(item), migrated=tuple(moved), skipped=tuple(skipped), note=note
+    )
 
 
 def _constraint_view(item: Any) -> ConstraintView:

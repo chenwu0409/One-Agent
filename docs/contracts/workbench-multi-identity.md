@@ -1,4 +1,11 @@
-# 工作台与多身份（后台口径）v50
+# 工作台与多身份（后台口径）v51
+
+> 2026-12-17 晚升到 v51：所有者说「**One Agent 有 2 个工作目录，我希望合并在一起，不要再分开，
+> 避免时间太久合并成本提高**」。本版把两套合成一套：
+> **一个项目只有一个工作目录**；换位置是**搬家**（搬走，原位置不留副本）；
+> 登记的目录不在盘上了，**在原位重建**，不另开一处。
+> 见第五十节。**第五十节点名替换**：v49／v50 的「两种取值」说法、
+> v50 的「复制式迁移」说法、v50 的「目录没了落默认目录」说法。
 
 > 2026-12-17 升到 v50：所有者给了**四条裁决**，本版逐条落成口径：
 > ①**派子 Agent 默认化**（默认按 OpenCode 的做法主动派；用户明说不要派／要派就照办）；
@@ -3459,15 +3466,15 @@ Tab是一个较大的宽度，这样x就不会紧挨着窗口名称，让用户�
 
 | 情况 | 做法 |
 | --- | --- |
-| 项目没登记目录 | 产物落在默认产物目录 `用户目录/文档/One Agent/<项目名>`，**照常干活**，并**告知**用户「先落在默认目录，随时可以迁」 |
-| 登记的目录已经不在盘上 | 同样落默认产物目录，**照常干活**，并**告知**「目录不在了，重新选一个就能迁过去」 |
+| 项目没登记目录 | 产物落在默认位置 `用户目录/文档/One Agent/<项目名>`，**照常干活**，并**告知**用户「工作目录在这儿，随时可以换位置」 |
+| 登记的目录已经不在盘上 | **在原位重新建好**（不换地方），**照常干活**，并**告知**「目录不在了，已按原位置建好」 |
 
 1. **不挡路**：对话、任务推进、自动推进、材料调取**都不再因为"没绑目录"而拒绝**。
    材料调取仍做不了（客户自己的文件读不到），但**不挡任务**——会话上写明原因，绑定目录后可再调取。
-2. **告知要到位**：项目视图、运行回应、会话面板都要有一句人话说清「落在哪儿、怎么迁」。
-3. **可迁移**：用户想迁的时候，产品提供**换/绑目录**入口，并把默认产物目录里的文件**复制**过去
-   （同名**不覆盖**；源目录**保留**，由用户自己决定清不清）。
-4. **不变的原则**：默认产物目录永远在**用户目录**下，**绝不落在产品仓库根**（第 48 节的第三种落点仍然消除）。
+2. **告知要到位**：项目视图、运行回应、会话面板都要有一句人话说清「工作目录在哪儿、怎么换」。
+3. **可迁移**：用户想换位置的时候，产品提供**换/绑目录**入口，并把原工作目录里的东西
+   **搬**过去（**搬家**，不是复制；同名**不覆盖**；原位置不留副本）——口径见第五十节。
+4. **不变的原则**：默认位置永远在**用户目录**下，**绝不落在产品仓库根**（第 48 节的第三种落点仍然消除）。
 
 ### 49.3 裁决三：文件不存在时，责任归谁
 
@@ -3504,7 +3511,7 @@ Tab是一个较大的宽度，这样x就不会紧挨着窗口名称，让用户�
 | 委派口径的检测与文案 | `src/apcore/delegation_policy.py`（`detect()`／`note()`；三档 `auto`／`off`／`on`） |
 | 口径进系统层 | `src/apcore/memory/assemble.py`（`build_payload` 的 `delegation_note`；缺省自动补默认口径） |
 | 口径登记与工具层拦截 | `src/apcore/runtime_ctx.py`（thread 作用域＋上下文两套）、`src/apcore/graph.py`、`src/apcore/tools.py`（`_delegate_task`） |
-| 工作目录落点与告知 | `src/apcore/workbench/artifacts.py`（`workspace_state()`／`workspace_root()` 回落／`migrate_default_workspace()`） |
+| 工作目录落点与告知 | `src/apcore/workbench/artifacts.py`（`workspace_state()`／`workspace_root()`／`move_workspace()`；口径按第五十节改为「一个项目只有一个目录」＋「搬家」） |
 | 不挡路 | `src/apcore/service.py`（`_project_workspace` 不再抛错、`_resolve_workspace` 不再 403、`RunResponse.workspace_note`）、`src/apcore/tasks/intake_lookup.py`、`src/apcore/tasks/intake_sessions.py`（会话 `lookup_note`）、`src/apcore/tasks/continuation.py`、`src/apcore/tasks/repair.py`、`src/apcore/tasks/supervision.py`、`src/apcore/workbench/auto_push.py` |
 | 换/绑目录的入口 | `src/apcore/projects.py`（`bind_project_folder`）、`src/apcore/api.py`（`/v1/projects/{project_id}/folder`、`/v3/workbench/projects/{project_id}/folder`）、`src/apcore/workbench/project_api.py`、`src/apcore/contract.py`（`ProjectBindFolderRequest`／`ProjectFolderBoundView`） |
 | 文件责任判定与自修 | `src/apcore/file_origin.py`（`extract_paths()`／`looks_human_specified()`）、`src/apcore/file_repair.py`（`candidates()`／`auto_fix()`）、`src/apcore/tools.py`（`read_file`／`read_file_chunk`） |
@@ -3518,7 +3525,7 @@ Tab是一个较大的宽度，这样x就不会紧挨着窗口名称，让用户�
 人点名的路径交人决定、自己指定的路径产品自己修、有歧义不猜、
 服务商原文透出、停下的话里带原文。
 
-`tests/test_workspace_resolution.py`（既有，按第 49.2 节改写 5 项）：目录没了落默认目录并告知、
+`tests/test_workspace_resolution.py`（既有，按第 49.2 节改写 5 项）：目录没了在原位重建并告知、
 材料调取不挡路、续跑与自动推进照常推进。
 
 ### 49.8 不在本节内
@@ -3526,4 +3533,70 @@ Tab是一个较大的宽度，这样x就不会紧挨着窗口名称，让用户�
 1. **阶段三评测集扩到 20 条并跑「父 Agent 自己动手 vs 派子 Agent」对照**：对应 I00 包，仍卡所有者的四条裁决。
 2. **所有者亲自在界面上复测**：本节四条仍没有主人亲自点过一遍。
 3. **角色级 Agent 拆分**：维持「一个主 Agent ＋子 Agent」，见第 46.6 节末段。
+
+## 第五十节、一个项目只有一个工作目录：合并两套，换位置是搬家（v51 新增）
+
+**为什么**：所有者 2026-12-17 晚的原话——「**One Agent 有 2 个工作目录，我希望合并在一起，
+不要再分开，避免时间太久合并成本提高**」。
+
+早先的做法是"绑定的目录"与"默认目录"**两套并存**：换位置时把产物**复制**一份过去、
+源目录还留着——同一份产物在磁盘上两处各有一份，**每多一次这样的操作，以后合并的成本就更高一分**。
+本节把两套合成一套。
+
+### 50.1 三条口径
+
+| 事项 | 现在的做法 |
+| --- | --- |
+| **一个项目有几个工作目录** | **只有一个**：登记了就用它；没登记就用用户目录下的默认位置 `文档/One Agent/<项目名>`——**这个位置就是它的工作目录**，不是"另一套" |
+| **换位置** | **搬家**：把现有内容**移动**过去（目标已有的同名文件**不覆盖**），源目录搬空后**删掉**——磁盘上永远只有一份产物 |
+| **登记的目录不在盘上了** | **在同一个路径重新建起来**（不另开一处），照常干活，并告知用户 |
+
+1. **不许留副本**：搬家完成后，原位置不再留着同一份产物。
+2. **同名不覆盖**：目标里已有的同名文件是用户的东西，跳过并**如实报给用户**（跳过了几项、哪几项）。
+3. **目标目录必须真实存在**：不存在就明确说清，**不替他建空目录**（建了会把"路径写错"这件事藏起来）。
+4. **告知与目录准备同一次算出**：目录刚被重建好时，事后再看就是"一切正常"，
+   主人就不知道刚才那个目录被删过又被建回来了——所以两句必须一起算出来。
+
+### 50.2 与既有条款的关系（点名替换）
+
+| 原说法 | 出处 | 现在的说法 |
+| --- | --- | --- |
+| 「只有一个概念、**两种取值**（项目目录／默认产物目录）」 | v49 第四十八节标题、v50 第四十九节导语 | **一个项目只有一个目录**：登记了就用它，没登记就用默认位置——默认位置**就是**它的工作目录 |
+| 「目录登记了但不在盘上→**落默认产物目录**」 | v49 第四十八节、v50 第 49.2 节 | **在原位重建**，不另开一处 |
+| 「把默认产物目录里的文件**复制**过去（源目录**保留**）」 | v50 第 49.2 节第 3 条 | **搬家**：搬走，原位置不留副本 |
+| 「默认产物目录」这个叫法 | v49／v50 多处 | 改叫「**工作目录**」（默认位置／登记目录都只是"这一个目录"的来源不同） |
+
+**不变的部分**：
+- 第 48 节的硬原则仍然有效——**绝不落在产品仓库根**（开发期与发行版都算）；
+- 第 49 节裁决二「**没绑目录不卡住**」仍然有效（不卡住 ≠ 有两个目录）；
+- 第 49.6 条「不许抢别个项目已登记的目录」仍然有效；
+- 「客户自己的文件在哪」仍是另一回事（`bound_root()`）：没登记目录时读不到客户资料，
+  One Agent 自己安排的位置里只有它产出的东西，**不假装那里有客户资料**。
+
+### 50.3 实现落点
+
+| 事项 | 落点 |
+| --- | --- |
+| 唯一口径与工作目录状态 | `src/apcore/workbench/artifacts.py`（`workspace_state()`／`workspace_root()`／`workspace_for()`；`move_workspace()` 搬家） |
+| 换/绑目录（搬家语义） | `src/apcore/projects.py`（`bind_project_folder()`，返回 `(项目, 搬过去的清单, 跳过的同名清单)`） |
+| 对外契约 | `src/apcore/contract.py`（`ProjectBindFolderRequest.migrate` 默认 `True`；`ProjectFolderBoundView` 加 `skipped`）、`src/apcore/workbench/project_api.py`（`BindProjectFolder`／`BindProjectFolderResult`；`WorkbenchProject.workspace_path`） |
+| 对话那条路 | `src/apcore/service.py`（`_workspace_of()`／`_workspace_note()`／`_resolve_workspace()` 返回三元组，目录与告知同一次算出） |
+| 任务侧跟随同一口径 | `src/apcore/tasks/continuation.py`、`src/apcore/tasks/repair.py`、`src/apcore/tasks/supervision.py`、`src/apcore/workbench/auto_push.py` |
+| 桌面端 | `desktop/ui/src/pages/projects.tsx`（「工作目录」面板＋「搬到这个目录」）、`desktop/ui/src/store/workbench.ts`、`desktop/main.cjs`（路径必须来自系统目录选择框） |
+
+### 50.4 自动回归
+
+`tests/test_owner_decisions_2026_12_17.py`：新增「一个项目只有一个工作目录（目录没了在原位重建）」、
+「两套说法作废」、迁移用例改为**搬家**（原位置不留副本）。
+
+`tests/test_workspace_resolution.py`：目录没了 → **在原位重建**（续跑与自动推进仍落在那一个目录）。
+
+`tests/test_workbench_projects.py`：告知文案断言改「工作目录」。
+
+### 50.5 不在本节内
+
+1. **真实数据的历史项目目录归并**：现有台账里已有多个历史项目各自占着 `文档/One Agent/` 下的目录；
+   本节只保证**往后不再产生第二份**，历史遗留目录的人工归并**尚未做**（需要人定哪一份为准）。
+2. **所有者亲自在界面上复测**：本节口径仍没有主人亲自点过一遍。
+3. 阶段三评测集（I00）与角色级 Agent 拆分：同第 49.8 节。
 

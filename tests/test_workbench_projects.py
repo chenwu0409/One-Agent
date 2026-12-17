@@ -281,7 +281,7 @@ def test_unbound_project_works_in_the_default_directory(tmp_path, monkeypatch):
                         scopes=frozenset((contract.SCOPE_READ, contract.SCOPE_RUN)))
     project = projects.create_project(name="无目录", root="", owner="alice", allow_unbound=True)
     # 带工具能力也一样放行（不再 403）。
-    workspace, project_id = service._resolve_workspace(
+    workspace, project_id, _note = service._resolve_workspace(
         "thread-safe", contract.RunRequest(task="读文件", project_id=project.id, tools=True), identity,
     )
     assert project_id == project.id
@@ -289,6 +289,6 @@ def test_unbound_project_works_in_the_default_directory(tmp_path, monkeypatch):
     assert workspace
     assert pathlib.Path(workspace).name == "无目录"
     assert "oneagent-ui" not in workspace.lower()
-    # 并且要告知用户落在哪儿、可以迁。
+    # 并且要告知用户工作目录在哪儿、可以换。
     note = service._workspace_note(project)
-    assert "默认目录" in note
+    assert "工作目录" in note

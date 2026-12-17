@@ -154,7 +154,7 @@ def test_an_unbound_project_is_not_blocked_anymore():
         tenant_id="default", principal="doc", scopes=frozenset(contract.SCOPES)
     )
     request = RunRequest(task="干活", project_id=project.id, tools=True, dry=True)
-    workspace, project_id = service._resolve_workspace("run-unbound-1", request, identity)
+    workspace, project_id, _note = service._resolve_workspace("run-unbound-1", request, identity)
     assert project_id == project.id
     # 落点是默认产物目录，不是产品仓库根，也不是空串。
     assert workspace
@@ -170,13 +170,15 @@ def test_the_user_is_told_where_the_output_lands():
     project = _unbound_project(name="告知项目")
     state = artifacts.workspace_state(project)
     assert state is not None
-    assert "默认目录" in state.note
+    assert "工作目录" in state.note
     view = project_api._project_view(project)
     assert view.workspace_note == state.note
+    # 一个项目只有一个目录：视图里给的就是那一个。
+    assert view.workspace_path == str(state.path)
 
 
 def test_the_user_can_move_the_output_into_their_own_folder(tmp_path):
-    """用户想迁的时候帮他迁：绑目录 + 把默认目录里的东西搬过去。"""
+    """用户想换位置时帮他换：**搬家**（搬走，不是复制）。"""
     from apcore import projects
     from apcore.workbench import artifacts
 
@@ -187,18 +189,19 @@ def test_the_user_can_move_the_output_into_their_own_folder(tmp_path):
 
     target = tmp_path / "我的目录"
     target.mkdir()
-    updated, moved = projects.bind_project_folder(
+    updated, moved, _skipped = projects.bind_project_folder(
         project.id, str(target), migrate=True
     )
     assert updated.root == str(target.resolve())
     assert "交付-报告.md" in moved
     assert (target / "交付-报告.md").read_text(encoding="utf-8") == "内容"
-    # 源目录保留（搬不是删）。
-    assert (default_dir / "交付-报告.md").exists()
+    # **搬走了，原位置不留副本**（这是"合成一个目录"的关键）。
+    assert not (default_dir / "交付-报告.md").exists()
+    assert not default_dir.exists()
 
 
 def test_migrating_never_overwrites_a_file_the_user_already_has(tmp_path):
-    """同名文件保留用户原来那份，不覆盖。"""
+    """同名文件保留用户原来那份，不覆盖；跳过的如实报出来。"""
     from apcore import projects
     from apcore.workbench import artifacts
 
@@ -209,9 +212,56 @@ def test_migrating_never_overwrites_a_file_the_user_already_has(tmp_path):
     target = tmp_path / "目标目录"
     target.mkdir()
     (target / "同名.md").write_text("用户那份", encoding="utf-8")
-    _updated, moved = projects.bind_project_folder(project.id, str(target), migrate=True)
+    _updated, moved, skipped = projects.bind_project_folder(
+        project.id, str(target), migrate=True
+    )
     assert moved == []
+    assert "同名.md" in skipped
     assert (target / "同名.md").read_text(encoding="utf-8") == "用户那份"
+    # 跳过的那个还留在原处（没覆盖用户的东西），原目录也还在。
+    assert (default_dir / "同名.md").exists()
+
+
+def test_a_project_has_only_one_working_directory(tmp_path):
+    """一个项目只有一个目录：登记的目录没了就在**原位**重建，不另开一处。"""
+    from apcore import projects
+    from apcore.workbench import artifacts
+
+    root = tmp_path / "我的目录"
+    root.mkdir()
+    (root / "交付.md").write_text("内容", encoding="utf-8")
+    project = projects.create_project(name="只有一个目录", root=str(root))
+
+    # 目录被人删了（或者改名了）。
+    import shutil
+
+    shutil.rmtree(root)
+
+    state = artifacts.workspace_state(project, create=True)
+    assert state is not None
+    # 还在原来的路径上，没有退回默认目录。
+    assert state.path == root.resolve()
+    assert state.path.exists()
+    assert state.degraded is True
+    assert "重新建好" in state.note
+    # 不落产品仓库根。
+    assert state.path != Path.cwd().resolve()
+
+
+def test_the_two_directory_saying_is_gone():
+    """被替换的旧口径：不再有"默认目录 vs 绑定目录"两套并存的说法。"""
+    from apcore import projects
+    from apcore.workbench import artifacts
+
+    project = projects.create_project(
+        name="两套说法", root="", allow_unbound=True, client_request_id="i13-onesay"
+    )
+    state = artifacts.workspace_state(project, create=True)
+    assert state is not None
+    # 只有一个目录，也没有"落回默认目录"那一支。
+    assert state.source == "default"
+    assert "默认产物目录" not in state.note
+    assert "落默认目录" not in state.note
 
 
 # ===========================================================================

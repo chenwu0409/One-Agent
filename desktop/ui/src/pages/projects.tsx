@@ -31,7 +31,7 @@ export function ProjectsPage() {
         <ListRow
           key={item.project_id}
           title={item.name}
-          note={`${item.folder_bound ? `已绑定 ${item.folder_name}` : '未绑定目录，产物先落在默认目录（随时可迁）'} · ${item.conversation_count} 条会话`}
+          note={`${item.folder_bound ? `工作目录 ${item.folder_name}` : '工作目录在「文档/One Agent」下按项目名分着'} · ${item.conversation_count} 条会话`}
           actionLabel="进入项目"
           onAction={() => void setProject(item)}
         />
@@ -54,7 +54,7 @@ export function ProjectSetupPage() {
 
   return (
     <>
-      <Section title="新建项目与目录" subtitle="未选目录也可以对话；产物先落在默认目录，随时能迁到自己的目录。" />
+      <Section title="新建项目" subtitle="选不选目录都能干活：一个项目只有一个工作目录，选了就用你选的，没选就放在「文档/One Agent」下按项目名分着。" />
       <Panel title="项目范围">
         <FormRow label="项目名称">
           <Input value={name} placeholder="例如 客户访谈" onChange={(event) => setName(event.target.value)} />
@@ -95,18 +95,17 @@ export function ProjectHomePage() {
     <>
       <Section title={project?.name || ''} subtitle="项目首页" />
       <Panel
-        title="目录状态"
-        description={
-          project?.folder_bound ? `已绑定 ${project.folder_name}` : '没绑定目录：产物先落在默认目录，照常干活，随时可以迁到自己的目录。'
-        }
+        title="工作目录"
+        description="一个项目只有一个工作目录，产物都在这里；换位置是搬家，不会留下两份。"
       >
-        {/* 没绑目录／目录不在了：**告知但不挡路**（裁决二）。 */}
+        {/* 一个项目只有一个目录：这里显示的就是那一个。 */}
+        <Notice message={project?.workspace_path ? `工作目录：${project.workspace_path}` : ''} />
         {project?.workspace_note ? <Notice message={project.workspace_note} /> : null}
         <div className="flex flex-wrap items-center gap-2">
           <Input
             readOnly
             value={root}
-            placeholder="选一个本机目录（与后台同机）"
+            placeholder="选一个新的本机目录（与后台同机）"
             className="max-w-md"
           />
           <Button
@@ -126,7 +125,7 @@ export function ProjectHomePage() {
               void bindProjectFolder({ projectId: project.project_id, path: root, migrate: true })
             }}
           >
-            绑定并迁过去
+            搬到这个目录
           </Button>
         </div>
       </Panel>

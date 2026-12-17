@@ -41,7 +41,9 @@ export interface Project {
   folder_bound?: boolean
   folder_name?: string
   conversation_count?: number
-  /** 工作目录的告知（裁决二）：没绑目录时产物先落在默认目录，这里说清怎么迁。 */
+  /** 这个项目唯一的工作目录（一个项目只有一个目录）。 */
+  workspace_path?: string
+  /** 工作目录的告知：目录在哪儿、想换位置怎么换。 */
   workspace_note?: string
   [key: string]: unknown
 }
