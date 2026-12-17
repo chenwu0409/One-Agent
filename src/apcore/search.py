@@ -13,7 +13,12 @@
 3. 全部来源都没结果 → 如实说"没搜到"，并**列出试过的来源与各自原因**——
    模型据此判断该换词还是换路子，而不是换个网址一遍遍重试；
 4. **不用付费接口、不需要任何 API key**——付费搜索源要 key、要钱，
-   没配 key 时它们只是让模型"以为查过了"。
+   没配 key 时它们只是让模型"以为查过了"；
+5. **刚被拒的源要歇一会儿（冷却期）**——照 OpenCode 的搜索模型：
+   某个源限流了、人机验证了，下一轮**不再去撞它**，换下一个；
+   冷却**跨轮共享**（同一台机器上的会话共享），这一点与它一致。
+   本机实测（2026-12-17）：搜狗＝人机验证页、Mojeek＝HTTP 403、
+   Brave＝HTTP 429 —— 正是需要冷却的三种情形。
 
 来源顺序：必应 RSS → 360 搜索 → DuckDuckGo Lite → 维基百科检索。
 前两个是通用网页搜索（360 的中文结果更全），第三个是另一个通用源，
@@ -24,6 +29,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -334,12 +340,78 @@ def source_order(query: str) -> tuple[tuple[str, Callable[[str, int], list[Hit]]
 
 
 # ---------------------------------------------------------------------------
+# 来源冷却（照 OpenCode 的搜索模型：刚被拒的源要歇一会儿）
+# ---------------------------------------------------------------------------
+#
+# 为什么要它：2026-12-17 那一轮实测到搜狗是人机验证页、Mojeek 403、
+# Brave 429 —— 这些源"这一次失败、下一次还失败"。没有冷却期时，
+# 每一轮搜索都会重新去撞一遍它们，白白浪费一次请求与十几秒。
+#
+# 冷却时长按失败的样子分档（与 OpenCode 的做法同一思路：
+# 限流等一分钟上下、明显被挡住就等更久）：
+#   限流（HTTP 429）        → 60 秒
+#   被挡住（403／人机验证）  → 15 分钟
+#   服务端出错（HTTP 5xx）   → 60 秒
+#   其它毛病（网络抖动、页面结构变了）→ 30 秒
+#   **没命中不算失败**——源是好的，只是这个查询它没有答案，不该冷却。
+
+_COOLDOWN_RATE_LIMIT = 60
+_COOLDOWN_BLOCKED = 15 * 60
+_COOLDOWN_TRANSIENT = 30
+
+# 来源名 → 冷却到什么时候（Unix 秒）。跨轮共享：同一台机器上的会话都看得到。
+_COOLDOWN_UNTIL: dict[str, float] = {}
+
+
+def cooldown_seconds_for(exc: Exception) -> float:
+    """这个错该让这个源歇多久（秒）。"""
+    if isinstance(exc, urllib.error.HTTPError):
+        code = int(exc.code)
+        if code == 429:
+            return _COOLDOWN_RATE_LIMIT
+        if code in (401, 403, 451):
+            return _COOLDOWN_BLOCKED
+        if 500 <= code < 600:
+            return _COOLDOWN_RATE_LIMIT
+        return _COOLDOWN_TRANSIENT
+    if isinstance(exc, PermissionError):
+        # 不是源的问题，是我们自己的白名单没放行——不该让源背锅。
+        return 0.0
+    text = str(exc)
+    if "人机验证" in text or "被限流" in text or "403" in text:
+        return _COOLDOWN_BLOCKED
+    return _COOLDOWN_TRANSIENT
+
+
+def cooldown_remaining(label: str) -> int:
+    """这个源还要冷却多少秒（0＝可以用了）。"""
+    until = _COOLDOWN_UNTIL.get(str(label), 0.0)
+    remaining = until - time.time()
+    return int(remaining) + 1 if remaining > 0 else 0
+
+
+def clear_cooldowns() -> None:
+    """清空冷却（测试与自检用）。"""
+    _COOLDOWN_UNTIL.clear()
+
+
+def _cool_down(label: str, seconds: float) -> None:
+    if seconds <= 0:
+        return
+    _COOLDOWN_UNTIL[str(label)] = time.time() + float(seconds)
+
+
+# ---------------------------------------------------------------------------
 # 对外入口
 # ---------------------------------------------------------------------------
 
 
 def search(query: str, max_results: int = 5) -> SearchOutcome:
-    """按顺序试各来源，第一个有结果的就返回。"""
+    """按顺序试各来源，第一个有结果的就返回。
+
+    **冷却中的源这一轮直接跳过**（不浪费一次请求），并在回执里写明
+    "它还在冷却、还有多久"——模型据此知道该等还是该换词。
+    """
     raw = str(query or "").strip()
     outcome = SearchOutcome(query=raw)
     if not raw:
@@ -350,13 +422,29 @@ def search(query: str, max_results: int = 5) -> SearchOutcome:
         limit = 5
 
     for label, fn in source_order(raw):
+        remaining = cooldown_remaining(label)
+        if remaining > 0:
+            outcome.attempts.append(
+                Attempt(label, False, f"冷却中（还有 {remaining} 秒）")
+            )
+            continue
         try:
             hits = fn(raw, limit)
         except urllib.error.HTTPError as exc:
-            outcome.attempts.append(Attempt(label, False, f"HTTP {exc.code}"))
+            seconds = cooldown_seconds_for(exc)
+            _cool_down(label, seconds)
+            detail = f"HTTP {exc.code}"
+            if seconds > 0:
+                detail += f"（这个源歇 {int(seconds)} 秒）"
+            outcome.attempts.append(Attempt(label, False, detail))
             continue
         except Exception as exc:  # noqa: BLE001 一个源坏了就换下一个
-            outcome.attempts.append(Attempt(label, False, f"{type(exc).__name__}: {exc}"))
+            seconds = cooldown_seconds_for(exc)
+            _cool_down(label, seconds)
+            detail = f"{type(exc).__name__}: {exc}"
+            if seconds > 0:
+                detail += f"（这个源歇 {int(seconds)} 秒）"
+            outcome.attempts.append(Attempt(label, False, detail))
             continue
         if hits:
             outcome.hits = hits
@@ -406,6 +494,9 @@ __all__ = [
     "Hit",
     "SearchOutcome",
     "SOURCES",
+    "clear_cooldowns",
+    "cooldown_remaining",
+    "cooldown_seconds_for",
     "render",
     "search",
     "search_text",
