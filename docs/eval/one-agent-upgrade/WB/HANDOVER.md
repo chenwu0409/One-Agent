@@ -1,4 +1,46 @@
-# 工作台与多身份包：交接记录
+﻿# 工作台与多身份包：交接记录
+
+## 2026-12-18 第五十三轮：免 key 公共免费额度搜索源（默认就用，不花主人的钱）
+
+**先更正一条此前写进交接里的结论**：第五十二轮之前记的是
+"五个 provider 全要使用者自己的 API key、OpenCode 自己不垫钱、没有内建免费额度"——
+**不成立**。核对 OpenCode 源码（`packages/core/src/plugin/websearch/`）后确认：
+**只有 Perplexity 声明 `requiresKey: true`**，其余几家**没配 key 时照样能用**——
+走厂商的**公共免费额度**通道。**OpenCode 依然不替使用者垫钱**（这条不变），
+但"没配 key 就用不了"是错的。**所有者追问「OpenCode 的免费源为什么我没配过 Key
+也能用呢，我刚不是说了，默认用如 OpenCode 一样的免费源吗？」** ——按这个口径补齐。
+
+**做了什么**：接了四个免 key 源（Exa／Parallel／Tavily／TinyFish）：
+**不需要主人配任何 key、不需要开任何开关、不花主人的钱**；
+**排在所有自建源之前**（实测质量更高：免 key 源给的是市政府门户／体育局／中新网，
+自建源给的是本地宝／微博／百度百科）；
+**主人给某家配了 key 就不再用那家的免 key 通道**（走主人自己的额度，同一家不试两遍）；
+**只读**（只回标题／链接／摘要，查询词会发给该服务商）；
+**自己一档冷却**（限流等 `Retry-After`，没给就 60 秒／被挡 15 分钟／5xx 60 秒／
+其它 30 秒；**没命中不算失败**）；
+**MCP 工具失败回 HTTP 200 且 `isError: true` 必须当失败处理**
+（不然会被当成"这个源没有答案"，既不冷却也不换源）。
+
+**本机实测**：Exa ✅、Parallel ✅、Tavily ✅（本机偶发 429，按冷却兜住）、
+TinyFish ✅；**Firecrawl ❌**（服务端明确回「匿名免 key 不可用」）、
+**Perplexity ❌**（OpenCode 自己标 `requiresKey: true`）——这两家不在免 key 名单里。
+另核实：Tavily 的 keyless 通道**不要求** `X-Client-Name` 头。
+
+**端到端读数**：主人不配任何 key，搜"2026 广州马拉松 时间" →
+命中 **Exa（公共额度）** → 广州市人民政府门户网站／广州市体育局／中新网。
+
+**落点**：新增 `src/apcore/search_keyless.py`；`src/apcore/search.py`
+（`keyless_sources`／`source_order` 免 key 源最前／`_cooldown_for` 加一档）；
+`src/apcore/tools.py` 的 `web_search` 说明补来源次序；
+新增 `tests/test_search_keyless_2026_12_18.py`（**23 项全过**）；
+改了 `tests/test_opencode_alignment_2026_12_17.py` 三条既有用例
+（**用 `_no_keyless_sources()` 把免 key 源拿掉，继续守"自建源之间"的原意**，
+**产品口径零变更**）。定向回归（搜索／付费源／冷却／工具／对齐）**56 项全过**；
+文档门禁 **PASS**、文档测试 **9 passed**。
+**全仓合并回归本轮未跑**（本轮改动落在搜索主流程＝共享模块，按 `DEVELOPMENT.md` 第 5.1 节第 ②种例外本应跑全仓；**所有者 2026-12-18 拍板：不跑全仓，做一次联网搜索实测通过即可**）。
+
+现行入口 DEV-ROOT 1.144、`OC-ALIGN-HANDOVER` 0.9、契约 **v59**。
+**未部署、未推送**。
 
 ## 2026-12-18 第五十二轮：四块收尾（全仓回归跑完 ＋ 三处真问题已修）
 

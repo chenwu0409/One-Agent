@@ -17,15 +17,29 @@
    **但配了 key 就用**（所有者 2026-12-18 拍板「付费搜索源接」）：
    配了 key 的付费源排在免费源之后作补充，**没配 key 的源不计入尝试**
    （不算失败、不进回执）；付费源照样吃冷却期，且配额用尽要歇 15 分钟；
+   **免 key 的公共免费额度源照 OpenCode 的做法排在最前**（见第 6 款与
+   `search_keyless.py`）——不需要主人配 key，也不花主人的钱。
 5. **刚被拒的源要歇一会儿（冷却期）**——照 OpenCode 的搜索模型：
    某个源限流了、人机验证了，下一轮**不再去撞它**，换下一个；
    冷却**跨轮共享**（同一台机器上的会话共享），这一点与它一致。
    本机实测（2026-12-17）：搜狗＝人机验证页、Mojeek＝HTTP 403、
    Brave＝HTTP 429 —— 正是需要冷却的三种情形。
+6. **免 key 的公共免费额度源**（所有者 2026-12-18 拍板「默认用如 OpenCode 一样的
+   免费源」）：Exa／Parallel／Tavily／TinyFish 四家**不配 key 也能用**——
+   走厂商给的公共额度，**不花主人的钱**。
+   核实依据：OpenCode 源码 `packages/core/src/plugin/websearch/` 里
+   **只有 Perplexity 声明 `requiresKey: true`**，其余几家都留了免 key 通道；
+   本机实测 Exa／Parallel／Tavily／TinyFish 四条免 key 通路均通。
+   口径：①**主人给某家配了 key，就不再用那家的免 key 通道**（走主人自己的额度）；
+   ②**只读**，只回标题／链接／摘要，**查询词会发给该服务商**；
+   ③照 OpenCode 的冷却模型分档（限流等 `Retry-After`／被挡 15 分钟／5xx 60 秒）。
 
-来源顺序：必应 RSS → 360 搜索 → DuckDuckGo Lite → 维基百科检索。
-前两个是通用网页搜索（360 的中文结果更全），第三个是另一个通用源，
-最后一个是百科（只在前几个都没命中时兜底，它的命中意味着"这件事至少在
+来源顺序：**免 key 的公共免费额度源 → 必应 RSS／360 搜索（按查询语言挑）→
+DuckDuckGo Lite → 维基百科检索 → 配了 key 的付费源**。
+免 key 源在最前（所有者 2026-12-18 拍板「默认用如 OpenCode 一样的免费源」，
+实测质量也更高）；自建源里必应 RSS 与 360 搜索是通用网页搜索
+（360 的中文结果更全），DuckDuckGo Lite 是另一个通用源，
+维基百科检索是百科（只在前几个都没命中时兜底，它的命中意味着"这件事至少在
 百科里有条目"，不等于"网上没有更权威的说法"）。
 """
 from __future__ import annotations
@@ -370,11 +384,56 @@ def paid_sources() -> tuple[tuple[str, Callable[[str, int], list[Hit]]], ...]:
     )
 
 
+def keyless_sources() -> tuple[tuple[str, Callable[[str, int], list[Hit]]], ...]:
+    """免 key 的公共免费额度源（**不需要主人配任何 key，也不花主人的钱**）。
+
+    照 OpenCode 的做法（2026-12-18 核实 OpenCode 源码
+    `packages/core/src/plugin/websearch/`）：它的 provider 名单里只有 Perplexity
+    强制要 key，其余几家没配 key 时照样能用——走厂商的公共免费额度通道。
+
+    **主人自己配了 key 的那一家不算在这里**（走主人自己的额度，见 `search_paid.py`）：
+    同一家试两遍既白耗公共额度，也让回执看着重复。
+    """
+    from . import search_keyless
+
+    return tuple(
+        (provider.label, _keyless_runner(provider))
+        for provider in search_keyless.available_providers()
+    )
+
+
+def _keyless_runner(provider: Any) -> Callable[[str, int], list[Hit]]:
+    """把一个免 key 源包成"和免费源一样的形状"（query, limit) → 结果条目）。"""
+
+    def _run(query: str, limit: int) -> list[Hit]:
+        raw = provider.send(query, limit)
+        items = provider.parse(raw)
+        hits: list[Hit] = []
+        for item in items:
+            title = str(item.get("title") or "")
+            url = str(item.get("url") or "")
+            if not title and not url:
+                continue
+            hits.append(
+                Hit(title=title, url=url, snippet=str(item.get("snippet") or ""))
+            )
+            if len(hits) >= limit:
+                break
+        return hits
+
+    return _run
+
+
 def source_order(query: str) -> tuple[tuple[str, Callable[[str, int], list[Hit]]], ...]:
     """这一条查询该按什么顺序试来源。
 
-    免费源在前（按查询语言挑），**配了 key 的付费源在后**作补充。
+    **免 key 的公共免费额度源最前 → 自建免费源 → 配了 key 的付费源最后**。
+
+    为什么免 key 源排最前（所有者 2026-12-18 拍板「默认用如 OpenCode 一样的免费源」，
+    实测读数支持）：同一批查询比下来，免 key 源给的是市政府门户与赛事官网这类
+    **正面回答的权威页面**，自建源给的是本地宝与微博这类二手转述。
     """
+    keyless = keyless_sources()
     if _CJK_RE.search(str(query or "")):
         base: tuple[tuple[str, Callable[[str, int], list[Hit]]], ...] = (
             ("360 搜索", _so360),
@@ -384,10 +443,11 @@ def source_order(query: str) -> tuple[tuple[str, Callable[[str, int], list[Hit]]
         )
     else:
         base = SOURCES
+    order = keyless + base
     paid = paid_sources()
     if not paid:
-        return base
-    return base + paid
+        return order
+    return order + paid
 
 
 # ---------------------------------------------------------------------------
@@ -453,12 +513,21 @@ def _cool_down(label: str, seconds: float) -> None:
 
 
 def _cooldown_for(label: str, exc: Exception) -> float:
-    """这个源失败后该歇多久（秒）——**付费源用自己那一档**。
+    """这个源失败后该歇多久（秒）——**三类源各用自己那一档**。
 
-    免费源：限流 60 秒／被挡住 15 分钟。
+    免 key 公共额度源：限流等它自己的 `Retry-After`（没给就 60 秒）／
+    被挡住 15 分钟／5xx 60 秒／其它 30 秒。
+    自建免费源：限流 60 秒／被挡住 15 分钟／5xx 60 秒／其它 30 秒。
     付费源：限流等它自己的 `Retry-After`（没给就 60 秒），
     **配额用尽或服务商报错歇 15 分钟**（别再白花钱重试）。
     """
+    try:
+        from . import search_keyless
+
+        if search_keyless.is_keyless(label):
+            return search_keyless.cooldown_seconds_for(exc)
+    except Exception:  # noqa: BLE001 读不到就按自建免费源那一档
+        pass
     try:
         from . import search_paid
 
@@ -565,6 +634,7 @@ __all__ = [
     "clear_cooldowns",
     "cooldown_remaining",
     "cooldown_seconds_for",
+    "keyless_sources",
     "paid_sources",
     "render",
     "search",

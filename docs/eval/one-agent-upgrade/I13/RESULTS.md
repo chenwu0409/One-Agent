@@ -1,4 +1,4 @@
-# I13 交付记录（读数）
+﻿# I13 交付记录（读数）
 
 > 契约：`docs/contracts/workbench-multi-identity.md` **v50 第四十九节**（四条裁决）
 > 与 **v51 第五十节**（两个工作目录合并成一套，2026-12-17 晚追加轮）。
@@ -666,3 +666,109 @@ OC-ALIGN-HANDOVER 0.7、工作台与多身份 **v58（口径变了 → 升版：
   （Builder $0.005／次）。
 - **我们的口径不变**：默认不用；**配了 key 才用**；**没配 key 的源不计入尝试**；
   **不替主人配 key、不替主人记账**——额度与花费都发生在主人自己的账户上。
+
+## 14. 免 key 的公共免费额度搜索源（2026-12-18）
+
+### 14.1 更正：OpenCode 的搜索源不配 key 也能用
+
+此前记的结论（RESULTS.md 第 13.5 节）："五个 provider 全要使用者自己的 API key、
+OpenCode 自己不垫钱、也没有内建免费额度"——**这条不成立，已更正**。
+
+核对 OpenCode 源码（`packages/core/src/plugin/websearch/`）后确认：
+
+- **只有 Perplexity 声明 `requiresKey: true`**（没配 key 压根不列出来）；
+- **Exa／Firecrawl／Parallel／Tavily／TinyFish 在没配 key 时照样能调**——
+  走厂商给的**公共免费额度**通道（不是使用者的账单）。
+
+也就是说 OpenCode 的口径是「**有 key 用自己的额度，没 key 走厂商的公共额度**」，
+**两种都不花主人的钱**。所有者看到的"没配过 Key 也能用"就是这个。
+
+### 14.2 本机实测（2026-12-18，只读探测）
+
+| 源 | 免 key 通道 | 实测 |
+|---|---|---|
+| Exa | `POST https://mcp.exa.ai/mcp`（MCP 工具 `web_search_exa`），不带认证 | ✅ 通 |
+| Parallel | `POST https://search.parallel.ai/mcp`（MCP 工具 `web_search`），不带认证 | ✅ 通 |
+| Tavily | `POST https://api.tavily.com/search`，头部 `X-Tavily-Access-Mode: keyless` | ✅ 通（本机偶发 429 `ip_rate_limit_exceeded`） |
+| TinyFish | `POST https://agent.tinyfish.ai/mcp`（MCP 工具 `search`），头部 `X-TinyFish-Access-Mode: keyless` | ✅ 通 |
+| Firecrawl | `POST https://mcp.firecrawl.dev/v2/mcp` | ❌ 服务端明确回「匿名免 key 不可用」 |
+
+另核实：Tavily 的 keyless 通道**不要求** `X-Client-Name` 头
+（只带 `X-Tavily-Access-Mode: keyless` 与带 `opencode2`／`one-agent` 回包一致）；
+**MCP 工具失败回 HTTP 200 且 `result.isError: true`**——必须当失败处理。
+另补一条边界：**沙箱的联网白名单不放行某个免 key 源的域名时，那个源不进名单**
+（不是源的问题，每轮白撞一次只是浪费一次请求）。
+
+### 14.3 质量对照读数（同一条查询，不同来源）
+
+查询「2026 广州马拉松 时间」：
+
+| 来源 | 给出的结果 |
+|---|---|
+| **Exa（公共额度）** | 广州市人民政府门户网站（"广马下周日鸣枪：线路微调 四枪起跑"）、广州市体育局（赛事规程与奖牌）、中新网（赛事规模 3 万人） |
+| Parallel（公共额度） | 广州马拉松赛官网竞赛规程 |
+| 360 搜索（自建） | 广州本地宝（报名入口）、南方网、微博 |
+| 必应 RSS（自建） | 百度百科「2026 年」、国务院办公厅节假日安排、放假日历 |
+
+**读数**：免 key 公共额度源给的是**政府门户与赛事官网这类正面回答的权威页面**，
+自建源给的是二手转述与泛泛页面 —— **免 key 源质量更高**，
+故按所有者"默认用如 OpenCode 一样的免费源"的要求**排在最前**。
+
+### 14.4 联网搜索实测（走产品自己的 web_search 入口，主人不配任何 key）
+
+**所有者 2026-12-18 拍板**：本轮**不跑全仓**，做一次联网搜索实测通过即可。
+
+```text
+=== 免 key 公共额度源在名单里：
+    ['Exa（公共额度）', 'Parallel（公共额度）', 'Tavily（公共额度）', 'TinyFish（公共额度）']
+=== 顺序表：
+    ['Exa（公共额度）', 'Parallel（公共额度）', 'Tavily（公共额度）', 'TinyFish（公共额度）',
+     '360 搜索', '必应 RSS', 'DuckDuckGo Lite', '维基百科检索']
+
+--- 查询：2026 广州马拉松 时间
+    命中来源：Exa（公共额度）（3 条）
+      · 广马下周日鸣枪：线路微调 四枪起跑 服务升级 - 广州市人民政府门户网站
+      · 广州市体育局网站-2026广州马拉松赛9月2日启动报名，新增破全国马拉松纪录奖
+      · 2026广州马拉松12月20日鸣枪开跑 赛事规模3万人-中新网
+--- 查询：opencode websearch provider keyless
+    命中来源：Exa（公共额度）（3 条）
+      · websearch: V2 keyless search is undocumented and "random" ca…（GitHub issue）
+      · Web search（opencode.ai 官网文档）
+      · You.com | OpenCode Web Search: MCP Setup Guide
+--- 查询：Python 3.13 新特性
+    命中来源：Exa（公共额度）（3 条）
+      · What's New In Python 3.13（python.org 官方文档）
+      · Python Release Python 3.13.0 | Python.org
+      · Python 3.13.0 (final) released | Python Insider
+
+=== 模拟免 key 源全部不可用（清名单）→ 应自动换到自建源
+    命中来源：360 搜索
+    试过的来源：[('360 搜索', True, '有结果')]
+
+ALL OK
+```
+
+**读数**：三条查询（中文／外文／技术）**全部命中免 key 公共额度源**，
+且给的都是**权威页面**（政府门户／官网文档／官方发布说明）；
+免 key 源不可用时**自动换到自建源**（故障转移照旧）。
+
+### 14.5 回归读数
+
+- 新增 `tests/test_search_keyless_2026_12_18.py`：**23 passed**
+  （免 key 源默认进顺序表、配了 key 的那家不走免 key、排位免 key 最前、
+  冷却分档、`isError` 当失败、SSE 回包读得出、Firecrawl／Perplexity 不在名单里）。
+- 定向回归（免 key 23 ＋ 付费源 13 ＋ 冷却 ＋ 工具 XML 安全 ＋ OpenCode 对齐 13）：**56 passed**。
+- 改了三条既有用例（`tests/test_opencode_alignment_2026_12_17.py`）：
+  免 key 源会插到自建源前面，**用 `_no_keyless_sources()` 把免 key 源拿掉**，
+  让这三条继续守"自建源之间"的原意（**产品口径零变更**）。
+- 文档门禁 `scripts/check_development_docs.py`：**PASS**；`tests/test_development_docs.py`：**9 passed**。
+- **全仓合并回归本轮未跑**（本轮改动落在搜索主流程＝共享模块，按 DEVELOPMENT.md 第 5.1 节第 ②种例外本应跑全仓；**所有者 2026-12-18 拍板：不跑全仓，做一次联网搜索实测通过即可**）。
+
+### 14.6 未做（如实记）
+
+- **Firecrawl 与 Perplexity 不支持免 key**（服务端如此），不在免 key 名单里。
+- **公共额度的水位由服务商算**，我们不替主人记账；用完时按冷却分档歇着。
+- **打包形态下 `.env` 不在后台 CWD 内**（`resources/backend`）——
+  要打包后也能配 key 需另做读取路径，**等所有者点头**。
+- **手动指定某个源**未做。
+- 所有者尚未亲自在界面上复测；未部署、未推送。

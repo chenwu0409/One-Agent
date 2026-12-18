@@ -30,6 +30,17 @@ def _temp_home(tmp_path, monkeypatch):
     get_settings.cache_clear()
 
 
+def _no_keyless_sources(monkeypatch) -> None:
+    """这一组用例守的是**自建免费源**之间的行为——把免 key 公共额度源拿掉。
+
+    （免 key 源排在所有自建源之前，见契约第五十八节与
+    `tests/test_search_keyless_2026_12_18.py`。）
+    """
+    from apcore import search_keyless
+
+    monkeypatch.setattr(search_keyless, "available_providers", list)
+
+
 def _fake_tool(name: str = "read_file"):
     """一个假工具（只用来走闸门与执行路径）。"""
 
@@ -86,6 +97,7 @@ def test_search_falls_over_to_the_next_source(monkeypatch):
     monkeypatch.setattr(search_mod, "_bing_rss", _ok)
     monkeypatch.setattr(search_mod, "_duckduckgo", _boom)
     monkeypatch.setattr(search_mod, "_wikipedia", _boom)
+    _no_keyless_sources(monkeypatch)
 
     outcome = search_mod.search("2026 广州马拉松 时间", 3)
     assert outcome.source == "必应 RSS", "没有自动换源"
@@ -106,6 +118,7 @@ def test_search_says_why_every_source_failed(monkeypatch):
 
     for name in ("_so360", "_bing_rss", "_duckduckgo", "_wikipedia"):
         monkeypatch.setattr(search_mod, name, _boom)
+    _no_keyless_sources(monkeypatch)
 
     text = search_mod.search_text("查不到的主题", 3)
     assert "没搜到结果" in text
@@ -114,13 +127,21 @@ def test_search_says_why_every_source_failed(monkeypatch):
 
 
 def test_a_chinese_query_prefers_the_source_that_answers_it(monkeypatch):
-    """中文查询先走中文结果更好的来源（实测：必应给的是泛泛的页面）。"""
+    """中文查询先走中文结果更好的来源（实测：必应给的是泛泛的页面）。
+
+    （免 key 的公共额度源排在所有自建源之前，见契约第五十八节；
+    这一条守的是**自建源之间**的次序。）
+    """
     import apcore.search as search_mod
 
     order = [label for label, _ in search_mod.source_order("2026 广州马拉松 时间")]
-    assert order[0] == "360 搜索", order
+    built_in = [label for label in order
+                if label in ("360 搜索", "必应 RSS", "DuckDuckGo Lite", "维基百科检索")]
+    assert built_in[0] == "360 搜索", order
     order_en = [label for label, _ in search_mod.source_order("opencode agent steps limit")]
-    assert order_en[0] == "必应 RSS", order_en
+    built_in_en = [label for label in order_en
+                   if label in ("360 搜索", "必应 RSS", "DuckDuckGo Lite", "维基百科检索")]
+    assert built_in_en[0] == "必应 RSS", order_en
 
 
 # ---------------------------------------------------------------------------
