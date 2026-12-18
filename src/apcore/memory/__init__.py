@@ -1,1 +1,1 @@
-from . import assemble, compress, layers  # noqa: F401
+from . import assemble, compress, layers, pairing  # noqa: F401

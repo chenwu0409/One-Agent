@@ -15,6 +15,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from ..settings import budget_for
 from . import calibration
 from . import layers
+from . import pairing
 
 
 def raw_estimate_tokens(text: str) -> int:
@@ -111,6 +112,9 @@ class PayloadReport:
     history_tokens: int = 0
     masked_tool_results: int = 0
     dropped_messages: int = 0
+    # 工具调用配对修复：补了几条占位结果、丢了几条孤立结果。
+    filled_tool_calls: int = 0
+    dropped_tool_results: int = 0
     over_soft: bool = False
     over_hard: bool = False
     notes: list[str] = field(default_factory=list)
@@ -131,6 +135,8 @@ class PayloadReport:
             "history_tokens": self.history_tokens,
             "masked_tool_results": self.masked_tool_results,
             "dropped_messages": self.dropped_messages,
+            "filled_tool_calls": self.filled_tool_calls,
+            "dropped_tool_results": self.dropped_tool_results,
             "over_soft": self.over_soft,
             "over_hard": self.over_hard,
             "raw_total_tokens": self.raw_total_tokens,
@@ -357,6 +363,24 @@ def build_payload(
     # 只带 mask_before 之后的原始消息；更早的交给摘要卡和档案
     tail = list(messages) if mask_before is None else list(messages)[mask_before:]
     report.dropped_messages = len(messages) - len(tail)
+
+    # 配对修复（载荷层最后一道护栏）：上一轮被中断会留下"有调用、缺结果"
+    # 的 AI 消息，主人再来一条新问题时它会被原样带进载荷，接口直接 400
+    # （tool call result does not follow tool call）。这里补占位结果、
+    # 丢孤立结果；**对话历史不动**（历史是事实，载荷是视图）。
+    repair = pairing.repair_tool_pairs(tail)
+    tail = repair.messages
+    report.filled_tool_calls = repair.filled_calls
+    report.dropped_tool_results = repair.dropped_results
+    if repair.filled_calls:
+        report.notes.append(
+            f"补齐 {repair.filled_calls} 条未完成的工具调用结果（上一轮被中断）"
+        )
+    if repair.dropped_results:
+        report.notes.append(
+            f"丢弃 {repair.dropped_results} 条没有对应调用的工具结果"
+        )
+
     tail, masked = mask_tool_results(tail, int(budget.get("tool_mask_keep", 6)))
     report.masked_tool_results = masked
 

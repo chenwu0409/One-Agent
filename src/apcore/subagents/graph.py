@@ -22,6 +22,7 @@ from langgraph.graph.message import add_messages
 
 from .. import sandbox, modelcall
 from ..memory import layers
+from ..memory import pairing
 from ..memory.assemble import estimate_messages, estimate_tokens
 from ..models import build_chat_model
 from ..settings import budget_for, subagent_model
@@ -106,7 +107,9 @@ def _assemble_payload(state: SubAgentState, role: RoleSpec) -> list[BaseMessage]
         f"## 本次交接单\n{render_request(request)}"
     )
     payload: list[BaseMessage] = [HumanMessage(content=system)]
-    payload.extend(state.get("messages", []))
+    # 配对修复：子 Agent 被中断也会留下"有调用、缺结果"的消息，
+    # 带着它发出去接口直接 400（tool call result does not follow tool call）。
+    payload.extend(pairing.repair_tool_pairs(state.get("messages", [])).messages)
     return payload
 
 

@@ -313,30 +313,36 @@ def _align_cut(messages: Sequence[BaseMessage], start: int) -> int:
     保留区的第一条不能是"孤立的工具结果"——它的 AI 调用消息被切掉了，
     这种载荷发给模型接口会被直接拒（400：tool result's tool id not found）。
 
-    处理办法：把切点往前挪，把发起这次调用的 AI 消息一起纳进保留区。
-    这样调用和结果成对出现，谁也不拆散。
+    处理办法：
+    - 找得到发起这次调用的 AI 消息 → 把切点往前挪，把 AI 消息一起纳进保留区，
+      调用和结果成对出现，谁也不拆散；
+    - 找不到（历史本身就不完整，或调用消息被切得太远）→ 保留区开头这**整段**
+      工具结果都丢掉。只丢一条是错的：同一轮剩下的结果会变成孤儿，
+      载荷照样 400（2026-12-18 实测：接口要求结果紧跟在对应调用后面）。
     """
     if start <= 0 or start >= len(messages):
         return start
     # 往前找最多 20 条，够覆盖一轮工具调用
     limit = max(0, start - 20)
     while start < len(messages) and isinstance(messages[start], ToolMessage):
-        tcid = getattr(messages[start], "tool_call_id", "") or ""
+        tcid = str(getattr(messages[start], "tool_call_id", "") or "")
         caller = None
         for j in range(start - 1, limit - 1, -1):
             m = messages[j]
-            if isinstance(m, AIMessage):
-                ids = {
-                    str(tc.get("id", ""))
-                    for tc in (getattr(m, "tool_calls", None) or [])
-                }
-                if not tcid or tcid in ids:
-                    caller = j
-                break
+            if not isinstance(m, AIMessage):
+                continue
+            ids = {
+                str(tc.get("id", ""))
+                for tc in (getattr(m, "tool_calls", None) or [])
+            }
+            if not tcid or tcid in ids:
+                caller = j
+            break
         if caller is None:
-            # 找不到调用者：这条结果本来就没人接（历史本身不完整），
-            # 切点再往前挪也没用，直接跳过它。
-            start += 1
+            # 找不到调用者：这一段工具结果本来就没人接，整段丢掉，
+            # 别只丢一条——剩下的会变成新的孤儿。
+            while start < len(messages) and isinstance(messages[start], ToolMessage):
+                start += 1
             continue
         start = caller
     return start

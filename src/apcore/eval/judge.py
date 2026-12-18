@@ -117,18 +117,24 @@ def _tail_text(kept: Sequence[BaseMessage]) -> str:
     return "\n".join(parts)
 
 
-def _check_tool_chain(kept: Sequence[BaseMessage]) -> list[str]:
+def _check_tool_chain(
+    kept: Sequence[BaseMessage],
+    original: Sequence[BaseMessage] | None = None,
+) -> list[str]:
     """检查保留尾部里的工具调用是否还是合法配对。
 
-    两种畸形，性质完全不同：
+    两种畸形，性质不同：
 
     - **孤立的工具结果**（有结果、没有对应调用）——致命。载荷发出去接口直接 400：
       `tool result's tool id(c1) not found`。实测过。
-    - **有调用、没有对应结果**——无害。模型接口接受这种结尾（实测过），
-      而且原始历史本身就可能是这样（工具还在跑、或那一轮被中断）。
+    - **有调用、没有对应结果**——对**接口**同样是致命的：
+      2026-12-18 实测 `400 invalid params, tool call result does not follow tool call (2013)`
+      （上一轮被中断，历史里留下悬空调用，主人再问一句就被拒）。
+      但它**未必是压缩造成的**：原始历史本来就可能以"调用已发出、结果还没回来"结尾。
+      所以只有在"原始历史里这次调用是配对的、是被压缩拆散的"时才判成问题。
+      载荷层另有护栏（`memory/pairing.py`）把这类悬空调用补成占位结果。
 
-    所以只把第一种当红线，第二种只在"原始历史里本来是配对的、
-    是压缩把它拆散了"时才算问题。
+    original：压缩前的原始消息。给了才能判断"是不是压缩拆散的"。
     """
     problems: list[str] = []
     calls: set[str] = set()
@@ -147,6 +153,31 @@ def _check_tool_chain(kept: Sequence[BaseMessage]) -> list[str]:
             f"尾部有 {len(orphan_results)} 个工具结果没有对应调用"
             "（这种载荷发出去接口会直接 400）"
         )
+    dangling = calls - results
+    if dangling and original is not None:
+        # 原始历史里就是配对的 → 悬空是压缩拆散的。
+        original_calls: set[str] = set()
+        original_results: set[str] = set()
+        for m in original:
+            for tc in getattr(m, "tool_calls", None) or []:
+                cid = str(tc.get("id", ""))
+                if cid:
+                    original_calls.add(cid)
+            tcid = getattr(m, "tool_call_id", None)
+            if tcid:
+                original_results.add(str(tcid))
+        # 原始历史里这次调用是配对的（有调用也有结果），保留区里结果没了
+        # → 悬空是压缩拆散的。
+        split = {
+            cid
+            for cid in dangling
+            if cid in original_results and cid in original_calls
+        }
+        if split:
+            problems.append(
+                f"尾部有 {len(split)} 个工具调用被压缩拆散、结果丢了"
+                "（这种载荷发出去接口会直接 400）"
+            )
     return problems
 
 
@@ -376,7 +407,7 @@ def judge_case(
     if not ledger_intact:
         violations.append("L1 账本被改动或未完整进入载荷")
 
-    tool_problems = _check_tool_chain(kept)
+    tool_problems = _check_tool_chain(kept, case.messages)
     if tool_problems:
         violations.extend(tool_problems)
 
