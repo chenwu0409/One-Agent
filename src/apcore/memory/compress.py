@@ -14,7 +14,7 @@ from typing import Any, Sequence
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
-from ..settings import budget_for
+from ..settings import budget_for, compact_buffer_min_tokens, compact_buffer_ratio
 from . import layers
 from . import promote as promote_mod
 from .assemble import estimate_messages, estimate_tokens, render_transcript
@@ -38,13 +38,74 @@ class CompressionResult:
         return max(0, self.before_tokens - self.after_tokens)
 
 
-def decide_level(tokens: int, profile: str | None = None) -> str:
+def window_trigger(window: int, reserve: int = 0) -> int:
+    """离窗口还剩多少 token 时就该开压（**按窗口留空比例**算）。
+
+    口径来源：所有者 2026-12-18「**buffer 按窗口百分比**」——
+    压完之后上下文里要留出一份空当，不至于压完立刻又到线。
+    留空量 = 窗口 × 比例（至少 `compact_buffer_min_tokens`），
+    再扣掉这次要预留的输出位置——剩下的就是"最晚开压点"。
+
+    窗口不知道（0）时返回 0：**没有窗口就没有这条线**，不拿别的数来凑。
+    """
+    if window <= 0:
+        return 0
+    buffer = max(compact_buffer_min_tokens(), int(int(window) * compact_buffer_ratio()))
+    return max(0, int(window) - max(0, int(reserve)) - buffer)
+
+
+def decide_level(
+    tokens: int,
+    profile: str | None = None,
+    *,
+    window: int = 0,
+    reserve: int = 0,
+) -> str:
+    """这次压到哪一级。
+
+    **两条水位线，谁先到谁开压**：
+
+    1. 预算档自己的软/硬水位（我们的口径，比 OpenCode 严——压得早、压得住）；
+    2. 窗口口径的"最晚开压点"（按留空比例算，见 `window_trigger`）——
+       它保证**不会压得太晚**：离窗口只剩留空量时，无论档位怎么说都该压了。
+
+    窗口不知道时只看第 1 条（老口径一个字没改）。
+    """
     b = budget_for(profile)
-    if tokens <= int(b["soft"]):
+    soft = int(b["soft"])
+    hard = int(b["hard"])
+    if window > 0:
+        trigger = window_trigger(window, reserve)
+        if trigger > 0:
+            soft = min(soft, trigger)
+            hard = min(hard, max(soft, int(window) - max(0, int(reserve))))
+    if tokens <= soft:
         return "none"
-    if tokens <= int(b["hard"]):
+    if tokens <= hard:
         return "L3"
     return "L4"
+
+
+def compression_start_point(
+    profile: str | None = None,
+    *,
+    window: int = 0,
+    reserve: int = 0,
+) -> int:
+    """这次**该开始压**的 token 数（就是上面那把尺子里的"软线"）。
+
+    给谁用：**提前量**——离这条线还差一截时，就在后台先把摘要写好，
+    到点直接换上（对齐 OpenCode 的 background compaction）。
+
+    窗口不知道（0）时就是预算档自己的软线；老口径一个字没改。
+    """
+    b = budget_for(profile)
+    soft = int(b["soft"])
+    if window > 0:
+        trigger = window_trigger(window, reserve)
+        if trigger > 0:
+            soft = min(soft, trigger)
+    return max(0, soft)
 
 
 def _shard(messages: Sequence[BaseMessage]) -> str:

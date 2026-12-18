@@ -348,6 +348,21 @@ def test_same_path_writes_are_serialized(tmp_path):
     )
 
 
+def _wait_for_reports(parent, messages, count):
+    import time
+
+    from langgraph.graph.message import add_messages
+    from apcore.subagents import registry
+
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        updates = registry.updates(parent, messages)
+        if sum(getattr(message, "name", "") == "subtask" for message in updates) >= count:
+            return add_messages(messages, updates)
+        time.sleep(0.01)
+    raise AssertionError("子任务回报未到达")
+
+
 def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
     """主图通过 delegate_task 工具委派，子 Agent 跑完把结构化回执交回来。
 
@@ -399,7 +414,8 @@ def test_main_graph_can_delegate_to_subagent(tmp_path, monkeypatch):
         # 只读角色的委派：父 Agent 自主决定要不要派子任务，这里不该挂起等人批。
         assert "__interrupt__" not in state, "只读角色的委派不该挂起等人批"
         assert not approvals.pending("main-1"), "只读角色的委派不该再进待批清单"
-        tool_msgs = [m for m in state["messages"] if getattr(m, "type", "") == "tool"]
+        final_messages = _wait_for_reports("main-1", state["messages"], 1)
+        tool_msgs = [m for m in final_messages if getattr(m, "type", "") == "tool"]
         assert tool_msgs, "主图没有产生工具调用"
         payload = str(tool_msgs[0].content)
         assert "sub-main-1-T7" in payload, "回执里应带子线程，便于回放"
@@ -476,6 +492,7 @@ def test_parallel_delegations_run_at_the_same_time(tmp_path, monkeypatch):
             checkpointer=store.saver,
             snapshot=False,
         )
+        _wait_for_reports("main-p", state["messages"], 2)
         assert len(calls) == 2, calls
         # 两路都派出去了，而且各是各的子任务（不共用一条子线程）。
         assert {c["task_id"] for c in calls} == {"A", "B"}

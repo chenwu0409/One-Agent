@@ -315,7 +315,13 @@ def test_a_too_short_summary_is_dropped():
 
 
 def test_finalize_says_something_even_when_the_model_says_nothing(tmp_path, monkeypatch):
-    """收尾那一轮模型没给文字 → 也要给主人一句人话，不能一片空白。"""
+    """收尾那一轮模型没给文字 → 也要给主人一句人话，不能一片空白。
+
+    **口径提醒**：一条指令的工具调用总量到线时走的是 `speak`
+    （撤掉工具、只准说话），不是 `finalize`（编排块改的，对齐 OpenCode）。
+    两个节点都有"空回复兜底"，这里断言的是**兜底这件事**，
+    不绑死某一个节点的措辞。
+    """
     import apcore.graph as graph_mod
     from apcore.checkpoint.store import CheckpointStore
     from apcore.fake import ScriptedChatModel
@@ -347,4 +353,7 @@ def test_finalize_says_something_even_when_the_model_says_nothing(tmp_path, monk
         scratch.close()
     last = [m for m in state.get("messages", []) if isinstance(m, AIMessage)][-1]
     assert str(last.content).strip(), "收尾给了空白"
-    assert "没有产出文字结论" in str(last.content), str(last.content)
+    # 兜底措辞不绑死节点：`speak` 说"没有产出文字"，`finalize` 说"没有产出文字结论"，
+    # 共同点是"如实告诉主人这一轮没说话、并说清怎么接着做"。
+    assert "没有产出文字" in str(last.content), str(last.content)
+    assert "主人回一句话" in str(last.content), str(last.content)

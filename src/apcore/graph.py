@@ -13,7 +13,6 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Annotated, Any, Literal, Sequence, TypedDict
 
@@ -30,9 +29,10 @@ from langgraph.types import Command, interrupt
 
 from . import approvals as approvals_mod
 from . import cancel as cancel_mod
+from . import codemode
 from . import delegation_policy
 from . import file_origin
-from . import grants as grants_mod
+from .subagents import registry as subagent_registry
 from . import mcp
 from . import modelcall
 from . import runtime_ctx
@@ -43,6 +43,7 @@ from .checkpoint.store import get_store
 from .memory import compress as comp
 from .memory import layers
 from .memory import promote as promote_mod
+from .memory import prewarm as prewarm
 from .memory import quality as quality_mod
 from .memory.assemble import (
     build_payload,
@@ -67,6 +68,8 @@ from .settings import (
     budget_for,
     checkpoint_keep,
     compact_keep_tokens,
+    compact_prewarm_ratio,
+    code_mode_enabled,
     conversation_turn_round_cap,
     limits,
     model_error_threshold,
@@ -150,6 +153,16 @@ class AgentState(TypedDict, total=False):
     # 只写状态，**不写"要不要手动压"这类指令**——指令留在会话外，
     # 免得留在检查点里被下一轮普通对话误读。
     compact_state: dict[str, Any]
+    # 超窗重试：本地判定装不下时，**先压一次再发**（只压一次）。
+    # 口径来源：所有者 2026-12-18「超窗→先压一次再发」。
+    window_retry: int
+    # 这一轮要先去做一次压缩（超窗重试时置位；压缩节点用完清掉）。
+    route_compress: bool
+    # 这次压缩是**被迫**的（超窗重试）：不按水位决定级别，直接压到最狠的一级。
+    compress_forced: bool
+    # 这一轮**撤掉了工具**（步数到线）：只准说话，不绑工具（对齐 OpenCode
+    # 的"最后一步撤掉工具、让模型只能用文字收尾"）。
+    tools_withdrawn: bool
 
 
 def _last_ai(messages: Sequence[BaseMessage]) -> AIMessage | None:
@@ -418,19 +431,8 @@ def _tool_failed(message: ToolMessage) -> bool:
 #
 # 分界只有一条：**会不会改东西**。会改的（写文件、暂存文件、记台账、
 # 报待办、跑命令、派子任务）一律串行——并行会打架。
-_PARALLEL_SAFE_TOOLS = frozenset(
-    {
-        "read_file",
-        "read_file_chunk",
-        "read_fetched",
-        "read_document",
-        "read_image",
-        "http_fetch",
-        "web_search",
-        "weather_forecast",
-        "summarize_sales_csv",
-    }
-)
+# 名单只有一份（在 `codemode` 里，代码编排那边也用同一份）。
+_PARALLEL_SAFE_TOOLS = codemode.PARALLEL_SAFE_TOOLS
 
 
 def _is_readonly_tool(name: str) -> bool:
@@ -620,6 +622,20 @@ def make_nodes(
         removed = sorted(set(before) - {str(getattr(t, "name", "")) for t in tools})
         if removed:
             trace.write("scenario_tools_removed", scenario=scenario, tools=removed)
+    # 代码编排（Code Mode 等价物）：模型自己写一小段 JS 去编排**这一轮已有的**工具。
+    # 授权面不扩大——能编排的就是上面这些工具（目录里一个不多），
+    # 脚本里的每一次调用还要再过一遍沙箱。
+    if tools_enabled and tools and code_mode_enabled() and codemode.runtime_available():
+        catalog_tools = [
+            t
+            for t in tools
+            if str(getattr(t, "name", "")) not in codemode.BLOCKED_IN_CODEMODE
+        ]
+        if catalog_tools:
+            from .tools import code_mode_tool
+
+            tools = list(tools) + [code_mode_tool(catalog_tools)]
+            trace.write("code_mode_bound", tools=[str(getattr(t, "name", "")) for t in catalog_tools])
     tools_by_name = tool_map(tools)
     model_cache: dict[str, Any] = {}
     # 工具签名的成本：每次带工具的调用都要发出去、都要计费。
@@ -703,7 +719,7 @@ def make_nodes(
         trace.write("compress_summary", chars=len(text))
         return text
 
-    def compress_node(state: AgentState) -> dict[str, Any]:
+    def _compress_impl(state: AgentState) -> dict[str, Any]:
         messages = state.get("messages", [])
         tokens = estimate_messages(messages)
 
@@ -722,7 +738,21 @@ def make_nodes(
             trace.write("compress_quality_breaker", misses=quality_misses, tokens=tokens)
             return {"compress_misses": misses, "compress_quality_misses": quality_misses}
 
-        level = comp.decide_level(tokens, profile)
+        # 压缩级别：两条水位线谁先到谁开压（预算档的软/硬线 ＋ 窗口留空线）。
+        window_info = modelcall.window_status(
+            force_model or route(tokens, history_depth=len(messages)), 0, 0, profile
+        )
+        if state.get("compress_forced"):
+            # 超窗重试：这一次是**被迫**压的——不按水位，直接压到最狠的一级。
+            # 压完还装不下就照旧不发请求（绝不把装不下的请求发出去被上游拒）。
+            level = "L4"
+        else:
+            level = comp.decide_level(
+                tokens,
+                profile,
+                window=int(window_info.get("window", 0) or 0),
+                reserve=int(window_info.get("reserve", 0) or 0),
+            )
         keep_tokens = compact_keep_tokens()
         previous_mask = int(state.get("mask_before", 0) or 0)
         start: int | None = None
@@ -738,7 +768,22 @@ def make_nodes(
             # 只在"确实又摘掉了一段新内容"时才让模型再总结一次：
             # 上一轮已经总结过的那段，摘要卡里已经有了，不必再花一次模型调用。
             if start > previous_mask:
-                summary = _model_summary(list(messages[previous_mask:start]))
+                # 提前量：先看有没有后台预写好的摘要——**对得上才用**，
+                # 对不上（中间又来了新消息、切点挪了位）就照常写一次新的，
+                # 不拿半对不对的摘要去冒充。
+                fingerprint_value = prewarm.fingerprint(messages, previous_mask, start)
+                summary = prewarm.take(
+                    thread_id, previous_mask, start, fingerprint_value
+                )
+                if summary:
+                    trace.write(
+                        "prewarm_used",
+                        cut=int(start),
+                        mask_before=previous_mask,
+                        chars=len(summary),
+                    )
+                else:
+                    summary = _model_summary(list(messages[previous_mask:start]))
         result = comp.compress(
             messages,
             profile=profile,
@@ -919,6 +964,18 @@ def make_nodes(
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_COMPRESS, patch),
         }
 
+    def compress_node(state: AgentState) -> dict[str, Any]:
+        """压缩节点：压完这一次，把"要去压缩"的标记清掉。
+
+        为什么必须清：超窗重试时置位的标记如果留着，
+        压缩完回到模型节点还会再拐回来压一次——一直压到没得压为止。
+        压不动、压出红线也一样：清掉，让模型照旧发请求（发不出去就照实说）。
+        """
+        patch = _compress_impl(state)
+        patch["route_compress"] = False
+        patch["compress_forced"] = False
+        return patch
+
     def _promote_constraints(state: AgentState) -> dict[str, Any]:
         """把用户当面说过的硬约束接进 L1 约束台账。
 
@@ -957,8 +1014,61 @@ def make_nodes(
         patch["promoted_upto"] = len(messages)
         return patch
 
+    def _maybe_prewarm(
+        state: AgentState,
+        messages: list[BaseMessage],
+        tokens: int,
+        key: str,
+    ) -> None:
+        """离该压的线还差一截时，就在后台先把摘要写好（提前量）。
+
+        对齐 OpenCode 的 background compaction：离阈值还有一段，
+        就在后台写摘要；会话不中断，到点把写好的换上。
+
+        三条纪律（写在这儿，免得以后改回去）：
+        - **不挡会话**：后台线程写，主线程不等它；
+        - **对得上才用**：指纹对不上就当没预写过，照常写一次新的；
+        - **不重复花**：同一条会话同时只预写一次（预写模块自己管）。
+        """
+        ratio = compact_prewarm_ratio()
+        if ratio <= 0:
+            return
+        window_info = modelcall.window_status(key, tokens, 0, profile)
+        start_point = comp.compression_start_point(
+            profile,
+            window=int(window_info.get("window", 0) or 0),
+            reserve=int(window_info.get("reserve", 0) or 0),
+        )
+        if start_point <= 0 or tokens < int(start_point * ratio):
+            return
+        previous_mask = int(state.get("mask_before", 0) or 0)
+        try:
+            cut = comp.plan_cut_preferred(
+                messages,
+                level="L3",
+                profile=profile,
+                keep_tokens=compact_keep_tokens(),
+            )
+        except Exception as exc:  # noqa: BLE001 算不出切点就不预写，不挡路
+            trace.write("prewarm_skip", error=f"{type(exc).__name__}: {exc}")
+            return
+        if cut <= previous_mask:
+            return
+        segment = list(messages[previous_mask:cut])
+        started = prewarm.maybe(
+            thread_id,
+            mask_before=previous_mask,
+            cut=cut,
+            fingerprint_value=prewarm.fingerprint(messages, previous_mask, cut),
+            summary_fn=lambda: _model_summary(segment),
+            trace=trace,
+        )
+        if started:
+            trace.write("prewarm_started", cut=int(cut), mask_before=previous_mask)
+
     def agent_node(state: AgentState) -> dict[str, Any]:
         messages = state.get("messages", [])
+        subtask_updates = subagent_registry.updates(thread_id, messages)
         promote_patch = _promote_constraints(state)
         # 工具轮次按轮算：主人刚下了一条新指令 → 本轮额度清零，
         # 这样一条指令就能自己连着做下去，不用每做一步等人推一下。
@@ -1007,7 +1117,7 @@ def make_nodes(
         register_human_paths(thread_id, human_paths)
         runtime_ctx.set_current_human_paths(human_paths)
         payload, report = build_payload(
-            messages,
+            add_messages(messages, subtask_updates) if subtask_updates else messages,
             digest=state.get("digest", ""),
             profile=profile,
             mask_before=state.get("mask_before"),
@@ -1028,12 +1138,41 @@ def make_nodes(
             delegation_note=delegation_note,
         )
         key = force_model or route(report.total_tokens, history_depth=len(messages))
+        # 超窗先压一次再发（对齐 OpenCode）。
+        # 早先的规矩是"装不下就一个请求都不发"——宁可不说，也不说一半。
+        # 现在改成：先压一次（压到最狠的一级），压完重建载荷再发；
+        # 压完还装不下，才照旧不发（绝不把装不下的请求发出去被上游拒）。
+        window_info = modelcall.window_status(key, int(report.total_tokens), 0, profile)
+        if (
+            not window_info.get("fits", True)
+            and int(state.get("window_retry", 0) or 0) == 0
+        ):
+            trace.write(
+                "window_over",
+                model=key,
+                estimated=int(report.total_tokens),
+                over=int(window_info.get("over", 0) or 0),
+                window=int(window_info.get("window", 0) or 0),
+            )
+            return {
+                "messages": list(subtask_updates),
+                "route_compress": True,
+                "compress_forced": True,
+                "window_retry": 1,
+                "payload_report": report.as_dict(),
+                **turn_patch,
+                **promote_patch,
+            }
+        # 提前量：离该压的线还差一截时，就在后台先把摘要写好（不等压的那一刻才写）。
+        # 白花一次模型调用是所有者明确接受的代价——但不许报错、不许挡路。
+        _maybe_prewarm(state, messages, int(report.total_tokens), key)
         try:
             guard_price_tier(key, report.total_tokens)
         except ValueError as exc:
             trace.write("route_blocked", model=key, error=str(exc))
             return {
                 "messages": [
+                    *subtask_updates,
                     AIMessage(content=f"[系统] {exc}。已停止本次调用，请先压缩或拆分任务。")
                 ],
                 "done": True,
@@ -1065,13 +1204,15 @@ def make_nodes(
             calibrate_extra=raw_tools_tokens,
         )
         if not outcome.ok:
-            return _stop_patch(
+            stopped = _stop_patch(
                 state,
                 outcome,
                 trace=trace,
                 payload_report=report.as_dict(),
                 extra={**turn_patch, **promote_patch},
             )
+            stopped["messages"] = [*subtask_updates, *stopped.get("messages", [])]
+            return stopped
 
         ai = outcome.message
         # 记账：这一次模型调用花了多少 token、多少钱
@@ -1090,7 +1231,7 @@ def make_nodes(
             think_seconds=time.time() - model_started_at,
         )
         return {
-            "messages": [ai],
+            "messages": [*subtask_updates, ai],
             "step": int(state.get("step", 0)) + 1,
             "payload_report": report.as_dict(),
             # 调用成功一次，失败计数清零
@@ -1107,6 +1248,10 @@ def make_nodes(
         }
 
     def after_agent(state: AgentState) -> str:
+        if state.get("route_compress"):
+            # 超窗重试：先去压一次（压到最狠的一级），压完回模型节点重建载荷再发。
+            trace.write("route_compress")
+            return "compress"
         if not tools_enabled:
             # 纯聊天模式：不挂工具，模型这一轮给什么就是什么
             return END
@@ -1383,61 +1528,43 @@ def make_nodes(
         #
         # 顺序上有一处讲究：**子 Agent 先派出去（后台跑）**，父 Agent 同一轮里
         # 做的其它事与它**并行**——子任务跑得越久，父 Agent 越不该干等着。
-        pool: ThreadPoolExecutor | None = None
-        futures: list[tuple[int, Any, bool, Any]] = []
-        if pending:
-            pool = ThreadPoolExecutor(
-                max_workers=len(pending), thread_name_prefix="delegate"
-            )
-            for index, item, approved in pending:
-                futures.append(
-                    (index, item, approved, pool.submit(_run_delegation, item, approved=approved))
-                )
-        try:
-            if executable:
-                results = _run_tools([item for _, item, _, _ in executable])
-                for (index, item, auto, signature), message in zip(executable, results):
-                    if auto:
-                        # 自动放行要看得见（契约 v32 第 32.1 条第 6 款）。
-                        from .workbench import approval_options
+        for index, item, approved in pending:
+            messages[index] = _start_delegation(item, approved=approved)
+        if executable:
+            results = _run_tools([item for _, item, _, _ in executable])
+            for (index, item, auto, signature), message in zip(executable, results):
+                if auto:
+                    # 自动放行要看得见（契约 v32 第 32.1 条第 6 款）。
+                    from .workbench import approval_options
 
-                        label = approval_options.category_label(auto_approved[item.call_id])
-                        message = ToolMessage(
-                            content=(
-                                f"[已按你的习惯自动放行]（{label}这一类以后不再逐条问你）\n"
-                                f"{message.content}"
-                            ),
-                            tool_call_id=message.tool_call_id,
-                            name=message.name,
-                            additional_kwargs=dict(getattr(message, "additional_kwargs", None) or {}),
-                        )
-                    messages[index] = message
-                    failed = _tool_failed(message)
-                    failures = obs.bump_tool_failure(failures, item.name, failed)
-                    if failed:
-                        trace.write("tool_failure", tool=item.name, content=message.content[:200])
-                    signatures = _remember_signature(signatures, signature, message.content)
-
-            # 收回执：子 Agent 在后台跑完了，把它的回执交给父 Agent。
-            for index, item, _approved, future in futures:
-                message = future.result()
+                    label = approval_options.category_label(auto_approved[item.call_id])
+                    message = ToolMessage(
+                        content=(
+                            f"[已按你的习惯自动放行]（{label}这一类以后不再逐条问你）\n"
+                            f"{message.content}"
+                        ),
+                        tool_call_id=message.tool_call_id,
+                        name=message.name,
+                        additional_kwargs=dict(getattr(message, "additional_kwargs", None) or {}),
+                    )
                 messages[index] = message
                 failed = _tool_failed(message)
                 failures = obs.bump_tool_failure(failures, item.name, failed)
                 if failed:
                     trace.write("tool_failure", tool=item.name, content=message.content[:200])
-        finally:
-            if pool is not None:
-                pool.shutdown(wait=True)
+                signatures = _remember_signature(signatures, signature, message.content)
 
+        subtask_updates = subagent_registry.updates(thread_id, messages)
+        if subtask_updates:
+            messages = add_messages(messages, subtask_updates)
         # 记账：这一轮工具产出多少内容（下一轮模型要把它们全吃进去）
         patch = obs.node_patch(
             "",
             None,
             estimated=sum(estimate_tokens(m.content) for m in messages),
             extra={
-                "tool_calls": len(messages),
-                "failed": sum(1 for m in messages if _tool_failed(m)),
+                "tool_calls": len(calls),
+                "failed": sum(1 for m in messages if isinstance(m, ToolMessage) and _tool_failed(m)),
             },
         )
         METER.record_node(obs.NODE_TOOLS, patch)
@@ -1626,43 +1753,29 @@ def make_nodes(
             )
         return out
 
-    def _run_delegation(item, *, approved: bool) -> ToolMessage:
-        """跑一次委派，并把回执交回父 Agent。
-
-        这个函数跑在**后台线程**里（见 tools_node）：子 Agent 干活的时候，
-        父 Agent 同一轮里别的动作照跑，不用干等着（OpenCode 的做法）。
-
-        **权限只落在子任务里**（契约 v26 第 26.2 节）：
-
-        - 父 Agent 自主派的：子任务拿父任务当时的权限，不多不少——
-          子 Agent 拿不到人，它遇到要人拍板的事会退回给父级，
-          由父级在对话里问主人（"要人拍板的那一步仍必须在父级停一次"）。
-        - 主人点过头的：主人的点头覆盖这次改动，子任务里可以改项目。
-
-        父作用域的授权**不被这次委派改写**：父 Agent 自己写文件仍然要人点头。
-        """
-        from .subagents.delegate import build_request, delegate_to_text
+    def _start_delegation(item, *, approved: bool) -> ToolMessage:
+        from .subagents.delegate import build_request, delegate_to_text, child_thread
 
         request = build_request({**item.args, "sub_id": item.call_id})
-        parent_grants = get_grants(thread_id) or {}
-        child_grants = dict(parent_grants)
-        if approved:
-            child_grants.update(grants_mod.grants_for_decision("delegate"))
-        try:
-            content = delegate_to_text(
-                request,
-                parent_thread=thread_id,
-                grants=child_grants,
-            )
-        except Exception as exc:  # noqa: BLE001 委派失败要回给模型，不是崩掉
-            content = f"工具执行失败：{type(exc).__name__}: {exc}"
-        return ToolMessage(content=content, tool_call_id=item.call_id, name=item.name)
+        workspace = runtime_ctx.get_workspace(thread_id) or ""
+        scenario = runtime_ctx.get_scenario(thread_id) or ""
+        factory = runtime_ctx.get_model_factory(thread_id)
+        return subagent_registry.submit(
+            thread_id, child_thread(thread_id, request), item.call_id, request,
+            # 登记表把"追加指令"的信箱递进来（契约 v55 第五十四节第 4 款）：
+            # 父 Agent 在子任务正在跑的时候补的指令，子 Agent 下一轮就能看到。
+            lambda inbox: delegate_to_text(
+                request, parent_thread=thread_id, write_approved=approved,
+                workspace=workspace, scenario=scenario, budget_task=budget_task_id,
+                model_factory=factory, inbox=inbox,
+            ),
+        )
 
     def after_tools(state: AgentState) -> str:
         """这一段还能不能接着做。
 
         三道口径，从硬到软：
-        - **一条指令的总量到线**（`max_tool_rounds_per_turn`）→ 收尾，给人阶段性结论；
+        - **一条指令的总量到线**（`max_tool_rounds_per_turn`）→ **撤掉工具，只准说话**；
         - **一段的额度到线**（`max_tool_iterations`）→ 不收尾，自动开下一段接着做；
         - 都没到线 → 继续这一段。
 
@@ -1670,6 +1783,10 @@ def make_nodes(
         后面每一轮都只剩一次机会，表现出来就是"每做一步都得人推一下"。
 
         **上限不设限时**（默认口径）：这两道都不到线，一直做到模型自己收手。
+
+        总量到线走的是 `speak`（撤工具、只准说话），不是 `finalize`——
+        对齐 OpenCode 的"最后一步撤掉工具、让模型只能用文字收尾"：
+        收尾那一轮不绑工具，也不套"阶段性结论"的模板。
         """
         total_cap = total_round_cap()
         total = int(state.get("turn_total_rounds", 0) or 0)
@@ -1679,7 +1796,7 @@ def make_nodes(
             return END
         if total_cap is not None and total >= total_cap:
             trace.write("turn_cap", rounds=total, cap=total_cap)
-            return "finalize"
+            return "speak"
         cap = tool_cap()
         rounds = int(state.get("turn_rounds", 0) or 0)
         if cap is not None and rounds >= cap:
@@ -1941,11 +2058,123 @@ def make_nodes(
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_FINALIZE, patch),
         }
 
+    def speak_node(state: AgentState) -> dict[str, Any]:
+        """工具用完了：撤掉工具，让模型用文字把这一段讲清楚（对齐 OpenCode）。
+
+        与 `finalize` 有两处不同：
+        - **不绑工具**：这一轮只有嘴没有手——撤了就是撤了，
+          模型再想调工具也没得调；
+        - **不套模板**：不说"已完成什么／未完成什么／下一步做什么"那套
+          阶段性结论模板，让模型按自己的话把现在的情况讲清楚——
+          它是刚做完这些事的人，比我们编的模板准。
+
+        失败不挡路：收尾这一步报错不该把整轮跑崩——
+        已经做出来的进展都还在，主人回一句话就能从断点接着做。
+        """
+        payload, report = build_payload(
+            state.get("messages", []),
+            digest=state.get("digest", ""),
+            profile=profile,
+            mask_before=state.get("mask_before"),
+            tools_tokens=0,  # 这一轮不绑工具，没有签名成本
+            goal=str(state.get("task", "") or ""),
+            include_task_ledger=constraint_scope == "tenant",
+            conversation=conversation,
+            plan_mode=plan_mode,
+            # 收尾这一轮不能派子 Agent：不谈委派口径。
+            delegation_note="",
+        )
+        key = force_model or route(
+            report.total_tokens, history_depth=len(state.get("messages", []))
+        )
+        if conversation:
+            speak_hint = (
+                f"这一条消息的工具调用次数已经到上限"
+                f"{_cap_used_text(state, total_round_cap())}。"
+                "工具已经收起来了，这一轮只能说话。"
+                "请直接回答对方这一句：把已经查到的事实讲清楚，"
+                "查不到的部分就如实说查不到（不要编、不要反复重试），"
+                "一句话说明对方可以怎么做，然后停下。"
+            )
+        else:
+            speak_hint = (
+                f"这一条指令的工具调用总量已经到线"
+                f"{_cap_used_text(state, total_round_cap())}。"
+                "工具已经收起来了，这一轮只能说话，不能再调用任何工具。"
+                "请按你自己的话把现在的情况讲清楚："
+                "进展到哪一步、已经拿到什么结果、还差什么、卡在哪里"
+                "（有就直说，没有就跳过），"
+                "以及主人回一句话就能让你从哪儿接着做。"
+            )
+        final_payload = list(payload) + [HumanMessage(content=speak_hint)]
+        model = model_for(key, with_tools=False)
+        speak_started_at = time.time()
+        outcome = modelcall.call_model(
+            key=key,
+            budget_task_id=budget_task_id,
+            preflight=model_preflight,
+            model=model,
+            payload=final_payload,
+            thread_id=thread_id,
+            trace=trace,
+            node=obs.NODE_FINALIZE,
+            estimated_tokens=int(report.total_tokens),
+            over_hard=bool(report.over_hard),
+            profile=profile,
+            report=report.as_dict(),
+        )
+        if not outcome.ok:
+            detail = outcome.detail or outcome.error
+            text = (
+                f"[系统] 收尾时模型接口报错：{detail}。"
+                "本轮到此为止，已完成的进展都还在，"
+                "主人回一句话即可从断点接着做。"
+            )
+            trace.write("speak_failed", kind=outcome.kind)
+            return {
+                "messages": [AIMessage(content=text)],
+                "model_stopped": True,
+                "stop_reason": "finalize_error",
+                "unverified": True,
+                "tools_withdrawn": True,
+                "payload_report": report.as_dict(),
+            }
+        ai = outcome.message
+        trace.write("speak", model=key, tokens=report.total_tokens)
+        if not _ai_text(ai).strip():
+            rounds = int(state.get("turn_total_rounds", 0) or 0)
+            ai = AIMessage(
+                content=(
+                    f"[系统] 这一轮已经到线（工具调用 {rounds} 次），但收尾时没有产出文字。\n"
+                    "已完成的动作与产物都还在；还没做完的部分需要主人回一句话才能接着做。"
+                )
+            )
+            trace.write("speak_empty", rounds=rounds)
+        patch = modelcall.record_node_usage(
+            key, obs.NODE_FINALIZE, outcome.usage, int(report.total_tokens)
+        )
+        turn_started_at = float(state.get("turn_started_at", 0.0) or 0.0)
+        _stamp_reply(
+            ai,
+            elapsed_seconds=(time.time() - turn_started_at) if turn_started_at else 0.0,
+            model_key=key,
+            think_seconds=time.time() - speak_started_at,
+        )
+        return {
+            "messages": [ai],
+            "done": True,
+            "stop_reason": "execution_limit",
+            "unverified": True,
+            "tools_withdrawn": True,
+            "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_FINALIZE, patch),
+        }
+
     return {
         "compress": compress_node,
         "agent": agent_node,
         "tools": tools_node,
         "finalize": finalize_node,
+        "speak": speak_node,
         "verify": verify_node,
         "continue": continue_node,
         "segment": segment_node,
@@ -2014,6 +2243,7 @@ def build_graph(
     graph.add_node("agent", nodes["agent"])
     graph.add_node("tools", nodes["tools"])
     graph.add_node("finalize", nodes["finalize"])
+    graph.add_node("speak", nodes["speak"])
     graph.add_node("verify", nodes["verify"])
     graph.add_node("continue", nodes["continue"])
     graph.add_node("segment", nodes["segment"])
@@ -2023,7 +2253,14 @@ def build_graph(
     graph.add_conditional_edges(
         "agent",
         nodes["after_agent"],
-        {"tools": "tools", "continue": "continue", "verify": "verify", END: END},
+        {
+            "tools": "tools",
+            "continue": "continue",
+            "verify": "verify",
+            # 超窗重试：先去压一次，压完回模型节点。
+            "compress": "compress",
+            END: END,
+        },
     )
     graph.add_conditional_edges(
         "tools",
@@ -2031,7 +2268,14 @@ def build_graph(
         # END 也要登记：主人叫停时 after_tools 返回 END，
         # 映射表里没有这一项，LangGraph 就会在查表时抛 KeyError('__end__')，
         # 于是"叫停"被记成"执行失败"，答复还变成一句 '__end__'。
-        {"compress": "compress", "segment": "segment", "finalize": "finalize", END: END},
+        {
+            "compress": "compress",
+            "segment": "segment",
+            "finalize": "finalize",
+            # 工具到线：撤掉工具、只准说话（不是"给阶段性结论"那套模板）。
+            "speak": "speak",
+            END: END,
+        },
     )
     # 自动续跑的两条路都回到 compress → agent：接着往下做，不等人推。
     graph.add_conditional_edges(
@@ -2049,6 +2293,7 @@ def build_graph(
         "verify", nodes["after_verify"], {"continue": "continue", END: END}
     )
     graph.add_edge("finalize", END)
+    graph.add_edge("speak", END)
 
     saver = checkpointer if checkpointer is not None else get_store().saver
     # 登记模型工厂：委派出去的子 Agent 要沿用同一套模型（离线假模型场景必需）

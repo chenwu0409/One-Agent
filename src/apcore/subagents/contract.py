@@ -55,6 +55,7 @@ class DelegateTaskRequest(BaseModel):
     constraints: str = Field(default="", description="必须遵守的硬约束，每行一条（会与 L0 宪法叠加）")
     task_id: str = Field(default="T1", description="子任务编号，默认 T1")
     notes: str = Field(default="", description="补充说明")
+    continue_sub: str = Field(default="", description="续接已结束的同角色子会话时填写回执的 sub_thread")
 
 
 class DelegationRequest(TypedDict, total=False):

@@ -1104,9 +1104,10 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
     }
     try {
       const result = await bridge().call('conversationSubtasks', { conversationId: id })
+      if (get().conversation?.conversation_id !== id) return
       set({ conversationSubtasks: result.items || [] })
     } catch {
-      set({ conversationSubtasks: [] })
+      // Keep the last confirmed status on transient errors.
     }
   },
 

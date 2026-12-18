@@ -38,11 +38,16 @@ STATUS_LABELS: dict[str, str] = {
     "done": "已完成",
     "blocked": "已卡住",
     "failed": "失败",
+    "running": "进行中",
+    "timeout": "还在跑",
 }
 
 #: 派出去还没回结果。
 STATUS_RUNNING = "running"
 STATUS_RUNNING_LABEL = "进行中"
+
+#: 追加指令并进了正在跑的那一轮（不是新的一条子任务）。
+STATUS_MERGED = "merged"
 
 
 class SubtaskItem(Record):
@@ -55,6 +60,7 @@ class SubtaskItem(Record):
     status: str
     status_label: str
     summary: str = ""
+    sub_thread: str = ""
 
 
 class ConversationSubtasks(Record):
@@ -84,9 +90,13 @@ def _parse_receipt(content: Any) -> dict[str, Any]:
 
 
 def collect(raw: Sequence[dict[str, Any]]) -> tuple[SubtaskItem, ...]:
-    """从会话的原始消息里读出派出去的子任务。"""
-    pending: dict[str, dict[str, Any]] = {}
-    order: list[str] = []
+    """从会话的原始消息里读出派出去的子任务。
+
+    同一个子会话只留一条（契约 v55 第五十四节第 4 款）：追加指令**并进**
+    正在跑的那一轮，不新起一条子任务，所以面板上也不该多出一行。
+    """
+    rows: list[dict[str, Any]] = []
+    by_call: dict[str, dict[str, Any]] = {}
     for message in raw:
         kind = str(message.get("type") or "")
         if kind == "ai":
@@ -98,7 +108,8 @@ def collect(raw: Sequence[dict[str, Any]]) -> tuple[SubtaskItem, ...]:
                 args = call.get("args") if isinstance(call.get("args"), dict) else {}
                 call_id = str(call.get("id") or "")
                 role = str(args.get("role") or "")
-                pending[call_id] = {
+                row = {
+                    "call_id": call_id,
                     "task_id": str(args.get("task_id") or ""),
                     "role": role,
                     "role_label": ROLE_LABELS.get(role, role),
@@ -106,21 +117,42 @@ def collect(raw: Sequence[dict[str, Any]]) -> tuple[SubtaskItem, ...]:
                     "status": STATUS_RUNNING,
                     "status_label": STATUS_RUNNING_LABEL,
                     "summary": "",
+                    "sub_thread": "",
+                    "merged": False,
                 }
-                order.append(call_id)
+                rows.append(row)
+                by_call[call_id] = row
         elif kind == "tool":
             call_id = str(message.get("tool_call_id") or "")
-            entry = pending.get(call_id)
-            if entry is None:
+            row = by_call.get(call_id)
+            if row is None:
                 continue
             receipt = _parse_receipt(message.get("content"))
+            row["sub_thread"] = str(receipt.get("sub_thread") or "")
             status = str(receipt.get("status") or "").strip().lower()
+            if status == STATUS_MERGED:
+                # 并进正在跑的那一轮：不是新的一条子任务。
+                row["merged"] = True
+                continue
             if status:
-                entry["status"] = status
-                entry["status_label"] = STATUS_LABELS.get(status, status)
+                row["status"] = status
+                row["status_label"] = STATUS_LABELS.get(status, status)
             summary = str(receipt.get("summary") or "").strip()
             if summary:
-                entry["summary"] = summary[:600]
+                row["summary"] = summary[:600]
+
+    # 同一子会话去重：续接的后一轮以最新的状态为准。
+    merged: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    for row in rows:
+        if row["merged"]:
+            continue
+        key = str(row["sub_thread"]) or f"call:{row['call_id']}"
+        if key in merged:
+            merged[key] = row
+            continue
+        merged[key] = row
+        order.append(key)
     return tuple(
         SubtaskItem(
             task_id=str(entry.get("task_id", "")),
@@ -130,8 +162,9 @@ def collect(raw: Sequence[dict[str, Any]]) -> tuple[SubtaskItem, ...]:
             status=str(entry.get("status", "")),
             status_label=str(entry.get("status_label", "")),
             summary=str(entry.get("summary", "")),
+            sub_thread=str(entry.get("sub_thread", "")),
         )
-        for entry in (pending[call_id] for call_id in order)
+        for entry in (merged[key] for key in order)
     )
 
 

@@ -10,6 +10,10 @@
 """
 from __future__ import annotations
 
+from langgraph.graph.message import add_messages
+
+from .subagents import registry as subagent_registry
+
 import json
 import time
 from pathlib import Path
@@ -92,7 +96,7 @@ def _message_view(message: Any) -> dict[str, Any]:
     # 截断只可能有两处原因：我们自己装不下，或上游没写完。两种都如实标出来。
     truncated = len(content) > MAX_CONTENT_CHARS or _upstream_truncated(message)
     tool_calls = [
-        {"name": tc.get("name"), "args": tc.get("args")}
+        {"name": tc.get("name"), "args": tc.get("args"), "id": tc.get("id")}
         for tc in (getattr(message, "tool_calls", None) or [])
     ]
     # 这条回复是哪个模型写的、等了多久（契约 v30 第 30.6 节）。
@@ -107,11 +111,13 @@ def _message_view(message: Any) -> dict[str, Any]:
     extra = extra if isinstance(extra, dict) else {}
     attachments = [str(item) for item in (extra.get("attachments") or [])]
     return {
-        "type": getattr(message, "type", "unknown"),
+        "type": "subtask" if getattr(message, "name", None) == subagent_registry.REPORT_NAME
+        else getattr(message, "type", "unknown"),
         "content": content[:MAX_CONTENT_CHARS],
         "truncated": truncated,
         "tool_calls": tool_calls,
         "name": getattr(message, "name", None),
+        "tool_call_id": getattr(message, "tool_call_id", None),
         "model": str(meta.get("apcore_model") or meta.get("model_name") or ""),
         "elapsed_seconds": float(elapsed) if isinstance(elapsed, (int, float)) else 0.0,
         "attachments": attachments,
@@ -144,6 +150,9 @@ def thread_view(thread_id: str, store=None) -> dict[str, Any]:
         return {"thread_id": thread_id, "messages": [], "exists": False}
     values = latest.checkpoint.get("channel_values", {}) or {}
     messages = values.get("messages", []) or []
+    updates = subagent_registry.updates(thread_id, messages, persist=False)
+    if updates:
+        messages = add_messages(messages, updates)
     view = {
         "thread_id": thread_id,
         "exists": True,

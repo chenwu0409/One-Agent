@@ -2,6 +2,7 @@ import * as React from 'react'
 import { ChevronDown, ChevronRight, Users } from 'lucide-react'
 
 import { useWorkbench } from '@/store/workbench'
+import { bridge } from '@/lib/bridge'
 
 /**
  * 这条会话里派出去的子任务（契约 v42 第四十二节）。
@@ -22,12 +23,42 @@ interface SubtaskItem {
   status: string
   status_label: string
   summary?: string
+  sub_thread?: string
 }
 
 export function SubtaskList() {
   const subtasks = useWorkbench((s) => s.conversationSubtasks)
+  const conversationId = useWorkbench((s) => s.conversation?.conversation_id)
+  const busy = useWorkbench((s) => s.busy)
   const [open, setOpen] = React.useState(false)
   const items = React.useMemo(() => (subtasks || []) as SubtaskItem[], [subtasks])
+  const pending = items.some((item) => item.sub_thread && (
+    item.status === 'running' || item.status === 'timeout'
+  ))
+  React.useEffect(() => {
+    if (!conversationId || busy || !pending) return
+    let disposed = false
+    let timer: number
+    async function refresh() {
+      try {
+        const result = await bridge().call('conversationSubtasks', { conversationId })
+        const detail = await bridge().call('messages', { conversationId })
+        const state = useWorkbench.getState()
+        if (!disposed && !state.busy && state.page === 'chat' &&
+            state.conversation?.conversation_id === conversationId) {
+          useWorkbench.setState({ conversationSubtasks: result.items || [], detail })
+        }
+      } catch {
+        // Retry on the next poll.
+      }
+      if (!disposed) timer = window.setTimeout(refresh, 1500)
+    }
+    timer = window.setTimeout(refresh, 1500)
+    return () => {
+      disposed = true
+      window.clearTimeout(timer)
+    }
+  }, [conversationId, busy, pending])
   if (!items.length) return null
   return (
     <div data-testid="conversation-subtasks" className="shrink-0 border-b border-border bg-muted/40">

@@ -118,6 +118,29 @@ def _get_run(run_id: str) -> dict[str, Any] | None:
         return dict(rec) if rec else None
 
 
+def is_running(run_id: str) -> bool:
+    """这条会话**此刻**是不是正在跑（进程内视角）。
+
+    与 `run_status` 的区别：那个函数在进程内没有记录时会退回去看状态快照，
+    快照只能说明"上一轮结束时的处境"，说明不了"此刻是不是正在跑"。
+    这里只回答后者，答不上来就说没有——不拿别的数凑。
+
+    谁在等结果、要不要接着往下跑，问这个。
+    """
+    from .approvals import pending
+
+    if pending(run_id):
+        return True
+    rec = _get_run(run_id)
+    if rec:
+        return str(rec.get("status", "")) in (
+            contract.STATUS_RUNNING,
+            contract.STATUS_STOPPING,
+            contract.STATUS_WAITING_APPROVAL,
+        )
+    return False
+
+
 def run_status(run_id: str) -> str:
     """这个 run 现在什么状态。
 

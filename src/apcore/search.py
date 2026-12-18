@@ -12,8 +12,11 @@
 2. 某个来源失败／限流／没命中 → **自动换下一个**，并在回执里写明换过了；
 3. 全部来源都没结果 → 如实说"没搜到"，并**列出试过的来源与各自原因**——
    模型据此判断该换词还是换路子，而不是换个网址一遍遍重试；
-4. **不用付费接口、不需要任何 API key**——付费搜索源要 key、要钱，
-   没配 key 时它们只是让模型"以为查过了"；
+4. **默认不用付费接口、不需要任何 API key**——付费搜索源要 key、要钱，
+   没配 key 时它们只是让模型"以为查过了"。
+   **但配了 key 就用**（所有者 2026-12-18 拍板「付费搜索源接」）：
+   配了 key 的付费源排在免费源之后作补充，**没配 key 的源不计入尝试**
+   （不算失败、不进回执）；付费源照样吃冷却期，且配额用尽要歇 15 分钟；
 5. **刚被拒的源要歇一会儿（冷却期）**——照 OpenCode 的搜索模型：
    某个源限流了、人机验证了，下一轮**不再去撞它**，换下一个；
    冷却**跨轮共享**（同一台机器上的会话共享），这一点与它一致。
@@ -327,16 +330,64 @@ SOURCES: tuple[tuple[str, Callable[[str, int], list[Hit]]], ...] = (
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 
 
+def _paid_runner(provider: Any) -> Callable[[str, int], list[Hit]]:
+    """把一个付费源包成"和免费源一样的形状"（query, limit) → 结果条目）。"""
+
+    def _run(query: str, limit: int) -> list[Hit]:
+        key = provider.api_key()
+        if not key:
+            # 理论上不会走到这里（没配 key 的源根本不会进顺序表），
+            # 真走到了就当这个源没配——不算失败、换下一个。
+            raise ValueError("这个源没有配 API key")
+        raw = provider.send(query, limit, key)
+        items = provider.parse(raw)
+        hits: list[Hit] = []
+        for item in items:
+            title = str(item.get("title") or "")
+            url = str(item.get("url") or "")
+            if not title and not url:
+                continue
+            hits.append(
+                Hit(title=title, url=url, snippet=str(item.get("snippet") or ""))
+            )
+            if len(hits) >= limit:
+                break
+        return hits
+
+    return _run
+
+
+def paid_sources() -> tuple[tuple[str, Callable[[str, int], list[Hit]]], ...]:
+    """配了 key 的付费源（**没配 key 的一个都不算**）。
+
+    免费源全都不行时，它们才上场（排在免费源之后）。
+    """
+    from . import search_paid
+
+    return tuple(
+        (provider.label, _paid_runner(provider))
+        for provider in search_paid.configured_providers()
+    )
+
+
 def source_order(query: str) -> tuple[tuple[str, Callable[[str, int], list[Hit]]], ...]:
-    """这一条查询该按什么顺序试来源。"""
+    """这一条查询该按什么顺序试来源。
+
+    免费源在前（按查询语言挑），**配了 key 的付费源在后**作补充。
+    """
     if _CJK_RE.search(str(query or "")):
-        return (
+        base: tuple[tuple[str, Callable[[str, int], list[Hit]]], ...] = (
             ("360 搜索", _so360),
             ("必应 RSS", _bing_rss),
             ("DuckDuckGo Lite", _duckduckgo),
             ("维基百科检索", _wikipedia),
         )
-    return SOURCES
+    else:
+        base = SOURCES
+    paid = paid_sources()
+    if not paid:
+        return base
+    return base + paid
 
 
 # ---------------------------------------------------------------------------
@@ -401,6 +452,23 @@ def _cool_down(label: str, seconds: float) -> None:
     _COOLDOWN_UNTIL[str(label)] = time.time() + float(seconds)
 
 
+def _cooldown_for(label: str, exc: Exception) -> float:
+    """这个源失败后该歇多久（秒）——**付费源用自己那一档**。
+
+    免费源：限流 60 秒／被挡住 15 分钟。
+    付费源：限流等它自己的 `Retry-After`（没给就 60 秒），
+    **配额用尽或服务商报错歇 15 分钟**（别再白花钱重试）。
+    """
+    try:
+        from . import search_paid
+
+        if search_paid.is_paid(label):
+            return search_paid.cooldown_seconds_for(exc)
+    except Exception:  # noqa: BLE001 读不到就按免费源那一档
+        pass
+    return cooldown_seconds_for(exc)
+
+
 # ---------------------------------------------------------------------------
 # 对外入口
 # ---------------------------------------------------------------------------
@@ -431,7 +499,7 @@ def search(query: str, max_results: int = 5) -> SearchOutcome:
         try:
             hits = fn(raw, limit)
         except urllib.error.HTTPError as exc:
-            seconds = cooldown_seconds_for(exc)
+            seconds = _cooldown_for(label, exc)
             _cool_down(label, seconds)
             detail = f"HTTP {exc.code}"
             if seconds > 0:
@@ -439,7 +507,7 @@ def search(query: str, max_results: int = 5) -> SearchOutcome:
             outcome.attempts.append(Attempt(label, False, detail))
             continue
         except Exception as exc:  # noqa: BLE001 一个源坏了就换下一个
-            seconds = cooldown_seconds_for(exc)
+            seconds = _cooldown_for(label, exc)
             _cool_down(label, seconds)
             detail = f"{type(exc).__name__}: {exc}"
             if seconds > 0:
@@ -497,6 +565,7 @@ __all__ = [
     "clear_cooldowns",
     "cooldown_remaining",
     "cooldown_seconds_for",
+    "paid_sources",
     "render",
     "search",
     "search_text",

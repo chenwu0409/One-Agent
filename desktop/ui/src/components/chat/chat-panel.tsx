@@ -876,14 +876,16 @@ export function ChatPanel() {
               <div
                 key={key}
                 data-testid="message"
-                data-role={user ? 'user' : 'agent'}
+                data-role={item.role === 'subtask' ? 'subtask' : user ? 'user' : 'agent'}
                 className={cn(
                   'mb-4 leading-relaxed',
                   // 用户说的话：浅蓝／浅灰底的一块，右对齐（Codex／OpenCode 的做法）。
                   // Agent 说的话：**不装框、不加底色**，就是一段开放式的信息流。
                   user
                     ? 'ml-auto max-w-[min(82%,64ch)] rounded-xl bg-accent/70 px-4 py-2.5'
-                    : 'w-full',
+                    : item.role === 'subtask'
+                      ? 'rounded-lg border border-border bg-muted/40 px-4 py-2.5 text-sm'
+                      : 'w-full',
                 )}
               >
                 {user ? (

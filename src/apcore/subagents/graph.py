@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from typing import Annotated, Any, Sequence, TypedDict
+from typing import Annotated, Any, Callable, Sequence, TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
@@ -143,6 +143,7 @@ def build_subagent_graph(
     task_id: str | None = None,
     scenario: str = "",
     workspace: str = "",
+    inbox: Callable[[], list[str]] | None = None,
 ):
     """编译子 Agent 子图。
 
@@ -154,6 +155,10 @@ def build_subagent_graph(
     不给就记到自己的线程上——那样父任务的闸门就管不到子 Agent 了。
 
     scenario：场景（作用域）名——父任务收掉的能力，子 Agent 也一样收掉。
+
+    inbox：取走追加指令的入口（契约 v55 第五十四节第 4 款）。父 Agent 在这个
+    子任务**正在跑**的时候补一条指令 → 指令进这里，子 Agent 在下一轮动作里
+    就能看到，**不新起一条子任务**。不给就没有追加指令。
     """
     role = get_role(role_key)
     # 模型**配置优先**（契约 v47 第四十六节）：评测时要把几个角色指到同一个模型，
@@ -184,8 +189,37 @@ def build_subagent_graph(
                 model_cache[ck] = base.bind_tools(tools) if with_tools else base
         return model_cache[ck]
 
+    def _take_instructions() -> list[BaseMessage]:
+        """取走父 Agent 在这一轮里补发的追加指令（v55 第五十四节第 4 款）。"""
+        if inbox is None:
+            return []
+        try:
+            raw = inbox()
+        except Exception:  # noqa: BLE001 取不到就当没有追加指令，不许因此崩掉
+            return []
+        if isinstance(raw, str):
+            raw = [raw]
+        try:
+            items = [str(item) for item in (raw or []) if str(item).strip()]
+        except TypeError:
+            return []
+        return [HumanMessage(content=item) for item in items]
+
+    def _has_instructions() -> bool:
+        """还有没有没被读走的追加指令（收口前要看一眼）。"""
+        if inbox is None:
+            return False
+        try:
+            return bool(inbox.peek()) if hasattr(inbox, "peek") else False
+        except Exception:  # noqa: BLE001
+            return False
+
     def prepare_node(state: SubAgentState) -> dict[str, Any]:
-        """预算闸门：在进模型之前算 token，超了就不调模型。"""
+        """预算闸门：在进模型之前算 token，超了就不调模型。
+
+        顺带把这一轮开头新到的**追加指令**注入进来（父 Agent 在子任务正在跑
+        的时候补的指令）：子 Agent 下一轮动作就能看到它。
+        """
         payload = _assemble_payload(state, role)
         tokens = estimate_messages(payload) + tools_tokens
         trace.write(
@@ -195,6 +229,9 @@ def build_subagent_graph(
             effective=effective,
             hard=hard,
         )
+        injected = _take_instructions()
+        if injected:
+            trace.write("subagent_append_received", role=role.key, count=len(injected))
         if tokens > hard:
             return {
                 "done": True,
@@ -204,7 +241,9 @@ def build_subagent_graph(
         if tokens > effective:
             # 软水位：裁掉最早的历史消息再进模型，但不碰宪法与账本
             trimmed = _trim_history(state, role, effective)
-            return {"gate_tokens": tokens, "messages": trimmed}
+            return {"gate_tokens": tokens, "messages": trimmed + injected}
+        if injected:
+            return {"gate_tokens": tokens, "messages": injected}
         return {"gate_tokens": tokens}
 
     def _trim_history(state: SubAgentState, spec: RoleSpec, target: int) -> list[BaseMessage]:
@@ -261,6 +300,10 @@ def build_subagent_graph(
                 break
         if ai is not None and getattr(ai, "tool_calls", None):
             return "tools"
+        if _has_instructions():
+            # 父 Agent 刚补了一条指令：先把它做了再收口（v55 第五十四节第 4 款）。
+            trace.write("subagent_append_before_finalize", role=role.key)
+            return "prepare"
         return "finalize"
 
     def tools_node(state: SubAgentState) -> dict[str, Any]:
@@ -332,6 +375,9 @@ def build_subagent_graph(
         }
 
     def after_tools(state: SubAgentState) -> str:
+        # 追加指令优先：父 Agent 补的指令要在这一轮里被看到（v55 第五十四节第 4 款）。
+        if _has_instructions():
+            return "prepare"
         # 工具轮次上限：配置说了算（契约 v43 第四十三节）。
         # 不设限时**不判到线**——子 Agent 接着做，另有跑飞保护兜底。
         cap = tool_round_cap(role)
@@ -438,12 +484,14 @@ def run_subagent(
     task_id: str | None = None,
     scenario: str = "",
     workspace: str = "",
+    inbox: Any = None,
 ) -> DelegationResult:
     """跑一次子 Agent，返回结构化回执。
 
     task_id：这条花费记到哪个任务头上（父任务）。不给就记到自己的线程上。
     scenario：场景（作用域）名——父任务收掉的能力，子 Agent 也一样收掉。
     workspace：工作根目录（项目目录）——与父任务一致，子 Agent 不许掉回默认根。
+    inbox：追加指令的入口（契约 v55 第五十四节第 4 款），不给就没有追加指令。
     """
     role = get_role(str(request.get("role", "")))
     app = build_subagent_graph(
@@ -456,11 +504,20 @@ def run_subagent(
         task_id=task_id,
         scenario=scenario,
         workspace=workspace,
+        inbox=inbox,
     )
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 40}
     state = app.invoke(
         {
-            "messages": [],
+            "messages": [HumanMessage(content=str(request["objective"]))]
+            if request.get("continue_sub") else [],
+            "step": 0,
+            "tool_rounds": 0,
+            "tokens_used": 0,
+            "gate_tokens": 0,
+            "done": False,
+            "blocked_reason": "",
+            "result": {},
             "role": role.key,
             "task_id": str(request.get("task_id", "T1")),
             "objective": str(request.get("objective", "")),

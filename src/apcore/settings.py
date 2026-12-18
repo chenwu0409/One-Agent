@@ -39,6 +39,14 @@ class Settings(BaseSettings):
     ap_custom_api_key: str = ""
     ap_custom_base_url: str = ""
 
+    # 付费搜索源（不配 key 就不启用；配了才真的去调）
+    # 口径：配了 key ＝主人已经授权花钱；没配的源不计入尝试。
+    exa_api_key: str = ""
+    tavily_api_key: str = ""
+    firecrawl_api_key: str = ""
+    parallel_api_key: str = ""
+    tinyfish_api_key: str = ""
+
     # 运行参数
     ap_default_model: str = "m27"
     ap_budget_profile: str = "m27"
@@ -149,6 +157,11 @@ _SETTINGS_ENV_KEYS = (
     "OLLAMA_BASE_URL",
     "AP_CUSTOM_API_KEY",
     "AP_CUSTOM_BASE_URL",
+    "EXA_API_KEY",
+    "TAVILY_API_KEY",
+    "FIRECRAWL_API_KEY",
+    "PARALLEL_API_KEY",
+    "TINYFISH_API_KEY",
 )
 
 
@@ -419,6 +432,89 @@ def compact_keep_tokens() -> int:
     return max(0, value)
 
 
+def compact_buffer_ratio() -> float:
+    """上下文窗口**留空多少比例**（OpenCode 的 buffer，15%）。
+
+    口径来源：所有者 2026-12-18「**buffer 按窗口百分比**」——
+    压缩的起点按模型窗口算：留空一份，压完之后上下文里还剩这份空当，
+    不至于压完立刻又到线。
+
+    比例 = 留空的那一份占整个窗口的几成。0 = 不按比例留空（只留最小值）。
+    """
+    try:
+        ratio = float(limits().get("compact_buffer_ratio", 0.15) or 0)
+    except (TypeError, ValueError):
+        ratio = 0.15
+    return min(max(ratio, 0.0), 0.9)
+
+
+def compact_buffer_min_tokens() -> int:
+    """留空量**至少**这么多 token（OpenCode 是 16k）。
+
+    窗口小的时候，按比例留空会留得比一个正常回答还少——那就不叫留空了。
+    """
+    try:
+        return max(0, int(limits().get("compact_buffer_min_tokens", 16000) or 0))
+    except (TypeError, ValueError):
+        return 16000
+
+
+def compact_prewarm_ratio() -> float:
+    """上下文涨到**该压的那条线的几成**时，就在后台提前把摘要写好（提前量）。
+
+    口径来源：所有者 2026-12-18「**压缩提前量要**，接受可能白花一次模型调用」。
+    0 = 不提前写（等压的那一刻才写）。
+
+    0.7 的意思：上下文涨到该压的线的**七成**（还差三成到线）就开写。
+    这里量的是**离该压的线还差多少**，不是离窗口还剩多少——
+    按离窗口算的话，预写会比压缩本身早太多，写出来的那份多半用不上。
+    """
+    try:
+        ratio = float(limits().get("compact_prewarm_ratio", 0.7) or 0)
+    except (TypeError, ValueError):
+        ratio = 0.7
+    return min(max(ratio, 0.0), 1.0)
+
+
+def code_mode_enabled() -> bool:
+    """代码编排（Code Mode 等价物）开不开。
+
+    口径来源：所有者 2026-12-18「**直接上 Code Mode 等价物**」。
+    0 = 关掉（模型看不到这个工具，退回普通工具调用）。
+    """
+    raw = limits().get("code_mode_enabled", 1)
+    if isinstance(raw, str):
+        return raw.strip().lower() not in ("0", "false", "no", "off", "")
+    return bool(raw)
+
+
+def code_mode_timeout_seconds() -> int:
+    """一段编排脚本最多跑多久（秒）。超时就把进程停掉，如实说超时。"""
+    try:
+        value = int(limits().get("code_mode_timeout_seconds", 30) or 0)
+    except (TypeError, ValueError):
+        value = 30
+    return max(5, value)
+
+
+def code_mode_max_calls() -> int:
+    """一段编排脚本最多能调几次工具（防止脚本自己跑飞）。"""
+    try:
+        value = int(limits().get("code_mode_max_calls", 12) or 0)
+    except (TypeError, ValueError):
+        value = 12
+    return max(1, value)
+
+
+def code_mode_max_output_chars() -> int:
+    """脚本 return 出来的那一份，最多给模型多少字（超了截断）。"""
+    try:
+        value = int(limits().get("code_mode_max_output_chars", 20000) or 0)
+    except (TypeError, ValueError):
+        value = 20000
+    return max(100, value)
+
+
 def max_subagent_depth() -> int | None:
     """子 Agent 还能往下派几层。
 
@@ -440,6 +536,56 @@ def subagent_retry_attempts() -> int:
         value = int(data)
     except (TypeError, ValueError):
         return 0
+    return max(0, value)
+
+
+def subagent_wait_seconds() -> int:
+    """等子任务多久先报「还在跑」（秒）。
+
+    这是**通知阈值**，不是放弃阈值：到线只是先告诉主人一声，
+    子任务继续跑，结束后照常回填并回报（契约 v55 第五十四节第 2 款）。
+
+    出厂 120 秒；改 `config/budgets.yaml` 的 `limits.subagent_wait_seconds` 即可。
+    """
+    data = limits().get("subagent_wait_seconds", 120)
+    try:
+        value = int(data)
+    except (TypeError, ValueError):
+        return 120
+    return max(1, value)
+
+
+def subagent_wake_continues() -> int | None:
+    """子任务完成后自动叫醒父 Agent 的次数上限（契约 v55 第五十四节第 6 款）。
+
+    口径与其它上限字段一致：**0 或负数 = 不设限**（返回 `None`）；出厂 3。
+    """
+    return limit_value("subagent_wake_continues", 3)
+
+
+def subagent_registry_max_entries() -> int:
+    """后台登记表最多留多少条委派条目（超了先回收最早结束的）。
+
+    出厂 200；0 或负数 = 不按条数回收（只按时间回收）。
+    """
+    data = limits().get("subagent_registry_max_entries", 200)
+    try:
+        value = int(data)
+    except (TypeError, ValueError):
+        return 200
+    return max(0, value)
+
+
+def subagent_registry_ttl_seconds() -> int:
+    """后台登记表里已结束的条目留多久（秒），超了回收。
+
+    出厂 3600 秒；0 或负数 = 不按时间回收。
+    """
+    data = limits().get("subagent_registry_ttl_seconds", 3600)
+    try:
+        value = int(data)
+    except (TypeError, ValueError):
+        return 3600
     return max(0, value)
 
 

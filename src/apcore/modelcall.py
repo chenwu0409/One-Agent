@@ -194,6 +194,48 @@ def record_node_usage(
 # --------------------------------------------------------------------------
 
 
+def window_status(
+    key: str,
+    estimated_tokens: int,
+    output_reserve: int = 0,
+    profile: str | None = None,
+) -> dict[str, Any]:
+    """这次请求装不装得下（**唯一的判定处**）。
+
+    返回 `{"window", "reserve", "estimated", "fits", "over"}`：
+
+    - `window`：这个模型的上下文窗口（0 = 不知道）；
+    - `reserve`：这次要预留的输出位置（`output_reserve` 没给就从预算档取）；
+    - `fits`：装得下就是 True；
+    - `over`：超了多少 token。
+
+    **窗口取不到就说装得下**（`fits=True`）——拦了会误杀，
+    这条闸门宁可放过，也不许把能做的活判成做不了。
+    """
+    estimated = int(estimated_tokens or 0)
+    try:
+        spec = get_spec(key)
+    except Exception:  # noqa: BLE001  取不到规格就不拦（拦了会误杀）
+        return {"window": 0, "reserve": 0, "estimated": estimated, "fits": True, "over": 0}
+    window = int(getattr(spec, "context_window", 0) or 0)
+    if window <= 0:
+        return {"window": 0, "reserve": 0, "estimated": estimated, "fits": True, "over": 0}
+    reserve = int(output_reserve or 0)
+    if reserve <= 0:
+        try:
+            reserve = int(budget_for(profile).get("output_reserve", 0) or 0)
+        except Exception:  # noqa: BLE001
+            reserve = 0
+    over = estimated + reserve - window
+    return {
+        "window": window,
+        "reserve": reserve,
+        "estimated": estimated,
+        "fits": over <= 0,
+        "over": max(0, over),
+    }
+
+
 def _context_blocked(
     key: str,
     estimated_tokens: int,
@@ -204,25 +246,15 @@ def _context_blocked(
 
     这里的判定**必须发生在请求发出之前**：超窗的请求一旦发出去，
     钱已经花了，而且必然被上游拒——两头亏。
+
+    判定本身在 `window_status`（唯一出处）；这一层只负责把结果说成人话。
     """
-    try:
-        spec = get_spec(key)
-    except Exception:  # noqa: BLE001  取不到规格就不拦（拦了会误杀）
-        return ""
-    window = int(getattr(spec, "context_window", 0) or 0)
-    if window <= 0:
-        return ""
-    reserve = output_reserve
-    if reserve <= 0:
-        try:
-            reserve = int(budget_for(profile).get("output_reserve", 0) or 0)
-        except Exception:  # noqa: BLE001
-            reserve = 0
-    if estimated_tokens + reserve <= window:
+    status = window_status(key, estimated_tokens, output_reserve, profile)
+    if status["fits"]:
         return ""
     return (
-        f"这次请求装不下：预计 {estimated_tokens} token + 预留 {reserve} token "
-        f"超过 {key} 的上下文窗口 {window}。已压缩仍超上限，本轮不再发请求。"
+        f"这次请求装不下：预计 {status['estimated']} token + 预留 {status['reserve']} token "
+        f"超过 {key} 的上下文窗口 {status['window']}。已压缩仍超上限，本轮不再发请求。"
     )
 
 

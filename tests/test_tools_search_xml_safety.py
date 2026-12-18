@@ -8,7 +8,24 @@ from __future__ import annotations
 
 import urllib.request
 
+import pytest
+
 from apcore import tools
+from apcore import search as search_mod
+
+
+@pytest.fixture(autouse=True)
+def _no_cooldown():
+    """清掉冷却记录。
+
+    **为什么必须清**：搜索源的冷却期是**跨轮共享**的（这是产品口径——
+    刚被拒的源下一轮不再去撞它）。但在这个进程里跑测试时，
+    上一条用例把四个源都撞失败过、把它们放进了冷却，
+    下一条用例就会读到"全在冷却"——**那是上一条用例的余波，不是这一条的问题**。
+    """
+    search_mod.clear_cooldowns()
+    yield
+    search_mod.clear_cooldowns()
 
 
 class _FakeResponse:

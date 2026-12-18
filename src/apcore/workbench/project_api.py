@@ -513,7 +513,7 @@ def _shows_on_screen(message: dict[str, Any]) -> bool:
     但如果模型"边说话边调工具"，那半句话是有正文的，必须留住：
     丢掉它就等于界面少显示了一部分回复。
     """
-    if message.get("type") not in ("human", "ai"):
+    if message.get("type") not in ("human", "ai", "subtask"):
         return False
     if message.get("tool_calls"):
         return bool(str(message.get("content") or "").strip())
@@ -609,7 +609,7 @@ def _conversation_items(
             # 人的新一句话 = 新一段开始：上一段的过程不串到这一段。
             actions = []
         items.append(ConversationMessage(
-            role="user" if message["type"] == "human" else "assistant",
+            role={"human": "user", "subtask": "subtask"}.get(message["type"], "assistant"),
             content=content,
             truncated=bool(message.get("truncated")),
             # 这条回复是哪个模型写的、等了多久（契约 v30 第 30.6 节）。

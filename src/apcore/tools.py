@@ -12,8 +12,9 @@ import os
 import re
 import subprocess
 import threading
+import uuid
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Sequence
 
 from langchain_core.tools import StructuredTool, tool
 
@@ -342,6 +343,7 @@ def web_search(query: str, max_results: int = 5) -> str:
     自动换下一个来源（必应 RSS → DuckDuckGo Lite → 维基百科检索）。
     全部都没命中时，回执会写清每个来源各自为什么没成——
     据此判断该换词还是换路子，不要换个网址一遍遍重试。
+    （主人配了付费搜索源的话，免费源全都不行时它们会顶上。）
     """
     from .search import search_text
 
@@ -1038,6 +1040,7 @@ def _delegate_task(
     constraints: str = "",
     task_id: str = "T1",
     notes: str = "",
+    continue_sub: str = "",
 ) -> str:
     """把一个子任务委派给独立子 Agent 执行。
 
@@ -1062,6 +1065,9 @@ def _delegate_task(
     - constraints：必须遵守的硬约束，每行一条（会与 L0 宪法叠加）
     - task_id：子任务编号，默认 T1
     - notes：补充说明
+    - continue_sub：追加指令时填写回执的 sub_thread，沿用原角色。
+      子任务**正在跑**时，这条指令并进它正在跑的那一轮（它下一轮动作就能看到，
+      不新起一条子任务）；上一轮已经结束时，按同一个断点接着跑。
 
     返回：结构化回执（结论、证据指针、未完成项、产出物、消耗 token）。
     """
@@ -1079,6 +1085,29 @@ def _delegate_task(
 
     from .subagents.delegate import build_request, delegate_to_text
 
+    if continue_sub:
+        # 追加指令（契约 v55 第五十四节第 4 款）：并进那个子会话正在跑的这一轮；
+        # 上一轮已经结束就按同一个断点接着跑。两种情况都走同一张登记表，
+        # 父侧的审批与场景检查照旧。
+        from .subagents import registry
+        from .subagents.delegate import current_thread_id
+
+        parent = current_thread_id()
+        request = build_request({
+            "role": role,
+            "objective": objective,
+            "acceptance": acceptance,
+            "inputs": inputs,
+            "constraints": constraints,
+            "task_id": task_id or "T1",
+            "notes": notes,
+            "continue_sub": continue_sub,
+        })
+        message = registry.submit(
+            parent, continue_sub, f"append-{uuid.uuid4().hex[:8]}", request,
+            lambda inbox: delegate_to_text(request, parent_thread=parent, inbox=inbox),
+        )
+        return message.content
     request = build_request({
         "role": role,
         "objective": objective,
@@ -1136,6 +1165,49 @@ def update_todos(items: tuple[todos.TodoEntry, ...] = ()) -> str:
         # 写不进去就如实说——不假装写成了。
         return str(exc)
     return todos.summary(records)
+
+
+def code_mode_tool(catalog_tools: Sequence[Any]) -> Any:
+    """造一个「代码编排」工具（Code Mode 等价物）。
+
+    **为什么单独造**：这个工具的说明里要带**这一轮能编排的工具目录**——
+    目录每轮不一样（绑了什么工具就编排什么），所以不能写成固定的一个工具。
+
+    **授权面不扩大**：能编排的就是这一轮本来就绑给模型的那些工具，
+    目录里一个不多；脚本里的每一次调用还要再过一遍沙箱。
+    """
+    from langchain_core.tools import StructuredTool
+
+    from . import codemode
+    from .runtime_ctx import get_grants, get_scenario
+
+    catalog = codemode.build_catalog(catalog_tools)
+    description = codemode.tool_instructions(catalog)
+
+    def _run(code: str) -> str:
+        from .settings import (
+            code_mode_max_calls,
+            code_mode_max_output_chars,
+            code_mode_timeout_seconds,
+        )
+
+        scope = _current_scope()
+        return codemode.run_script(
+            str(code or ""),
+            list(catalog_tools),
+            grants=get_grants(scope),
+            scope=get_scenario(scope) or None,
+            timeout_seconds=code_mode_timeout_seconds(),
+            max_calls=code_mode_max_calls(),
+            max_output_chars=code_mode_max_output_chars(),
+            readonly_names=codemode.PARALLEL_SAFE_TOOLS,
+        )
+
+    return StructuredTool.from_function(
+        _run,
+        name="code_mode",
+        description=description,
+    )
 
 
 def all_tools() -> list[Any]:

@@ -47,6 +47,16 @@ REASON_ERROR = "error"
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
 
+#: 正在压的会话（**重复请求合并**用，对齐 OpenCode 的"重复请求会合并"）。
+#: 键 = 会话 id，值 = 这一次压完的信号。
+_INFLIGHT: dict[str, threading.Event] = {}
+#: 每条会话最近一次压缩的结果——重复请求等完就拿它当答案（不压第二次）。
+_LAST_RESULT: dict[str, CompactOutcome] = {}
+_INFLIGHT_GUARD = threading.Lock()
+
+#: 重复请求最多等多久（秒）：等不到就如实说"还在压"，不傻等。
+_MERGE_WAIT_SECONDS = 120.0
+
 
 @dataclass
 class CompactOutcome:
@@ -144,13 +154,46 @@ def compact_thread(
 
     返回 `CompactOutcome`：**压成了就说压成了，压不动就照实说压不动**——
     调用方（界面）直接把 `detail` 摆出来。
+
+    **重复请求会合并**（对齐 OpenCode）：同一条会话正在压的时候再喊一声，
+    这一声不另起一次压缩——等在途那次压完，把**同一次的结果**给回去。
     """
     thread_id = str(thread_id or "").strip()
     if not thread_id:
         return CompactOutcome(reason=REASON_EMPTY, detail="这条会话还没有内容，没什么可压的。")
 
-    with _lock_for(thread_id):
-        return _compact_locked(thread_id, profile=profile, stage=stage)
+    with _INFLIGHT_GUARD:
+        event = _INFLIGHT.get(thread_id)
+        owner = event is None
+        if owner:
+            event = threading.Event()
+            _INFLIGHT[thread_id] = event
+    if not owner:
+        # 已经有人在压了：等它压完，返回同一次的结果（不压第二次）。
+        assert event is not None  # noqa: S101  上面刚判定过
+        event.wait(timeout=_MERGE_WAIT_SECONDS)
+        with _INFLIGHT_GUARD:
+            merged = _LAST_RESULT.get(thread_id)
+        if merged is not None:
+            return merged
+        return CompactOutcome(
+            reason=REASON_ALREADY,
+            detail="这一轮正在压，请等它压完再看结果。",
+        )
+
+    try:
+        with _lock_for(thread_id):
+            outcome = _compact_locked(thread_id, profile=profile, stage=stage)
+    except Exception as exc:  # noqa: BLE001 压崩了也要给主人一句人话
+        outcome = CompactOutcome(
+            reason=REASON_ERROR,
+            detail=f"压缩时出错：{exc}",
+        )
+    with _INFLIGHT_GUARD:
+        _LAST_RESULT[thread_id] = outcome
+        _INFLIGHT.pop(thread_id, None)
+    event.set()
+    return outcome
 
 
 def _compact_locked(
