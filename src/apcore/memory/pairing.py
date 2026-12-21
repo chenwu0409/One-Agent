@@ -47,13 +47,15 @@ class PairingRepair:
     filled_calls: int = 0
     #: 丢了几条孤立结果（没有对应调用）。
     dropped_results: int = 0
+    #: 挪了几条结果（原来没紧跟在它的调用后面，或顺序不对）。
+    reordered_results: int = 0
     #: 修过的调用 id（留档用）。
     filled_ids: list[str] = field(default_factory=list)
     dropped_ids: list[str] = field(default_factory=list)
 
     @property
     def changed(self) -> bool:
-        return bool(self.filled_calls or self.dropped_results)
+        return bool(self.filled_calls or self.dropped_results or self.reordered_results)
 
 
 def _call_ids(message: BaseMessage) -> list[str]:
@@ -76,52 +78,75 @@ def _call_names(message: BaseMessage) -> dict[str, str]:
 def repair_tool_pairs(messages: Sequence[BaseMessage]) -> PairingRepair:
     """把消息序列修成"调用与结果成对"的样子。
 
-    规则：
+    **接口的硬要求是三条，不止一条**（2026-12-19 实测补齐）：
 
-    1. 工具结果只有在**前面确实有**对应调用时才留（否则丢掉）；
-    2. 同一 id 出现多次结果时，只留第一条（后面的是重复）；
-    3. AI 消息里的调用如果没有结果，在这条消息后面补一条占位结果。
+    1. **邻接**：每条工具结果必须**紧跟**在发起它的 AI 消息后面
+       （中间夹一条别的消息，接口一样拒）；
+    2. **顺序**：一批调用发出多条调用时，结果的顺序必须与调用**一致**；
+    3. **数量**：结果条数必须与调用条数**相等**（少一条 → 补占位；
+       多一条或对不上 → 丢掉）。
+
+    修法（只动载荷，不动对话历史）：
+
+    - 有调用、缺结果 → 在这条调用后面补一条占位结果，
+      写明"这次调用没跑完"，让模型知道上一次没做完，可以重做；
+    - 孤立结果（没有对应调用，或结果排在调用前面）→ 丢掉；
+    - 顺序不对或中间夹了别的消息 → **挪到它自己的调用后面**，
+      按调用顺序排好（挪的是视图，不是事实）。
+
+    **为什么按"组"重建而不是逐条过滤**：逐条过滤只能保证"每条结果都找得到
+    调用"，保证不了邻接与顺序——那正是接口另外两条要求。
     """
     msgs = list(messages)
     repair = PairingRepair()
 
-    # 谁发起的调用：id → 发起位置。
+    # 谁发起的调用：id → 发起位置（第一次发起算数）。
     owner: dict[str, int] = {}
     for i, m in enumerate(msgs):
         if isinstance(m, AIMessage):
             for cid in _call_ids(m):
                 owner.setdefault(cid, i)
 
-    # 逐条过一遍：孤立结果丢掉，重复结果丢掉，其余保留。
-    kept_results: set[str] = set()
-    body: list[BaseMessage] = []
+    # 每条调用能用的结果：**第一条**、且**排在调用后面**的那条。
+    # 排在调用前面的、重复的、没有调用的，一律丢掉（接口不收）。
+    usable: dict[str, ToolMessage] = {}
+    origin: dict[str, int] = {}
+    for i, m in enumerate(msgs):
+        if not isinstance(m, ToolMessage):
+            continue
+        tcid = str(getattr(m, "tool_call_id", "") or "")
+        if not tcid or tcid not in owner or owner[tcid] >= i:
+            # 没有对应调用，或者结果排在调用前面——接口一律拒。
+            repair.dropped_results += 1
+            if tcid:
+                repair.dropped_ids.append(tcid)
+            continue
+        if tcid in usable:
+            # 同一个调用有多条结果：只留第一条，后面的是重复。
+            repair.dropped_results += 1
+            repair.dropped_ids.append(tcid)
+            continue
+        usable[tcid] = m
+        origin[tcid] = i
+
+    # 按"组"重建：AI 消息（带调用）后面紧跟它自己的结果，顺序与调用一致。
+    out: list[BaseMessage] = []
     for i, m in enumerate(msgs):
         if isinstance(m, ToolMessage):
-            tcid = str(getattr(m, "tool_call_id", "") or "")
-            if not tcid or tcid not in owner or owner[tcid] >= i:
-                # 没有对应调用，或者结果排在调用前面——接口一律拒。
-                repair.dropped_results += 1
-                if tcid:
-                    repair.dropped_ids.append(tcid)
-                continue
-            if tcid in kept_results:
-                repair.dropped_results += 1
-                repair.dropped_ids.append(tcid)
-                continue
-            kept_results.add(tcid)
-        body.append(m)
-
-    # 有调用、缺结果的：补占位。
-    out: list[BaseMessage] = []
-    for m in body:
+            # 结果由它所属的调用组统一发出；这里跳过（孤立的已经丢了）。
+            continue
         out.append(m)
         if not isinstance(m, AIMessage):
             continue
         names = _call_names(m)
-        for cid in _call_ids(m):
-            if cid in kept_results:
+        for k, cid in enumerate(_call_ids(m)):
+            result = usable.get(cid)
+            if result is not None:
+                out.append(result)
+                # 原来它不在"紧跟第 k 个调用"的位置上 → 记一笔"挪过"。
+                if origin.get(cid, -1) != i + 1 + k:
+                    repair.reordered_results += 1
                 continue
-            kept_results.add(cid)
             repair.filled_calls += 1
             repair.filled_ids.append(cid)
             out.append(
@@ -139,7 +164,8 @@ def repair_tool_pairs(messages: Sequence[BaseMessage]) -> PairingRepair:
 def check_tool_pairs(messages: Sequence[BaseMessage]) -> list[str]:
     """检查配对情况，返回问题描述列表（空列表＝配对正常）。
 
-    给评测和体检用：**只看不改**。
+    给评测和体检用：**只看不改**。查的是接口那三条硬要求：
+    邻接、顺序、数量，外加"每条结果都找得到调用"。
     """
     msgs = list(messages)
     owner: dict[str, int] = {}
@@ -168,4 +194,26 @@ def check_tool_pairs(messages: Sequence[BaseMessage]) -> list[str]:
     missing = [cid for cid in owner if cid not in results]
     for cid in missing:
         problems.append(f"调用 {cid} 没有对应结果")
+
+    # 邻接、顺序、数量：接口另两条硬要求。
+    for i, m in enumerate(msgs):
+        if not isinstance(m, AIMessage):
+            continue
+        ids = _call_ids(m)
+        if not ids:
+            continue
+        following = msgs[i + 1 : i + 1 + len(ids)]
+        if len(following) < len(ids) or not all(
+            isinstance(x, ToolMessage) for x in following
+        ):
+            problems.append(
+                f"第 {i} 条调用的结果没有紧跟在调用后面"
+                f"（应有 {len(ids)} 条，紧跟的只有 {len(following)} 条）"
+            )
+            continue
+        got = [str(getattr(x, "tool_call_id", "") or "") for x in following]
+        if got != ids:
+            problems.append(
+                f"第 {i} 条调用的结果顺序不一致（期望 {ids}，实际 {got}）"
+            )
     return problems

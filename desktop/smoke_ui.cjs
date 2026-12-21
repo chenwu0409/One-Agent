@@ -15,6 +15,11 @@ const output = process.env.ONE_AGENT_UI_EVIDENCE || path.join(__dirname, 'smoke-
 const backend = process.env.ONE_AGENT_WORKBENCH_URL || 'http://127.0.0.1:8000';
 const timeout = 15000;
 
+// 一条会话在顶部页签里的选择器（按**会话号**，不按名字）。
+// 按名字找会串台：同一台假后台连着跑两遍时，上一遍留下的会话同名。
+const convTabSel = (conversationId) =>
+  `[data-testid="tab"][data-conversation-id="${conversationId}"]`;
+
 // 本脚本的断言是按**新界面**（React 版，desktop/ui）的稳定标记写的。
 // 没构建过新界面时，桌面端会回退到旧界面，断言会一路找不到标记、
 // 报错信息完全不指向真因。所以在这里先卡住并说清楚。
@@ -88,7 +93,17 @@ async function reveal(win, anchor) {
           .filter(el => el.textContent.includes(${JSON.stringify(anchor)})
             && (el.children.length === 0
               || [...el.children].every(c => c.tagName.toLowerCase() === 'svg')));
-        if (!nodes.length) return 'no-match';
+        if (!nodes.length) {
+          // 这一块已经搬到**右侧抽屉**里（契约 v62 第 61.1 节），不在主栏里：
+          // 主栏回到页首就行，抽屉那一块照旧整窗拍得到。
+          const anywhere = [...document.querySelectorAll('body *')]
+            .filter(el => el.textContent.includes(${JSON.stringify(anchor)})
+              && (el.children.length === 0
+                || [...el.children].every(c => c.tagName.toLowerCase() === 'svg')));
+          if (!anywhere.length) return 'no-match';
+          if (box) box.scrollTop = 0;
+          return 'ok';
+        }
         const target = nodes[nodes.length - 1];
         target.scrollIntoView({block: 'center'});
         const boxRect = box.getBoundingClientRect();
@@ -107,8 +122,17 @@ async function reveal(win, anchor) {
             + ' matches=' + nodes.length;
       })()`
     : `(() => { const box = document.querySelector('[data-testid="content"]'); if (box) box.scrollTop = 0; return 'ok'; })()`;
-  const result = await win.webContents.executeJavaScript(script, true);
-  if (result !== 'ok') throw new Error(`anchor not visible on screen: ${anchor} (${result})`);
+  // 有些内容是**短暂换一句**的（例如压缩状态在后台推送到达时会短暂变成
+  // "正在看这段压过没有…"）。锚点暂时不在 ≠ 内容不存在——
+  // 这里**等它回来**（最多 8 秒），而不是当场判失败。
+  const deadline = Date.now() + 8000;
+  let result = '';
+  while (Date.now() < deadline) {
+    result = await win.webContents.executeJavaScript(script, true);
+    if (result === 'ok') return;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  throw new Error(`anchor not visible on screen: ${anchor} (${result})`);
 }
 
 // 抓当前屏并存证：返回该帧的内容指纹，供末尾断言"各屏互不相同"。
@@ -257,6 +281,33 @@ async function pointerClick(win, selector) {
   })()`);
 }
 
+// 抽屉里那几颗按钮用上面的合成指针事件点不动（实测：点完没反应，原生 click 立刻就开）。
+// 原因不在界面：真人点的是可信事件，自动化这边只能用 DOM 的 click()——
+// React 一样收得到 onClick。这里给抽屉里的按钮用这一条。
+function domClick(win, selector) {
+  return win.webContents.executeJavaScript(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) throw new Error('element not found: ' + ${JSON.stringify(selector)});
+    el.click();
+  })()`, true);
+}
+
+// **最像真人的点法**：把元素滚进视野，按它的真实位置发一次鼠标按下与抬起。
+// 这是 Electron 提供的输入通道（可信事件），界面收到的是真的点击。
+async function realClick(win, selector) {
+  const point = await win.webContents.executeJavaScript(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) throw new Error('element not found: ' + ${JSON.stringify(selector)});
+    el.scrollIntoView({block: 'center'});
+    const r = el.getBoundingClientRect();
+    return {x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2)};
+  })()`, true);
+  win.webContents.sendInputEvent({type: 'mouseMove', x: point.x, y: point.y});
+  win.webContents.sendInputEvent({type: 'mouseDown', x: point.x, y: point.y, button: 'left', clickCount: 1});
+  win.webContents.sendInputEvent({type: 'mouseUp', x: point.x, y: point.y, button: 'left', clickCount: 1});
+  await new Promise(resolve => setTimeout(resolve, 150));
+}
+
 // 填一个按占位文字定位的输入框。
 function fillByPlaceholder(win, placeholder, value) {
   return win.webContents.executeJavaScript(`(() => {
@@ -324,7 +375,8 @@ async function run(win) {
   await capture(win, '02-projects', shots);
 
   await click(win, '新建项目');
-  await waitFor(win, "document.querySelector('h1')?.textContent === '新建项目与目录'", 'project setup');
+  // 界面 2026-12-17 那轮把这一页的标题改成了「新建项目」（不再是「新建项目与目录」）。
+  await waitFor(win, "document.querySelector('h1')?.textContent === '新建项目'", 'project setup');
   console.log('STEP project setup');
   await assertNoError(win, 'project setup');
   await fillByPlaceholder(win, '例如 客户访谈', '界面验收项目');
@@ -332,7 +384,9 @@ async function run(win) {
   await waitFor(win, "document.querySelector('h1')?.textContent === '界面验收项目'", 'project home');
   console.log('STEP project home');
   await assertNoError(win, 'project home');
-  assert.match(await win.webContents.executeJavaScript("document.body.textContent"), /无目录项目/);
+  // 界面 2026-12-17 那轮改了文案：没绑目录的项目现在说「按项目名给你安排的位置」，
+  // 不再叫「无目录项目」。
+  assert.match(await win.webContents.executeJavaScript("document.body.textContent"), /按项目名给你安排的位置/);
   await capture(win, '03-project-home', shots);
 
   // -- 左栏里一般不用的入口收在"更多"里，默认收起 --------------------------------
@@ -533,6 +587,10 @@ async function run(win) {
     "document.querySelector('[data-testid=\"breadcrumb-rename\"]')"
     + ".dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))");
   await waitFor(win, "document.body.textContent.includes('界面验收会话')", 'conversation renamed');
+  // 记住这条会话的**身份**（会话号）：后面切会话、找标签页都按身份找，
+  // 不按名字——同一台假后台跑过两遍时会留下同名的上一遍，按名字找会串台。
+  const firstConversationId = await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"conversation-switcher\"]').value");
   console.log('STEP conversation renamed');
   await assertNoError(win, 'conversation renamed');
   await capture(win, '05-chat', shots);
@@ -554,13 +612,15 @@ async function run(win) {
     "document.querySelector('[data-testid=\"breadcrumb-rename\"]')"
     + ".dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))");
   await waitFor(win, "document.body.textContent.includes('界面验收会话二')", 'second conversation');
+  const secondConversationId = await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"conversation-switcher\"]').value");
   console.log('STEP second conversation');
   await assertNoError(win, 'second conversation');
   // 回到第一条会话：靠顶栏的切换器，正文标题跟着选中的那条换（不串台）。
   await win.webContents.executeJavaScript(`(() => {
     const select = document.querySelector('[data-testid="conversation-switcher"]');
-    const option = [...select.options].find(o => o.textContent === '界面验收会话');
-    if (!option) throw new Error('switcher option not found: 界面验收会话');
+    const option = [...select.options].find(o => o.value === ${JSON.stringify(firstConversationId)});
+    if (!option) throw new Error('switcher option not found: ' + ${JSON.stringify(firstConversationId)});
     select.value = option.value;
     select.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
@@ -575,8 +635,8 @@ async function run(win) {
   // 切到第二条会话：它用**自己的**模式（Build），不跟着第一条走。
   await win.webContents.executeJavaScript(`(() => {
     const select = document.querySelector('[data-testid="conversation-switcher"]');
-    const option = [...select.options].find(o => o.textContent === '界面验收会话二');
-    if (!option) throw new Error('switcher option not found: 界面验收会话二');
+    const option = [...select.options].find(o => o.value === ${JSON.stringify(secondConversationId)});
+    if (!option) throw new Error('switcher option not found: ' + ${JSON.stringify(secondConversationId)});
     select.value = option.value;
     select.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
@@ -586,8 +646,8 @@ async function run(win) {
   // 切回第一条：它还是自己那份 Plan。
   await win.webContents.executeJavaScript(`(() => {
     const select = document.querySelector('[data-testid="conversation-switcher"]');
-    const option = [...select.options].find(o => o.textContent === '界面验收会话');
-    if (!option) throw new Error('switcher option not found: 界面验收会话');
+    const option = [...select.options].find(o => o.value === ${JSON.stringify(firstConversationId)});
+    if (!option) throw new Error('switcher option not found: ' + ${JSON.stringify(firstConversationId)});
     select.value = option.value;
     select.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
@@ -601,7 +661,10 @@ async function run(win) {
   await capture(win, '06-second-conversation', shots);
 
   // -- 顶部会话标签页：同时开着两条会话，就有两枚标签页；点标签页能切回去 ----------
-  await waitFor(win, "document.querySelectorAll('[data-testid=\"tab\"]').length === 2", 'session tabs');
+  // 标签页数：至少两枚（开着两条会话就有两枚）。
+  // 用「>= 2」而不是「== 2」：同一台假后台连着跑两遍时，上一遍留下的会话
+  // 也会开成标签页——那是上一遍的痕迹，不是这一遍的错。
+  await waitFor(win, "document.querySelectorAll('[data-testid=\"tab\"]').length >= 2", 'session tabs');
   console.log('STEP session tabs');
   await assertNoError(win, 'session tabs');
   // 标签页规格：固定宽 224px；关闭按钮平时不显示（悬停或聚焦才出现）。
@@ -618,9 +681,10 @@ async function run(win) {
   // 点另一枚标签页：会话跟着换过去。
   // （按**名字**找，不按位置——换项目再回来时，标签页的先后会变。）
   await win.webContents.executeJavaScript(`(() => {
-    const tab = [...document.querySelectorAll('[data-testid="tab-label"]')]
-      .find(t => t.textContent === '界面验收会话二');
-    if (!tab) throw new Error('tab not found: 界面验收会话二');
+    // 按**会话号**找标签页，不按名字：同一台假后台跑过两遍时会留下同名的上一遍，
+    // 按名字找会点到别人的标签页。
+    const tab = document.querySelector(${JSON.stringify(convTabSel(secondConversationId) + ' [data-testid="tab-label"]')});
+    if (!tab) throw new Error('tab not found: ' + ${JSON.stringify(secondConversationId)});
     tab.click();
   })()`);
   await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '界面验收会话二'", 'tab switched');
@@ -628,19 +692,21 @@ async function run(win) {
   await assertNoError(win, 'tab switched');
   // 再点回第一条：还是切得回去。
   await win.webContents.executeJavaScript(`(() => {
-    const tab = [...document.querySelectorAll('[data-testid="tab-label"]')]
-      .find(t => t.textContent === '界面验收会话');
-    if (!tab) throw new Error('tab not found: 界面验收会话');
+    const tab = document.querySelector(${JSON.stringify(convTabSel(firstConversationId) + ' [data-testid="tab-label"]')});
+    if (!tab) throw new Error('tab not found: ' + ${JSON.stringify(firstConversationId)});
     tab.click();
   })()`);
   await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '界面验收会话'", 'tab switched back');
   console.log('STEP tab switched back');
   await assertNoError(win, 'tab switched back');
-  // 关掉一枚标签页：剩下一枚，界面还在。
+  // 关掉一枚标签页（按会话号关那一枚）：另一枚还在，界面还在。
   await win.webContents.executeJavaScript(`(() => {
-    document.querySelectorAll('[data-testid="tab-close"]')[1].click();
+    const tab = document.querySelector(${JSON.stringify(convTabSel(secondConversationId))});
+    if (!tab) throw new Error('tab not found: ' + ${JSON.stringify(secondConversationId)});
+    tab.querySelector('[data-testid="tab-close"]').click();
   })()`);
-  await waitFor(win, "document.querySelectorAll('[data-testid=\"tab\"]').length === 1", 'tab closed');
+  await waitFor(win, "!!document.querySelector(" + JSON.stringify(convTabSel(firstConversationId)) + ")"
+    + " && !document.querySelector(" + JSON.stringify(convTabSel(secondConversationId)) + ")", 'tab closed');
   console.log('STEP tab closed');
   await assertNoError(win, 'tab closed');
   // 标签页的运行指示与滚动条样式：这两条是样式契约（v22 第 22 节），
@@ -766,9 +832,12 @@ async function run(win) {
   await win.webContents.executeJavaScript(`(() => {
     [...document.querySelectorAll('[data-testid="conversation-item"]')].find(b => b.textContent === '文件会话').click();
   })()`);
-  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-files-toggle\"]')", 'conversation file tree');
-  await pointerClick(win, '[data-testid="conversation-files-toggle"]');
-  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-files-tree\"]')", 'file tree expanded');
+  // 文件树是**右侧面板里的一个页签**（契约 v64 第六十三节，照 OpenCode 的
+  // Files 页签：左树右内容）：点入口 → 右栏开一页，树直接摆着（不用再展开）。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"drawer-files-entry\"]')", 'drawer entry');
+  await realClick(win, '[data-testid="drawer-files-entry"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"session-files-pane\"]')", 'session files pane');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-files-tree\"]')", 'file tree shown');
   const customerFiles = await win.webContents.executeJavaScript(`(() => {
     const rows = [...document.querySelectorAll('[data-testid="conversation-file"]')];
     return rows.map(r => ({path: r.dataset.path || '', roles: r.dataset.roles || '', text: r.textContent || ''}));
@@ -1140,7 +1209,7 @@ async function run(win) {
   console.log('STEP project list before switch');
   await assertNoError(win, 'project list before switch');
   await click(win, '新建项目');
-  await waitFor(win, "document.querySelector('h1')?.textContent === '新建项目与目录'", 'second project setup');
+  await waitFor(win, "document.querySelector('h1')?.textContent === '新建项目'", 'second project setup');
   console.log('STEP second project setup');
   await assertNoError(win, 'second project setup');
   await fillByPlaceholder(win, '例如 客户访谈', '隔离验收项目');
@@ -1601,8 +1670,10 @@ async function run(win) {
   console.log('STEP process block');
   await assertNoError(win, 'process block');
   await capture(win, '49b-process-block', shots, '联网取数');
-  // 第二级：点某一条才展开那一条的内容；内容区**固定高度、内部滚动、
-  // 右侧不出滚动条**（契约 v34 第 34.2 条第 2／5 款）。
+  // 第二级：点某一条才展开那一条的内容；内容区**固定高度、内部滚动**，
+  // 滚动条**很淡**（契约 v66 第六十六节——改写 v34 第 34.2 条第 5 款
+  // 「右侧不出滚动条」：主人 2026-12-20 说「点击展开看不到全貌，可以出滚动条，
+  // 滚动条样式要很淡，类似于会话窗口的样式，不要打扰用户」）。
   await win.webContents.executeJavaScript(
     "document.querySelector('[data-testid=\"process-entry-toggle\"]').click()");
   await waitFor(win, "!!document.querySelector('[data-testid=\"process-entry-body\"]')",
@@ -1611,15 +1682,27 @@ async function run(win) {
     const body = document.querySelector('[data-testid="process-entry-body"]');
     if (!body) return null;
     const style = getComputedStyle(body);
+    const detail = document.querySelector('[data-testid="process-detail"]');
     return {
       scrolls: style.overflowY === 'auto' || style.overflowY === 'scroll',
       capped: body.scrollHeight > body.clientHeight || style.maxHeight !== 'none',
       scrollbar: style.scrollbarWidth,
+      faint: body.classList.contains('faint-scrollbar'),
+      detailFaint: !!detail && detail.classList.contains('faint-scrollbar'),
+      detailCapped: !!detail && getComputedStyle(detail).maxHeight !== 'none',
+      barWidth: body.offsetWidth - body.clientWidth,
       text: body.textContent || '',
     };
   })()`);
   assert.equal(processBody.scrolls, true, 'the expanded content scrolls on its own');
-  assert.equal(processBody.scrollbar, 'none', 'the expanded content shows no scrollbar on the right');
+  assert.equal(processBody.faint, true, 'the expanded content uses the faint scrollbar style');
+  assert.equal(processBody.detailFaint, true, 'the whole process list uses the faint scrollbar style');
+  assert.equal(processBody.detailCapped, true,
+    'the whole process list is height-capped so it cannot squeeze the message window');
+  assert.notEqual(processBody.scrollbar, 'none',
+    'the expanded content shows a scrollbar on the right now (v66 rewrote v34)');
+  assert.ok(processBody.barWidth <= 8,
+    'the scrollbar is thin (got ' + processBody.barWidth + 'px)');
   assert.ok(processBody.text.includes('open-meteo'), 'the expanded content shows what was called: '
     + processBody.text);
   await capture(win, '49b2-process-entry', shots, 'open-meteo');
@@ -1736,41 +1819,46 @@ async function run(win) {
   await capture(win, '49k-preview-url-text', shots);
   // 面板能同时开多个窗口（契约 v33 第 33.4 条）：路径一格、网址一格，互不顶掉。
   // 第九轮起（契约 v37 第 37.1 条）：几格窗口排成**一排页签**，下面只显示当前那一格。
-  await waitFor(win, "document.querySelectorAll('[data-testid=\"preview-tab\"]').length === 2"
-    + " && document.querySelectorAll('[data-testid=\"preview-window\"]').length === 1",
+  await waitFor(win, "document.querySelectorAll('[data-testid=\"preview-tab\"]').length >= 2"
+    + " && document.querySelectorAll('[data-testid=\"preview-content-area\"]').length === 1",
     'two preview tabs');
   console.log('STEP preview windows');
   await assertNoError(win, 'preview windows');
   // 点**另一个页签**：下面显示的内容跟着换（从网址那一格换回文件那一格）。
+  // 右栏里可能还留着先前开的那几格（会话文件等），所以按**种类**点，不按位置点。
   const switchedTitle = await win.webContents.executeJavaScript(`(() => {
-    const tabs = [...document.querySelectorAll('[data-testid="preview-tab"]')];
-    const other = tabs.find(t => t.dataset.active === 'false') || tabs[0];
-    other.click();
-    return other.textContent.trim();
+    const tab = document.querySelector('[data-testid="preview-tab"][data-kind="file"]');
+    if (!tab) throw new Error('file preview tab not found');
+    tab.click();
+    return tab.textContent.trim();
   })()`);
-  await waitFor(win, "document.querySelector('[data-testid=\"preview-title\"]')?.textContent === "
-    + JSON.stringify(switchedTitle)
-    + " && document.querySelector('[data-testid=\"preview-tab\"][data-active=\"true\"]')?.textContent.trim() === "
+  await waitFor(win, "document.querySelector('[data-testid=\"preview-tab\"][data-active=\"true\"]')?.textContent.trim() === "
     + JSON.stringify(switchedTitle), 'preview tab switched');
   console.log('STEP preview tab switched');
   await assertNoError(win, 'preview tab switched');
   await capture(win, '49l-preview-two-windows', shots);
-  // 再切回另一个页签：内容再换一次（两格都还在，互不顶掉）。
+  // 再切回网址那一格：内容再换一次（两格都还在，互不顶掉）。
   await win.webContents.executeJavaScript(`(() => {
-    const tabs = [...document.querySelectorAll('[data-testid="preview-tab"]')];
-    const other = tabs.find(t => t.dataset.active === 'false') || tabs[0];
-    other.click();
+    const tab = document.querySelector('[data-testid="preview-tab"][data-kind="url"]');
+    if (!tab) throw new Error('url preview tab not found');
+    tab.click();
   })()`);
-  await waitFor(win, "document.querySelector('[data-testid=\"preview-title\"]')?.textContent !== "
+  await waitFor(win, "document.querySelector('[data-testid=\"preview-tab\"][data-active=\"true\"]')?.textContent.trim() !== "
     + JSON.stringify(switchedTitle), 'preview tab switched back');
   console.log('STEP preview tab switched back');
   await assertNoError(win, 'preview tab switched back');
   await capture(win, '49n-preview-tabs', shots);
-  // 面板展开时**宽度默认是原来的两倍**（契约 v37 第 37.2 条）：420 → 840。
+  // 面板宽度**按窗口宽度自动算**（契约 v64 第六十三节，照 OpenCode）：
+  // 聊天区保底 600，右侧吃剩下的，最小 320。
   const wide = await win.webContents.executeJavaScript(
     "Number(document.querySelector('[data-testid=\"preview-pane\"]')?.dataset.previewWidth || 0)");
-  assert.ok(wide >= 700, 'the preview panel opens at double width, got: ' + wide);
-  // **拖左边框能调宽度**：拖完宽度跟着变（把左边框往右拖 200 像素 → 面板窄 200）。
+  const chatWidth = await win.webContents.executeJavaScript(
+    "Math.round(document.querySelector('[data-testid=\"content\"]')?.getBoundingClientRect().width || 0)");
+  assert.ok(wide >= 320, 'the side panel is at least 320 wide, got: ' + wide);
+  assert.ok(chatWidth >= 600,
+    'the chat window is not squeezed by the side panel: ' + chatWidth);
+  // **拖左边框能调宽度**：拖完宽度跟着变（把左边框往右拖 100 像素 → 面板窄 100；
+  // 面板最窄 320，拖过头也不会更窄）。
   const before = wide;
   await win.webContents.executeJavaScript(`(() => {
     const handle = document.querySelector('[data-testid="preview-resize"]');
@@ -1779,11 +1867,15 @@ async function run(win) {
     const x = rect.left + 2;
     const y = rect.top + 120;
     handle.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, clientX: x, clientY: y}));
-    window.dispatchEvent(new MouseEvent('mousemove', {bubbles: true, clientX: x + 200, clientY: y}));
-    window.dispatchEvent(new MouseEvent('mouseup', {bubbles: true, clientX: x + 200, clientY: y}));
+    window.dispatchEvent(new MouseEvent('mousemove', {bubbles: true, clientX: x + 100, clientY: y}));
+    window.dispatchEvent(new MouseEvent('mouseup', {bubbles: true, clientX: x + 100, clientY: y}));
   })()`);
   await waitFor(win, `Number(document.querySelector('[data-testid="preview-pane"]')?.dataset.previewWidth || 0) <= `
-    + String(before - 150), 'preview width dragged');
+    + String(before - 80), 'preview width dragged');
+  // 拖出来的宽度是**记住**的（契约 v37 第 37.2 条第 3 款）：但这是本机偏好，
+  // 验收跑完把它清掉，下一轮仍然走「按窗口宽度自动算」。
+  await win.webContents.executeJavaScript(
+    "window.localStorage.removeItem('workbench.previewWidth'); true");
   console.log('STEP preview width dragged');
   await assertNoError(win, 'preview width dragged');
   await capture(win, '49o-preview-resized', shots);
@@ -1793,15 +1885,25 @@ async function run(win) {
     + " && !document.querySelector('[data-testid=\"preview-pane\"]')", 'preview collapsed');
   await pointerClick(win, '[data-testid="preview-expand"]');
   await waitFor(win, "!!document.querySelector('[data-testid=\"preview-pane\"]')"
-    + " && document.querySelectorAll('[data-testid=\"preview-tab\"]').length === 2", 'preview expanded');
+    + " && document.querySelectorAll('[data-testid=\"preview-tab\"]').length >= 2", 'preview expanded');
   console.log('STEP preview collapse and expand');
   await assertNoError(win, 'preview collapse and expand');
   await capture(win, '49m-preview-expanded', shots);
-  // 每一格自己关：关掉一格，另一格照旧开着。
-  await pointerClick(win, '[data-testid="preview-close-window"]');
-  await waitFor(win, "document.querySelectorAll('[data-testid=\"preview-tab\"]').length === 1",
-    'one preview window left');
-  await pointerClick(win, '[data-testid="preview-close-window"]');
+  // 每一格自己关（页签上的 ×）：关掉一格，另一格照旧开着；全关掉面板才收走。
+  const tabsBefore = await win.webContents.executeJavaScript(
+    "document.querySelectorAll('[data-testid=\"preview-tab\"]').length");
+  await pointerClick(win, '[data-testid="preview-tab-close"]');
+  await waitFor(win, "document.querySelectorAll('[data-testid=\"preview-tab\"]').length === "
+    + String(tabsBefore - 1), 'one preview window closed');
+  await win.webContents.executeJavaScript(`(async () => {
+    for (let i = 0; i < 12; i += 1) {
+      const closes = [...document.querySelectorAll('[data-testid="preview-tab-close"]')];
+      if (!closes.length) break;
+      closes[closes.length - 1].click();
+      await new Promise(r => setTimeout(r, 150));
+    }
+    return true;
+  })()`);
   await waitFor(win, "!document.querySelector('[data-testid=\"preview-pane\"]')", 'preview closed');
 
   // -- 「正在做什么」实时显示（契约 v26 第 26.1 节）：默认收起，点开才看 ---------
@@ -1841,9 +1943,11 @@ async function run(win) {
   // 不等就会把上一条的文件当成这一条的。
   await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '文件会话'",
     'file conversation opened');
-  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-files-toggle\"]')", 'file tree for approver');
-  await pointerClick(win, '[data-testid="conversation-files-toggle"]');
-  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-files-tree\"]')", 'file tree expanded for approver');
+  // 文件树是**右侧面板里的一个页签**（契约 v64 第六十三节）。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"drawer-files-entry\"]')", 'drawer entry for approver');
+  await realClick(win, '[data-testid="drawer-files-entry"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"session-files-pane\"]')", 'session files pane for approver');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-files-tree\"]')", 'file tree shown for approver');
   const approverFiles = await win.webContents.executeJavaScript(`(() => {
     const rows = [...document.querySelectorAll('[data-testid="conversation-file"]')];
     return rows.map(r => ({path: r.dataset.path || '', roles: r.dataset.roles || '', text: r.textContent || ''}));
@@ -1857,11 +1961,11 @@ async function run(win) {
   console.log('STEP conversation file tree (approver)');
   await assertNoError(win, 'conversation file tree (approver)');
   await capture(win, '57-conversation-files-approver', shots, '本次会话的文件');
-  // 点文件走**现有的右侧预览**：不新造预览器。
-  await pointerClick(win, '[data-testid="conversation-file"][data-path="核对结论.md"]');
-  await waitFor(win, "!!document.querySelector('[data-testid=\"preview-pane\"]')"
-    + " && (document.querySelector('[data-testid=\"preview-content\"]')?.textContent || '').includes('逐项核对')",
-    'clicking a file opens the right-side preview');
+  // 点文件 → **同一页里右边看内容**（左树右内容，契约 v64 第六十三节）。
+  await realClick(win, '[data-testid="conversation-file"][data-path="核对结论.md"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"session-files-content\"]')"
+    + " && (document.querySelector('[data-testid=\"session-files-content\"]')?.textContent || '').includes('逐项核对')",
+    'clicking a file shows it on the right side');
   console.log('STEP conversation file opens preview');
   await assertNoError(win, 'conversation file opens preview');
   await capture(win, '58-conversation-file-preview', shots, '核对结论');
@@ -1915,7 +2019,11 @@ async function run(win) {
   })()`);
   await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '进度会话'",
     'progress conversation opened');
-  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-todo\"]')", 'todo list shown');
+  // 工作清单（Agent 自己列的待办）搬进右侧抽屉的一格（契约 v62 第 61.3 节）：
+  // 点会话名那行右边的「工作清单 N」把它拉出来。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"drawer-todos-entry\"]')", 'work list entry');
+  await realClick(win, '[data-testid="drawer-todos-entry"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"agent-pane-todos\"]')", 'work list shown');
   const todoView = await win.webContents.executeJavaScript(`(() => {
     const rows = [...document.querySelectorAll('[data-testid="conversation-todo"]')];
     return rows.map(r => ({status: r.dataset.status || '', text: r.textContent || ''}));
@@ -1930,25 +2038,124 @@ async function run(win) {
   console.log('STEP conversation todo list');
   await assertNoError(win, 'conversation todo list');
   await capture(win, '60-conversation-todos', shots, 'Agent 的工作清单');
-  // 子任务：派了哪些活、结果如何（默认收起，主人点开才看）。
-  // 先把清单收起来——两块挨着，不收起来就看不见下面那块。
-  await pointerClick(win, '[data-testid="conversation-todos-toggle"]');
-  await pointerClick(win, '[data-testid="conversation-subtasks-toggle"]');
-  await waitFor(win, "!!document.querySelector('[data-testid=\"conversation-subtask\"]')", 'subtask list shown');
+  // 子 Agent 提示搬进**输入框左上角**（契约 v62 第 61.3 节）：
+  // 这一轮还有子 Agent 在跑 → 提示在；派了几个、几个在跑都说清楚。
+  // 这一轮派了 2 个，其中 1 个**已经收工**（契约 v65 第六十四节）：
+  // 收工的那个不许再出现在输入框左上角。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"agent-badge-toggle\"]')", 'agent badge');
+  const badgeText = await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"agent-badge-toggle\"]')?.textContent || ''");
+  assert.ok(badgeText.includes('派出 2 个子 Agent'),
+    'the badge says how many sub agents this round: ' + badgeText);
+  assert.ok(badgeText.includes('进行中 1'),
+    'the badge says how many are still running: ' + badgeText);
+  await realClick(win, '[data-testid="agent-badge-toggle"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"agent-badge-item\"]')", 'agent badge list');
   const subView = await win.webContents.executeJavaScript(`(() => {
-    const rows = [...document.querySelectorAll('[data-testid="conversation-subtask"]')];
+    const rows = [...document.querySelectorAll('[data-testid="agent-badge-item"]')];
     return rows.map(r => ({status: r.dataset.status || '', text: r.textContent || ''}));
   })()`);
-  assert.equal(subView.length, 1, 'one delegated subtask is listed: ' + JSON.stringify(subView));
-  assert.ok(subView[0].text.includes('编码 Agent'),
-    'the subtask says which role took it: ' + JSON.stringify(subView));
-  assert.ok(subView[0].text.includes('把核对那一段改完'),
-    'the subtask says what it was for: ' + JSON.stringify(subView));
-  assert.ok(subView[0].text.includes('已完成'),
-    'the subtask says how it ended: ' + JSON.stringify(subView));
-  console.log('STEP conversation subtasks');
-  await assertNoError(win, 'conversation subtasks');
-  await capture(win, '61-conversation-subtasks', shots, '子任务');
+  assert.equal(subView.length, 1, 'only the sub agent still working is listed: ' + JSON.stringify(subView));
+  assert.ok(subView[0].text.includes('测试 Agent'),
+    'the sub agent says which role took it: ' + JSON.stringify(subView));
+  assert.ok(subView[0].text.includes('把回归跑一遍'),
+    'the sub agent says what it was for: ' + JSON.stringify(subView));
+  assert.ok(subView[0].text.includes('进行中'),
+    'the sub agent says how it ended: ' + JSON.stringify(subView));
+  // **已完成的子 Agent 不留在输入框左上角**（所有者 2026-12-20）：
+  // 同一个回合里那个已经收工的「复核回归结论」不该出现在这块提示里。
+  assert.ok(!subView.some(s => s.text.includes('复核回归结论')),
+    'the finished sub agent is not left at the top of the input box: ' + JSON.stringify(subView));
+  assert.ok(!subView.some(s => s.status === 'done'),
+    'no finished sub agent is listed there: ' + JSON.stringify(subView));
+  // 点这个子 Agent → **顶部开一个页签**（所有者 2026-12-20：
+  // 「点击子Agent 打开窗口，应该打开一个和会话一样的Tab 窗口，
+  // 而不是开在右侧侧边栏打开。」）。
+  await realClick(win, '[data-testid="agent-badge-item"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"tab\"][data-tab-kind=\"agent\"][data-active=\"true\"]')",
+    'sub agent opened as a tab');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"agent-tab\"]')", 'sub agent tab view');
+  const agentTab = await win.webContents.executeJavaScript(`(() => {
+    const tab = document.querySelector('[data-testid="tab"][data-tab-kind="agent"][data-active="true"]');
+    const view = document.querySelector('[data-testid="agent-tab"]');
+    return {
+      title: tab?.querySelector('[data-testid="tab-label"]')?.textContent || '',
+      body: view?.textContent || '',
+    };
+  })()`);
+  assert.ok(agentTab.title.includes('把回归跑一遍'),
+    'the tab is the sub agent that was clicked: ' + agentTab.title);
+  assert.ok(agentTab.body.includes('把回归跑一遍'),
+    'the tab shows that sub agent: ' + agentTab.body);
+  // **认对子 Agent**：这一轮派的是「把回归跑一遍」，上一轮那个
+  // 「把核对那一段改完」不该出现在这里（认错人＝把别的子 Agent 的结果摆出来）。
+  assert.ok(!agentTab.body.includes('把核对那一段改完'),
+    'the tab does not show another sub agent: ' + agentTab.body);
+  console.log('STEP agent badge');
+  await assertNoError(win, 'agent badge');
+  await capture(win, '61-conversation-subtasks', shots, '把回归跑一遍');
+
+  // -- 这一轮收工了：输入框上方那块提示要收走，结果仍然查得到 ----
+  // 所有者 2026-12-20：「派出子Agent，会停留在用户输入框的上方，即便任务已经结束。
+  // 用户和One Agent 某次会话结束，子Agent 也已完成任务，就应该不继续停留在输入框上方。」
+  await win.webContents.executeJavaScript(`(() => {
+    const select = document.querySelector('[data-testid="conversation-switcher"]');
+    const option = [...select.options].find(o => o.textContent === '收工了的会话');
+    if (!option) throw new Error('switcher option not found: 收工了的会话');
+    select.value = option.value;
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await waitFor(win, "document.querySelector('[data-testid=\"breadcrumb-name\"]')?.textContent === '收工了的会话'",
+    'finished conversation opened');
+  // 这一轮收工了 → 输入框上方**没有**那块提示。
+  await waitFor(win, "!document.querySelector('[data-testid=\"agent-badge\"]')", 'agent badge gone after the round ended');
+  // 但子 Agent 的结果还在：**左栏**里当前会话下面缩进挂着它们（契约 v64 第六十三节，
+  // 照 OpenCode：子 Agent 是父会话的子项），点得开。
+  await waitFor(win, "!!document.querySelector('[data-testid=\"sidebar-agent-row\"]')", 'sub agent row in the sidebar');
+  // 左栏的会话清单要**看得见**（不是塞在 DOM 里却没占地方）。
+  const sidebarVisible = await win.webContents.executeJavaScript(`(() => {
+    const box = document.querySelector('[data-testid="sidebar-sessions"]');
+    const row = document.querySelector('[data-testid="sidebar-agent-row"]');
+    if (!box || !row) return { ok: false, reason: 'missing' };
+    const b = box.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    return { ok: b.height > 0 && r.height > 0 && r.width > 0, box: b.height, row: r.height };
+  })()`);
+  assert.ok(sidebarVisible.ok,
+    'the session list in the left sidebar is visible: ' + JSON.stringify(sidebarVisible));
+  const finishedRow = await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"sidebar-agent-row\"]')?.textContent || ''");
+  assert.ok(finishedRow.includes('已完成'),
+    'the finished sub agent says so: ' + finishedRow);
+  // **失联的子 Agent 不许再显示「进行中」**（契约 v66 第六十五节）：
+  // 派出去过、但后台查不到它还在跑（服务重启后就没了）——
+  // 界面要说「没有回音」，别让人对着一块"进行中"干等；
+  // 也不许出现在输入框左上角那块提示里（它已经是终态）。
+  const lostRows = await win.webContents.executeJavaScript(`(() => {
+    const rows = [...document.querySelectorAll('[data-testid="sidebar-agent-row"]')];
+    return rows.map(r => ({status: r.dataset.status || '', text: r.textContent || ''}));
+  })()`);
+  assert.ok(lostRows.some(r => r.status === 'abandoned' && r.text.includes('没有回音')),
+    'the lost sub agent says there is no answer: ' + JSON.stringify(lostRows));
+  assert.ok(!lostRows.some(r => r.text.includes('进行中')),
+    'no sub agent is left saying it is still running: ' + JSON.stringify(lostRows));
+  await realClick(win, '[data-testid="sidebar-agent-row"]');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"tab\"][data-tab-kind=\"agent\"][data-active=\"true\"]')",
+    'finished sub agent opened as a tab');
+  await waitFor(win, "!!document.querySelector('[data-testid=\"agent-pane-summary\"]')", 'sub agent tab opened');
+  const finishedTab = await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"tab\"][data-tab-kind=\"agent\"][data-active=\"true\"]')"
+    + "?.querySelector('[data-testid=\"tab-label\"]')?.textContent || ''");
+  assert.ok(finishedTab.includes('把现状查清楚'),
+    'the tab is the finished sub agent that was clicked: ' + finishedTab);
+  const finishedSummary = await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"agent-pane-summary\"]')?.textContent || ''");
+  assert.ok(finishedSummary.includes('查完了'),
+    'the finished sub agent still shows its conclusion: ' + finishedSummary);
+  console.log('STEP agent badge gone after the round ended');
+  await assertNoError(win, 'agent badge gone after the round ended');
+  // 收工了提示收走了，但子 Agent 的结果**仍然查得到**（左栏里挂着，点得开）。
+  await capture(win, '62-agent-badge-gone', shots, '把现状查清楚');
 
   // -- 手动压缩与「压过了」看得见（契约 v44 第四十四节）：主人看得见这段压过没有 ----
   // 这条会话是**真压过一次**的：界面上要摆出「这段已经压过」与省了多少。
@@ -1992,6 +2199,35 @@ async function run(win) {
   console.log('STEP conversation compact note');
   await assertNoError(win, 'conversation compact note');
   await capture(win, '63-conversation-compact-note', shots, '已经压过了');
+
+  // -- 后台在运行期崩了：消息区要有一句人话提示，而且**不挤占消息窗口** ----------
+  //   （契约 v67 第六十七节）。这里由验收脚本扮演主进程推来的状态；
+  //   真链路（后台真退出 → 看门人按有界节奏拉起）在桌面端真跑时验。
+  const messagesBefore = await win.webContents.executeJavaScript(
+    "Math.round(document.querySelector('[data-testid=\"messages\"]').getBoundingClientRect().height)", true);
+  win.webContents.send('workbench:backend-status', {
+    state: 'exited',
+    message: '后台服务已停止（退出码 3221225477），正在自动重新拉起…',
+  });
+  await waitFor(win, "!!document.querySelector('[data-testid=\"chat-backend-notice\"]')"
+    + " && document.querySelector('[data-testid=\"chat-backend-notice\"]').textContent.includes('后台服务已停止')",
+    'backend notice');
+  const messagesAfter = await win.webContents.executeJavaScript(
+    "Math.round(document.querySelector('[data-testid=\"messages\"]').getBoundingClientRect().height)", true);
+  assert.equal(messagesAfter, messagesBefore,
+    'the message area must not be squeezed by the backend notice');
+  await capture(win, '64-backend-notice', shots, '后台服务已停止');
+  console.log('STEP backend notice');
+  await assertNoError(win, 'backend notice');
+  // 后台自己拉起来了：这句提示要自己收走，主人不用管。
+  win.webContents.send('workbench:backend-status', {
+    state: 'restarted',
+    message: '后台服务已重新拉起，正在恢复连接…',
+  });
+  await waitFor(win, "(() => { const el = document.querySelector('[data-testid=\"chat-backend-notice\"]');"
+    + " return !el || !el.textContent.includes('正在自动重新拉起'); })()",
+    'backend notice cleared');
+  console.log('STEP backend notice cleared');
 
   // -- 令牌失效：失效前还能正常看项目；失效后回到身份页且旧数据不在屏幕上 --------
   await switchIdentity(win);

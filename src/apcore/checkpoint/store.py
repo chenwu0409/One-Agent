@@ -31,6 +31,20 @@ _STORES: dict[tuple[str, str], "CheckpointStore"] = {}
 # 同一毫秒内可能落了好几条，取几条候选按时间排序才与旧口径（按 ts 排序）一致。
 _LATEST_CANDIDATES = 4
 
+# 补一条按"会话 + 落库顺序"排的索引。
+#
+# 主键是 (thread_id, checkpoint_ns, checkpoint_id)：按 checkpoint_id 排序
+# 用不上它——SQLite 只能把该 thread 的历史行全部读出来再排序。一场长会话
+# 的历史有几百条，每条都存了整段对话（单条可达 1MB），于是"取最新一条"
+# 要读几百 MB、几秒钟，界面就一直转圈。
+#
+# checkpoint_id 由 uuid6 生成，本身按时间递增，所以这条索引既让排序走索引，
+# "取到的还是最新那条"的结论也不变。
+_INDEX_SQL = (
+    "CREATE INDEX IF NOT EXISTS idx_checkpoints_thread_cid "
+    "ON checkpoints(thread_id, checkpoint_id)"
+)
+
 
 class LockedSqliteSaver(SqliteSaver):
     """给 SQLite saver 加一把可重入锁。
@@ -100,7 +114,36 @@ class CheckpointStore:
         saver = LockedSqliteSaver(conn)
         saver.setup()
         self._conn = conn
+        self._ensure_indexes(conn)
         return saver
+
+    def _ensure_indexes(self, conn: sqlite3.Connection | None = None) -> None:
+        """补齐查询要用的索引（幂等，重复调用无副作用）。
+
+        建索引要扫一遍表，库大时不是一瞬间的事；所以只在开库时做一次，
+        建好之后这条语句就是空操作。
+        """
+        target = conn
+        owns = False
+        if target is None:
+            try:
+                target = sqlite3.connect(self.db_path)
+                target.execute("PRAGMA busy_timeout=5000")
+                owns = True
+            except sqlite3.Error:
+                return
+        try:
+            target.execute(_INDEX_SQL)
+            target.commit()
+        except sqlite3.Error:
+            # 建不出来不算故障：查询退回到旧口径（慢，但不会错）。
+            pass
+        finally:
+            if owns:
+                try:
+                    target.close()
+                except sqlite3.Error:
+                    pass
 
     def close(self) -> None:
         with self._lock:
@@ -132,6 +175,8 @@ class CheckpointStore:
                     return None
                 conn.execute("PRAGMA busy_timeout=5000")
                 self._read_conn = conn
+                # 只读进程也要有这条索引（否则查询退回到"全表排序"的慢口径）。
+                self._ensure_indexes(conn)
             return self._read_conn
 
     # ---------------------------------------------------------------- 查询动作

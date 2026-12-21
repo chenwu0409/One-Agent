@@ -52,6 +52,58 @@ def get_spec(key: str):
     """
     return model_registry.get_spec(key)
 
+
+def _dump_failed_payload(
+    key: str,
+    thread_id: str,
+    payload: Sequence[BaseMessage],
+    error: str,
+) -> None:
+    """把失败那次请求的**结构**留一份在数据目录里。
+
+    为什么留：接口报"工具结果没跟在调用后面"这类错时，光看报错看不出
+    是哪一条消息出的问题。没有这份留痕就只能靠重跑复现——而重跑要花钱、
+    还未必复现得上。
+
+    留的是**结构**（角色、工具调用 id 与名字、结果 id、内容开头），
+    不是全文：够当场定位，又不会把整段对话抄一遍。
+    写不进去就算了——诊断留痕不许把主流程带崩。
+    """
+    try:
+        import json
+        from datetime import datetime
+
+        from .settings import ensure_home
+
+        rows = []
+        for message in list(payload):
+            row: dict[str, Any] = {
+                "role": type(message).__name__,
+                "content": str(getattr(message, "content", "") or "")[:200],
+            }
+            tcid = str(getattr(message, "tool_call_id", "") or "")
+            if tcid:
+                row["tool_call_id"] = tcid
+                row["name"] = str(getattr(message, "name", "") or "")
+            calls = getattr(message, "tool_calls", None) or []
+            if calls:
+                row["tool_calls"] = [
+                    {"id": str(c.get("id") or ""), "name": str(c.get("name") or "")}
+                    for c in calls
+                ]
+            rows.append(row)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        name = f"failed-payload-{stamp}-{key}-{(thread_id or 'no-thread')[:40]}.json"
+        folder = ensure_home() / "logs"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(
+            json.dumps({"model": key, "thread_id": thread_id, "error": error,
+                        "messages": rows}, ensure_ascii=False, indent=1),
+            encoding="utf-8",
+        )
+    except Exception:  # noqa: BLE001 留痕失败不许影响主流程
+        pass
+
 # --------------------------------------------------------------------------
 # 错误类别
 # --------------------------------------------------------------------------
@@ -571,6 +623,9 @@ def call_model(
                             attempts=attempt)
             except Exception:  # noqa: BLE001
                 pass
+        # 这次请求**长什么样**也要留下：接口说"工具结果没跟在调用后面"时，
+        # 只看报错看不出是哪一条消息出的问题，留一份结构就能当场查。
+        _dump_failed_payload(key, thread_id, payload, error)
         detail = _KIND_DETAIL.get(kind, _KIND_DETAIL[KIND_UPSTREAM])
         if attempt > 1 and kind in _RETRYABLE_KINDS:
             # 说清是**服务商那边**的事、已经自动重试过几次——

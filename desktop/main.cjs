@@ -4,6 +4,7 @@ const {pathToFileURL} = require('node:url');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const {spawn, spawnSync} = require('node:child_process');
+const {recoverBackend: recoverWithRetries} = require('./backend_recovery.cjs');
 const crypto = require('node:crypto');
 const os = require('node:os');
 
@@ -30,6 +31,15 @@ let backendChild = null;    // 自己拉起的后台进程
 let backendRuntime = null;  // 运行时发现信息（端口、进程号、运行标识）
 let startupError = null;
 let win_updateHint = '';   // 后台比界面新时的提示（界面照常进入，但要看得见）
+// 后台在**运行期**退出（崩了、被系统杀了）时的处置：
+// - backendStopping：我们主动停的（退出应用），不算故障，不提示；
+// - backendRecovering：正在自动拉起，别重复触发；
+let backendStopping = false;
+let backendRecovering = false;
+// 自动拉起的次数与间隔（毫秒）：后台运行期崩了就按这个节奏重试，
+// 重试用完了就如实告诉主人「没能拉起来」，不无限刷。
+const RECOVER_ATTEMPTS = 3;
+const RECOVER_DELAYS = [800, 2000, 5000];
 
 function dataHome() {
   if (process.env.AP_HOME) return path.resolve(process.env.AP_HOME);
@@ -590,6 +600,13 @@ async function findRunningBackend() {
   } catch { return null; }
 }
 
+/**
+ * 拉起后台并盯住它的生死。
+ *
+ * 启动期：健康检查没过就当失败抛出去（启动阶段的问题由界面报错）。
+ * 运行期：后台自己退了（崩了、被系统杀了）——**不当作"应用退出了"**，
+ * 而是通知界面「后台停了」，并按有界的节奏自动拉起（契约 v67 第六十七节）。
+ */
 async function startBackend() {
   const python = pythonCommand();
   const launchToken = crypto.randomBytes(24).toString('hex');
@@ -611,16 +628,109 @@ async function startBackend() {
   child.stderr.pipe(errStream);
   backendChild = child;
 
+  // 起来了之后它再退，就是"运行期退出"——走自动拉起那条路。
+  let settled = false;
   const failed = new Promise((_, reject) => {
-    child.once('exit', (code) => reject(new Error(`后台没起来就退出了（退出码 ${code}）。日志在 ${path.join(logDir, 'backend.err.log')}`)));
+    child.once('exit', (code) => {
+      if (settled) {
+        handleBackendExit(code);
+        return;
+      }
+      reject(new Error(`后台没起来就退出了（退出码 ${code}）。日志在 ${path.join(logDir, 'backend.err.log')}`));
+    });
   });
   const info = await Promise.race([waitForDiscovery(launchId, 20000), failed]);
   if (!info) throw new Error('后台没有写出运行时发现信息，不提供服务。请看数据目录 logs 里的日志。');
   const origin = `http://127.0.0.1:${info.port}`;
   const meta = await Promise.race([waitForHealth(origin, 30000), failed]);
+  settled = true;
   backendRuntime = info;
   launchSession = {tenant: info.tenant || launchTenant, token: info.authToken || launchToken};
   return {origin, meta, info};
+}
+
+/** 把后台状态推给界面（界面据此在消息区提示）。 */
+function notifyBackendStatus(payload) {
+  if (!workbenchWindow || workbenchWindow.isDestroyed()) return;
+  workbenchWindow.webContents.send('workbench:backend-status', payload);
+}
+
+/**
+ * 后台在**运行期**退出了。
+ *
+ * 处置（契约 v67 第六十七节）：
+ * - 是我们自己停的（退出应用）→ 不提示、不拉起；
+ * - 否则先告诉界面"后台停了，正在重连"，再按有界次数自动拉起；
+ * - 拉起来了 → 告诉界面"已恢复"，界面自己重连（令牌换了，得重新连）；
+ * - 试完还不行 → 如实告诉界面"没能拉起来"，不再无限重试。
+ */
+function handleBackendExit(code) {
+  if (backendStopping) return;
+  if (backendRecovering) return;
+  backendChild = null;
+  // 退出的是**我们拉起的那个进程**，不一定等于"后台服务没了"：
+  // Windows 上启动器有时会自己退出、真正的解释器还在接着服务。
+  // 所以先问一句：现在还答不答话？答得上来就当没事发生。
+  const origin = backend;
+  if (origin) {
+    fetch(new URL('/v1/meta', origin), {signal: AbortSignal.timeout(2000)})
+      .then((response) => {
+        if (!response.ok) throw new Error(`后台回了 ${response.status}`);
+        // 服务还在：只是拉起它的那个壳退出了，不必打扰主人。
+      })
+      .catch(() => {
+        if (backendStopping || backendRecovering) return;
+        beginRecovery(code);
+      });
+    return;
+  }
+  beginRecovery(code);
+}
+
+function beginRecovery(code) {
+  if (backendRecovering) return;
+  backendRecovering = true;
+  notifyBackendStatus({
+    state: 'exited',
+    message: `后台服务已停止（退出码 ${code ?? '未知'}），正在自动重新拉起…`,
+  });
+  void recoverBackend();
+}
+
+async function recoverBackend() {
+  // 旧的一次性令牌（自己拉起后台时发的）随后台一起没了；
+  // 主人自己填的个人令牌在令牌台账里存着，重启后台后照样有效。
+  const previousLaunchToken = launchSession?.token || '';
+  // 重试的节奏与上限放在独立模块里（backend_recovery.cjs），
+  // 单元测试不必起一整个窗口就能验这套节奏。
+  const result = await recoverWithRetries({
+    attempts: RECOVER_ATTEMPTS,
+    delays: RECOVER_DELAYS,
+    shouldStop: () => backendStopping,
+    start: async () => {
+      const started = await startBackend();
+      backend = started.origin;
+      // 用的是一次性令牌的话，换成新后台发的那一枚——主人不用重新登一遍。
+      if (previousLaunchToken && token === previousLaunchToken && launchSession?.token) {
+        token = launchSession.token;
+        tenant = launchSession.tenant || tenant;
+      }
+      return started;
+    },
+  });
+  backendRecovering = false;
+  if (result.ok) {
+    notifyBackendStatus({
+      state: 'restarted',
+      message: '后台服务已重新拉起，正在恢复连接…',
+    });
+    return;
+  }
+  if (result.stopped) return;
+  notifyBackendStatus({
+    state: 'failed',
+    message: `后台服务没能自动拉起：${result.error?.message || result.error || '未知原因'}。请重启工作台。`,
+  });
 }
 
 /** 版本握手：界面比后台新 → 明确拒绝；界面比后台旧 → 允许但提示更新。 */
@@ -750,6 +860,8 @@ ipcMain.handle('workbench:launch-session', (event) => {
 });
 
 function stopBackend() {
+  // 这是"我们自己停的"——不算故障，不提示、也不自动拉起。
+  backendStopping = true;
   if (!backendChild) return;
   const child = backendChild;
   backendChild = null;

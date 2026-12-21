@@ -25,6 +25,19 @@ export interface StreamPayload {
   [key: string]: unknown
 }
 
+/**
+ * 后台的生死状态（契约 v67 第六十七节）。
+ *
+ * - exited：后台运行期退出，正在自动拉起；
+ * - restarted：后台已重新拉起，界面要重新连一次（令牌换了）；
+ * - failed：试了几次都没拉起来，如实告诉主人。
+ */
+export interface BackendStatusPayload {
+  state?: 'exited' | 'restarted' | 'failed'
+  message?: string
+  [key: string]: unknown
+}
+
 export interface LocalFilePreview {
   path: string
   content: string
@@ -60,6 +73,7 @@ export interface WorkbenchBridge {
   stream(conversationId: string): Promise<void>
   stopStream(): Promise<void>
   onStream(callback: (payload: StreamPayload) => void): () => void
+  onBackendStatus(callback: (payload: BackendStatusPayload) => void): () => void
 }
 
 declare global {

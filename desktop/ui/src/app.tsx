@@ -2,7 +2,7 @@ import * as React from 'react'
 import { ChevronLeft } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { useWorkbench } from '@/store/workbench'
+import { useWorkbench, autoPreviewWidth } from '@/store/workbench'
 import { Sidebar } from '@/components/layout/sidebar'
 import { PreviewPane } from '@/components/layout/preview-pane'
 import { Notice } from '@/components/common/blocks'
@@ -100,19 +100,36 @@ export default function App() {
   const previewPanes = useWorkbench((s) => s.previewPanes)
   const previewCollapsed = useWorkbench((s) => s.previewCollapsed)
   const togglePreviewCollapsed = useWorkbench((s) => s.togglePreviewCollapsed)
+  // 右侧面板：**开着窗口才有面板**（契约 v64 第六十三节：右栏是「一排页签＋内容」，
+  // 导航类的东西都搬到左栏去了，这里不再有"空开着看树"的情形）。
   const previewOpen = (previewPanes?.length || 0) > 0
   const chatPage = page === 'chat'
-  // 右侧面板的宽度（契约 v37 第 37.2 条）：默认 840，主人拖过就按拖出来的走。
+  // 右侧面板的宽度（契约 v64 第六十三节；拖动仍按契约 v37 第 37.2 条）：
+  // **默认按窗口宽度自动算**——照 OpenCode：聊天区保底 600，右侧吃剩下的，
+  // 右侧自己最少 320；主人拖过左边框之后就按拖出来的宽度走。
   // **用行内样式排三栏**——宽度是运行时算出来的，写不进静态的 Tailwind 类名里。
   const previewWidth = useWorkbench((s) => s.previewWidth)
+  const [viewportWidth, setViewportWidth] = React.useState(() =>
+    typeof window === 'undefined' ? 1280 : window.innerWidth)
+  React.useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const MAIN_MIN = 600
+  const sideWidth = sideCollapsed ? 52 : 240
+  const drawerWidth =
+    previewWidth > 0
+      ? Math.max(320, Math.min(previewWidth, viewportWidth - sideWidth - MAIN_MIN))
+      : autoPreviewWidth(viewportWidth, sideWidth)
   const gridColumns = previewOpen
     ? sideCollapsed
       ? previewCollapsed
         ? '52px 1fr 48px'
-        : `52px 1fr ${previewWidth}px`
+        : `52px 1fr ${drawerWidth}px`
       : previewCollapsed
         ? '240px 1fr 48px'
-        : `240px 1fr ${previewWidth}px`
+        : `240px 1fr ${drawerWidth}px`
     : sideCollapsed
       ? '52px 1fr'
       : '240px 1fr'

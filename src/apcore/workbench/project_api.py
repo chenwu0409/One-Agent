@@ -6,7 +6,7 @@ checks the principal before reading a checkpoint or dispatching a model turn.
 from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
-from typing import Sequence
+from typing import Any, Sequence
 
 from pydantic import Field
 
@@ -684,6 +684,22 @@ def conversation_todos(conversation_id: str, identity: Identity) -> todo_view.Co
     return todo_view.build(conversation_id)
 
 
+def _subtask_aliveness(conversation_id: str):
+    """这次委派现在的下落（"还在跑"要有凭据，契约 v66 第六十五节）。
+
+    委派的后台执行在服务进程内（见 `subagents/registry.py`）：
+    服务重启过，那些占位回执就永远停在"进行中"。这一层把真实下落问出来，
+    界面才不至于让主人对着一块"进行中"干等。
+    """
+
+    def resolver(call_id: str, sub_thread: str) -> dict[str, Any]:
+        from ..subagents import registry
+
+        return registry.lookup(conversation_id, call_id)
+
+    return resolver
+
+
 def conversation_subtasks(conversation_id: str, identity: Identity) -> subtask_view.ConversationSubtasks:
     """这条会话里派出去的子任务（契约 v42 第四十二节）。
 
@@ -697,7 +713,9 @@ def conversation_subtasks(conversation_id: str, identity: Identity) -> subtask_v
         if exc.code != contract.ERROR_NOT_FOUND:
             raise
         raw = []
-    return subtask_view.build(conversation_id, raw)
+    return subtask_view.build(
+        conversation_id, raw, alive=_subtask_aliveness(conversation_id)
+    )
 
 
 def conversation_compact_status(

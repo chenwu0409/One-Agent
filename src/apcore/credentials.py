@@ -3,8 +3,10 @@
 安全边界（这三条是硬约定，改代码时不要绕过）：
 1. **默认只在内存**：进程重启即失效，不落盘、不进 checkpoint、不进 trace 日志。
 2. **回显只给掩码**：任何接口都不会把明文 Key 返给前端，只有"有没有配"和掩码。
-3. **落盘必须显式勾选**：用户在网页上明确勾了"记住这个 Key"，才写进 `.env`
-   （`.env` 已在版本管理忽略列表里，永远不会被提交）。
+3. **落盘必须显式勾选**：用户在网页上明确勾了"记住这个 Key"，才写进接入信息文件
+   （开发期＝仓库根的 `.env`，已在版本管理忽略列表里，永远不会被提交；
+   发行版＝用户数据目录下的 `credentials`，**绝不进安装包**——
+   写到哪里跟读到哪里是同一个位置，见 `settings_env_path()`）。
 
 Base URL 同理：可以在网页上临时改（换个网关、指向内网代理），默认也只存内存。
 """
@@ -13,10 +15,14 @@ from __future__ import annotations
 import os
 import threading
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
-from .settings import get_settings, providers_config, resolve_api_key, resolve_base_url
+from .settings import (
+    providers_config,
+    resolve_api_key,
+    resolve_base_url,
+    settings_env_path,
+)
 
 # 自定义来源（网页上自由填 base_url + 模型名）用的环境变量名
 CUSTOM_KEY_ENV = "AP_CUSTOM_API_KEY"
@@ -162,7 +168,11 @@ def persist_to_env(provider_key: str, *, api_key: str | None = None, base_url: s
     只改自己管的几个键，不动用户写的其它内容。
     """
     key_env, base_env = _provider_env_names(provider_key)
-    env_path = Path(get_settings().project_root) / ".env"
+    # 写到哪里：跟**读**的是同一个位置（`settings_env_path()`）——
+    # 开发期＝仓库根的 `.env`；发行版＝用户数据目录下的 `credentials`
+    # （装到别人机器上时，程序目录是程序文件，密钥不该写在那里）。
+    env_path = settings_env_path()
+    env_path.parent.mkdir(parents=True, exist_ok=True)
     lines: list[str] = []
     if env_path.exists():
         lines = env_path.read_text(encoding="utf-8").splitlines()

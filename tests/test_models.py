@@ -223,11 +223,10 @@ def test_persist_to_env_writes_only_managed_keys(tmp_path, monkeypatch):
     """勾了「记住」才写 .env，而且只动自己管的键。"""
     from apcore import credentials as cred
 
-    class FakeSettings:
-        project_root = tmp_path
-
-    monkeypatch.setattr(cred, "get_settings", lambda: FakeSettings())
     env_file = tmp_path / ".env"
+    # 写到哪里由 `settings_env_path()` 决定（开发期＝仓库根的 `.env`，
+    # 发行版＝用户数据目录下的 `credentials`）；这里指到临时目录，不碰真文件。
+    monkeypatch.setattr(cred, "settings_env_path", lambda: env_file)
     env_file.write_text("OTHER_KEY=keep-me\n", encoding="utf-8")
 
     cred.persist_to_env("minimax", api_key="sk-persisted", base_url="https://example.test/v1")

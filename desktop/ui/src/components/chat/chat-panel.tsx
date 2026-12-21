@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Square, X } from '
 import { cn } from '@/lib/utils'
 import { mdToHtml } from '@/lib/markdown'
 import { bridge } from '@/lib/bridge'
+import { isLiveSubtaskStatus } from '@/lib/subtask-status'
 import { useWorkbench, modelOptionsOf, questionsOf, type PendingQuestion } from '@/store/workbench'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -26,9 +27,7 @@ import { SmallText } from '@/components/common/blocks'
 import { RevealText } from './reveal-text'
 import { ContextMeter } from './context-meter'
 import { CompactBar } from './compact-bar'
-import { ConversationFiles } from './conversation-files'
-import { TodoList } from './todo-list'
-import { SubtaskList } from './subtask-list'
+import { AgentBadge } from './agent-badge'
 import { ApprovalDiff } from './approval-diff'
 
 // 两份附件清单是不是同一份（判"后台是不是把刚发的那条送回来了"）。
@@ -356,10 +355,12 @@ function ProcessEntry({ item }: { item: any }) {
         ) : null}
       </button>
       {open ? (
-        // 内容多了自己滚；右侧不出滚动条（主人原话：右侧不出滚动条，影响体验）。
+        // 内容多了自己滚，滚动条**很淡**（契约 v66 第六十六节：
+        // 主人 2026-12-20 说「点击展开看不到全貌，可以出滚动条，
+        // 滚动条样式要很淡，类似于会话窗口的样式，不要打扰用户」）。
         <div
           data-testid="process-entry-body"
-          className="noscrollbar max-h-[240px] overflow-y-auto border-t border-border/50 px-2.5 py-1.5 text-[12.5px] text-muted-foreground"
+          className="faint-scrollbar max-h-[240px] overflow-y-auto border-t border-border/50 px-2.5 py-1.5 text-[12.5px] text-muted-foreground"
         >
           {item.detail ? (
             <pre className="whitespace-pre-wrap break-words font-sans">{item.detail}</pre>
@@ -375,7 +376,12 @@ function ProcessEntry({ item }: { item: any }) {
 
 function ProcessDetail({ actions }: { actions: any[] }) {
   return (
-    <div data-testid="process-detail" className="mt-2 space-y-1">
+    // 整份清单也限高自己滚：条目多的时候不要把消息窗口挤掉
+    // （硬原则：聊天区保底 600、右栏最小 320）。滚动条同样很淡。
+    <div
+      data-testid="process-detail"
+      className="faint-scrollbar mt-2 max-h-[55vh] space-y-1 overflow-y-auto pr-1"
+    >
       {actions.map((item: any, index: number) => (
         <ProcessEntry key={index} item={item} />
       ))}
@@ -663,6 +669,13 @@ export function ChatPanel() {
   const approvals = useWorkbench((s) => s.approvals)
   const draftText = useWorkbench((s) => s.draftText)
   const chatTask = useWorkbench((s) => s.chatTask)
+  // 后台生死提示（契约 v67 第六十七节）：
+  // 后台在运行期崩了，主人要**在消息区里看见**一句人话，
+  // 而不是对着一个不动的界面猜后台怎么了。
+  // 它是**浮在消息区上方的一层**，不占消息区的布局高度——
+  // 消息窗口不能被挤占（所有者 2026-12-19 的硬原则）。
+  const backendNotice = useWorkbench((s) => s.backendNotice)
+  const backendState = useWorkbench((s) => s.backendState)
   const modelKey = useWorkbench((s) => s.modelKey)
   const catalog = useWorkbench((s) => s.catalog)
   const modelOptions = React.useMemo(() => modelOptionsOf(catalog), [catalog])
@@ -687,6 +700,13 @@ export function ChatPanel() {
   const setPage = useWorkbench((s) => s.switchPage)
   const openPreviewPath = useWorkbench((s) => s.openPreviewPath)
   const openPreviewUrl = useWorkbench((s) => s.openPreviewUrl)
+  // 子 Agent 提示贴在**输入框左上角**（契约 v62 第 61.3 节）。
+  // 它**不占输入区的高度**——占高度就是挤占消息窗口（所有者 2026-12-19 的硬原则）。
+  // 所以它浮在输入框左上角，底下那段留白由输入框自己让出来。
+  // 让出来的量只跟**还没干完的**子 Agent 走（契约 v65 第六十四节）：
+  // 子 Agent 全收工了，提示收走，正文也回到原来的高度，不留空当。
+  const liveSubtaskCount = ((useWorkbench((s) => s.conversationSubtasks) || []) as any[])
+    .filter((item) => isLiveSubtaskStatus(item?.status)).length
 
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
   const stickRef = React.useRef(true)
@@ -836,18 +856,6 @@ export function ChatPanel() {
         </div>
       ) : null}
 
-      {/* 本次会话碰过的文件（契约 v40 第四十节）：交付物散在气泡、任务页、
-          预览面板三处，这里聚成一棵树。点文件走现有右侧预览。 */}
-      <ConversationFiles />
-
-      {/* Agent 自己列的待办清单（契约 v42 第四十二节）：
-          主人看得见它说要做哪几步、做到哪一步了。
-          没有清单就整块不出现——不摆一份编出来的。 */}
-      <TodoList />
-
-      {/* 这条会话里派出去的子任务（契约 v42 第四十二节）。 */}
-      <SubtaskList />
-
       {/* 上下文水位线（契约 v39 第三十九节）：这条会话的上下文装了多少、
           离压缩还有多远。量不到就不显示——不拿别的数凑一条线。 */}
       <ContextMeter context={detail?.context} />
@@ -858,6 +866,25 @@ export function ChatPanel() {
 
       {/* 消息区自己滚动；输入区固定在会话窗口底部。 */}
       <div className="relative flex min-h-0 flex-1 flex-col">
+        {/* 后台生死提示（契约 v67 第六十七节）：
+            **浮在消息区上方的一层**，不占消息区的布局高度——
+            消息窗口不能被挤占（所有者 2026-12-19 的硬原则）。
+            后台自己拉起来了，这层提示就自己收走。 */}
+        {backendNotice ? (
+          <div
+            data-testid="chat-backend-notice"
+            data-state={backendState}
+            role="status"
+            className={cn(
+              'pointer-events-none absolute inset-x-0 top-2 z-10 mx-auto w-fit max-w-[90%] rounded-lg border px-4 py-2 text-[13px] shadow-float backdrop-blur',
+              backendState === 'failed'
+                ? 'border-destructive/30 bg-destructive/10 text-destructive'
+                : 'border-border bg-card/90 text-muted-foreground',
+            )}
+          >
+            {backendNotice}
+          </div>
+        ) : null}
         <div data-testid="messages" ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto px-6 py-4">
         <div className="mx-auto w-full max-w-[744px]">
           {allItems.map((item, index) => {
@@ -1087,7 +1114,21 @@ export function ChatPanel() {
                 {/* 输入区：**一个大框**（契约 v31 第 31.1 条，照所有者给的参考图）。
                     「＋」、模式牌、模型选择**都摆在框里**——让人一眼看出操作区就在这块框内；
                     发送是**一枚图标按钮**：框里没内容时它淡着不点，有内容时变成可点的发送箭头。 */}
-                <div data-testid="composer-frame" className="rounded-xl border border-border bg-card p-2 shadow-float">
+                <div data-testid="composer-frame" className="relative rounded-xl border border-border bg-card p-2 shadow-float">
+                  {/* 输入框**左上角**：派出子 Agent 的提示（契约 v62 第 61.3 节）。
+                      原来它横在消息区上方，把主人跟人对话的地方往下顶；
+                      现在浮在输入框左上角——一眼扫到就知道它派了几个人出去，
+                      而且**不占高度**（占高度就等于挤占消息窗口）。 */}
+                  {/*
+                    输入框**左上角**：派出子 Agent 的提示（契约 v62 第 61.3 节）。
+                    原来它横在消息区上方，把主人跟人对话的地方往下顶；
+                    现在浮在输入框左上角——一眼扫到就知道它派了几个人出去，
+                    而且**不占高度**（占高度就等于挤占消息窗口）。
+                    这一格**一直挂着**（里面没子 Agent 时它自己不摆东西）：
+                    挂着的意思是主人点开的那个列表不会因为后台刷新一下就自己收起来。*/}
+                  <div className="absolute left-2 top-2 z-10">
+                    <AgentBadge />
+                  </div>
                   <Textarea
                     value={localDraft}
                     placeholder={
@@ -1134,7 +1175,11 @@ export function ChatPanel() {
                         void send()
                       }
                     }}
-                    className="min-h-[104px] max-h-[320px] w-full resize-none border-0 bg-transparent px-2 py-1.5 text-[14px] shadow-none focus-visible:border-transparent focus-visible:ring-0"
+                    className={cn(
+                      'min-h-[104px] max-h-[320px] w-full resize-none border-0 bg-transparent px-2 pb-1.5 text-[14px] shadow-none focus-visible:border-transparent focus-visible:ring-0',
+                      // 上面浮着子 Agent 提示时，正文往下让一点，别压在提示上。
+                      liveSubtaskCount ? 'pt-8' : 'pt-1.5',
+                    )}
                   />
                   <div className="mt-1 flex flex-wrap items-center gap-2 px-1">
                   <DropdownMenu>

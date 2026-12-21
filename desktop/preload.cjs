@@ -26,4 +26,11 @@ contextBridge.exposeInMainWorld('workbench', Object.freeze({
     ipcRenderer.on('workbench:stream-event', listener);
     return () => ipcRenderer.removeListener('workbench:stream-event', listener);
   },
+  // 后台的生死（契约 v67 第六十七节）：后台运行期退出、正在重连、已恢复。
+  // 界面据此在消息区给主人一句人话提示。
+  onBackendStatus: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('workbench:backend-status', listener);
+    return () => ipcRenderer.removeListener('workbench:backend-status', listener);
+  },
 }));

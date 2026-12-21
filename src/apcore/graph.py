@@ -292,6 +292,25 @@ def _cap_used_text(state: AgentState, cap: int | None) -> str:
     return f"（{used}/{cap}）" if cap is not None else ""
 
 
+def _cleared_stop(state: AgentState) -> dict[str, Any]:
+    """新一轮里，上一轮的「为什么停了」不再代表本轮。
+
+    为什么要有这一步：停止原因写在状态里，而状态是**跨轮保留**的。
+    上一轮调模型报了错（`stop_reason="model_error"`），主人再问一句、
+    这一轮真跑成了——如果不清，对外报的仍然是「没答完／执行失败」，
+    主人看到的就是「我明明得到答复了，它还说失败」。
+    状态判定那一层（`runstate.classify`）先看停止原因、后看其它信号，
+    所以必须在这里把上一轮的旧账清掉。
+
+    只在**模型调用成功**时清：这一轮真跑成了，就不该再挂着上一轮的错误。
+    「主人叫停」不清——那是主人自己的动作，不能被后一轮悄悄抹掉。
+    """
+    reason = str(state.get("stop_reason") or "")
+    if not reason or reason == "stopped_by_user":
+        return {}
+    return {"stop_reason": "", "stop_note": ""}
+
+
 def _starts_new_turn(messages: Sequence[BaseMessage]) -> bool:
     """这一轮是不是主人刚下的一条新指令。
 
@@ -773,7 +792,10 @@ def make_nodes(
                 # 不拿半对不对的摘要去冒充。
                 fingerprint_value = prewarm.fingerprint(messages, previous_mask, start)
                 summary = prewarm.take(
-                    thread_id, previous_mask, start, fingerprint_value
+                    thread_id,
+                    mask_before=previous_mask,
+                    cut=start,
+                    fingerprint_value=fingerprint_value,
                 )
                 if summary:
                     trace.write(
@@ -1243,6 +1265,9 @@ def make_nodes(
             "node_usage": obs.merge_nodes(state.get("node_usage"), obs.NODE_AGENT, patch),
             # 仅表示执行器结束；不构成交付物验证通过的证据。
             "done": not getattr(ai, "tool_calls", None),
+            # 这一轮真跑成了 → 上一轮留下的「为什么停了」不再算数（否则
+            # 对外会报上一轮的错误，主人会以为这一轮又挂了）。
+            **_cleared_stop(state),
             **turn_patch,
             **promote_patch,
         }

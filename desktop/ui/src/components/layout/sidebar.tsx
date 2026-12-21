@@ -17,6 +17,7 @@ import {
 
 import { cn } from '@/lib/utils'
 import { useWorkbench } from '@/store/workbench'
+import { SidebarSessions } from '@/components/layout/sidebar-sessions'
 
 // 菜单项：页面、文案、图标。图标是**收起时唯一看得见的东西**，
 // 所以每个入口都得有图标（所有者 2026-12-14 原话："收起时应该显示菜单的小图标"）。
@@ -250,6 +251,9 @@ export function Sidebar() {
       ) : null}
 
       {/* 会话列表搬走了：不再放左下角，挪到项目页与顶栏（契约 v26 第 26.4 节）。 */}
+      {/* 但**对话页要有会话列表**（契约 v64 第六十三节，照 OpenCode 的左栏）：
+          当前项目的会话，当前会话下面缩进挂着它的子 Agent。 */}
+      <SidebarSessions />
 
       <div className="mt-auto flex flex-col gap-1 pt-4">
         <NavButton active={page === 'settings'} onClick={() => go('settings')}>

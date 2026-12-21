@@ -23,7 +23,7 @@ from langgraph.graph.message import add_messages
 from .. import sandbox, modelcall
 from ..memory import layers
 from ..memory import pairing
-from ..memory.assemble import estimate_messages, estimate_tokens
+from ..memory.assemble import estimate_messages, estimate_tokens, mask_tool_results
 from ..models import build_chat_model
 from ..settings import budget_for, subagent_model
 from .. import scenario as scenario_mod
@@ -87,10 +87,20 @@ def _write_lock_key(item: Any, workspace: str) -> str:
     return os.path.normcase(os.path.abspath(path))
 
 
-def _assemble_payload(state: SubAgentState, role: RoleSpec) -> list[BaseMessage]:
+def _assemble_payload(
+    state: SubAgentState, role: RoleSpec, *, target: int | None = None, mask_keep: int | None = None
+) -> list[BaseMessage]:
     """组装子 Agent 的输入：宪法 + 账本 + 角色说明 + 交接单 + 已有消息。
 
     注意：宪法与账本是运行时无条件注入的，不依赖模型转述，也绝不进入压缩。
+
+    **旧工具结果要遮蔽**（`tool_mask_keep`）：子 Agent 每查一次就把整份结果
+    留在历史里，几轮下来载荷就顶穿子预算硬水位——被拒之后**零产出**，
+    父 Agent 拿到的只有一句「超过硬水位」。主图早就有这一层（`assemble.py`
+    的 `mask_tool_results`），子图原来漏了，这里补上（口径一致）。
+
+    `target`：这次载荷的上限（token）。装不下就从早期消息开始丢——
+    **丢的是载荷视图，不是事实**：状态里的消息一条不少，只是这次不发出去。
     """
     request = {
         "task_id": state.get("task_id", "T?"),
@@ -106,11 +116,31 @@ def _assemble_payload(state: SubAgentState, role: RoleSpec) -> list[BaseMessage]
         f"## L1 账本（目标 / 决策 / 证伪 / 进度）\n{layers.task_card()}\n\n"
         f"## 本次交接单\n{render_request(request)}"
     )
-    payload: list[BaseMessage] = [HumanMessage(content=system)]
+    head: list[BaseMessage] = [HumanMessage(content=system)]
+    budget = budget_for(role.budget_profile)
+    keep = int(mask_keep if mask_keep is not None else budget.get("tool_mask_keep", 3))
+    messages, _masked = mask_tool_results(list(state.get("messages", [])), keep)
+    dropped = 0
+    if target is not None:
+        # 从早期消息开始丢（第一条留着——那是任务说明）。
+        while len(messages) > 1 and estimate_messages(head + messages) > target:
+            messages.pop(1)
+            dropped += 1
     # 配对修复：子 Agent 被中断也会留下"有调用、缺结果"的消息，
     # 带着它发出去接口直接 400（tool call result does not follow tool call）。
-    payload.extend(pairing.repair_tool_pairs(state.get("messages", [])).messages)
-    return payload
+    messages = pairing.repair_tool_pairs(messages).messages
+    if dropped:
+        # 告诉模型：早期内容已经不在这次上下文里了，别再重复做已经做过的事。
+        messages = messages + [
+            HumanMessage(
+                content=(
+                    f"（因预算上限，本次上下文里已移出 {dropped} 条早期消息。"
+                    "请基于现有信息继续，**不要重复已经查过的事**；"
+                    "如果材料已经够了，就直接给结论。）"
+                )
+            )
+        ]
+    return head + messages
 
 
 def _parse_structured(text: str) -> dict[str, Any]:
@@ -222,9 +252,15 @@ def build_subagent_graph(
 
         顺带把这一轮开头新到的**追加指令**注入进来（父 Agent 在子任务正在跑
         的时候补的指令）：子 Agent 下一轮动作就能看到它。
+
+        顶穿硬水位时**不再直接判零产出**：原来这里直接回 blocked，
+        父 Agent 拿到的只有一句「超过硬水位」——干了半天的活全白费。
+        现在的口径是三级：
+        ① 把历史压到装得下 → 照常干活；
+        ② 压不下 → **收束总结**：把已经查到的内容总结出来交给父 Agent；
+        ③ 连系统头都装不下 → 才判 blocked（这时候是真的没辙了）。
         """
-        payload = _assemble_payload(state, role)
-        tokens = estimate_messages(payload) + tools_tokens
+        payload, tokens = _payload_for(state, tools_cost=tools_tokens)
         trace.write(
             "subagent_prepare",
             role=role.key,
@@ -236,34 +272,37 @@ def build_subagent_graph(
         if injected:
             trace.write("subagent_append_received", role=role.key, count=len(injected))
         if tokens > hard:
+            # 连系统头都装不下：这一条真的没法发请求了。
+            trace.write("subagent_blocked", role=role.key, tokens=tokens, hard=hard)
             return {
                 "done": True,
                 "gate_tokens": tokens,
                 "blocked_reason": f"子任务载荷 {tokens} token 超过子预算硬水位 {hard}，已拒绝调用模型",
             }
-        if tokens > effective:
-            # 软水位：裁掉最早的历史消息再进模型，但不碰宪法与账本
-            trimmed = _trim_history(state, role, effective)
-            return {"gate_tokens": tokens, "messages": trimmed + injected}
         if injected:
             return {"gate_tokens": tokens, "messages": injected}
         return {"gate_tokens": tokens}
 
-    def _trim_history(state: SubAgentState, spec: RoleSpec, target: int) -> list[BaseMessage]:
-        history = list(state.get("messages", []))
-        while history and (
-            estimate_messages(_assemble_payload({**state, "messages": history}, spec))
-            + tools_tokens
-            > target
-        ):
-            history.pop(0)
-        return history
+    def _payload_for(state: SubAgentState, tools_cost: int = 0) -> tuple[list[BaseMessage], int]:
+        """这一轮真正发出去的载荷：按子预算装下，超了就丢早期消息。
+
+        为什么在**载荷层**装而不是改状态：状态里的消息是事实（子 Agent 说过
+        什么、查过什么都在那儿），载荷只是视图。原来这里想「裁掉历史」，
+        但消息状态是追加型归约器——返回裁剪后的列表不会删掉旧消息，
+        裁剪等于没做，载荷照样顶穿硬水位，最后被判零产出。
+        """
+        payload = _assemble_payload(state, role, target=hard)
+        tokens = estimate_messages(payload) + tools_cost
+        if tokens > effective:
+            # 软水位：再压紧一点（早出的历史先走），别等顶穿硬水位才动手。
+            payload = _assemble_payload(state, role, target=effective)
+            tokens = estimate_messages(payload) + tools_cost
+        return payload, tokens
 
     def agent_node(state: SubAgentState) -> dict[str, Any]:
         if state.get("done"):
             return {}
-        payload = _assemble_payload(state, role)
-        tokens = estimate_messages(payload) + tools_tokens
+        payload, tokens = _payload_for(state, tools_cost=tools_tokens)
         if tokens > hard:  # 兜底闸门，任何路径都不允许绕过
             trace.write("subagent_blocked", role=role.key, tokens=tokens, hard=hard)
             return {
@@ -410,7 +449,7 @@ def build_subagent_graph(
             trace.write("subagent_result", role=role.key, status=STATUS_BLOCKED)
             return {"result": result, "done": True}
 
-        payload = _assemble_payload(state, role)
+        payload, _tokens = _payload_for(state, tools_cost=0)
         instruction = HumanMessage(
             content=(
                 "收口时间。只输出 JSON，字段为 summary（结论先行）、evidence（证据指针数组）、"
@@ -421,6 +460,11 @@ def build_subagent_graph(
         model = model_for(with_tools=False)
         sent = list(payload) + [instruction]
         tokens = int(estimate_messages(sent))
+        if tokens > hard:
+            # 收口指令本身也要算进载荷：再压一压，别让最后这一步被硬水位拒掉。
+            payload = _assemble_payload(state, role, target=int(hard * 0.9))
+            sent = list(payload) + [instruction]
+            tokens = int(estimate_messages(sent))
         outcome = modelcall.call_model(key=model_key, model=model, payload=sent,
             thread_id=thread_id, budget_task_id=spend_task, trace=trace, node="subagent_finalize",
             estimated_tokens=tokens, output_reserve=int(budget.get("output_reserve", 0)),

@@ -88,6 +88,29 @@ def fingerprint(store):
 
 
 def run_child(home, expect):
+    """跑一次跨进程续跑的「子进程」阶段。
+
+    这一步要改三个环境变量（数据目录、关掉观测层、离线演练）。
+    **改完必须还原**：回归里这一步是在**同一个进程**里被直接调用的，
+    不还原就会把这个进程后面的行为一起改掉——
+    曾经把 `AP_TRACE` 留在 `0` 上，导致后面依赖观测层的用例莫名其妙地失败
+    （写不出 trace 文件）。还原后本进程的行为与进来时完全一致。
+    """
+    names = ("AP_HOME", "AP_TRACE", "AP_MAEF_OFFLINE")
+    prior = {name: os.environ.get(name) for name in names}
+    try:
+        return _run_child(home, expect)
+    finally:
+        for name, value in prior.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        from apcore.settings import get_settings
+        get_settings.cache_clear()
+
+
+def _run_child(home, expect):
     os.environ["AP_HOME"] = str(home)
     os.environ["AP_TRACE"] = "0"
     os.environ["AP_MAEF_OFFLINE"] = "1"

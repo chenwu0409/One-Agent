@@ -491,6 +491,36 @@ def seed_file_tree_conversation(identity, project, folder: Path) -> str:
     return conversation_id
 
 
+def _register_live_delegate(
+    conversation_id: str,
+    call: str,
+    thread: str,
+    role: str,
+    objective: str,
+    task_id: str,
+) -> None:
+    """在登记表里登记一次**真的还在跑**的委派。
+
+    为什么种子要登记（契约 v66 第六十五节）：界面判"还在跑"看的不是
+    会话里那条占位回执，而是**登记表里这次委派还挂着没有**。
+    种子只写会话消息、不登记 → 这一趟会被判成「没有回音」，
+    那样验的就不是"在跑"，而是"失联"了。
+
+    这里登记一条**不结束**的委派（`finished` 留空）——它就一直"在跑"。
+    """
+    from time import monotonic
+
+    from apcore.subagents import registry as subagent_registry
+
+    entry = subagent_registry.Dispatch(
+        parent=conversation_id, thread=thread, call=call, role=role,
+        task=task_id, objective=objective, started=monotonic(),
+    )
+    with subagent_registry._lock:
+        subagent_registry._calls[(conversation_id, call)] = entry
+        subagent_registry._sessions[(conversation_id, thread)] = entry
+
+
 def seed_progress_conversation(identity, project, folder: Path) -> str:
     """备好一条**报过清单、派过子任务**的会话（契约 v42 第四十二节）。
 
@@ -526,6 +556,19 @@ def seed_progress_conversation(identity, project, folder: Path) -> str:
         "tokens_used": 1200,
         "sub_thread": "sub-progress-T1",
     }, ensure_ascii=False)
+    # 同一轮里**已经收工**的第二个子 Agent（契约 v65 第六十四节）：
+    # 收工了的子 Agent 不该再停在用户输入框左上角。
+    receipt2 = json.dumps({
+        "task_id": "T3",
+        "role": "reviewer",
+        "status": "done",
+        "summary": "复核完了，改了 复核意见.md",
+        "evidence": ["复核意见.md:5"],
+        "open_issues": [],
+        "artifacts": ["复核意见.md"],
+        "tokens_used": 800,
+        "sub_thread": "sub-progress-T3",
+    }, ensure_ascii=False)
     messages = [
         HumanMessage(content="把清单核一遍，顺手把结论写出来。"),
         AIMessage(content="我先把清单列出来。", tool_calls=[
@@ -535,7 +578,26 @@ def seed_progress_conversation(identity, project, folder: Path) -> str:
         ToolMessage(content=receipt, name="delegate_task",
                     tool_call_id="call-seed-delegate", status="success"),
         AIMessage(content="清单核完了，结论写在 核对结论.md。"),
+        # **还有一个子 Agent 在跑**（契约 v63 第六十二节）：
+        # 派出去没回结果的，后台说「进行中」——输入框左上角那块提示就该在。
+        # 同一轮里**另一个已经收工**的子 Agent（契约 v65 第六十四节）：
+        # 它不该再留在输入框左上角，只在左栏会话清单的子项里查得到。
+        HumanMessage(content="再帮我看看回归跑得怎么样。"),
+        AIMessage(content="我派两个去：一个跑回归，一个复核。", tool_calls=[
+            {"name": "delegate_task", "id": "call-seed-delegate-2",
+             "args": {"role": "tester", "objective": "把回归跑一遍", "task_id": "T2"}},
+            {"name": "delegate_task", "id": "call-seed-delegate-2b",
+             "args": {"role": "reviewer", "objective": "复核回归结论", "task_id": "T3"}},
+        ]),
+        ToolMessage(content=receipt2, name="delegate_task",
+                    tool_call_id="call-seed-delegate-2b", status="success"),
     ]
+    # 那个"还在跑"的子 Agent 得在**登记表**里挂着（契约 v66 第六十五节）：
+    # 界面判"还在跑"看的是登记表，不看会话里那条占位回执。
+    _register_live_delegate(
+        conversation_id, "call-seed-delegate-2", "sub-progress-T2",
+        "tester", "把回归跑一遍", "T2",
+    )
     checkpoint = empty_checkpoint()
     checkpoint["channel_values"] = {"messages": messages}
     checkpoint["channel_versions"] = {"messages": "1"}
@@ -550,6 +612,80 @@ def seed_progress_conversation(identity, project, folder: Path) -> str:
         {"title": "改核对结论那一段", "status": "doing"},
         {"title": "补一条回归", "status": "pending"},
     ])
+    return conversation_id
+
+
+def seed_finished_conversation(identity, project, folder: Path) -> str:
+    """备好一条**子 Agent 全都干完了**的会话（契约 v63 第六十二节）。
+
+    所有者 2026-12-20 说：「派出子Agent，会停留在用户输入框的上方，即便任务已经结束。
+    用户和 One Agent 某次会话结束，子Agent 也已完成任务，就应该不继续停留在输入框上方。」
+
+    所以这条会话是**收工后的样子**：子 Agent 派过、也干完了。
+    界面要能看见两样东西：
+
+    - **输入框上方没有那块提示**（这一轮收工了，它就该收走）；
+    - **但子 Agent 的结果还在**——抽屉里「本次会话的子 Agent」列得到，点开还看得见结论。
+    """
+    import json
+
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+    from langgraph.checkpoint.base import empty_checkpoint
+
+    from apcore import projects
+    from apcore.checkpoint.store import get_store
+
+    conversation = projects.create_conversation(
+        project_id=project.id, owner=identity.principal, title="收工了的会话",
+        client_request_id="seed-conv-finished", tenant_id="smoke")
+    conversation_id = conversation["conversation_id"]
+    receipt = json.dumps({
+        "task_id": "T9",
+        "role": "researcher",
+        "status": "done",
+        "summary": "查完了，结论在 调研结论.md",
+        "evidence": ["调研结论.md:3"],
+        "open_issues": [],
+        "artifacts": ["调研结论.md"],
+        "tokens_used": 900,
+        "sub_thread": "sub-finished-T9",
+    }, ensure_ascii=False)
+    # 另一个**失联**的子 Agent（契约 v66 第六十五节）：
+    # 派出去过、会话里留着占位回执，但登记表里查不到它（等于服务重启过）。
+    # 这种不许再显示「进行中」——界面要说「没有回音」，别让人干等。
+    lost_receipt = json.dumps({
+        "task_id": "T10",
+        "role": "writer",
+        "status": "running",
+        "summary": "已派出，后台运行中（这次后台执行在当前服务进程内；服务重启后它不会自动继续）",
+        "sub_thread": "sub-finished-T10",
+    }, ensure_ascii=False)
+    messages = [
+        HumanMessage(content="帮我查一下现状。"),
+        AIMessage(content="我派一个去查。", tool_calls=[
+            {"name": "delegate_task", "id": "call-seed-delegate-done",
+             "args": {"role": "researcher", "objective": "把现状查清楚", "task_id": "T9"}},
+        ]),
+        ToolMessage(content=receipt, name="delegate_task",
+                    tool_call_id="call-seed-delegate-done", status="success"),
+        AIMessage(content="查完了，结论在 调研结论.md。"),
+        # 派了第二个就**失联**了：会话里只有占位回执，登记表里查不到它。
+        HumanMessage(content="再帮我写一份文档。"),
+        AIMessage(content="我派个写手去写。", tool_calls=[
+            {"name": "delegate_task", "id": "call-seed-delegate-lost",
+             "args": {"role": "writer", "objective": "把结论写成文档", "task_id": "T10"}},
+        ]),
+        ToolMessage(content=lost_receipt, name="delegate_task",
+                    tool_call_id="call-seed-delegate-lost", status="success"),
+    ]
+    checkpoint = empty_checkpoint()
+    checkpoint["channel_values"] = {"messages": messages}
+    checkpoint["channel_versions"] = {"messages": "1"}
+    checkpoint["versions_seen"] = {}
+    checkpoint["id"] = str(uuid.uuid4())
+    config = {"configurable": {"thread_id": conversation_id, "checkpoint_ns": ""}}
+    store = get_store()
+    store.saver.put(config, checkpoint, {}, {"messages": "1"})
     return conversation_id
 
 
@@ -633,6 +769,9 @@ def seed(home: Path, scopes: tuple[str, ...]) -> None:
         seed_running_conversation(approver, approval_project)
         # 待办清单与子任务可见的证据：一条**报过清单、派过子任务**的会话。
         seed_progress_conversation(identity, project, folder)
+        # 子 Agent **全都干完**的会话（契约 v63 第六十二节）：
+        # 输入框上方那块提示要收走，结果仍要查得到。
+        seed_finished_conversation(identity, project, folder)
         # 手动压缩的证据：一条**真压过一次**的会话（契约 v44 第四十四节）。
         # 挂在**能批的人**名下——手动压缩只有会话所有者能按。
         seed_compact_conversation(approver, project, folder)

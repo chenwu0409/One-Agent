@@ -15,6 +15,45 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .release import released_home
 
+#: 项目根：源码目录的上两级（开发期＝仓库根；打包后＝随包源码所在目录）。
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+#: 发行版的接入信息文件名（放在用户数据目录里，**绝不进安装包**）。
+#:
+#: 名字取自《桌面发行与版本纪律契约》第 4 节的数据目录表：
+#: 「模型接入信息（密钥） → `.one-agent/credentials`」。
+RELEASE_CREDENTIALS_NAME = "credentials"
+
+#: 开发期的接入信息文件名（仓库根的 `.env`——开发者手写、也被人机界面写回）。
+DEV_CREDENTIALS_NAME = ".env"
+
+
+def settings_env_path() -> Path:
+    """接入信息（Key）文件的**唯一**位置——读和写都用它，绝不各写各的。
+
+    开发期：**仓库根的 `.env`**（与现状一致，开发者手改也有效）。
+
+    发行版（打包后）：**用户数据目录**下的 `credentials`
+    （`%USERPROFILE%\\.one-agent\\credentials`）。
+
+    为什么打包后要换地方（2026-12-21 所有者拍板）：
+    装到别人机器上时，程序目录是**程序文件**——升级会被覆盖、卸载会删掉，
+    而且密钥混在程序目录里不符合发行纪律
+    （「安装包不含密钥」「卸载保留用户数据」）。
+    密钥属于**用户的数据**，就该放在用户自己的数据目录里。
+
+    以前为什么读不到：接入信息文件是按**相对路径**找的，
+    相对的是**后台进程当时的工作目录**——打包后工作目录变成了安装目录，
+    那里根本没有这个文件，于是主人在设置页填的 Key 读不回来。
+    现在一律用**绝对路径**，不再靠工作目录去猜。
+    """
+    if os.environ.get("AP_DISTRIBUTED", "").strip() == "1":
+        home = os.environ.get("AP_HOME", "").strip()
+        base = Path(home).expanduser().resolve() if home else released_home()
+        return base / RELEASE_CREDENTIALS_NAME
+    return PROJECT_ROOT / DEV_CREDENTIALS_NAME
+
+
 #: 上限类字段都设成"不设限"时，图走多少步就停——**跑飞保护**，不是额度上限。
 #:
 #: 为什么还要留着它：每一步都要落一个断点，一条消息无限循环会把磁盘和费用烧穿。
@@ -24,8 +63,15 @@ RUNAWAY_STEP_GUARD = 2000
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+        env_file_encoding="utf-8", extra="ignore"
     )
+
+    def __init__(self, **values: Any) -> None:
+        # 接入信息文件的位置**每次实例化时现算**（开发期与发行版不同），
+        # 并且一律用**绝对路径**交给 pydantic——
+        # 不再靠「相对路径 + 当前工作目录」去猜（打包后工作目录会变，猜不到）。
+        values.setdefault("_env_file", str(settings_env_path()))
+        super().__init__(**values)
 
     # 凭证
     minimax_api_key: str = ""
@@ -67,7 +113,12 @@ class Settings(BaseSettings):
 
     @property
     def project_root(self) -> Path:
-        return Path(__file__).resolve().parents[2]
+        return PROJECT_ROOT
+
+    @property
+    def env_file_path(self) -> Path:
+        """接入信息（Key）文件的位置——读和写用同一个（见 `settings_env_path()`）。"""
+        return settings_env_path()
 
     @property
     def agent_home(self) -> Path:
@@ -143,6 +194,7 @@ class Settings(BaseSettings):
 # 不能继续用上一份——否则后台线程会把东西写到别人的目录里。
 _SETTINGS_ENV_KEYS = (
     "AP_HOME",
+    "AP_DISTRIBUTED",
     "AP_STATE_DB",
     "AP_STATE_BACKEND",
     "AP_EVAL_SAMPLES_DIR",

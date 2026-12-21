@@ -57,7 +57,7 @@ def current_policy() -> FileAccessPolicy:
             checkpoints.add((settings.project_root / configured).resolve())
         files = tuple(path.with_name(path.name+suffix) for path in checkpoints for suffix in ("", "-wal", "-shm", "-journal"))
         return FileAccessPolicy(private_roots=tuple(roots), installation_root=settings.project_root.resolve(),
-            checkpoint_files=files, active_env_file=Path.cwd()/".env")
+            checkpoint_files=files, active_env_file=settings.env_file_path)
     except Exception as exc:
         raise FileAccessDenied("control_policy_unavailable") from exc
 

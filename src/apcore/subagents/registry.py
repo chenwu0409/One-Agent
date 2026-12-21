@@ -378,6 +378,31 @@ def updates(parent, messages, *, persist: bool = True):
     return changes + reports
 
 
+def lookup(parent: str, call: str) -> dict[str, Any]:
+    """这次委派现在的下落（给读出口用：界面要判断"还在跑"有没有凭据）。
+
+    返回 `{"state": "running"|"finished"|"unknown", "receipt": str, "sub_thread": str}`：
+
+    - `running`：这次委派还挂在后台跑（登记在册、还没收尾）；
+    - `finished`：跑完了，`receipt` 是它的**真实回执**；
+    - `unknown`：**查不到**（服务重启过、或登记表已回收）——
+      这**不等于"还在跑"**：后台执行在服务进程内，服务重启后它就没了
+      （契约 v66 第六十五节）。界面据此走兜底，不再说「进行中」。
+    """
+    key = (str(parent or ""), str(call or ""))
+    with _lock:
+        entry = _calls.get(key)
+        if entry is None:
+            return {"state": "unknown", "receipt": "", "sub_thread": ""}
+        if entry.finished is None:
+            return {"state": "running", "receipt": "", "sub_thread": entry.thread}
+        return {
+            "state": "finished",
+            "receipt": entry.receipt,
+            "sub_thread": entry.thread,
+        }
+
+
 def _cleanup_locked() -> None:
     """回收旧的委派条目：登记表不能只涨不落。
 

@@ -49,8 +49,19 @@ export interface Project {
 }
 
 export interface TabEntry {
+  /**
+   * 页签的身份：会话页签＝会话号；子 Agent 页签＝`agent:<子 Agent 的唯一键>`。
+   *
+   * 所有者 2026-12-20：点子 Agent 要开成**和会话一样的页签**，
+   * 不是开在右侧抽屉里。
+   */
+  id: string
+  /** 会话号：会话页签是自己；子 Agent 页签是它所属的那条会话。 */
   conversation_id: string
   title: string
+  kind: 'conversation' | 'agent'
+  /** 子 Agent 页签：那个子 Agent 的唯一键（后台给的 item_key，不是 task_id）。 */
+  agent_key?: string
 }
 
 export interface ModelOption {
@@ -266,16 +277,29 @@ function readConversationModes(): Record<string, 'build' | 'plan'> {
   }
 }
 
-// 右侧预览面板的宽度（契约 v37 第 37.2 条）：
-// 默认 840（原来 420 的两倍）；最窄 320、最宽 1600——
-// 不窄到看不见内容，也不宽到把会话区挤没。
-export const PREVIEW_WIDTH_DEFAULT = 840
+// 右侧面板的宽度（契约 v64 第六十三节；拖动仍按契约 v37 第 37.2 条）：
+//
+// **默认由窗口宽度算出来**（照 OpenCode：聊天区保底 600，右侧吃剩下的，最小 320），
+// 主人拖过左边框之后按拖出来的宽度走，并记住下来（只存在本机界面里）。
+export const PREVIEW_WIDTH_DEFAULT = 0 // 0＝按窗口宽度自动算
 export const PREVIEW_WIDTH_MIN = 320
 export const PREVIEW_WIDTH_MAX = 1600
+/** 聊天区的保底宽度：消息主窗口不能被挤占（所有者 2026-12-19 原话）。 */
+export const CHAT_MIN_WIDTH = 600
+
+/**
+ * 右侧面板的自动宽度：窗口剩下的地方都给右栏，但聊天区至少留 CHAT_MIN_WIDTH，
+ * 右栏自己最少 PREVIEW_WIDTH_MIN（照 OpenCode 的 side pane 规矩）。
+ */
+export function autoPreviewWidth(viewportWidth: number, sideWidth: number): number {
+  const rest = viewportWidth - sideWidth - CHAT_MIN_WIDTH
+  return Math.min(PREVIEW_WIDTH_MAX, Math.max(PREVIEW_WIDTH_MIN, Math.round(rest)))
+}
 
 function clampPreviewWidth(width: unknown): number {
   const value = Number(width)
   if (!Number.isFinite(value)) return PREVIEW_WIDTH_DEFAULT
+  if (value <= 0) return PREVIEW_WIDTH_DEFAULT
   return Math.min(PREVIEW_WIDTH_MAX, Math.max(PREVIEW_WIDTH_MIN, Math.round(value)))
 }
 
@@ -319,8 +343,13 @@ export interface SettingsState {
 export interface PreviewPane {
   /** 这一格的编号（关掉哪一格靠它）。 */
   id: string
-  /** `file`：已落盘的文件；`url`：公开网页。 */
-  kind: 'file' | 'url'
+  /**
+   * `file`：已落盘的文件；`url`：公开网页；`agent`：Agent 的工作清单；
+   * `session-files`：**本次会话的文件**（左树右内容，契约 v64 第六十三节）。
+   */
+  kind: 'file' | 'url' | 'agent' | 'session-files'
+  /** `agent` 这一格摆的是哪个子 Agent（子任务 id）。 */
+  agentTaskId?: string
   /** 面板顶上显示的名字（文件名或网页标题）。 */
   title: string
   /** 看的东西本身（路径或网址）。 */
@@ -370,6 +399,16 @@ export interface WorkbenchState {
   uploadFile: UploadFile | null
   error: string
   updateHint: string
+  /**
+   * 后台的生死提示（契约 v67 第六十七节）。
+   *
+   * 后台在运行期崩了，消息区要让主人看见一句人话：
+   * "后台服务已停止，正在自动重新拉起…"／"已恢复"／"没能拉起来"。
+   * 空串＝没什么要说的（平时就是空串，不占地方）。
+   */
+  backendNotice: string
+  /** 后台当前的状态：正常／正在重连／拉起失败。 */
+  backendState: 'ok' | 'recovering' | 'failed'
   epoch: number
   newConversation: boolean
   renaming: string | null
@@ -381,6 +420,11 @@ export interface WorkbenchState {
   busy: boolean
   approvals: any[]
   openTabs: TabEntry[]
+  /**
+   * 现在开着的是哪一个页签（会话页签或子 Agent 页签）。
+   * 主窗口摆什么，看它：会话页签摆对话，子 Agent 页签摆那个子 Agent 的结果。
+   */
+  activeTabId: string
   tabBusy: Record<string, boolean>
   moreOpen: boolean
   habits: Record<string, string>
@@ -422,6 +466,12 @@ export interface WorkbenchState {
    * 只摆真派出去的：委派动作与回执都取自这条会话的真实消息。
    */
   conversationSubtasks: any[]
+  /**
+   * 这条会话现在处在第几轮（用户消息的条数；从 1 起）。
+   * 界面据此只摆"这一轮"派出去的子 Agent，
+   * 也据此判断子 Agent 提示该不该收走（契约 v63 第六十二节）。
+   */
+  conversationSubtaskRound: number
   /**
    * 这条会话的压缩状态（契约 v44 第四十四节）。
    *
@@ -513,8 +563,13 @@ export interface WorkbenchActions {
   toggleMore(): void
   setProject(project: Project): Promise<void>
   openConversation(conversation: Conversation): Promise<void>
-  closeTab(conversationId: string): void
+  /** 关掉一个页签（按页签身份关：会话号或 `agent:<唯一键>`）。 */
+  closeTab(tabId: string): void
   ensureTab(conversation: Conversation): void
+  /** 打开一个子 Agent：开成顶部页签（不是右侧抽屉）。 */
+  openAgentTab(agentKey: string): void
+  /** 点一个页签：会话页签切会话，子 Agent 页签切主窗口摆什么。 */
+  activateTab(tabId: string): void
   more(page: string, cursor: string, projectId?: string): Promise<void>
   sendAsUser(content: string): Promise<void>
   answerQuestion(question: Question, option: QuestionOption): Promise<void>
@@ -541,6 +596,10 @@ export interface WorkbenchActions {
   openPreviewPath(path: string): Promise<void>
   /** 在右侧面板里看一个公开网页。 */
   openPreviewUrl(url: string): Promise<void>
+  /** 在右侧抽屉里开一格**Agent 的工作清单**（没有子 Agent 时也有地方看它）。 */
+  openWorkListPane(): void
+  /** 打开「本次会话的文件」这一格（左树右内容，契约 v64 第六十三节）。 */
+  openSessionFilesPane(): void
   /** 关掉右侧面板里的**某一格**（其它窗口不受影响）。 */
   closePreviewPane(id: string): void
   /** 切到某一页签（看那一格窗口）。 */
@@ -637,6 +696,8 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   uploadFile: null,
   error: '',
   updateHint: '',
+  backendNotice: '',
+  backendState: 'ok',
   epoch: 0,
   newConversation: false,
   renaming: null,
@@ -648,6 +709,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   busy: false,
   approvals: [],
   openTabs: [],
+  activeTabId: '',
   tabBusy: {},
   moreOpen: readLocal('workbench.moreOpen') === '1',
   habits: readHabits(),
@@ -662,6 +724,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   // 这条会话的待办清单与子任务（契约 v42 第四十二节）。
   conversationTodos: [],
   conversationSubtasks: [],
+  conversationSubtaskRound: 0,
   // 压缩状态与手动压缩（契约 v44 第四十四节）。
   compactStatus: null,
   compacting: false,
@@ -684,7 +747,8 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   previewCollapsed: false,
   // 当前看哪一格（契约 v37 第 37.1 条）。
   previewActiveId: '',
-  // 面板宽度：默认 840（原来 420 的两倍，契约 v37 第 37.2 条）；拖过就记住拖出来的。
+  // 面板宽度：默认**按窗口宽度自动算**（契约 v64 第六十三节，照 OpenCode：
+  // 聊天区保底 600、右栏吃剩下的、最小 320）；拖过就记住拖出来的。
   previewWidth: readPreviewWidth(),
 
   // ---------------------------------------------------------------- 基础动作
@@ -701,8 +765,12 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
         return
       }
       if (stamp === get().epoch) {
+        const networkDown = /fetch failed|ECONNREFUSED|network error/i.test(message)
+        // 后台正在自动拉起时，消息区已经有提示条了——
+        // 这时候再弹一句"请确认后台已启动"是**自相矛盾**的话（它正在自己拉自己）。
+        if (networkDown && get().backendState === 'recovering') return
         set({
-          error: /fetch failed|ECONNREFUSED|network error/i.test(message)
+          error: networkDown
             ? '无法连接本机 One Agent 服务，请确认后台已启动。'
             : message.replace(/^Error invoking remote method '[^']+': Error: /, ''),
         })
@@ -724,12 +792,14 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       // 待办清单与子任务同理（契约 v42 第四十二节）。
       conversationTodos: [],
       conversationSubtasks: [],
+      conversationSubtaskRound: 0,
       // 压缩状态同理（契约 v44 第四十四节）。
       compactStatus: null,
       compactLoading: false,
       compactNote: '',
       projects: [],
       openTabs: [],
+      activeTabId: '',
       tabBusy: {},
       projectsCursor: null,
       conversationsCursor: null,
@@ -864,7 +934,12 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       if (item.title) titles.set(item.conversation_id, item.title)
     }
     set({
-      openTabs: get().openTabs.map((tab) => (titles.has(tab.conversation_id) ? { ...tab, title: titles.get(tab.conversation_id)! } : tab)),
+      // 只有**会话页签**跟着改名；子 Agent 页签的标题是它接的活，不跟着会话名走。
+      openTabs: get().openTabs.map((tab) => (
+        tab.kind === 'conversation' && titles.has(tab.conversation_id)
+          ? { ...tab, title: titles.get(tab.conversation_id)! }
+          : tab
+      )),
     })
   },
 
@@ -912,6 +987,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       echoes: [],
       chatTask: null,
       openTabs: [],
+      activeTabId: '',
       tabBusy: {},
       conversationsCursor: null,
       nextCursor: null,
@@ -929,25 +1005,77 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   ensureTab(conversation) {
     if (!conversation || !conversation.conversation_id) return
     const id = conversation.conversation_id
-    const found = get().openTabs.find((tab) => tab.conversation_id === id)
+    const found = get().openTabs.find((tab) => tab.id === id)
     if (found) {
       set({
         openTabs: get().openTabs.map((tab) =>
-          tab.conversation_id === id ? { ...tab, title: conversation.title || tab.title } : tab,
+          tab.id === id ? { ...tab, title: conversation.title || tab.title } : tab,
         ),
       })
       return
     }
-    set({ openTabs: [...get().openTabs, { conversation_id: id, title: conversation.title || '新会话' }] })
+    set({
+      openTabs: [...get().openTabs, {
+        id,
+        conversation_id: id,
+        title: conversation.title || '新会话',
+        kind: 'conversation' as const,
+      }],
+    })
   },
 
-  closeTab(conversationId) {
+  closeTab(tabId) {
     const tabBusy = { ...get().tabBusy }
-    delete tabBusy[conversationId]
+    delete tabBusy[tabId]
+    const tabs = get().openTabs.filter((tab) => tab.id !== tabId)
+    const patch: Partial<WorkbenchState> = { openTabs: tabs, tabBusy }
+    // 关掉的正是当前开着的那一页 → 落到还开着的会话页签上（没有就回到当前会话）。
+    if (get().activeTabId === tabId) {
+      const fallback = tabs.find((tab) => tab.kind === 'conversation')
+      patch.activeTabId = fallback ? fallback.id : (get().conversation?.conversation_id || '')
+    }
+    set(patch)
+  },
+
+  /**
+   * 打开一个子 Agent：**开成页签**（所有者 2026-12-20：
+   * 「点击子Agent 打开窗口，应该打开一个和会话一样的Tab 窗口，
+   * 而不是���右侧侧边栏打开。」）。
+   *
+   * 认人靠 `item_key`（后台给的唯一身份），**不靠 task_id**——
+   * 不同轮次可以都叫 "T1"，认错就等于把别的子 Agent 的结果摆出来。
+   */
+  openAgentTab(agentKey) {
+    const key = String(agentKey || '').trim()
+    if (!key) return
+    const items = (get().conversationSubtasks || []) as any[]
+    const item = items.find((entry) => String(entry?.item_key || '') === key)
+    const conversationId = get().conversation?.conversation_id || ''
+    const id = `agent:${key}`
+    const title = item
+      ? `${item.role_label || item.role || '子 Agent'}：${item.objective || '看看它干了什么'}`
+      : '子 Agent'
+    const tabs = get().openTabs
+    const exists = tabs.some((tab) => tab.id === id)
     set({
-      openTabs: get().openTabs.filter((tab) => tab.conversation_id !== conversationId),
-      tabBusy,
+      openTabs: exists
+        ? tabs.map((tab) => (tab.id === id ? { ...tab, title } : tab))
+        : [...tabs, { id, conversation_id: conversationId, title, kind: 'agent' as const, agent_key: key }],
+      activeTabId: id,
+      page: 'chat',
     })
+  },
+
+  /** 点页签：会话页签切会话；子 Agent 页签只切主窗口摆什么。 */
+  activateTab(tabId) {
+    const tab = get().openTabs.find((entry) => entry.id === tabId)
+    if (!tab) return
+    if (tab.kind === 'conversation') {
+      const found = get().conversations.find((item) => item.conversation_id === tab.conversation_id)
+      void get().openConversation(found || { conversation_id: tab.conversation_id, title: tab.title })
+      return
+    }
+    set({ activeTabId: tab.id, page: 'chat' })
   },
 
   async openConversation(conversation) {
@@ -963,6 +1091,8 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       conversation,
       draftText: '',
       page: 'chat',
+      // 打开会话＝切回**会话页签**（子 Agent 页签开着时，主窗口摆的是那个子 Agent）。
+      activeTabId: id,
       mode: rememberedMode || 'build',
       // 换会话：刚才那条"先摆上去"的消息不属于这条会话，清掉。
       echoes: [],
@@ -972,6 +1102,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       // 待办清单与子任务同理（契约 v42 第四十二节）。
       conversationTodos: [],
       conversationSubtasks: [],
+      conversationSubtaskRound: 0,
       // 压缩状态同理（契约 v44 第四十四节）。
       compactStatus: null,
       compactLoading: true,
@@ -1099,13 +1230,16 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
   async loadConversationSubtasks(conversationId) {
     const id = String(conversationId || '').trim()
     if (!id) {
-      set({ conversationSubtasks: [] })
+      set({ conversationSubtasks: [], conversationSubtaskRound: 0 })
       return
     }
     try {
       const result = await bridge().call('conversationSubtasks', { conversationId: id })
       if (get().conversation?.conversation_id !== id) return
-      set({ conversationSubtasks: result.items || [] })
+      set({
+        conversationSubtasks: result.items || [],
+        conversationSubtaskRound: Number(result.current_round || 0),
+      })
     } catch {
       // Keep the last confirmed status on transient errors.
     }
@@ -1336,6 +1470,43 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
     }
   },
 
+  // 在右侧抽屉里另开一格看**Agent 的工作清单**（契约 v62 第 61.3 节）。
+  // 没派过子 Agent 时也有地方看它——清单是主 Agent 自己列的，跟有没有子 Agent 无关。
+  openWorkListPane() {
+    const existing = get().previewPanes.find((pane) => pane.kind === 'agent' && !pane.agentTaskId)
+    if (existing) {
+      set({ previewActiveId: existing.id, previewCollapsed: false })
+      return
+    }
+    const pane = addPreviewPane(get(), {
+      kind: 'agent',
+      agentTaskId: '',
+      title: '工作清单',
+      target: 'Agent 的工作清单',
+      content: '',
+      loading: false,
+    })
+    set({ previewActiveId: pane.id, previewCollapsed: false })
+  },
+
+  // 打开**本次会话的文件**：右栏里的一格（左树右内容，契约 v64 第六十三节）。
+  // 已经开着就切回它，不新开一格。
+  openSessionFilesPane() {
+    const existing = get().previewPanes.find((pane) => pane.kind === 'session-files')
+    if (existing) {
+      set({ previewActiveId: existing.id, previewCollapsed: false })
+      return
+    }
+    const pane = addPreviewPane(get(), {
+      kind: 'session-files',
+      title: '会话文件',
+      target: '本次会话的文件',
+      content: '',
+      loading: false,
+    })
+    set({ previewActiveId: pane.id, previewCollapsed: false })
+  },
+
   async openPreviewUrl(target) {
     const raw = String(target || '').trim()
     if (!raw) return
@@ -1372,6 +1543,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
           : panes.length
             ? panes[panes.length - 1].id
             : '',
+      // 最后一格也关了 → 右侧面板跟着收走（它本来就是为这些窗口开出来的）。
     })
   },
 
@@ -2041,6 +2213,38 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
       })
     } catch {
       /* 推送不可用时退回轮询 */
+    }
+    try {
+      // 后台的生死（契约 v67 第六十七节）：
+      // 崩了 → 消息区提示一句；拉起来了 → 自己接回去（重新订阅、重新取数）。
+      bridge().onBackendStatus((payload) => {
+        const state = payload?.state
+        const message = String(payload?.message || '')
+        if (state === 'exited') {
+          set({ backendNotice: message || '后台服务已停止，正在自动重新拉起…', backendState: 'recovering' })
+          return
+        }
+        if (state === 'failed') {
+          set({ backendNotice: message || '后台服务没能自动拉起，请重启工作台。', backendState: 'failed' })
+          return
+        }
+        if (state === 'restarted') {
+          set({ backendNotice: message || '后台服务已重新拉起，正在恢复连接…', backendState: 'recovering' })
+          void (async () => {
+            try {
+              // 重新订阅：旧的那条推送是跟着崩掉的后台走的，早断了。
+              const id = get().conversation?.conversation_id || ''
+              if (id) await get().subscribeConversation(id)
+              await get().refresh()
+              set({ backendNotice: '', backendState: 'ok' })
+            } catch {
+              set({ backendNotice: '后台服务已重新拉起，但界面还没接回去，请稍后再试。', backendState: 'failed' })
+            }
+          })()
+        }
+      })
+    } catch {
+      /* 桥不提供后台状态时不影响别的功能 */
     }
     try {
       const info = await bridge().runtimeInfo()

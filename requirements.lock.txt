@@ -1,4 +1,6 @@
 # 依赖锁文件：精确锁定本仓库实测通过的依赖组合。
+# 另：项目自身要另装一次可编辑安装（.venv\Scripts\python.exe -m pip install -e .）——
+# 否则另起的进程（子进程、后台）import 不到 apcore。
 # 刷新方式：先 pip install -U <包名>，再重新生成本文件，然后跑 doctor 与 pytest。
 # 对应 pyproject.toml 声明的下界与上界；doctor 第 10 项按本文件逐项核对环境。
 PyJWT==2.15.1
