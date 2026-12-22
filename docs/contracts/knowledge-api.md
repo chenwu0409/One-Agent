@@ -1,4 +1,4 @@
-# 知识层对外 API 契约 v2（工作台接入用）
+# 知识层对外 API 契约 v3（工作台接入用）
 
 **这份文档给谁看**：将来开发 One Agent 工作台（Electron 客户端）的人或 Agent。
 按本文件接入即可，**不需要改 M4 的数据形状，也不需要读数据库**。
@@ -6,8 +6,12 @@
 **它是什么**：M4 段 5 预留的"将来有客户视图"那一面——知识层对外接口的**逐条说明**：
 怎么鉴权、每个接口能传什么、返回哪些字段、哪些字段会被裁剪、看不见的时候返回什么。
 
-**上位契约**：[知识与经验候选 v6](knowledge.md) 的"对外接口"一节（语义口径以它为准）；
-本文是那份契约的**接入手册**（逐字段、逐示例、附在线与离线两种查看方式）。
+**上位契约**：[知识与经验候选 v7](knowledge.md) 的"对外接口"与"经验资产目录与移交导出"两节
+（语义口径以它为准）；本文是那份契约的**接入手册**（逐字段、逐示例、附在线与离线两种查看方式）。
+
+**v3 相对 v2 的变化**（E1 阶段一：经验资产化）：新增 **2 条只读接口**
+（经验资产目录 `/v3/knowledge/assets`、移交导出 `/v3/knowledge/assets/export`），
+路径与 `operation_id` 只增不改。
 
 **v2 相对 v1 的变化**（阶段二：经验闭环）：新增 **2 条操作接口**（提报、试用登记）与
 **2 条读取接口**（试用登记、试用采用事实），路径与 `operation_id` 只增不改。
@@ -21,7 +25,7 @@
 | 场景 | 怎么看 | 说明 |
 |---|---|---|
 | **本机跑着服务**（最常用） | 浏览器打开 `http://127.0.0.1:8000/docs` | FastAPI 生成的交互式文档，可以直接试调；机器可读的那份是 `http://127.0.0.1:8000/openapi.json` |
-| **离线 / 代码评审** | 读仓库里的快照 `docs/contracts/knowledge-openapi.json` | 只含 `/v3/knowledge/*` 这 10 条路径与其依赖的 schema；可直接用来生成客户端类型 |
+| **离线 / 代码评审** | 读仓库里的快照 `docs/contracts/knowledge-openapi.json` | 只含 `/v3/knowledge/*` 这 12 条路径与其依赖的 schema；可直接用来生成客户端类型 |
 | **要逐条说明与示例** | 本文件 | 字段表、错误行为、可见性规则、接入建议都在这里 |
 
 **离线快照怎么保持是真的**：快照由脚本从运行中的应用生成，改了接口必须重新导出，
@@ -53,7 +57,7 @@
 
 | 范围 | 能做什么 |
 |---|---|
-| `read` | 读候选、已发布经验、撤回记录、引用历史、试用记录（**读接口都要这一档**） |
+| `read` | 读候选、已发布经验、撤回记录、引用历史、试用记录、经验资产目录与移交导出（**读接口都要这一档**） |
 | `approve` | **发布、撤回、提报、试用登记四个操作入口都要这一档**；另外，带这一档的主体**能看到本租户的全部条目**（不只是自己创建的） |
 | `run` | 提交任务类动作（本批接口不涉及） |
 
@@ -102,7 +106,7 @@
 
 ---
 
-## 三、读取接口（8 条）
+## 三、读取接口（10 条）
 
 ### 3.1 候选列表
 
@@ -244,6 +248,96 @@ GET /v3/knowledge/candidates/{candidate_id}/uses
 
 它记的是"这次任务真的用上了这条候选的建议"——**未发布阶段**的事实，
 与 3.6 的引用历史（已发布经验被采用）是两回事。
+
+### 3.9 经验资产目录（v3 新增）
+
+```
+GET /v3/knowledge/assets?view=client&limit=200
+```
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `view` | `client`\|`internal` | 否 | 默认 `client` |
+| `limit` | int | 否 | 1–1000，默认 200（最多返回多少条经验） |
+
+返回 `KnowledgeAssetCatalog`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `tenant_id` | string | 归属租户 |
+| `total` | int | **去重后的经验条数**（同一条经验出现在多个项目下也只算一条） |
+| `projects` | array | 按项目归集的分组（见下） |
+
+每个分组（`KnowledgeAssetGroup`）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `project_id` | string | 项目号（归集位置＝适用范围的根段） |
+| `project_name` | string | 项目名；**台账里查不到就留空**，不猜 |
+| `count` | int | 这一组里的条目数 |
+| `items` | array | 组内的经验条目 |
+
+每个条目（`view=client`）：`candidate_id`、`title`、`statement`、`scope`、`version`、
+`owner`、`tenant_id`、`published_at`、
+**`available`（现在是否可用：撤回后为 false，误撤回被撤销后恢复 true）**、
+`revoked`、`revoked_at`、`revoked_by`、`validation_count`、`rejected_attempts`、
+`adoption_count`、`approval`、
+`project_ids`（它涉及的每一个项目号）、`project_id`（首个项目号，主位置）、
+`project_name`。
+`view=internal` 另加：`task_id`、`source_kind`、`source_ref`、`capability_id`、
+`publication_ids`、`validation_refs`、`validation_run_ids`、`revocation_ids`、`adoption_ids`。
+
+**三条口径**（界面照这三条渲染就对了）：
+
+1. **目录里只有已发布经验**——候选不在里面；
+2. **已撤回的仍在目录里**，但 `available` 为假——**「在目录里」不等于「现在可用」**；
+3. **归集维度当前只有项目一层**（业务线那一层先留位，不在接口里预留恒空字段）。
+
+### 3.10 移交导出件（v3 新增）
+
+```
+GET /v3/knowledge/assets/export
+```
+
+返回 `KnowledgeAssetExport`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `schema_version` | int | 导出格式版本（当前 `1`） |
+| `generated_at` | datetime | 生成时间 |
+| `tenant_id` | string | 归属租户 |
+| `entries` | array | 移交条目（见下） |
+| `catalog_digest` | string | 整份目录的摘要 |
+
+每个条目（`KnowledgeAssetExportEntry`）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `candidate_id` | string | 候选号 |
+| `title` / `statement` | string | 标题与做法正文 |
+| `scope` | string | 适用范围 |
+| `version` | int | 第几版 |
+| `published_at` | datetime | 发布时间 |
+| `available` | bool | 现在是否可用 |
+| `revoked` | bool | 是否已被撤回 |
+| `validation_count` / `rejected_attempts` / `adoption_count` | int | 验证次数／被否定的次数／引用次数 |
+| `approval` | object\|null | 人批准留档 |
+| `project_ids` / `project_id` / `project_name` | array / string / string | 归集位置 |
+| **`content_digest`** | string | **本条内容摘要** |
+
+**对方怎么核对内容没被改过**：
+
+1. 拿收到的这条条目，**去掉 `content_digest` 字段**；
+2. 按「键排序、无多余空白、UTF-8 编码」序列化（时间用条目里的原样字符串）；
+3. 取 sha256 十六进制——**对上就说明这条内容没被改过**；
+4. 整份目录的核对方式一样：把各条的 `content_digest` 按顺序放进 `{"entries": [...]}`，
+   按同一口径取 sha256，与 `catalog_digest` 对上。
+
+**导出的三条口径**：
+
+1. **只出对外口径**——不带归属任务、来源指针、能力内部 ID 这些内部旋钮；
+2. **只含调用方看得见的条目**——导出不放宽可见性；
+3. **只读**——不改任何既有知识记录。
 
 ---
 

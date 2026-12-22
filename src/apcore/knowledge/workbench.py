@@ -293,6 +293,33 @@ def _owners(store: TaskStore) -> dict[str, str]:
     return owners
 
 
+def owners_of(store: TaskStore) -> dict[str, str]:
+    """每条候选的归属主体（创建者＝第一条候选记录的 actor）。
+
+    公开出来的理由：**资产目录（`knowledge/assets.py`）要用同一份归属口径**，
+    不能另写一份「谁创建的」的判定。
+    """
+    return _owners(store)
+
+
+def approval_view(approval: CandidateApproval | None) -> ApprovalView | None:
+    """人批准留档的对外形态（批准人／批准时间／依据）。
+
+    公开出来的理由同上：资产目录的移交导出件要带同一份批准留档。
+    """
+    return _approval_view(approval)
+
+
+def require_view(view: str) -> str:
+    """校验视图取值（非法值报既有错误码，不静默当成默认视图）。"""
+    return _require_view(view)
+
+
+def is_internal_view(view: str) -> bool:
+    """这个视图是不是完整视图（内部旋钮不裁剪的那一种）。"""
+    return _internal(view)
+
+
 def _approval_view(approval: CandidateApproval | None) -> ApprovalView | None:
     if approval is None:
         return None
@@ -836,8 +863,9 @@ __all__ = [
     "KnowledgeExperienceInternalView", "KnowledgeExperiencePage", "KnowledgeExperienceView",
     "KnowledgePublicationView", "KnowledgeRevocationView", "KnowledgeTrialView",
     "KnowledgeUseView", "OWNER_SOURCE", "VIEWS",
-    "VIEW_CLIENT", "VIEW_INTERNAL", "get_candidate", "get_experience",
-    "list_adoptions", "list_candidates", "list_experiences", "list_revocations",
-    "list_trials", "list_uses", "propose_candidate", "publish_candidate",
-    "register_trial", "revoke_candidate", "visible_to",
+    "VIEW_CLIENT", "VIEW_INTERNAL", "approval_view", "get_candidate", "get_experience",
+    "is_internal_view", "list_adoptions", "list_candidates", "list_experiences",
+    "list_revocations", "list_trials", "list_uses", "owners_of", "propose_candidate",
+    "publish_candidate", "register_trial", "require_view", "revoke_candidate",
+    "visible_to",
 ]

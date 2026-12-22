@@ -2,7 +2,7 @@
 
 三件事必须同时成立：
 
-1. 实现里确实有 8 条 `/v3/knowledge/*` 路径；
+1. 实现里确实有 12 条 `/v3/knowledge/*` 路径；
 2. 接入文档 `docs/contracts/knowledge-api.md` 逐条提到了这些路径；
 3. 离线 OpenAPI 快照 `docs/contracts/knowledge-openapi.json` 与当前实现一致。
 
@@ -34,6 +34,8 @@ EXPECTED_PATHS = {
     "/v3/knowledge/candidates/{candidate_id}/uses",
     "/v3/knowledge/candidates/{candidate_id}/publish",
     "/v3/knowledge/candidates/{candidate_id}/revoke",
+    "/v3/knowledge/assets",
+    "/v3/knowledge/assets/export",
 }
 
 
@@ -45,7 +47,7 @@ def _exporter():
     return module
 
 
-def test_implementation_exposes_the_eight_paths():
+def test_implementation_exposes_the_twelve_paths():
     paths = {path for path in app.openapi()["paths"] if path.startswith(PREFIX)}
     assert paths == EXPECTED_PATHS
 

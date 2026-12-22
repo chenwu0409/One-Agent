@@ -921,6 +921,32 @@ def revoke_knowledge_candidate_v3(candidate_id: str, body: RevokeApprovalRequest
         identity=current_identity(request))
 
 
+# -- E1 阶段一：经验资产目录与移交导出（只读，不耗额度）--------------------
+# 目录只收录已发布经验，按项目归集；已撤回的仍在目录里但标「现在不可用」。
+# 移交导出只出对外口径，逐条带内容摘要、整体带一份清单摘要。
+# 可见性判据只有一处（workbench/ownership.visible_to），导出不放宽可见性。
+
+from .knowledge import assets as knowledge_assets  # noqa: E402
+
+
+@app.get("/v3/knowledge/assets",
+         response_model=knowledge_assets.KnowledgeAssetCatalog,
+         operation_id="listKnowledgeAssets")
+def list_knowledge_assets_v3(request: Request, view: str = Query("client"),
+                             limit: int = Query(200, ge=1, le=1000)):
+    """经验资产目录：按项目归集的已发布经验。"""
+    return knowledge_assets.list_assets(current_identity(request), view=view,
+                                        limit=limit)
+
+
+@app.get("/v3/knowledge/assets/export",
+         response_model=knowledge_assets.KnowledgeAssetExport,
+         operation_id="exportKnowledgeAssets")
+def export_knowledge_assets_v3(request: Request):
+    """经验资产移交导出件：对外口径 ＋ 逐条内容摘要 ＋ 一份清单摘要。"""
+    return knowledge_assets.export_assets(current_identity(request))
+
+
 @app.post("/v3/tasks/{task_id}/plans", response_model=ValidatedPlan, status_code=201, operation_id="createTaskPlan")
 def create_plan_v3(task_id: str, body: CreatePlanRequest, request: Request):
     return task_service.create_plan(task_id, body, current_identity(request))

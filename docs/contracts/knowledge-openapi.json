@@ -96,6 +96,532 @@
         "title": "KnowledgeAdoptionView",
         "type": "object"
       },
+      "KnowledgeAssetCatalog": {
+        "additionalProperties": false,
+        "description": "经验资产目录（按项目归集）。",
+        "properties": {
+          "projects": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeAssetGroup"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "total"
+        ],
+        "title": "KnowledgeAssetCatalog",
+        "type": "object"
+      },
+      "KnowledgeAssetExport": {
+        "additionalProperties": false,
+        "description": "移交导出件：条目 + 逐条摘要 + 一份整体摘要。",
+        "properties": {
+          "catalog_digest": {
+            "default": "",
+            "title": "Catalog Digest",
+            "type": "string"
+          },
+          "entries": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeAssetExportEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "generated_at",
+          "tenant_id"
+        ],
+        "title": "KnowledgeAssetExport",
+        "type": "object"
+      },
+      "KnowledgeAssetExportEntry": {
+        "additionalProperties": false,
+        "description": "移交导出件里的一条经验（只出对外口径）。",
+        "properties": {
+          "adoption_count": {
+            "title": "Adoption Count",
+            "type": "integer"
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval"
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "content_digest": {
+            "title": "Content Digest",
+            "type": "string"
+          },
+          "project_id": {
+            "default": "",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Ids",
+            "type": "array"
+          },
+          "project_name": {
+            "default": "",
+            "title": "Project Name",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "rejected_attempts": {
+            "title": "Rejected Attempts",
+            "type": "integer"
+          },
+          "revoked": {
+            "title": "Revoked",
+            "type": "boolean"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "validation_count": {
+            "title": "Validation Count",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "title",
+          "statement",
+          "scope",
+          "version",
+          "published_at",
+          "available",
+          "revoked",
+          "validation_count",
+          "rejected_attempts",
+          "adoption_count",
+          "content_digest"
+        ],
+        "title": "KnowledgeAssetExportEntry",
+        "type": "object"
+      },
+      "KnowledgeAssetGroup": {
+        "additionalProperties": false,
+        "description": "一个项目下的资产条目。",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/KnowledgeAssetView"
+                },
+                {
+                  "$ref": "#/components/schemas/KnowledgeAssetInternalView"
+                }
+              ]
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name",
+          "count"
+        ],
+        "title": "KnowledgeAssetGroup",
+        "type": "object"
+      },
+      "KnowledgeAssetInternalView": {
+        "additionalProperties": false,
+        "description": "完整形态（`internal`）：在对外形态之上补回内部标识。",
+        "properties": {
+          "adoption_count": {
+            "default": 0,
+            "title": "Adoption Count",
+            "type": "integer"
+          },
+          "adoption_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Adoption Ids",
+            "type": "array"
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval"
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "capability_id": {
+            "title": "Capability Id",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "project_id": {
+            "default": "",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Ids",
+            "type": "array"
+          },
+          "project_name": {
+            "default": "",
+            "title": "Project Name",
+            "type": "string"
+          },
+          "publication_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Publication Ids",
+            "type": "array"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "rejected_attempts": {
+            "default": 0,
+            "title": "Rejected Attempts",
+            "type": "integer"
+          },
+          "revocation_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Revocation Ids",
+            "type": "array"
+          },
+          "revoked": {
+            "title": "Revoked",
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked By"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "source_kind": {
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_ref": {
+            "title": "Source Ref",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "validation_count": {
+            "default": 0,
+            "title": "Validation Count",
+            "type": "integer"
+          },
+          "validation_refs": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Refs",
+            "type": "array"
+          },
+          "validation_run_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Run Ids",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "title",
+          "statement",
+          "scope",
+          "version",
+          "owner",
+          "tenant_id",
+          "published_at",
+          "available",
+          "revoked",
+          "task_id",
+          "source_kind",
+          "source_ref",
+          "capability_id"
+        ],
+        "title": "KnowledgeAssetInternalView",
+        "type": "object"
+      },
+      "KnowledgeAssetView": {
+        "additionalProperties": false,
+        "description": "一条已发布经验在目录里的对外形态（`client`）。",
+        "properties": {
+          "adoption_count": {
+            "default": 0,
+            "title": "Adoption Count",
+            "type": "integer"
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval"
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "project_id": {
+            "default": "",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Ids",
+            "type": "array"
+          },
+          "project_name": {
+            "default": "",
+            "title": "Project Name",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "rejected_attempts": {
+            "default": 0,
+            "title": "Rejected Attempts",
+            "type": "integer"
+          },
+          "revoked": {
+            "title": "Revoked",
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked By"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "validation_count": {
+            "default": 0,
+            "title": "Validation Count",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "title",
+          "statement",
+          "scope",
+          "version",
+          "owner",
+          "tenant_id",
+          "published_at",
+          "available",
+          "revoked"
+        ],
+        "title": "KnowledgeAssetView",
+        "type": "object"
+      },
       "KnowledgeCandidateInternalView": {
         "additionalProperties": false,
         "description": "完整视图（`internal`）：在对外视图之上补回内部标识。",
@@ -1180,6 +1706,78 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v3/knowledge/assets": {
+      "get": {
+        "description": "经验资产目录：按项目归集的已发布经验。",
+        "operationId": "listKnowledgeAssets",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "client",
+              "title": "View",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeAssetCatalog"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Knowledge Assets V3"
+      }
+    },
+    "/v3/knowledge/assets/export": {
+      "get": {
+        "description": "经验资产移交导出件：对外口径 ＋ 逐条内容摘要 ＋ 一份清单摘要。",
+        "operationId": "exportKnowledgeAssets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeAssetExport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Export Knowledge Assets V3"
+      }
+    },
     "/v3/knowledge/candidates": {
       "get": {
         "operationId": "listKnowledgeCandidates",

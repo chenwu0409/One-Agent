@@ -6,8 +6,25 @@
 - ``sources``：来源接入——只取产品已经记录的事实，指针解析不到就不入库；
 - ``store``：只追加落库与读取（任务库 ``records`` 表，新增种类，不改既有表结构）；
 - ``registry``：提出／验证／发布／撤回的**唯一实现**（M4 段 2 与段 3）——验证必须发生在新任务上，
-  读数只看终态产物，发布与撤回都要人批准，撤回批准即生效且历史不抹。
+  读数只看终态产物，发布与撤回都要人批准，撤回批准即生效且历史不抹；
+- ``assets``：**经验资产目录与移交导出**（E1 阶段一，只读）——目录只收已发布经验，
+  按项目归集；导出只出对外口径，逐条带内容摘要、整体带一份清单摘要。
 """
+from .assets import (  # noqa: F401
+    EXPORT_VERSION,
+    KnowledgeAssetCatalog,
+    KnowledgeAssetExport,
+    KnowledgeAssetExportEntry,
+    KnowledgeAssetGroup,
+    KnowledgeAssetInternalView,
+    KnowledgeAssetView,
+    catalog_digest,
+    content_digest,
+    entry_payload,
+    export_assets,
+    list_assets,
+    scope_roots,
+)
 from .candidates import (  # noqa: F401
     ALLOWED_TRANSITIONS,
     CANDIDATE_KIND,
