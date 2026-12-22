@@ -18,6 +18,8 @@ __pycache__/
 .agent/tenants/
 # 运行时发现信息与数据格式版本标记（桌面应用自己跑起来时的运行产物）
 .agent/runtime/
+# 制品台账（运行时产物：里面记的是本机各项目的绝对路径，不该入库）
+.agent/artifacts.json
 .agent/data-version
 .agent/electron-profile/
 # 自动收录的评测样本：从状态库捞来的真实对话，随时可以重捞，属于运行产物。
