@@ -4,6 +4,8 @@ import hashlib
 from pathlib import Path
 from typing import Any, Callable
 
+from pydantic import BaseModel, ValidationError
+
 from .. import budget, cancel, preauth, sandbox
 from ..tasks.models import Action, RunLease
 from ..tasks.store import Conflict, TaskStore
@@ -13,6 +15,38 @@ from ..decision_contracts import BusinessDecision,SalesBusinessDecisionRequired
 
 class ExecutionBlocked(RuntimeError):
     pass
+
+
+#: 一次运行里，工具入参不合法最多让模型改几次（超了就把这次运行停下，
+#: 别拿额度硬扛一次改不过来的笔误）。
+MAX_TOOL_ARGUMENT_CORRECTIONS = 3
+
+
+def tool_arguments_error(tool: Any, args: Any) -> Exception | None:
+    """入参不合工具自己的约定 → 返回那个不合的异常；合就返回 ``None``。
+
+    **口径与工具本身的校验完全一致**（同一个 ``args_schema``、同一个
+    ``model_validate``），不另立一套规则，也不替模型猜口径
+    （例如不把 ``false`` 当成「没有这一列」）。
+
+    为什么可以在派发前判：不合的入参**进不了工具本体**，工具一次也没跑，
+    没有副作用。所以这一次调用**不留动作记录**——不留一条「未知效果」的动作，
+    也不因为一次笔误把整次运行判死。把不合的原因给模型，让它改参数重调。
+
+    给模型看的措辞由 ``tool_gate.tool_error_text`` 统一出（两个执行器同一句）。
+    """
+    schema = getattr(tool, "args_schema", None)
+    if schema is None or isinstance(schema, dict):
+        return None
+    if not (isinstance(schema, type) and issubclass(schema, BaseModel)):
+        return None
+    if not isinstance(args, dict):
+        return ValueError("工具参数必须是一个对象")
+    try:
+        schema.model_validate(args)
+    except ValidationError as exc:
+        return exc
+    return None
 
 
 class FileWriteConflict(ExecutionBlocked):
@@ -25,6 +59,29 @@ class FileAccessBlocked(ExecutionBlocked):
 
 def authorization_scope(action: Action) -> str:
     return ".".join(("tool", action.tool, action.task_id, action.revision_id, action.args_digest))
+
+
+def known_read_failure(action: Action, receipt: dict[str, Any], *,
+                        read_only: bool) -> tuple[str, str] | None:
+    """这一次调用是不是「已知失败（没有副作用）」；是就返回（失败种类, 原因）。
+
+    **什么叫已知失败**：只读工具**本体**报错——它没写文件、没改状态，
+    这次调用确定什么都没发生。动作因此记成 ``failed``（不是 ``unknown``），
+    回执里带着失败原因，执行器把它给模型看，模型改参数重调。
+
+    **不是什么算已知失败**：写类工具（效果可能已经发生）、业务决定
+    （等客户澄清，不是失败）、已经有产出的动作——这些一个都不算。
+    """
+    if not read_only or action.state != "failed":
+        return None
+    if not isinstance(receipt, dict):
+        return None
+    if "output" in receipt or "business_decision" in receipt:
+        return None
+    error_type = str(receipt.get("error_type") or "").strip()
+    if not error_type:
+        return None
+    return error_type, str(receipt.get("reason") or "").strip()
 
 
 def _check_resources(store: TaskStore, lease: RunLease) -> None:
@@ -50,7 +107,8 @@ def _check_declared_write_scope(store: TaskStore, lease: RunLease, target: Path)
 
 def execute_action(store: TaskStore, lease: RunLease, operation_key: str, tool_name: str,
                    args: dict[str, Any], *, tools: dict[str, Any], preauth_id: str,
-                   observe_files: Callable[[], list[dict]] | None = None) -> Action:
+                   observe_files: Callable[[], list[dict]] | None = None,
+                   known_failure_tools: frozenset[str] | None = None) -> Action:
     if store.path != get_settings().task_db_path.resolve():
         raise ExecutionBlocked("execution store does not belong to current tenant context")
     # Freeze the exact payload checked and hashed, even if the caller mutates its dict.
@@ -124,8 +182,19 @@ def execute_action(store: TaskStore, lease: RunLease, operation_key: str, tool_n
             except Exception:
                 pass  # Only a stable, version-bound native read refusal is known.
     except Exception as exc:
-        state = "unknown"
-        receipt = {"action_id": action.action_id, "error_type": type(exc).__name__}
+        # 只读工具**本体**报错：这次调用确定什么都没发生（没写文件、没改状态）
+        # → 记成「已知失败」，并把失败原因带进回执，让执行器能给模型看，
+        # 模型改参数重调（house 口径：工具失败要给模型看）。
+        # 效果可能已经发生的（写类工具）、证据对不上的（ExecutionBlocked）
+        # 一律仍旧走「效果未知 → 恢复核对」，一个字都不放松。
+        if (known_failure_tools and tool_name in known_failure_tools
+                and not isinstance(exc, ExecutionBlocked)):
+            state = "failed"
+            receipt = {"action_id": action.action_id, "error_type": type(exc).__name__,
+                       "reason": str(exc)[:400]}
+        else:
+            state = "unknown"
+            receipt = {"action_id": action.action_id, "error_type": type(exc).__name__}
     path = store.path.parent / "receipts" / (action.action_id + ".json")
     receipt_digest = None
     try:

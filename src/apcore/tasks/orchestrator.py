@@ -7,7 +7,8 @@ from pathlib import Path
 from pydantic import BaseModel, TypeAdapter
 
 from .. import cancel, preauth
-from ..capabilities import EXPERIENCE_CAPABILITY_PREFIX, default_registry, task_scope
+from ..capabilities import (EXPERIENCE_CAPABILITY_PREFIX, MODEL_GENERATE_DOCUMENT,
+                          default_registry, task_scope)
 from ..decision_contracts import BusinessDecision
 from . import capability_selection
 from ..execution.tools import ExecutionBlocked, execute_action, authorization_scope
@@ -220,6 +221,9 @@ class _Execution:
         availability = capability_selection.check(self.registry, step.capability, step.capability_version)
         if availability.status == "unavailable":
             raise PlanBlocked("capability_unavailable")
+        if capability.id == MODEL_GENERATE_DOCUMENT:
+            # E2 段 3（路线 B）：这一步的内容由**执行期**模型产出。
+            return self._run_model_document_step(step, capability, args)
         if step.merges:
             args["parts"] = self._merge_parts(step)
         operation = "plan:" + self.plan.plan_id + ":" + step.id
@@ -256,46 +260,197 @@ class _Execution:
         self._record_experience_use(capability)
         return output
 
+    def _run_model_document_step(self, step, capability, args):
+        """执行期模型生成一步（E2 段 3，路线 B）。
+
+        两件事分**两个动作**：
+
+        1. **生成**：执行期模型按 brief、材料与已发布经验的口径产出内容，
+           记成一个动作（回执里就是那份内容）；
+        2. **写盘**：由既有的写文件能力落成产物——授权范围、回执、产物核对
+           都还是那一套，不新开一条写路径。
+
+        为什么分成两个：生成的结果要能**复用**。等主人点头之后重跑这一步时，
+        用的是**同一次生成**的结果，不会因为模型再答一遍就改了口径
+        （也不会因为内容变了导致同一个动作的参数对不上）。
+        """
+        from ..tools import write_file
+        from ..execution.model_step import generate_content
+
+        path = str(args.get("path") or "")
+        if not path:
+            raise PlanBlocked("model_generation_unavailable")
+        # 授权：生成与写盘都要有对应的授权。**缺了就先停**——不烧 token 再停。
+        self._require_tool_authorization(capability.id)
+        self._require_tool_authorization("write_file")
+
+        operation_generate = "plan:" + self.plan.plan_id + ":" + step.id + ":generate"
+        content, reused_generate = self._generated_content(step, capability, args,
+                                                            operation_generate)
+        write_args = {"path": path, "content": content}
+        operation = "plan:" + self.plan.plan_id + ":" + step.id
+        action = self.existing.get(operation)
+        reused = action is not None and action.state == "succeeded"
+        if reused:
+            digest = hashlib.sha256(json.dumps(write_args, sort_keys=True, ensure_ascii=False,
+                separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+            if action.args_digest != digest:
+                raise PlanBlocked("step_inputs_changed")
+        if not reused:
+            with self.locks.hold(path):
+                action = execute_action(self.store, self.lease, operation, "write_file",
+                    write_args, tools={"write_file": write_file}, preauth_id=self.preauth_id,
+                    observe_files=(lambda: [capture(self.workspace, path).model_dump(mode="json")]))
+        if action.state != "succeeded":
+            raise PlanBlocked(self._failed_action_code(action))
+        receipt = _receipt(self.store, action)
+        output = TypeAdapter(str).validate_python(receipt["output"])
+        self.actions[step.id] = (action.action_id, reused)
+        return output
+
+    def _generated_content(self, step, capability, args, operation_generate):
+        """这一步的内容：能复用就复用，不能就**执行期**调一次模型生成。"""
+        existing = self.existing.get(operation_generate)
+        if existing is not None and existing.state == "succeeded":
+            receipt = _receipt(self.store, existing)
+            content = receipt["output"]
+            if isinstance(content, str) and content.strip():
+                return content, True
+        bound = self._bind_generation_tool(step, args)
+        action = execute_action(self.store, self.lease, operation_generate, capability.id,
+                                args, tools={capability.id: bound}, preauth_id=self.preauth_id)
+        if action.state != "succeeded":
+            raise PlanBlocked(self._failed_action_code(action))
+        receipt = _receipt(self.store, action)
+        content = receipt["output"]
+        if not isinstance(content, str) or not content.strip():
+            raise PlanBlocked("model_generation_empty")
+        return content, False
+
+    def _bind_generation_tool(self, step, args):
+        """把执行期上下文绑到这一步的执行体上（模型、授权、工作目录、运行号）。"""
+        from ..execution.model_step import BoundGenerationTool, generate_content
+
+        store, lease = self.store, self.lease
+        revision = self.revision
+        scope = self.task_scope
+        task_id = self.plan.task_id
+        run_id = self.lease.run_id
+        model_key = self._model_key()
+
+        def generate(payload: dict) -> str:
+            materials = []
+            for name in payload.get("materials") or ():
+                materials.append({"path": str(name),
+                                  "content": self._read_material(step, str(name))})
+            experiences = []
+            for identity in payload.get("experiences") or ():
+                item = self._read_experience(str(identity))
+                if item is not None:
+                    experiences.append(item)
+            return generate_content(model_key=model_key, preauth_id=self.preauth_id,
+                task_id=task_id, run_id=run_id, objective=step.objective,
+                brief=str(payload.get("brief") or ""), materials=materials,
+                experiences=experiences, authority=revision.model_dump_json(),
+                dry=bool(self.run.execution_config.dry if self.run.execution_config else False))
+
+        return BoundGenerationTool(generate)
+
+    def _model_key(self) -> str:
+        """这一步用哪个模型：运行配置里钉的那个（没有就用默认那个）。"""
+        config = self.run.execution_config
+        key = str(getattr(config, "model_key", "") or "") if config else ""
+        if key and key != "none":
+            return key
+        return str(get_settings().ap_default_model)
+
+    def _require_tool_authorization(self, tool_name: str) -> None:
+        """这一步要用的工具，现在有没有授权？**没有就在花钱之前停下来。"""
+        grant = preauth.get(self.preauth_id)
+        if grant is None or not grant.active:
+            raise PlanBlocked("authorization_required")
+        probe = f"tool.{tool_name}.{self.plan.task_id}.{self.revision.revision_id}.x"
+        if not any(preauth.scope_matches(scope, probe) for scope in grant.scope):
+            raise PlanBlocked("authorization_required")
+
+    def _read_material(self, step, name: str) -> str:
+        """读一份材料（工作目录里的文件）：**按版本分段读**，读完为止。
+
+        走既有读文件能力（`read_file_chunk`）：一次最多 8000 字符，
+        每一段都记一个动作（回执里是那一段的证据）。
+        """
+        from ..tools import read_file_chunk
+
+        pieces: list[str] = []
+        start = 0
+        digest = None
+        while True:
+            request = {"path": name, "start_char": start, "max_chars": 8000}
+            if digest is not None:
+                request["expected_digest"] = digest
+            operation = f"plan:{self.plan.plan_id}:{step.id}:material:{name}:{start}"
+            action = execute_action(self.store, self.lease, operation, "read_file_chunk",
+                request, tools={"read_file_chunk": read_file_chunk},
+                preauth_id=self.preauth_id)
+            if action.state != "succeeded":
+                raise PlanBlocked(self._failed_action_code(action))
+            receipt = _receipt(self.store, action)
+            chunk = receipt["output"]
+            if not isinstance(chunk, dict):
+                raise PlanBlocked("material_unreadable")
+            pieces.append(str(chunk.get("content") or ""))
+            digest = str(chunk.get("digest") or "")
+            if chunk.get("eof") is True:
+                break
+            nxt = int(chunk.get("next_char") or 0)
+            if nxt <= start:
+                raise PlanBlocked("material_unreadable")
+            start = nxt
+        return "".join(pieces)
+
+    def _read_experience(self, identity: str) -> dict | None:
+        """读一条已发布经验的正文（这一步点名要的）。
+
+        读不到就**不用**：撤回、范围外、没有发布事件——都按"没有这条经验"处理，
+        并且**不写**采用事实（模型没拿到东西，就不算用了）。
+        """
+        from ..knowledge.experience_access import experience_reader, record_read_adoption
+
+        if not identity.startswith(EXPERIENCE_CAPABILITY_PREFIX):
+            return None
+        candidate_id = identity[len(EXPERIENCE_CAPABILITY_PREFIX):]
+        payload = experience_reader(self.store, candidate_id, self.task_scope)()
+        try:
+            data = json.loads(payload)
+        except ValueError:
+            return None
+        if not isinstance(data, dict) or data.get("error") or not data.get("statement"):
+            return None
+        record_read_adoption(self.store, payload, task_id=self.plan.task_id,
+                             run_id=self.lease.run_id, scope=self.task_scope)
+        return {"candidate_id": candidate_id, "title": str(data.get("title") or ""),
+                "scope": str(data.get("scope") or ""),
+                "publication_id": str(data.get("publication_id") or ""),
+                "statement": str(data.get("statement") or "")}
+
     def _record_experience_use(self, capability) -> None:
         """这次任务采用了哪条经验——**产品自己**写下采用事实。
 
         计划里选了不等于用了：只有这一步真的动手成功，才写一条采用记录。
         撤回之后的新任务不再写（产品侧拒收），历史引用一概保留。
+
+        写入口在**共用件**里（`knowledge/experience_access.py`）：已发布的写引用记录，
+        还没发布的试用候选写试用快照。两条执行路线共用同一个写入口——
+        采用事实只有一处，不会有两份口径。
         """
         if capability.kind != "skill" or not capability.id.startswith(EXPERIENCE_CAPABILITY_PREFIX):
             return
-        from ..knowledge.registry import AdoptionRefused, KnowledgeRegistry
+        from ..knowledge.experience_access import record_experience_adoption
 
         candidate_id = capability.id[len(EXPERIENCE_CAPABILITY_PREFIX):]
-        try:
-            KnowledgeRegistry(self.store).record_adoption(
-                candidate_id, task_id=self.plan.task_id, run_id=self.lease.run_id,
-                scope=self.task_scope, actor="product",
-                reason="本次任务实际采用了这条经验")
-        except AdoptionRefused:
-            # 这条候选还没发布过：它走的是**试用**那条路（阶段二），
-            # 写一条试用采用事实（带建议原文快照）。
-            # 已撤回或范围外的，试用那一步也会被产品侧拒收——历史一概保留。
-            self._record_trial_use(candidate_id)
-            return
-
-    def _record_trial_use(self, candidate_id: str) -> None:
-        """这次任务**试用**了哪条候选——产品自己写下采用快照（阶段二）。
-
-        未发布的候选走的是另一条路：它还没发布，写不了"引用记录"，
-        写的是**试用采用事实**（带建议原文快照）。这条事实是验证读数的
-        自动来源：交付检查完成后，产品据此为这条候选记一次读数。
-        """
-        from ..knowledge.registry import KnowledgeRegistry, UseRefused
-
-        try:
-            KnowledgeRegistry(self.store).record_use(
-                candidate_id, task_id=self.plan.task_id, run_id=self.lease.run_id,
-                actor="product",
-                reason="本次任务试用并采用了这条候选的建议")
-        except UseRefused:
-            # 没登记试用、范围外或已撤回：产品不写采用事实。
-            return
+        record_experience_adoption(self.store, candidate_id, task_id=self.plan.task_id,
+                                   run_id=self.lease.run_id, scope=self.task_scope,
+                                   reason="本次任务实际采用了这条经验")
 
     def _failed_action_code(self, action) -> str:
         """A conflict the merge rule cannot settle is a decision, not a mystery.

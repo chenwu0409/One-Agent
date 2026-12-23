@@ -58,6 +58,17 @@ class StartRequestView(Record):
     auto_push_stage: str = ""
     auto_push_note: str = ""
     job_status: str = ""
+    #: 这次启动用什么方式执行（E2 段 4）：`plan`＝按计划执行；`agent`＝执行期模型执行。
+    execution_mode: str = "plan"
+    #: 同一件事的业务说法（界面直接显示，不出现内部名）。
+    execution_mode_label: str = ""
+
+
+#: 两种执行方式的业务说法（界面与接口都用它，不出现内部名）。
+EXECUTION_MODE_LABELS = {
+    "plan": "按计划执行",
+    "agent": "执行期模型执行",
+}
 
 
 class ReleaseOutcome(Record):
@@ -116,7 +127,10 @@ def _view(request: StartRequest, *, decision_available: bool = False,
         auto_push=bool(getattr(request, "auto_push", False)),
         auto_push_stage=getattr(request, "auto_push_stage", "") or "",
         auto_push_note=getattr(request, "auto_push_note", "") or "",
-        job_status=getattr(request, "job_status", "") or "")
+        job_status=getattr(request, "job_status", "") or "",
+        execution_mode=getattr(request, "execution_mode", "plan") or "plan",
+        execution_mode_label=EXECUTION_MODE_LABELS.get(
+            getattr(request, "execution_mode", "plan") or "plan", EXECUTION_MODE_LABELS["plan"]))
 
 
 def _default_authorization(identity: Identity):
@@ -158,7 +172,8 @@ def request_start(task_id: str, body: CreateStartRequest, identity: Identity) ->
         request = create_start_request(
             store, task_id, task.current_revision_id,
             client_request_id=body.client_request_id, requested_by=identity.principal,
-            kind=body.kind, decision_id=body.decision_id, model_key=model_key)
+            kind=body.kind, decision_id=body.decision_id, model_key=model_key,
+            execution_mode=getattr(body, "execution_mode", "plan") or "plan")
         available = _decision_ids(store, task_id)
     return _view(request, decision_available=bool(request.decision_id) or bool(available))
 
@@ -232,6 +247,26 @@ def release_start(request_id: str, body: ReleaseStartRequest, identity: Identity
                 raise service.ServiceError(contract.ERROR_INVALID, "这次重做没有指明人的结论")
             human = get_human_decision(store, request.decision_id)
             revision_id = _revise_with_decision(store, request.task_id, request.revision_id, human)
+        # 执行方式（E2 段 4）：客户挑了「执行期模型执行」就走那一档；
+        # 没挑（默认「按计划执行」）就走原来那条自动推进——行为与从前一模一样。
+        if (getattr(request, "execution_mode", "plan") or "plan") == "agent":
+            from . import agent_execution
+
+            revision = store.get_revision(revision_id)
+            task = store.get_task(request.task_id)
+            result, note = agent_execution.release_as_agent(
+                store, task, revision, request=request, authorization=authorization,
+                model_key=model_key, actor=identity.principal)
+            if result is None:
+                raise service.ServiceError(contract.ERROR_CONFLICT, note)
+            released = release_start_request(store, request.request_id,
+                                             released_by=identity.principal, basis=body.basis,
+                                             auto_push=True, auto_push_stage="执行期模型执行中",
+                                             auto_push_note=note)
+            return ReleaseOutcome(
+                request=_view(released), released_by=identity.principal,
+                released_at=released.released_at, basis=body.basis,
+                auto_push=True, stage="执行期模型执行中", auto_push_note=note)
         # 放行之后**自动往下推**（契约 v21 第二十一节）：能推就开自动推进，
         # 规划由推进配置自己带起来——不再另起一个没人管的规划作业。
         from . import auto_push

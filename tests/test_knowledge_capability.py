@@ -168,7 +168,8 @@ def test_existing_capabilities_are_untouched(tmp_path, monkeypatch):
             "summarize_sales_csv@v1", "merge_branch_outputs@v1"} <= keys
     assert default_registry().keys() == {
         "read_file@v1", "write_file@v1", "read_file_chunk@v1",
-        "summarize_sales_csv@v1", "merge_branch_outputs@v1"}
+        "summarize_sales_csv@v1", "merge_branch_outputs@v1",
+        "model_generate_document@v1"}
 
 
 def test_body_is_read_on_demand_by_the_capability_itself(tmp_path, monkeypatch):

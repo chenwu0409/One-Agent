@@ -152,6 +152,49 @@ function ModelPicker({ label }: { label: string }) {
   )
 }
 
+// 执行方式（业务上的一个选择，E2 段 4）：
+// 默认「按计划执行」——先排好计划，再按计划一步步做；
+// 另一档「执行期模型执行」——执行的时候由模型自己读材料、自己写产物。
+// 说法用业务语言，界面上不出现内部名。
+const EXECUTION_MODES = [
+  {
+    value: 'plan',
+    label: '按计划执行',
+    hint: '先排好计划，再按计划一步步做（默认）。',
+  },
+  {
+    value: 'agent',
+    label: '执行期模型执行',
+    hint: '执行的时候由模型自己读材料、自己写产物；遇到可复用的已发布经验，它会自己去读。',
+  },
+]
+
+function ExecutionModePicker({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (next: string) => void
+}) {
+  const current = EXECUTION_MODES.find((item) => item.value === value) || EXECUTION_MODES[0]
+  return (
+    <FormRow label="这次怎么执行">
+      <Select
+        data-testid="execution-mode"
+        value={current.value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {EXECUTION_MODES.map((item) => (
+          <option key={item.value} value={item.value}>
+            {item.label}
+          </option>
+        ))}
+      </Select>
+      <SmallText>{current.hint}</SmallText>
+    </FormRow>
+  )
+}
+
 // 推进面板：把"提出请求、等放行、放行留档"这些**记录**摆出来（文字用业务说法）。
 // 下一步该做什么，在上面那块「现在该你做什么」里——这里只管留档。
 function PushPanel({ detail }: { detail: any }) {
@@ -175,6 +218,7 @@ function PushPanel({ detail }: { detail: any }) {
             {item.message || ''}　请求时间 {item.requested_at || ''}
           </SmallText>
           {item.selected_model ? <SmallText>这次用模型：{item.selected_model}</SmallText> : null}
+          <SmallText>这次执行方式：{item.execution_mode_label || '按计划执行'}</SmallText>
           {item.released_at ? <SmallText>已放行：{item.released_at}</SmallText> : null}
           {item.released_at ? (
             <div className="mt-2 rounded border border-border bg-muted/40 px-3 py-2">
@@ -268,6 +312,8 @@ function NextStepPanel({ detail }: { detail: any }) {
   const switchPage = useWorkbench((s) => s.switchPage)
   const resumeContinuation = useWorkbench((s) => s.resumeContinuation)
   const [basis, setBasis] = React.useState('')
+  // 执行方式：默认「按计划执行」（行为与从前一模一样）。
+  const [executionMode, setExecutionMode] = React.useState('plan')
 
   const canRun = (identity?.scopes || []).includes('run')
   const canApprove = (identity?.scopes || []).includes('approve')
@@ -316,9 +362,20 @@ function NextStepPanel({ detail }: { detail: any }) {
       {canRun ? (
         <div className="mt-2 flex flex-wrap items-end gap-2">
           {!waiting ? <ModelPicker label="这次推进用哪个模型" /> : null}
+          {!waiting ? (
+            <ExecutionModePicker value={executionMode} onChange={setExecutionMode} />
+          ) : null}
           <Button
             data-testid="request-start"
-            onClick={() => void requestStart(taskId, 'start', useWorkbench.getState().modelKey)}
+            onClick={() =>
+              void requestStart(
+                taskId,
+                'start',
+                useWorkbench.getState().modelKey,
+                undefined,
+                executionMode,
+              )
+            }
           >
             提出启动请求
           </Button>
@@ -326,7 +383,13 @@ function NextStepPanel({ detail }: { detail: any }) {
             <Button
               variant="outline"
               onClick={() =>
-                void requestStart(taskId, 'redo', useWorkbench.getState().modelKey, decisions[0].decision_id)
+                void requestStart(
+                  taskId,
+                  'redo',
+                  useWorkbench.getState().modelKey,
+                  decisions[0].decision_id,
+                  executionMode,
+                )
               }
             >
               按新要求重做

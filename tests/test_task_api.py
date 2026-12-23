@@ -223,7 +223,7 @@ def test_plan_api_uses_registered_capability_versions():
         # 主人一眼看得见有哪些子 Agent 可以派——登记不等于给了权限。
         assert {item["id"] for item in capabilities} == {
             "read_file", "write_file", "read_file_chunk", "summarize_sales_csv",
-            "merge_branch_outputs",
+            "merge_branch_outputs", "model_generate_document",
             "agent_coder", "agent_reviewer", "agent_tester", "agent_researcher",
             "agent_analyst", "agent_writer"}
         body = {"client_request_id":"plan-one", "expected_revision_id":task.current_revision_id,

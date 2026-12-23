@@ -95,13 +95,16 @@ def tool_map(tools: Sequence[Any]) -> dict[str, Any]:
     return out
 
 
-def tool_error_text(exc: Exception) -> str:
+def tool_error_text(exc: Exception, *, error_type: str = "") -> str:
     """工具失败时给模型看的那句话（**一个字都不许改**）。
 
     主人在界面上、在归档里看到的失败提示、以及熔断认的那份口径，
     全都认这一句的开头（见 `graph.py::_tool_failed`）。
+
+    ``error_type`` 是**已经知道**的失败种类时用的（例如回执里记着
+    ``ValueError``）：这时句子里点的名字就是它，不再用异常自己的类名。
     """
-    return f"工具执行失败：{type(exc).__name__}: {exc}"
+    return f"工具执行失败：{error_type or type(exc).__name__}: {exc}"
 
 
 def execute_one(tool: Any, item: PlannedCall) -> ToolMessage:

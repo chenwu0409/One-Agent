@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from .. import modelcall
 from ..models import structured_model
-from ..capabilities import default_registry, task_scope
+from ..capabilities import MODEL_GENERATE_DOCUMENT, default_registry, task_scope
 from ..execution.models import AuthorizedModel
 from ..memory.assemble import estimate_messages
 from ..settings import get_settings
@@ -251,6 +251,10 @@ def _planning_payload(revision, registry, evidence=None, planning_context=None, 
         "修复实际错误产物，不得修改验收预期或只改步骤名称。没有修复证据时repair必须为null。"
         "直接文件工具按参数原样执行：objective不会生成、综合或修改content；output_inputs只传递原输出。"
         "若当前材料已足够撰写报告，请在literal_inputs.content给出完整报告，不要把原材料复制当作综合分析。"
+        "若某一步必须**先读工作目录里的材料再综合撰写**（例如报告要依据明细表写），"
+        f"用能力 {MODEL_GENERATE_DOCUMENT}：literal_inputs.path是产物路径、brief是撰写要求、"
+        "materials是要读的材料文件相对路径、experiences是要用的已发布经验能力标识（形如experience_xxx）；"
+        "这一步的内容由执行期模型产出，不要再另写一个write_file步骤，也不要把材料复制当作综合分析。"
         "修复至少一个失败产物时，其write_file的path和content须为字面值且内容确实改变；额外读取步骤不能替代它。"
         "最后read_file只证明读取成功，不等于独立语义验证通过；独立核验由外层按原判据实施。"
         + json.dumps(decision_schema if decision_schema is not None else _planning_model_schema(registry, revision, evidence), ensure_ascii=False))),

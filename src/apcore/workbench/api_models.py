@@ -109,6 +109,12 @@ class CreateStartRequest(Record):
     #: 这次启动要用哪个模型（模型键）。留空＝沿用任务上钉住的模型；
     #: 给了就以它为准。必须是本租户模型目录里的模型。
     model_key: str | None = Field(default=None, min_length=1, max_length=200)
+    #: 这次启动**用什么方式执行**（E2 段 4）：
+    #: `plan`＝按计划执行（默认，行为与从前一模一样）；
+    #: `agent`＝执行期模型执行（执行期由模型自己读材料、自己写产物）。
+    #: 这是**业务上的一个选择**，不是内部开关——但它只决定"怎么执行"，
+    #: 授权、预算、工具仍然一律由服务端从租户默认策略取。
+    execution_mode: Literal["plan", "agent"] = "plan"
 
 
 class ReleaseStartRequest(Record):

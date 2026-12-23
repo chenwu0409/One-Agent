@@ -189,6 +189,29 @@ class ExperienceUseRequest(BaseModel):
     """
 
 
+#: 执行期模型生成一步的能力标识（E2 段 3，路线 B）。
+MODEL_GENERATE_DOCUMENT = "model_generate_document"
+
+
+class ModelGenerateDocumentRequest(BaseModel):
+    """执行期模型生成一步的入参。
+
+    四项：
+
+    - ``path``：产物落在哪个文件（相对工作区）；
+    - ``brief``：这一份产物要怎么写（撰写要求）；
+    - ``materials``：要读的材料文件（相对工作区的路径，**执行期**才读）；
+    - ``experiences``：这一步要用的已发布经验（能力标识，形如 ``experience_xxx``）。
+
+    内容**不在这里**：内容由执行期模型按 brief 与材料产出（规划期不写死正文）。
+    """
+
+    path: str = Field(min_length=1)
+    brief: str = Field(min_length=1)
+    materials: tuple[str, ...] = ()
+    experiences: tuple[str, ...] = ()
+
+
 def _experience_tool(candidate_id: str, reader: Callable[[], str]) -> Any:
     """经验类能力的执行体：按需读取这条已发布经验的正文。
 
@@ -217,35 +240,16 @@ def _experience_description(candidate: Any, publication: Any) -> str:
             f"版本 v{candidate.version}）；正文在调用这条能力时按需读取，目录条目不复制正文。")
 
 
-def _experience_reader(store: Any, candidate_id: str) -> Callable[[], str]:
-    """读出这条经验的正文与依据（调用时才读，读的是已发布记录本身）。"""
-    import json
+def _experience_reader(store: Any, candidate_id: str,
+                      scope: str | None = None) -> Callable[[], str]:
+    """读出这条经验的正文与依据（调用时才读，读的是已发布记录本身）。
 
-    def read() -> str:
-        from .knowledge.registry import KnowledgeRegistry
-        from .knowledge.store import KnowledgeLedger
+    正文来源与可用性判定都在**共用件**里（`knowledge/experience_access.py`）：
+    两条执行路线读的是同一处正文，判的是同一把尺子。
+    """
+    from .knowledge.experience_access import experience_reader
 
-        knowledge = KnowledgeRegistry(store, KnowledgeLedger(store))
-        current = KnowledgeLedger(store).current(candidate_id)
-        if current is None:
-            return json.dumps({"error": "这条经验已经不在产品知识层里了"},
-                              ensure_ascii=False)
-        publications = knowledge.publications_for(candidate_id)
-        publication = publications[-1] if publications else None
-        return json.dumps({
-            "candidate_id": current.candidate_id,
-            "title": current.title,
-            "statement": current.statement,
-            "source": current.source.model_dump(mode="json"),
-            "scope": current.scope,
-            "version": current.version,
-            "publication_id": publication.publication_id if publication else "",
-            "publication_validation_ref": publication.validation_ref if publication else "",
-            "publication_rejected_attempts": publication.rejected_attempts if publication else None,
-            "revoked": knowledge.is_revoked(candidate_id),
-        }, ensure_ascii=False)
-
-    return read
+    return experience_reader(store, candidate_id, scope)
 
 
 def _experience_probe(store: Any, candidate_id: str, scope: str
@@ -255,27 +259,13 @@ def _experience_probe(store: Any, candidate_id: str, scope: str
     为什么不在登记时判完就定死：撤回**经人批准后即刻生效**。
     计划做出来之后、动手之前这条经验被撤回，这一步就必须停在动手之前——
     与 M3 的"撤销动手前生效"同一口径。
+
+    判定口径在**共用件**里（`knowledge/experience_access.py`），两条执行路线同一把尺子。
     """
-    from .knowledge.candidates import scope_matches
-    from .knowledge.registry import KnowledgeRegistry
-    from .knowledge.store import KnowledgeLedger
+    from .knowledge.experience_access import experience_availability
 
     def probe(requested_scope: str | None) -> tuple[str, str]:
-        knowledge = KnowledgeRegistry(store, KnowledgeLedger(store))
-        current = KnowledgeLedger(store).current(candidate_id)
-        if current is None:
-            return ("not_observed", "读不到这条经验的记录，可用性未观察到")
-        if knowledge.is_revoked(candidate_id):
-            return ("unavailable", "这条经验已被撤回，撤回即刻生效，不能再采用")
-        if not knowledge.publications_for(candidate_id):
-            return ("unavailable", "这条经验没有发布事件，不能当成已生效的能力")
-        effective = requested_scope if requested_scope is not None else scope
-        if effective and not scope_matches(current.scope, effective):
-            return ("unavailable",
-                    f"不在本次任务的适用范围内（适用范围 {current.scope}，本次 {effective}）")
-        return ("available",
-                f"已发布经验（发布记录 {knowledge.publications_for(candidate_id)[-1].publication_id}）"
-                f"，适用范围 {current.scope}")
+        return experience_availability(store, candidate_id, scope, requested_scope)
 
     return probe
 
@@ -316,7 +306,7 @@ def _register_experience_capabilities(registry: CapabilityRegistry, *, scope: st
             required_permissions=(), side_effect="none",
             input_model=ExperienceUseRequest, output_type=str,
             tool=_experience_tool(candidate.candidate_id,
-                                  _experience_reader(store, candidate.candidate_id)),
+                                  _experience_reader(store, candidate.candidate_id, scope)),
             availability_probe=_experience_probe(store, candidate.candidate_id, scope)))
 
 
@@ -507,6 +497,23 @@ def _register_agent_capabilities(registry: CapabilityRegistry) -> None:
             availability_probe=_agent_probe(role.key)))
 
 
+def _generation_tool() -> Any:
+    """执行期模型生成这一步的**目录占位**执行体。
+
+    这一步不由通用派发器直接调用：它要**执行期**的运行上下文（模型、授权、
+    工作目录、运行号），由执行器（`tasks/orchestrator.py`）绑定后派发。
+    真被通用路径调到时就说清"这一步要走执行器"，不假装自己能跑。
+    """
+    def generate_document(**kwargs: Any) -> str:
+        raise RuntimeError("执行期模型生成这一步必须由执行器派发")
+
+    generate_document.__name__ = MODEL_GENERATE_DOCUMENT
+    generate_document.__doc__ = (
+        "由执行期模型生成内容并落成产物（这一步由执行器派发，不直接调用）。"
+    )
+    return generate_document
+
+
 def default_registry(*, scope: str | None = None, store: Any = None,
                      include_agents: bool = False, task_id: str | None = None) -> CapabilityRegistry:
     """产品自己登记的能力目录。
@@ -552,6 +559,14 @@ def default_registry(*, scope: str | None = None, store: Any = None,
         side_effect="local_write",input_model=MergeBranchOutputsRequest,
         output_type=MergeBranchOutputsOutput,tool=merge_branch_outputs,
         availability_probe=_policy_probe(MERGE_CAPABILITY)))
+    registry.register(RegisteredCapability(id=MODEL_GENERATE_DOCUMENT,version="v1",kind="tool",
+        description=("由**执行期**模型生成内容并落成产物：这一步先读工作目录里的材料"
+                      "（materials 里列相对路径）与已发布经验的口径（experiences 里列经验能力标识），"
+                      "再由执行期模型按 brief 综合撰写，最后由写文件能力落盘。"
+                      "正文不是规划期写死的——规划期写不出来的报告，执行期才写得出来。"),
+        required_permissions=("file.write",),side_effect="local_write",
+        input_model=ModelGenerateDocumentRequest,output_type=str,
+        tool=_generation_tool(),availability_probe=_policy_probe("write_file")))
     if scope:
         if store is None:
             from .tasks.store import TaskStore

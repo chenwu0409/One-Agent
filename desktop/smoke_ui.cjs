@@ -778,10 +778,42 @@ async function run(win) {
   await capture(win, '10-task-revised-detail', shots);
 
   // -- 客户提出推进请求：只是提出请求，事情仍等人放行 ----------------------------
+  // -- 执行方式（E2 段 4）：默认「按计划执行」，客户可以自己挑另一档 ------------
+  assert.equal(await win.webContents.executeJavaScript(
+    "document.querySelector('[data-testid=\"execution-mode\"]')?.value || ''"), 'plan',
+    'the execution mode defaults to the plan route');
+  const modeOptions = await win.webContents.executeJavaScript(
+    "[...document.querySelectorAll('[data-testid=\"execution-mode\"] option')].map(o => o.textContent)");
+  assert.deepEqual(modeOptions, ['按计划执行', '执行期模型执行'],
+    'the execution mode picker speaks business words, in a fixed order');
+  assert.doesNotMatch(modeOptions.join('/'), /langchain|plan-v1|执行器/,
+    'the execution mode picker never shows internal executor names');
+  // 换成另一档看看：控件本身要跟着变（这次验收仍然走默认那一档，行为不变）。
+  await win.webContents.executeJavaScript(`(() => {
+    const el = document.querySelector('[data-testid="execution-mode"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    setter.call(el, 'agent');
+    el.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await waitFor(win,
+    "document.querySelector('[data-testid=\"execution-mode\"]')?.value === 'agent'",
+    'execution mode switched to the agent route');
+  await win.webContents.executeJavaScript(`(() => {
+    const el = document.querySelector('[data-testid="execution-mode"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    setter.call(el, 'plan');
+    el.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await waitFor(win,
+    "document.querySelector('[data-testid=\"execution-mode\"]')?.value === 'plan'",
+    'execution mode back to the plan route');
   await click(win, '提出启动请求');
   await waitFor(win, "document.body.textContent.includes('已请求推进，等有权的人放行')", 'start requested');
   console.log('STEP start requested');
   await assertNoError(win, 'start requested');
+  assert.match(await win.webContents.executeJavaScript("document.body.textContent"),
+    /这次执行方式：按计划执行/,
+    'the start request record shows which execution route was chosen');
   await capture(win, '11-start-requested', shots, '已请求推进，等有权的人放行');
 
   // -- 任务独立新建：不用先从对话里长出来（契约 v24 第 24.1 节）------------------

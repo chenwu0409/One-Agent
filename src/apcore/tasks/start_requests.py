@@ -55,6 +55,11 @@ class StartRequest(Record):
     planning_job_id: str | None = None
     #: 这次启动钉住的模型（模型键）。空＝没钉，沿用任务上钉的／默认策略。
     model_key: str = ""
+    #: 这次启动**用什么方式执行**（E2 段 4）：
+    #: `plan`＝按计划执行（默认，行为与从前一模一样）；
+    #: `agent`＝执行期模型执行（执行期由模型自己读材料、自己写产物）。
+    #: 这是**业务上的一个选择**，不是内部开关：客户可以自己挑。
+    execution_mode: Literal["plan", "agent"] = "plan"
     declined_reason: str = ""
     #: 放行之后**自动往下推**了没有（契约 v21 第二十一节、v24 第 24.5 节）。
     #: 这三行**落库**：关掉页面再打开任务详情，仍然看得见当时的结果与原因。
@@ -107,10 +112,11 @@ def list_human_decisions(store: TaskStore, task_id: str) -> tuple[HumanDecision,
         return tuple(HumanDecision.model_validate_json(row[0]) for row in rows)
 
 
-def _start_payload(kind: str, revision_id: str, decision_id: str | None, model_key: str) -> str:
+def _start_payload(kind: str, revision_id: str, decision_id: str | None, model_key: str,
+                   execution_mode: str = "plan") -> str:
     return json.dumps(
         {"kind": kind, "revision_id": revision_id, "decision_id": decision_id or "",
-         "model_key": model_key or ""},
+         "model_key": model_key or "", "execution_mode": execution_mode or "plan"},
         sort_keys=True, ensure_ascii=False)
 
 
@@ -124,6 +130,7 @@ def create_start_request(
     kind: Literal["start", "redo"] = "start",
     decision_id: str | None = None,
     model_key: str = "",
+    execution_mode: Literal["plan", "agent"] = "plan",
 ) -> StartRequest:
     """Record one request to push a task forward.
 
@@ -132,7 +139,7 @@ def create_start_request(
     otherwise queue a second plan for the same requirements.
     """
     operation = "start_request:" + task_id
-    payload = _start_payload(kind, revision_id, decision_id, model_key)
+    payload = _start_payload(kind, revision_id, decision_id, model_key, execution_mode)
     with store._connection() as conn:
         replay = store._replay(conn, operation, client_request_id, payload, StartRequest)
     if replay is not None:
@@ -149,10 +156,15 @@ def create_start_request(
                          if item.revision_id == revision_id and item.kind == kind
                          and item.status == "waiting_release"), None)
         if existing is not None:
-            # 同一条待放行的请求又提了一次，而且这次**明确指定了模型**：
+            # 同一条待放行的请求又提了一次，而且这次**明确指定了模型或执行方式**：
             # 以最新一次的选择为准（客户改主意了就该改），不静默沿用旧的。
+            update = {}
             if model_key and existing.model_key != model_key:
-                existing = existing.model_copy(update={"model_key": model_key})
+                update["model_key"] = model_key
+            if execution_mode and existing.execution_mode != execution_mode:
+                update["execution_mode"] = execution_mode
+            if update:
+                existing = existing.model_copy(update=update)
                 conn.execute("UPDATE start_requests SET data=? WHERE request_id=?",
                              (existing.model_dump_json(), existing.request_id))
                 conn.execute("INSERT INTO events(task_id,object_id,kind,created_at) VALUES (?,?,?,?)",
@@ -163,7 +175,8 @@ def create_start_request(
         request = StartRequest(
             request_id=uuid4().hex, task_id=task_id, revision_id=revision_id, kind=kind,
             requested_by=requested_by, requested_at=store._now(), decision_id=decision_id,
-            status="waiting_release", model_key=model_key or "")
+            status="waiting_release", model_key=model_key or "",
+            execution_mode=execution_mode or "plan")
         conn.execute("INSERT INTO start_requests VALUES (?,?,?)",
                      (request.request_id, task_id, request.model_dump_json()))
         conn.execute("INSERT INTO events(task_id,object_id,kind,created_at) VALUES (?,?,?,?)",

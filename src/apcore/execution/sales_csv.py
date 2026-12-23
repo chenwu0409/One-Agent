@@ -25,7 +25,12 @@ def summarize_sales(workspace: Path, target: Path, request: SummarizeSalesCsvReq
     policy=request.policy
     required={policy.order_column,policy.amount_column} | ({policy.currency_column} if policy.currency_column else set())
     if not fields or len(fields)>100 or len(set(fields))!=len(fields) or any(not f.strip() for f in fields) or not required<=set(fields):
-        raise ValueError("sales CSV header invalid")
+        # 失败原因要**可操作**：模型得知道差的是哪一列、实际有哪些列，
+        # 才能改参数重调（否则它只能干瞪眼，整次交付就废了）。
+        missing=sorted(required-set(fields)) if fields else sorted(required)
+        raise ValueError("sales CSV header invalid"
+                         + (f": missing columns {missing}" if missing else "")
+                         + (f"; available columns {list(fields)}" if fields else ""))
     seen={};rows=duplicates=invalid=0;anomalies=[]
     for record,row in enumerate(reader,2):
         rows+=1

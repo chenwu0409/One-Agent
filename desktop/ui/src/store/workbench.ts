@@ -636,7 +636,7 @@ export interface WorkbenchActions {
   stopContinuation(continuationId: string): Promise<void>
   resumeContinuation(continuationId: string): Promise<void>
   createTask(input: any): Promise<void>
-  requestStart(taskId: string, kind: string, modelKey: string, decisionId?: string): Promise<void>
+  requestStart(taskId: string, kind: string, modelKey: string, decisionId?: string, executionMode?: string): Promise<void>
   releaseStart(requestId: string, basis: string): Promise<void>
   approveWrite(taskId: string): Promise<void>
   stopRun(runId: string): Promise<void>
@@ -1832,7 +1832,7 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
     })
   },
 
-  async requestStart(taskId, kind, modelKey, decisionId) {
+  async requestStart(taskId, kind, modelKey, decisionId, executionMode) {
     await get().work(async () => {
       await bridge().call(
         'requestStart',
@@ -1842,6 +1842,8 @@ export const useWorkbench = create<WorkbenchState & WorkbenchActions>((set, get)
           kind,
           ...(decisionId ? { decision_id: decisionId } : {}),
           model_key: modelKey,
+          // 执行方式（业务上的一个选择）：默认「按计划执行」。
+          execution_mode: executionMode === 'agent' ? 'agent' : 'plan',
         },
       )
       set({ detail: await loadTaskDetail(taskId) })

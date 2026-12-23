@@ -24,6 +24,14 @@ tools:
     action: allow
     reason: "只读业务文本片段，必须通过项目路径及版本检查，不授予新权限"
 
+  read_experience:
+    action: allow
+    reason: "只读已发布经验的正文与依据（来源、适用范围、版本、发布与验证指针），不改任何状态，也不带任何新的权限"
+
+  model_generate_document:
+    action: allow
+    reason: "只调一次模型生成内容，不落盘；产物落盘仍走写文件动作（要人点头），授权与回执都按那一套"
+
   record_decision:
     action: allow
     reason: "写入 L1 决策日志，受控写入且全程有审计"
