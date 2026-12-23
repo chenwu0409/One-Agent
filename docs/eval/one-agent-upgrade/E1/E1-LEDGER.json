@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "artifact": "E1-SPEND-LEDGER",
+  "purpose": "E1 阶段二（复用收益重测）的真实花费只追加台账（append-only）。总量一律以逐条累加为准，记录文件不覆盖。",
+  "frozen_at": "2026-12-22",
+  "owner_decision_basis": "所有者 2026-12-22 授权：阶段二另分配 500,000 token 上限（阶段一不耗额度）；所有者 2026-12-23 追加：上限提到 1,100,000 token——第一次正式运行（复用侧）真实花了 267,275 token，220,000 的单侧上限卡在交付物写完之后，两侧重跑到自然结束才能读到不受截断影响的用时与花费。",
+  "ceiling_total_tokens": 1100000,
+  "opening_carried_tokens": 0,
+  "opening_spent_tokens": 0,
+  "available_tokens": 216280,
+  "ceiling_note": "所有者裁决：阶段二上限 1,100,000 token（2026-12-22 首批 500,000，2026-12-23 追加 600,000）。不沿用 M3 的余额（M3 台账超支 970,356 token），也不占用 M4 的余额。",
+  "opening_carried_note": "单独分配，承接 0 token。",
+  "opening_spent_note": "开工前已支 0 token：阶段一不耗额度，阶段二台账从零起算。",
+  "available_note": "可用 832,725 token（= 上限 1,100,000 − 已支 267,275）。",
+  "aggregation_note": "entries 只追加，不改写既有条目；总量以 entries 的 tokens 逐条累加为准。记录路径使用不可变序号，不用会被覆盖的同名文件。",
+  "budget_plan": {
+    "note": "预算测算（事前估算）与上限变更：2026-12-22 首批上限 500,000、按每侧 150,000 估算；实测每侧约 270,000–300,000 token（600 行明细要分 6 段读完、再汇总 60 个分组并写报告），所有者 2026-12-23 追加额度到 1,100,000，单侧上限放宽到 400,000，让两侧跑到自然结束。实际花费一律以 entries 逐条累加为准。",
+    "case_count": 1,
+    "arms": 2,
+    "planned_formal_runs": 2,
+    "planned_supervision_sessions": 2,
+    "estimate_note": "每侧要分段读完 600 行明细（约 44 KB）并汇总 60 个分组，再写报告；按每侧 150,000 token 估算，两侧约 300,000 token，落在上限之内。真实用量以 entries 逐条累加为准。",
+    "estimated_total_tokens": 1100000
+  },
+  "entries": [
+    {
+      "seq": 1,
+      "case_id": "E1-R01",
+      "arm": "reuse",
+      "stage": "before_revoke",
+      "run_id": "E1-E1-R01-reuse-r1",
+      "recorded_at": "2026-12-22T14:20:46.493607+00:00",
+      "tokens": 0,
+      "input_tokens": null,
+      "output_tokens": null,
+      "wall_clock_seconds": null,
+      "quality": "unknown",
+      "burden_items": 0,
+      "stopped_at": "error",
+      "account_env": "MINIMAX_API_KEY"
+    },
+    {
+      "seq": 2,
+      "case_id": "E1-R01",
+      "arm": "control",
+      "stage": "before_revoke",
+      "run_id": "E1-E1-R01-control-r1",
+      "recorded_at": "2026-12-22T14:21:40.842528+00:00",
+      "tokens": 0,
+      "input_tokens": null,
+      "output_tokens": null,
+      "wall_clock_seconds": null,
+      "quality": "unknown",
+      "burden_items": 0,
+      "stopped_at": "planning",
+      "account_env": "MINIMAX_API_KEY"
+    },
+    {
+      "seq": 3,
+      "case_id": "E1-R01",
+      "arm": "reuse",
+      "stage": "before_revoke",
+      "run_id": "E1-E1-R01-reuse-r1",
+      "recorded_at": "2026-12-22T15:34:45.303528+00:00",
+      "tokens": 0,
+      "input_tokens": null,
+      "output_tokens": null,
+      "wall_clock_seconds": null,
+      "quality": "failed",
+      "burden_items": 45,
+      "stopped_at": "error",
+      "account_env": "MINIMAX_API_KEY"
+    },
+    {
+      "seq": 4,
+      "case_id": "E1-R01",
+      "arm": "reuse",
+      "stage": "before_revoke",
+      "run_id": "E1-E1-R01-reuse-r1",
+      "recorded_at": "2026-12-22T15:34:45.303528+00:00",
+      "tokens": 267275,
+      "input_tokens": 248246,
+      "output_tokens": 19029,
+      "wall_clock_seconds": 63.158,
+      "quality": "passed",
+      "burden_items": 42,
+      "stopped_at": "error",
+      "account_env": "MINIMAX_API_KEY",
+      "correction_of": 3,
+      "note": "这一条是序号 3 那次运行的**花费更正**：序号 3 记账时台架没读上用量（记成 0），这笔费用本身已经真实发生。数字取自产品自己的用量台账，用时取自产品运行事件表；没有重新跑模型。"
+    },
+    {
+      "seq": 5,
+      "case_id": "E1-R01",
+      "arm": "reuse",
+      "stage": "before_revoke",
+      "run_id": "E1-E1-R01-reuse-r1",
+      "recorded_at": "2026-12-22T23:23:52.838423+00:00",
+      "tokens": 311969,
+      "input_tokens": 294058,
+      "output_tokens": 17911,
+      "wall_clock_seconds": 116.217,
+      "quality": "passed",
+      "burden_items": 42,
+      "stopped_at": "completed",
+      "account_env": "MINIMAX_API_KEY"
+    },
+    {
+      "seq": 6,
+      "case_id": "E1-R01",
+      "arm": "control",
+      "stage": "before_revoke",
+      "run_id": "E1-E1-R01-control-r1",
+      "recorded_at": "2026-12-22T23:25:53.485641+00:00",
+      "tokens": 304476,
+      "input_tokens": 285637,
+      "output_tokens": 18839,
+      "wall_clock_seconds": 102.546,
+      "quality": "passed",
+      "burden_items": 42,
+      "stopped_at": "completed",
+      "account_env": "MINIMAX_API_KEY"
+    }
+  ],
+  "revision": "0.4",
+  "revision_history": [
+    {
+      "revision": "0.1",
+      "date": "2026-12-22",
+      "change": "开台：上限 500,000 token、承接 0、已支 0、可用 500,000；entries 为空。"
+    },
+    {
+      "revision": "0.2",
+      "date": "2026-12-22",
+      "change": "复用侧正式运行（路线 A：台架代偿 + 模型驱动执行）真实花费 267,275 token （9 次模型调用，248,246 入 + 19,029 出，用时 63.158 秒）；序号 4 是序号 3 的花费更正（当时台架没读上用量）。"
+    },
+    {
+      "revision": "0.3",
+      "date": "2026-12-23",
+      "change": "所有者追加额度：上限 500,000 → 1,100,000 token（单侧上限 220,000 → 400,000），两侧重跑到自然结束；已支 267,275（第一次复用侧运行），可用 832,725。第一次复用侧那笔读数按所有者决定作废重跑，它的花费仍照实留在台账里。"
+    },
+    {
+      "revision": "0.4",
+      "date": "2026-12-23",
+      "change": "阶段二正式读数已出：复用侧 311,969 token／116.217 秒／人工核对 42 件／委托标准 C 合格；对照侧 304,476 token／102.546 秒／42 件。四道门只有用时这一项没过（要求至少快 20%，实际慢 13.3%），结论「仍然不划算」。阶段二累计已支 883,720 token，上限 1,100,000，余 216,280。读数报告见 E1-READING.md。"
+    }
+  ],
+  "spent_tokens": 883720,
+  "reading_note": "正式读数（2026-12-23）：两侧各跑一次、跑到自然结束。复用侧 311,969 token／116.217 秒／人工核对 42 件；对照侧 304,476 token／102.546 秒／42 件；两侧质量都合格。四道门：质量过、用时没过（慢 13.3%，门槛快 20%）、花费过（1.02 倍，门槛 ≤1.2 倍）、人工核对件数过（一样 42 件）。结论「仍然不划算」。本轮走的是台架代偿，不能读成「产品已经能自动复用经验」。"
+}

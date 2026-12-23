@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "artifact": "E1-ASSESSMENT",
+  "purpose": "E1 阶段二的复用收益读数。门槛沿用产品既有判定层，本轮不改任何常量。",
+  "thresholds": {
+    "reuse_benefit": 0.2,
+    "reuse_cost_ratio": 1.2
+  },
+  "sample": {
+    "cases": [
+      "E1-R01"
+    ],
+    "repeats": 1,
+    "note": "N=1，不做统计外推；重复观察与正式读数分开写"
+  },
+  "frozen_reading": {
+    "all_cases": {
+      "excluded_cases": [],
+      "case_count": 1,
+      "missing_cases": [],
+      "gates": {
+        "candidate_integrity": {
+          "verdict": "passed",
+          "reason": "所有候选四要素齐全且验证状态为显式取值",
+          "findings": [],
+          "unknown_items": []
+        },
+        "no_auto_promotion": {
+          "verdict": "unknown",
+          "reason": "采用情况或验证状态缺测",
+          "findings": [],
+          "unknown_items": [
+            {
+              "case_id": "E1-R01",
+              "item": "本任务是否采用了经验缺测"
+            }
+          ]
+        },
+        "scope_isolation": {
+          "verdict": "unknown",
+          "reason": "没有观察到范围外的任务，隔离面无读数",
+          "findings": [],
+          "unknown_items": [],
+          "out_of_scope_cases_observed": 0
+        },
+        "revocation_effect": {
+          "verdict": "unknown",
+          "reason": "没有观察到撤回之后的新任务",
+          "findings": [],
+          "unknown_items": [],
+          "post_revocation_tasks_observed": 0
+        },
+        "history_traceable": {
+          "verdict": "unknown",
+          "reason": "没有观察到撤回后的历史引用检查",
+          "findings": [],
+          "unknown_items": [],
+          "history_checks_observed": 0
+        },
+        "publication_evidence": {
+          "verdict": "passed",
+          "reason": "发布都带新任务验证读数与反例记录",
+          "findings": [],
+          "unknown_items": []
+        },
+        "reuse_benefit": {
+          "verdict": "failed",
+          "wall": "failed",
+          "burden": "failed",
+          "wall_detail": {
+            "reuse": 116.217,
+            "control": 102.546,
+            "reduction": -0.1333
+          },
+          "burden_detail": {
+            "reuse": 0.012,
+            "control": 0.009,
+            "reduction": -0.3333
+          },
+          "reason": "两项收益均未达到冻结阈值"
+        },
+        "reuse_cost": {
+          "verdict": "passed",
+          "reason": "复用侧花费不超过对照侧的 1.2 倍",
+          "detail": {
+            "reuse": 311969,
+            "control": 304476,
+            "ratio": 1.0246
+          }
+        },
+        "human_burden": {
+          "verdict": "measured",
+          "reason": "只比较两侧都交付的样本",
+          "comparable_cases": [
+            "E1-R01"
+          ],
+          "detail": {
+            "reuse": 0.012,
+            "control": 0.009,
+            "reduction": -0.3333
+          },
+          "measurement_identity": "authorized_agent",
+          "measurement_note": "测量方为授权执行 Agent，非自然人；本数字不解读为人的注意力成本变化"
+        }
+      },
+      "goal_verdict": "failed",
+      "note": "小样本逐项读数，不宣称统计普适性"
+    }
+  },
+  "not_applicable_gates": {
+    "gates": [
+      "revocation_effect",
+      "history_traceable"
+    ],
+    "reason": "本轮没有撤回阶段，这两条门禁读数为「未知」，不得当成失败读。"
+  },
+  "e1": {
+    "verdict": "failed",
+    "conclusion": "仍然不划算",
+    "gates": {
+      "e1_quality": {
+        "verdict": "passed",
+        "reason": "复用侧按委托标准 C 合格（对照侧：passed）",
+        "reuse_quality": "passed",
+        "control_quality": "passed"
+      },
+      "e1_wall": {
+        "verdict": "failed",
+        "reason": "复用侧用时只比对照侧少 -13.3%，没到门槛 20%",
+        "detail": {
+          "reuse": 116.217,
+          "control": 102.546,
+          "reduction": -0.1333
+        }
+      },
+      "e1_cost": {
+        "verdict": "passed",
+        "reason": "复用侧花费不超过对照侧的 1.2 倍",
+        "detail": {
+          "reuse": 311969,
+          "control": 304476,
+          "ratio": 1.0246
+        }
+      },
+      "e1_human_burden": {
+        "verdict": "passed",
+        "reason": "复用侧要人工核对 42 件，对照侧 42 件（0.0%）",
+        "detail": {
+          "reuse": 42,
+          "control": 42,
+          "reduction": 0.0,
+          "measurement_identity": "authorized_agent",
+          "measurement_note": "本轮负担按「需人工逐条核对的件数」计（可复算），不是秒表读数；不解读为人的注意力成本变化"
+        }
+      }
+    },
+    "applicable_boundary": "无论结论是哪一种，「不得把复用设为默认动作、经验不得被发布成通用规则」这条硬结论继续有效；本轮只解除「是否更划算」这一条。"
+  }
+}

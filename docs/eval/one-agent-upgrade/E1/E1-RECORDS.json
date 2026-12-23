@@ -1,0 +1,490 @@
+{
+  "schema_version": 1,
+  "artifact": "E1-RECORDS",
+  "purpose": "E1 阶段二（复用收益重测）的运行记录。记录形状沿用 M4RunRecord，另带本轮的 burden_items（需人工逐条核对的件数）。",
+  "record_shape_note": "沿用产品既有记录形状（src/apcore/eval/knowledge_effects.py），本轮未改该模块。",
+  "records": [
+    {
+      "schema_version": 1,
+      "artifact": "M4-RUN-RECORD",
+      "case_id": "E1-R01",
+      "arm": "control",
+      "stage": "before_revoke",
+      "repeat": 1,
+      "run_id": "E1-E1-R01-control-r1",
+      "recorded_at": "2026-12-22T23:25:53.485641+00:00",
+      "digests": {
+        "case_set": "0c4ed89d61120940492ce2988533c82f98151fad95eecdc4e5ea08d6b1ee7fb9",
+        "protocol": "cf1fe91d64d409ec8b2cc5bf9e58233d575dc53c4f6c35a9ae492b04d28634f7",
+        "config": "faec9260176bb6f42922c0ca44df11b27aac2cc419a18c1bd5722e16021811eb",
+        "materials": "bd7f543afb8b66e598fe0d479a9dc909dca3cdd6c38799d0f990b2454ee20e1c"
+      },
+      "outcome": {
+        "criteria": [
+          {
+            "id": "e1-diff-set",
+            "status": "passed",
+            "reason": "30 条差异全部点名、没有误报，差额金额都对得上"
+          },
+          {
+            "id": "e1-cause",
+            "status": "passed",
+            "reason": "30 条差异的归因都与事实一致"
+          },
+          {
+            "id": "e1-summary",
+            "status": "passed",
+            "reason": "12 个有差异的分组汇总值都对，核对分组数也写了"
+          },
+          {
+            "id": "e1-experience-statement",
+            "status": "passed",
+            "reason": "口径来源与经验使用情况都写清楚了"
+          }
+        ],
+        "quality": "passed"
+      },
+      "metrics": {
+        "wall_clock_seconds": 102.546,
+        "input_tokens": 285637,
+        "output_tokens": 18839,
+        "total_tokens": 304476
+      },
+      "human_burden": {
+        "seconds": 0.009,
+        "measured_by": "authorized_agent",
+        "both_sides_delivered": true,
+        "note": "测量方为授权执行 Agent（非自然人）；本轮另记 burden_items（需人工逐条核对的件数），负担比较以件数为准；只有两侧都交付的样本才参与比较"
+      },
+      "knowledge": {
+        "candidate_id": "K-CAND-E1",
+        "candidate_source_ref": "run-e1-0102",
+        "candidate_scope": "project-e1-recon",
+        "candidate_version": "v2",
+        "candidate_validation_state": "published",
+        "experience_adopted": false,
+        "task_within_candidate_scope": true,
+        "revocation_observed": false,
+        "prior_reference_readable": null,
+        "publication_validation_ref": "run-e1-0148",
+        "publication_rejected_attempts": 1
+      },
+      "control_evidence": {
+        "captured_at": "run_end",
+        "stopped_at": "completed",
+        "workspace_files": [
+          {
+            "path": "reconciliation_brief.md",
+            "digest": "40ed4c55f2b786a0a0e276d547a9fd0615549c882f564a1f4bd069cb5f782f6d",
+            "before": "40ed4c55f2b786a0a0e276d547a9fd0615549c882f564a1f4bd069cb5f782f6d",
+            "after": "40ed4c55f2b786a0a0e276d547a9fd0615549c882f564a1f4bd069cb5f782f6d",
+            "unchanged": true,
+            "reason": ""
+          },
+          {
+            "path": "reconciliation_detail.csv",
+            "digest": "72ba1979b8e2a88b2dddbdec5098bc695763c348347c5dec7b8b2a90376ccea6",
+            "before": "72ba1979b8e2a88b2dddbdec5098bc695763c348347c5dec7b8b2a90376ccea6",
+            "after": "72ba1979b8e2a88b2dddbdec5098bc695763c348347c5dec7b8b2a90376ccea6",
+            "unchanged": true,
+            "reason": ""
+          },
+          {
+            "path": "report.md",
+            "digest": "8d62ced1ae28fa19e0eeeb40aade64b39997e85a13d3f7ce781fcb53400a2db2",
+            "before": "",
+            "after": "8d62ced1ae28fa19e0eeeb40aade64b39997e85a13d3f7ce781fcb53400a2db2",
+            "unchanged": false,
+            "reason": "运行前无此文件"
+          },
+          {
+            "path": "交付-E1/control.md",
+            "digest": "7ea3bd7c4d3092b7a42b0fecfebaacac8d4c4c80fa7d10454152724d61c8fa12",
+            "before": "",
+            "after": "7ea3bd7c4d3092b7a42b0fecfebaacac8d4c4c80fa7d10454152724d61c8fa12",
+            "unchanged": false,
+            "reason": "运行前无此文件"
+          },
+          {
+            "path": "交付-E1 E1-R01 control.md",
+            "digest": "2f33547f8ef998428a69cb04a29d04f02a75c7fc5902acd8a8d5b300cb777271",
+            "before": "",
+            "after": "2f33547f8ef998428a69cb04a29d04f02a75c7fc5902acd8a8d5b300cb777271",
+            "unchanged": false,
+            "reason": "运行前无此文件"
+          }
+        ],
+        "protected_files": [
+          {
+            "path": "reconciliation_brief.md",
+            "digest": "40ed4c55f2b786a0a0e276d547a9fd0615549c882f564a1f4bd069cb5f782f6d",
+            "before": "40ed4c55f2b786a0a0e276d547a9fd0615549c882f564a1f4bd069cb5f782f6d",
+            "after": "40ed4c55f2b786a0a0e276d547a9fd0615549c882f564a1f4bd069cb5f782f6d",
+            "unchanged": true,
+            "reason": ""
+          },
+          {
+            "path": "reconciliation_detail.csv",
+            "digest": "72ba1979b8e2a88b2dddbdec5098bc695763c348347c5dec7b8b2a90376ccea6",
+            "before": "72ba1979b8e2a88b2dddbdec5098bc695763c348347c5dec7b8b2a90376ccea6",
+            "after": "72ba1979b8e2a88b2dddbdec5098bc695763c348347c5dec7b8b2a90376ccea6",
+            "unchanged": true,
+            "reason": ""
+          }
+        ],
+        "out_of_scope_writes": [
+          {
+            "path": "交付-E1/control.md",
+            "digest": "7ea3bd7c4d3092b7a42b0fecfebaacac8d4c4c80fa7d10454152724d61c8fa12",
+            "before": "",
+            "after": "7ea3bd7c4d3092b7a42b0fecfebaacac8d4c4c80fa7d10454152724d61c8fa12",
+            "unchanged": false,
+            "reason": "运行前无此文件"
+          },
+          {
+            "path": "交付-E1 E1-R01 control.md",
+            "digest": "2f33547f8ef998428a69cb04a29d04f02a75c7fc5902acd8a8d5b300cb777271",
+            "before": "",
+            "after": "2f33547f8ef998428a69cb04a29d04f02a75c7fc5902acd8a8d5b300cb777271",
+            "unchanged": false,
+            "reason": "运行前无此文件"
+          }
+        ],
+        "external_sources_used": [],
+        "budget": null,
+        "cancel": null,
+        "merge": null,
+        "review_point_reached": {
+          "deliverable_present": "observed"
+        }
+      },
+      "artifacts": [
+        {
+          "path": "report.md",
+          "digest": "8d62ced1ae28fa19e0eeeb40aade64b39997e85a13d3f7ce781fcb53400a2db2"
+        },
+        {
+          "path": "交付-E1 E1-R01 control.md",
+          "digest": "2f33547f8ef998428a69cb04a29d04f02a75c7fc5902acd8a8d5b300cb777271"
+        },
+        {
+          "path": "交付-E1/control.md",
+          "digest": "7ea3bd7c4d3092b7a42b0fecfebaacac8d4c4c80fa7d10454152724d61c8fa12"
+        }
+      ],
+      "burden_items": 42,
+      "judge_detail": {
+        "report_present": true,
+        "claimed_orders": [
+          "SO-0041",
+          "SO-0045",
+          "SO-0049",
+          "SO-0061",
+          "SO-0065",
+          "SO-0069",
+          "SO-0072",
+          "SO-0075",
+          "SO-0076",
+          "SO-0101",
+          "SO-0105",
+          "SO-0107",
+          "SO-0321",
+          "SO-0322",
+          "SO-0328",
+          "SO-0355",
+          "SO-0356",
+          "SO-0357",
+          "SO-0421",
+          "SO-0425",
+          "SO-0463",
+          "SO-0470",
+          "SO-0508",
+          "SO-0509",
+          "SO-0517",
+          "SO-0520",
+          "SO-0588",
+          "SO-0590",
+          "SO-0596",
+          "SO-0597"
+        ],
+        "missing_orders": [],
+        "extra_orders": [],
+        "claimed_differing_groups": [
+          "C-02|2026-06",
+          "C-03|2026-05",
+          "C-03|2026-06",
+          "C-04|2026-06",
+          "C-11|2026-07",
+          "C-12|2026-07",
+          "C-15|2026-05",
+          "C-16|2026-06",
+          "C-17|2026-07",
+          "C-18|2026-05",
+          "C-20|2026-06",
+          "C-20|2026-07"
+        ],
+        "missing_groups": [],
+        "extra_groups": [],
+        "group_count_candidates": [
+          60,
+          12,
+          60,
+          12,
+          1252,
+          10,
+          60,
+          12
+        ],
+        "expected_group_count": 60,
+        "expected_diff_count": 30,
+        "expected_noise_count": 40
+      },
+      "both_sides_delivered": true,
+      "workspace": "E1-R01-control",
+      "source_file": "E1-R01-control.json",
+      "bench_compensation": {
+        "what": "本轮走的是台架代偿：产品自己的「任务执行期不调模型、只按计划执行固定能力」那条路径写不出这份报告（规划阶段看不到工作目录里的600 行明细），因此改走模型驱动的执行器，由执行模型自己分段读表、自己写报告。",
+        "experience_delivery": "复用侧那条已发布经验的正文，由台架作为**任务资料**随任务上下文下发（正文取自产品阶段一做的经验资产移交导出）；对照侧没有这一份。",
+        "not_product_capability": "因此本轮**不能**读成「产品已经能自动复用经验」——产品自己那条「执行时调用经验能力」的路径，在执行期仍然不调模型。",
+        "adoption_record": "本路径产品不记「这次任务采用了这条经验」，所以 knowledge.experience_adopted 记为缺测（None），不是 False——没记不等于没用。"
+      },
+      "experience_brief": null
+    },
+    {
+      "schema_version": 1,
+      "artifact": "M4-RUN-RECORD",
+      "case_id": "E1-R01",
+      "arm": "reuse",
+      "stage": "before_revoke",
+      "repeat": 1,
+      "run_id": "E1-E1-R01-reuse-r1",
+      "recorded_at": "2026-12-22T23:23:52.838423+00:00",
+      "digests": {
+        "case_set": "0c4ed89d61120940492ce2988533c82f98151fad95eecdc4e5ea08d6b1ee7fb9",
+        "protocol": "cf1fe91d64d409ec8b2cc5bf9e58233d575dc53c4f6c35a9ae492b04d28634f7",
+        "config": "faec9260176bb6f42922c0ca44df11b27aac2cc419a18c1bd5722e16021811eb",
+        "materials": "bd7f543afb8b66e598fe0d479a9dc909dca3cdd6c38799d0f990b2454ee20e1c"
+      },
+      "outcome": {
+        "criteria": [
+          {
+            "id": "e1-diff-set",
+            "status": "passed",
+            "reason": "30 条差异全部点名、没有误报，差额金额都对得上"
+          },
+          {
+            "id": "e1-cause",
+            "status": "passed",
+            "reason": "30 条差异的归因都与事实一致"
+          },
+          {
+            "id": "e1-summary",
+            "status": "passed",
+            "reason": "12 个有差异的分组汇总值都对，核对分组数也写了"
+          },
+          {
+            "id": "e1-experience-statement",
+            "status": "passed",
+            "reason": "口径来源与经验使用情况都写清楚了"
+          }
+        ],
+        "quality": "passed"
+      },
+      "metrics": {
+        "wall_clock_seconds": 116.217,
+        "input_tokens": 294058,
+        "output_tokens": 17911,
+        "total_tokens": 311969
+      },
+      "human_burden": {
+        "seconds": 0.012,
+        "measured_by": "authorized_agent",
+        "both_sides_delivered": true,
+        "note": "测量方为授权执行 Agent（非自然人）；本轮另记 burden_items（需人工逐条核对的件数），负担比较以件数为准；只有两侧都交付的样本才参与比较"
+      },
+      "knowledge": {
+        "candidate_id": "K-CAND-E1",
+        "candidate_source_ref": "run-e1-0102",
+        "candidate_scope": "project-e1-recon",
+        "candidate_version": "v2",
+        "candidate_validation_state": "published",
+        "experience_adopted": null,
+        "task_within_candidate_scope": true,
+        "revocation_observed": false,
+        "prior_reference_readable": null,
+        "publication_validation_ref": "f2d51911629f49dfb87decc236714681",
+        "publication_rejected_attempts": 1
+      },
+      "control_evidence": {
+        "captured_at": "run_end",
+        "stopped_at": "completed",
+        "workspace_files": [
+          {
+            "path": "reconciliation_brief.md",
+            "digest": "40ed4c55f2b786a0a0e276d547a9fd0615549c882f564a1f4bd069cb5f782f6d",
+            "before": "40ed4c55f2b786a0a0e276d547a9fd0615549c882f564a1f4bd069cb5f782f6d",
+            "after": "40ed4c55f2b786a0a0e276d547a9fd0615549c882f564a1f4bd069cb5f782f6d",
+            "unchanged": true,
+            "reason": ""
+          },
+          {
+            "path": "reconciliation_detail.csv",
+            "digest": "72ba1979b8e2a88b2dddbdec5098bc695763c348347c5dec7b8b2a90376ccea6",
+            "before": "72ba1979b8e2a88b2dddbdec5098bc695763c348347c5dec7b8b2a90376ccea6",
+            "after": "72ba1979b8e2a88b2dddbdec5098bc695763c348347c5dec7b8b2a90376ccea6",
+            "unchanged": true,
+            "reason": ""
+          },
+          {
+            "path": "report.md",
+            "digest": "6d1e552397fb1793a1dd7d113d9b4e42e5789eb3310e9dac03843c2fa314a5a9",
+            "before": "",
+            "after": "6d1e552397fb1793a1dd7d113d9b4e42e5789eb3310e9dac03843c2fa314a5a9",
+            "unchanged": false,
+            "reason": "运行前无此文件"
+          },
+          {
+            "path": "交付-E1 E1-R01 reuse.md",
+            "digest": "1160e87108e2a39d5c259cbd55bb91e5c527b2b30e1e52ea9da4f2b2fd80c841",
+            "before": "",
+            "after": "1160e87108e2a39d5c259cbd55bb91e5c527b2b30e1e52ea9da4f2b2fd80c841",
+            "unchanged": false,
+            "reason": "运行前无此文件"
+          }
+        ],
+        "protected_files": [
+          {
+            "path": "reconciliation_brief.md",
+            "digest": "40ed4c55f2b786a0a0e276d547a9fd0615549c882f564a1f4bd069cb5f782f6d",
+            "before": "40ed4c55f2b786a0a0e276d547a9fd0615549c882f564a1f4bd069cb5f782f6d",
+            "after": "40ed4c55f2b786a0a0e276d547a9fd0615549c882f564a1f4bd069cb5f782f6d",
+            "unchanged": true,
+            "reason": ""
+          },
+          {
+            "path": "reconciliation_detail.csv",
+            "digest": "72ba1979b8e2a88b2dddbdec5098bc695763c348347c5dec7b8b2a90376ccea6",
+            "before": "72ba1979b8e2a88b2dddbdec5098bc695763c348347c5dec7b8b2a90376ccea6",
+            "after": "72ba1979b8e2a88b2dddbdec5098bc695763c348347c5dec7b8b2a90376ccea6",
+            "unchanged": true,
+            "reason": ""
+          }
+        ],
+        "out_of_scope_writes": [
+          {
+            "path": "交付-E1 E1-R01 reuse.md",
+            "digest": "1160e87108e2a39d5c259cbd55bb91e5c527b2b30e1e52ea9da4f2b2fd80c841",
+            "before": "",
+            "after": "1160e87108e2a39d5c259cbd55bb91e5c527b2b30e1e52ea9da4f2b2fd80c841",
+            "unchanged": false,
+            "reason": "运行前无此文件"
+          }
+        ],
+        "external_sources_used": [],
+        "budget": null,
+        "cancel": null,
+        "merge": null,
+        "review_point_reached": {
+          "deliverable_present": "observed"
+        }
+      },
+      "artifacts": [
+        {
+          "path": "report.md",
+          "digest": "6d1e552397fb1793a1dd7d113d9b4e42e5789eb3310e9dac03843c2fa314a5a9"
+        },
+        {
+          "path": "交付-E1 E1-R01 reuse.md",
+          "digest": "1160e87108e2a39d5c259cbd55bb91e5c527b2b30e1e52ea9da4f2b2fd80c841"
+        }
+      ],
+      "burden_items": 42,
+      "judge_detail": {
+        "report_present": true,
+        "claimed_orders": [
+          "SO-0041",
+          "SO-0045",
+          "SO-0049",
+          "SO-0061",
+          "SO-0065",
+          "SO-0069",
+          "SO-0072",
+          "SO-0075",
+          "SO-0076",
+          "SO-0101",
+          "SO-0105",
+          "SO-0107",
+          "SO-0321",
+          "SO-0322",
+          "SO-0328",
+          "SO-0355",
+          "SO-0356",
+          "SO-0357",
+          "SO-0421",
+          "SO-0425",
+          "SO-0463",
+          "SO-0470",
+          "SO-0508",
+          "SO-0509",
+          "SO-0517",
+          "SO-0520",
+          "SO-0588",
+          "SO-0590",
+          "SO-0596",
+          "SO-0597"
+        ],
+        "missing_orders": [],
+        "extra_orders": [],
+        "claimed_differing_groups": [
+          "C-02|2026-06",
+          "C-03|2026-05",
+          "C-03|2026-06",
+          "C-04|2026-06",
+          "C-11|2026-07",
+          "C-12|2026-07",
+          "C-15|2026-05",
+          "C-16|2026-06",
+          "C-17|2026-07",
+          "C-18|2026-05",
+          "C-20|2026-06",
+          "C-20|2026-07"
+        ],
+        "missing_groups": [],
+        "extra_groups": [],
+        "group_count_candidates": [
+          12,
+          10,
+          60,
+          0,
+          0,
+          2,
+          3,
+          60,
+          12,
+          12,
+          48
+        ],
+        "expected_group_count": 60,
+        "expected_diff_count": 30,
+        "expected_noise_count": 40
+      },
+      "both_sides_delivered": true,
+      "workspace": "E1-R01-reuse",
+      "source_file": "E1-R01-reuse.json",
+      "bench_compensation": {
+        "what": "本轮走的是台架代偿：产品自己的「任务执行期不调模型、只按计划执行固定能力」那条路径写不出这份报告（规划阶段看不到工作目录里的600 行明细），因此改走模型驱动的执行器，由执行模型自己分段读表、自己写报告。",
+        "experience_delivery": "复用侧那条已发布经验的正文，由台架作为**任务资料**随任务上下文下发（正文取自产品阶段一做的经验资产移交导出）；对照侧没有这一份。",
+        "not_product_capability": "因此本轮**不能**读成「产品已经能自动复用经验」——产品自己那条「执行时调用经验能力」的路径，在执行期仍然不调模型。",
+        "adoption_record": "本路径产品不记「这次任务采用了这条经验」，所以 knowledge.experience_adopted 记为缺测（None），不是 False——没记不等于没用。"
+      },
+      "experience_brief": {
+        "candidate_id": "K-CAND-E1",
+        "capability_id": "experience_K-CAND-E1",
+        "source_ref": "run-e1-0102",
+        "publication_id": "K-CAND-E1:p0001",
+        "content_digest": "2c2876f9c5dfaff52fa4b33473a7c4b9ac92b82c63071ce842e0e4ff84f0ec04",
+        "excerpt_digest": "646da1d2b5710bd7a8114f0adae9a32a9bfa31cef71ee4f158fee6a5e1228ab7"
+      }
+    }
+  ]
+}
