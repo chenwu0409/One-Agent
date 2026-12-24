@@ -726,6 +726,33 @@ class TaskStore:
                                 (MERGE_EVIDENCE_KIND, f"{run_id}:%")).fetchall()
         return tuple(json.loads(row[0]) for row in rows)
 
+    def save_step_correction(self, record) -> None:
+        """记下这一步的参数纠正现场：改了几回、现在用哪份参数、为什么失败。
+
+        一次运行停下来之后再恢复，要接着上回改到第几回接着改——所以这份
+        现场是**可覆盖**的（同一个步骤只有一个当前现场）。
+        """
+        from .plan_correction import CORRECTION_KIND, StepArgumentCorrection
+
+        payload = record if isinstance(record, StepArgumentCorrection) \
+            else StepArgumentCorrection.model_validate(record)
+        with self._connection(write=True) as conn:
+            conn.execute("INSERT INTO records(id,kind,task_id,data) VALUES (?,?,?,?) "
+                         "ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+                         (payload.identity, CORRECTION_KIND, payload.task_id,
+                          payload.model_dump_json()))
+
+    def step_correction(self, run_id: str, step_id: str):
+        """这一步的参数纠正现场；没有就返回 ``None``。"""
+        from .plan_correction import CORRECTION_KIND, StepArgumentCorrection
+
+        with self._connection() as conn:
+            row = conn.execute("SELECT data FROM records WHERE id=? AND kind=?",
+                               (f"{run_id}:{step_id}", CORRECTION_KIND)).fetchone()
+        if row is None:
+            return None
+        return StepArgumentCorrection.model_validate_json(row[0])
+
     def block_run(self, lease: RunLease, status: RunStatus, problem: RunProblem) -> Run:
         if status not in (RunStatus.RECOVERING, RunStatus.WAITING_DECISION):
             raise ValueError("explicit waiting or recovery status required")
@@ -792,8 +819,26 @@ class TaskStore:
         for action in self._run_actions(conn, run):
             if not ((action.state == "intent" and action.reservation_ref is None)
                     or (action.state == "succeeded" and action.receipt_digest and action.reservation_ref)):
-                raise Conflict("action requires reconciliation before recovery")
+                # 只读能力的「已知失败」：确定什么都没发生（没写文件、没改状态），
+                # 不用人核对——恢复时接着让模型改参数重调（纠正现场落库）。
+                if not self._known_read_failure(conn, action):
+                    raise Conflict("action requires reconciliation before recovery")
         return run
+
+    def _known_read_failure(self, conn, action) -> bool:
+        """这次失败是不是「已知失败」（只读能力本体报错，确定什么都没发生）。"""
+        from ..capabilities import default_registry, read_only_capabilities, task_scope
+        from ..execution.tools import known_failure_of
+
+        try:
+            task = self._get(conn, action.task_id, Task)
+        except NotFound:
+            return False
+        registry = default_registry(scope=task_scope(self, action.task_id), store=self,
+                                    task_id=action.task_id)
+        if action.tool not in read_only_capabilities(registry):
+            return False
+        return known_failure_of(self, action, read_only=True) is not None
 
     def _approve_recovery(self,conn,run_id,expected_version,continuation_id):
         from .ownership import find_owner_in

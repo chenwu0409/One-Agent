@@ -10,7 +10,7 @@ from pydantic import model_validator
 
 from .. import cancel, preauth, projects
 from ..execution.file_access import FileAccessDenied
-from ..execution.tools import authorization_scope
+from ..execution.tools import authorization_scope, known_failure_of
 from ..records import Record
 from ..settings import get_settings
 from ..tasks.models import Run, RunStatus, Task
@@ -132,14 +132,29 @@ def _workspace(run, task):
     return root, None
 
 
+def _read_only_tools(store, run_id) -> frozenset[str]:
+    """这次运行里**目录自己声明没有副作用**的能力。"""
+    from ..capabilities import default_registry, read_only_capabilities, task_scope
+
+    run = store.get_run(run_id)
+    registry = default_registry(scope=task_scope(store, run.task_id), store=store,
+                                task_id=run.task_id)
+    return read_only_capabilities(registry)
+
+
 def _action_reason(store, run_id):
     actions = store.run_actions(run_id)
     if not actions:
         return None
+    read_only = _read_only_tools(store, run_id)
     reservations = {str(r.get("id")): r for grant in preauth.list_preauths(include_revoked=True)
                     for r in grant.reservations if r.get("preauth_id") == grant.id}
     for action in actions:
         if action.state != "succeeded":
+            # 只读能力的「已知失败」：确定什么都没发生（没写文件、没改状态），
+            # 不影响交付证据——它不该把这次交付拖进「要人核对」。
+            if action.tool in read_only and known_failure_of(store, action, read_only=True):
+                continue
             return "action_reconciliation_required"
         expected = (store.path.parent / "receipts" / (action.action_id + ".json")).resolve()
         if not action.receipt_ref or Path(action.receipt_ref).resolve() != expected or not action.receipt_digest:

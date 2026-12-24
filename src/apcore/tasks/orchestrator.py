@@ -8,24 +8,30 @@ from pydantic import BaseModel, TypeAdapter
 
 from .. import cancel, preauth
 from ..capabilities import (EXPERIENCE_CAPABILITY_PREFIX, MODEL_GENERATE_DOCUMENT,
-                          default_registry, task_scope)
+                          default_registry, read_only_capabilities, task_scope)
 from ..decision_contracts import BusinessDecision
 from . import capability_selection
-from ..execution.tools import ExecutionBlocked, execute_action, authorization_scope
+from ..execution.tools import (MAX_TOOL_ARGUMENT_CORRECTIONS, READ_ONLY_TOOL_NAMES,
+                               ExecutionBlocked, execute_action, authorization_scope,
+                               known_failure_of)
 from ..runtime_ctx import execution_workspace
 from ..settings import get_settings
 from ..verification.artifacts import ArtifactSnapshot, capture
 from .models import ExecutionConfig, Run, RunLease, RunProblem, RunStatus
 from .parallel import branch_scope, inherit_scope, link_scope, plan_lanes, run_lanes, ResourceLocks
-from .planning import ready_steps, resolve_inputs, validate_plan, validate_executable_inputs, PlanProposal
+from .planning import (LiteralInput, ready_steps, resolve_inputs, validate_plan,
+                       validate_executable_inputs, PlanProposal)
+from .plan_correction import StepArgumentCorrection
 from .progress import begin_step, finish_step
 from .store import Conflict, TaskStore
 
 
 class PlanBlocked(ExecutionBlocked):
-    def __init__(self, code: str, *, business_decision=None, decision_action_id=None):
+    def __init__(self, code: str, *, business_decision=None, decision_action_id=None,
+                 detail: str = ""):
         self.business_decision=business_decision
         self.decision_action_id=decision_action_id
+        self.detail=detail
         self.code = code
         super().__init__(code)
 
@@ -123,7 +129,30 @@ def _receipt_payload(store, action):
     return payload if isinstance(payload, dict) else None
 
 
-def _verify_reusable(store, actions, workspace):
+def _known_read_failure(store, action) -> bool:
+    """这一次失败是不是「已知失败」（确定什么都没发生）。
+
+    只读能力本体报错：动作记成 ``failed``、回执里带着失败原因，没有写文件、
+    没有改状态——所以**不用人核对**，让模型改参数重调就行。
+    """
+    receipt = _receipt_payload(store, action)
+    if not isinstance(receipt, dict):
+        return False
+    if "output" in receipt or "business_decision" in receipt:
+        return False
+    return bool(str(receipt.get("error_type") or "").strip())
+
+
+def _read_only_capabilities(registry) -> frozenset[str]:
+    """这次运行里**目录自己声明没有副作用**的能力。
+
+    目录里写着 ``side_effect="none"`` 的能力，它失败时确定什么都没发生；
+    写类能力不在这里（效果可能已经发生，仍旧要人核对）。
+    """
+    return read_only_capabilities(registry)
+
+
+def _verify_reusable(store, actions, workspace, *, read_only_tools: frozenset[str] = frozenset()):
     """Verify all old effects before any new dispatch, including overwritten files."""
     reservations = {str(r.get("id")): r for grant in preauth.list_preauths(include_revoked=True)
                     for r in grant.reservations if r.get("preauth_id") == grant.id}
@@ -132,6 +161,11 @@ def _verify_reusable(store, actions, workspace):
         if action.state == "intent" and action.reservation_ref is None:
             continue
         if action.state != "succeeded":
+            # 只读能力的「已知失败」：确定什么都没发生，不用来人核对——
+            # 恢复时接着让模型改参数重调（纠正现场落库，见 plan_correction）。
+            if (action.state == "failed" and action.tool in read_only_tools
+                    and _known_read_failure(store, action)):
+                continue
             raise PlanBlocked("action_reconciliation_required")
         receipt = _receipt(store, action)
         reservation = reservations.get(action.reservation_ref)
@@ -226,30 +260,7 @@ class _Execution:
             return self._run_model_document_step(step, capability, args)
         if step.merges:
             args["parts"] = self._merge_parts(step)
-        operation = "plan:" + self.plan.plan_id + ":" + step.id
-        action = self.existing.get(operation)
-        reused = action is not None and action.state == "succeeded"
-        if reused:
-            digest = hashlib.sha256(json.dumps(args, sort_keys=True, ensure_ascii=False,
-                separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
-            if action.args_digest != digest:
-                raise PlanBlocked("step_inputs_changed")
-        if not reused:
-            resource = self._resource(capability, args)
-            with self.locks.hold(resource):
-                action = execute_action(self.store, self.lease, operation, capability.id, args,
-                    tools={capability.id: capability.tool}, preauth_id=self.preauth_id,
-                    observe_files=(lambda: [capture(self.workspace, args["path"]).model_dump(mode="json")])
-                    if isinstance(args.get("path"), str) else None)
-        if action.state=="failed" and capability.id=="summarize_sales_csv":
-            refusal=_receipt(self.store,action,allow_decision=True)
-            if "business_decision" in refusal:
-                decision=BusinessDecision.model_validate(refusal["business_decision"])
-                if decision.digest!=args.get("expected_digest"):
-                    raise PlanBlocked("action_reconciliation_required")
-                raise PlanBlocked(decision.code,business_decision=decision,decision_action_id=action.action_id)
-        if action.state != "succeeded":
-            raise PlanBlocked(self._failed_action_code(action))
+        action, reused = self._dispatch_capability(step, capability, args)
         receipt = _receipt(self.store, action)
         output = TypeAdapter(capability.output_type).validate_python(receipt["output"])
         if isinstance(output,BaseModel):
@@ -259,6 +270,110 @@ class _Execution:
             self._record_merge(step, args, output)
         self._record_experience_use(capability)
         return output
+
+    def _dispatch_capability(self, step, capability, args):
+        """派发这一步；只读能力失败时，让模型改参数重调（最多 3 回）。
+
+        **为什么默认路径也要有这一段**：E2 真跑查出的缺陷——一次笔误
+        （表头里根本没有那一列）把整次交付毁掉。默认路径原来没有纠正这一段，
+        能力失败就「效果未知 → 要人核对」。只读能力本体报错时确定什么都没
+        发生，所以它属于「已知失败」：原因回给模型，让它改参数重调。
+
+        三条口径：
+
+        1. **写类能力一个都不放松**：效果可能已经发生的仍旧走「要人核对」；
+        2. **纠正后的参数按能力自己的输入模型校验**，过不了就当这次纠正
+           不成立（不猜口径、不替模型补参数）；
+        3. **每次纠正用新的动作钥匙**（同一步的旧钥匙已经被用掉了），纠正
+           现场落库，恢复时接着改。
+        """
+        read_only = capability.side_effect == "none"
+        correction = self.store.step_correction(self.lease.run_id, step.id)
+        if correction is not None:
+            args = dict(correction.args)
+            operation = correction.operation_key
+            corrections = correction.corrections
+        else:
+            operation = "plan:" + self.plan.plan_id + ":" + step.id
+            corrections = 0
+        while True:
+            action = self.existing.get(operation)
+            if action is not None and action.state == "succeeded":
+                digest = hashlib.sha256(json.dumps(args, sort_keys=True, ensure_ascii=False,
+                    separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+                if action.args_digest != digest:
+                    raise PlanBlocked("step_inputs_changed")
+                return action, True
+            if action is None or action.state == "intent":
+                resource = self._resource(capability, args)
+                with self.locks.hold(resource):
+                    action = execute_action(self.store, self.lease, operation, capability.id, args,
+                        tools={capability.id: capability.tool}, preauth_id=self.preauth_id,
+                        observe_files=(lambda: [capture(self.workspace, args["path"]).model_dump(mode="json")])
+                        if isinstance(args.get("path"), str) else None,
+                        known_failure_tools=(READ_ONLY_TOOL_NAMES | {capability.id}) if read_only else None)
+                self.existing[operation] = action
+            elif action.state != "failed":
+                # 旧动作没有结果（派出去没回来、效果未知）：要人核对（口径不变）。
+                raise PlanBlocked("action_reconciliation_required")
+            if action.state == "succeeded":
+                return action, False
+            # 业务决定（等客户澄清口径）：原来的口径一个字没变。
+            if action.state == "failed" and capability.id == "summarize_sales_csv":
+                payload = _receipt_payload(self.store, action) or {}
+                if "business_decision" in payload:
+                    refusal=_receipt(self.store,action,allow_decision=True)
+                    decision=BusinessDecision.model_validate(refusal["business_decision"])
+                    if decision.digest!=args.get("expected_digest"):
+                        raise PlanBlocked("action_reconciliation_required")
+                    raise PlanBlocked(decision.code,business_decision=decision,decision_action_id=action.action_id)
+            # 只读能力本体报错＝「已知失败」：确定什么都没发生 → 让模型改参数重调。
+            failure = known_failure_of(self.store, action, read_only=read_only)
+            if failure is None:
+                raise PlanBlocked(self._failed_action_code(action))
+            if corrections >= MAX_TOOL_ARGUMENT_CORRECTIONS:
+                raise PlanBlocked("tool_failed", detail=failure[1])
+            corrected = self._correct_arguments(step, capability, args, failure)
+            if corrected is None:
+                raise PlanBlocked("tool_failed", detail=failure[1])
+            corrections += 1
+            operation = "plan:" + self.plan.plan_id + ":" + step.id + ":c" + str(corrections)
+            args = corrected
+            self.store.save_step_correction(StepArgumentCorrection(
+                run_id=self.lease.run_id, step_id=step.id, task_id=self.plan.task_id,
+                capability=capability.id, corrections=corrections, operation_key=operation,
+                args=args, error_type=failure[0], reason=failure[1]))
+
+    def _correct_arguments(self, step, capability, args, failure):
+        """把失败原因交给模型，让它改这一步的参数；改不出来就返回 ``None``。
+
+        **锁死的值模型改不动**：上一步产出的值（``StepOutputInput``）是产品
+        给的事实，模型改了也不认——只放行这一步自己声明的字面量参数。
+        改出来的参数还要过**能力自己的输入模型**这一关，过不了就是这次
+        纠正不成立（不替模型猜口径）。
+        """
+        from . import plan_correction
+
+        locked = {name for name, binding in step.inputs.items()
+                  if not isinstance(binding, LiteralInput)}
+        proposed = plan_correction.correct_arguments(
+            model_key=self._model_key(), preauth_id=self.preauth_id,
+            task_id=self.plan.task_id, run_id=self.lease.run_id, capability=capability,
+            objective=step.objective, args=args, locked=locked,
+            error_type=failure[0], reason=failure[1],
+            dry=bool(self.run.execution_config.dry if self.run.execution_config else False))
+        if not isinstance(proposed, dict):
+            return None
+        merged = {name: value for name, value in proposed.items()
+                  if name in args and name not in locked}
+        if not merged:
+            return None
+        try:
+            validated = self.registry.validate_input(capability.id, capability.version,
+                                                     {**args, **merged})
+        except (ValueError, TypeError):
+            return None
+        return validated.model_dump(mode="json")
 
     def _run_model_document_step(self, step, capability, args):
         """执行期模型生成一步（E2 段 3，路线 B）。
@@ -513,7 +628,8 @@ def continue_plan(store: TaskStore, lease: RunLease, *, lease_seconds: float, pr
     try:
         old_actions = store.run_actions(run.run_id)
         if old_actions:
-            _verify_reusable(store, old_actions, workspace)
+            _verify_reusable(store, old_actions, workspace,
+                             read_only_tools=_read_only_capabilities(registry))
         existing = {action.operation_key: action for action in old_actions}
         execution = _Execution(store, lease, run, plan, revision, registry, workspace, preauth_id,
                                existing, task_scope=task_scope(store, run.task_id))
@@ -558,7 +674,8 @@ def continue_plan(store: TaskStore, lease: RunLease, *, lease_seconds: float, pr
             status = RunStatus.WAITING_DECISION if code in {"authorization_required","write_version_changed","capability_unavailable","merge_conflict_unresolved"} or decision is not None else RunStatus.RECOVERING
             try:
                 store.block_run(lease, status, RunProblem(code=code, step_id=step_id,business_decision=decision,
-                    decision_action_id=getattr(failure.cause,"decision_action_id",None)))
+                    decision_action_id=getattr(failure.cause,"decision_action_id",None),
+                    detail=str(getattr(failure.cause,"detail","") or "")))
             except Conflict:
                 pass
         if isinstance(failure.cause, preauth.PreAuthError):
@@ -571,7 +688,8 @@ def continue_plan(store: TaskStore, lease: RunLease, *, lease_seconds: float, pr
             status = RunStatus.WAITING_DECISION if code in {"authorization_required","write_version_changed","capability_unavailable","merge_conflict_unresolved"} or decision is not None else RunStatus.RECOVERING
             try:
                 store.block_run(lease, status, RunProblem(code=code, business_decision=decision,
-                    decision_action_id=getattr(exc,"decision_action_id",None)))
+                    decision_action_id=getattr(exc,"decision_action_id",None),
+                    detail=str(getattr(exc,"detail","") or "")))
             except Conflict:
                 pass
         if isinstance(exc, preauth.PreAuthError):

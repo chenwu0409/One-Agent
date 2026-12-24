@@ -149,6 +149,8 @@ class RunProblem(Record):
     step_id: str | None = None
     business_decision: BusinessDecision | None = None
     decision_action_id: str | None = None
+    #: 一句人看得懂的话（这次运行为什么停）。**可选**：没有就一个字都不加。
+    detail: str = ""
 
     @model_validator(mode="after")
     def linked_business_decision(self):

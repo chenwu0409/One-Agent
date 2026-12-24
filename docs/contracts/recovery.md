@@ -1,4 +1,4 @@
-# 持久步骤与恢复契约 v4（I06）
+# 持久步骤与恢复契约 v5（I06）
 
 v2增量：已明确配置的queued plan-v1也可通过同一显式resume重新取得执行权，解决原授权在首次派发前不可用的补权路径；请求预期版本、当前任务版本、动作/额度已知、项目未换根等门槛不变。记录RecoveryTicket的新授权与新lease后按原计划执行，仍不修改原ExecutionConfig或重置Task预算。未配置queued、活租约running、legacy/官方Run仍拒绝；该扩展不意味着未知副作用可以重发。
 
@@ -36,3 +36,12 @@ POST /v3/runs/{id}/resume需run scope，ResumeRunRequest(client_request_id非空
 TaskContinuation.resume复用原_recovery_run资格核对，在父决定/子Run同一事务记录_approve_recovery（内部helper）：queued保持queued，已知授权等待/可恢复运行进入recovering并清本次授权问题；版本增加，Action/Step/Run ID、原ExecutionConfig、旧票据和监督计数不改。此记录是人的授权已保存，不是worker领取，不能制造即将过期的假lease。worker随后仍用原_claim_run/_claim_recovery取得真实fencing token并核对实际文件/回执。
 
 owned运行的当前执行grant由父effective_policy确定，与新派发Action reservation一致；原无父任务仍由最近RecoveryTicket/初始配置选择。原公共领取/恢复/监督在父非active/enabled时拒绝，历史同键票据重放保持只读；不得用另一grant越过父范围。实际未预留intent补权前检查原action scope和剩余额度；未知/dispatched/failed或已绑定未对账预留不得进入此恢复。业务问题仍需要Task修订，不把补权当业务答案。
+
+## v5：参数纠正的现场与恢复（2026-12-24）
+
+只读能力失败后让模型改参数重调（口径见[受控工具执行](tool-execution.md) v5 与[规划与串行编排](planning.md) v15），这一段在恢复口径上的落法：
+
+- **纠正现场落库**：同一个运行同一步一份（可覆盖），记改了几回、现在用哪份参数、失败原因是什么（`records` 表，kind=`StepArgumentCorrection`，id=`<run_id>:<step_id>`）。运行停下来之后再恢复，**接着上回改到第几回接着改**，不从头再来。
+- **恢复闸不再把这类失败挡在门外**：只读能力的「已知失败」确定什么都没发生，恢复时不必先核对，接着让模型改参数重调即可。**写类能力、证据对不上的仍旧要求先核对**（它们的效果可能已经发生），口径一个字没放松。
+- **纠正用新的动作钥匙**（`plan:<plan_id>:<step_id>:c<n>`）：步骤成功的校验因此接受这一族钥匙——纠正出来的结果也是这一步的结果。跨Run仍然不得重复派发。
+- **RunProblem新增可选 `detail`**：一句人看得懂的话（这次运行为什么停）。没有就一个字都不加，旧记录与旧RunProblem兼容。

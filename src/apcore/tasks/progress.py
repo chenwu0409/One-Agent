@@ -44,8 +44,13 @@ def finish_step(store: TaskStore, lease: RunLease, attempt_id: str, status: str,
             if not action_id:
                 raise ValueError("step success requires a real action")
             action = store._get_action(conn, action_id)
+            # 这一步的动作钥匙可以是它自己的，也可以是**参数纠正之后**的那一把
+            # （`plan:<plan>:<step>:c<n>`）——纠正出来的结果也是这一步的结果。
+            prefix = "plan:" + run.plan_id + ":" + attempt.step_id
+            corrected = (action.operation_key.startswith(prefix + ":c")
+                         and action.operation_key[len(prefix) + 2:].isdigit())
             if (action.run_id != run.run_id or action.state != "succeeded" or not action.receipt_digest
-                    or action.operation_key != "plan:" + run.plan_id + ":" + attempt.step_id):
+                    or (action.operation_key != prefix and not corrected)):
                 raise Conflict("step success does not match actual action")
             digest = action.receipt_digest
         elif action_id is not None:

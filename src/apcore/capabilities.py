@@ -36,6 +36,28 @@ AvailabilityStatus = Literal["available", "unavailable", "not_observed"]
 #: 判定层也不必靠自然语言去猜。
 EXPERIENCE_CAPABILITY_PREFIX = "experience_"
 
+#: 只读工具：它们**本体**报错也没有任何副作用（没写文件、没改状态）。
+#:
+#: 这些工具的失败因此算「已知失败」——动作记成 failed（不是 unknown），
+#: 失败原因回给模型，让它改参数重调，而不是把整次运行判死。
+#: 写类工具（write_file）不在这里：它出错时效果可能已经发生，仍旧走
+#: 「效果未知 → 恢复核对」。
+READ_ONLY_TOOL_NAMES = frozenset({"read_file", "read_file_chunk", "summarize_sales_csv"})
+
+
+def read_only_capabilities(registry: "CapabilityRegistry") -> frozenset[str]:
+    """目录里声明**没有副作用**的能力（含产品自己的只读工具名）。
+
+    这样的能力失败时确定什么都没发生——它的失败属于「已知失败」，
+    不用人核对，让模型改参数重调就行。
+    """
+    names = set(READ_ONLY_TOOL_NAMES)
+    for view in registry.views():
+        if view.side_effect == "none":
+            names.add(view.id)
+    return frozenset(names)
+
+
 
 def experience_capability_id(candidate_id: str) -> str:
     """一条经验候选作为能力时的目录标识。"""

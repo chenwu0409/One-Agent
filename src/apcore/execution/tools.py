@@ -7,6 +7,7 @@ from typing import Any, Callable
 from pydantic import BaseModel, ValidationError
 
 from .. import budget, cancel, preauth, sandbox
+from ..capabilities import READ_ONLY_TOOL_NAMES as _READ_ONLY_TOOL_NAMES
 from ..tasks.models import Action, RunLease
 from ..tasks.store import Conflict, TaskStore
 from ..settings import get_settings
@@ -19,7 +20,21 @@ class ExecutionBlocked(RuntimeError):
 
 #: 一次运行里，工具入参不合法最多让模型改几次（超了就把这次运行停下，
 #: 别拿额度硬扛一次改不过来的笔误）。
+#:
+#: **两条纠正共用这一个额度**：入参不合法（这次调用没执行）与只读工具
+#: 本体报错（确定什么都没发生）都是「让模型改参数重调」，一起算。
 MAX_TOOL_ARGUMENT_CORRECTIONS = 3
+
+#: 只读工具：它们**本体**报错也没有任何副作用（没写文件、没改状态）。
+#:
+#: 这些工具的失败因此算「已知失败」——动作记成 failed（不是 unknown），
+#: 失败原因回给模型，让它改参数重调，而不是把整次运行判死。
+#: 写类工具（write_file）不在这里：它出错时效果可能已经发生，仍旧走
+#: 「效果未知 → 恢复核对」。
+#:
+#: 名单在能力目录那边（`capabilities.READ_ONLY_TOOL_NAMES`），这里转出来，
+#: 免得两处各写一份。
+READ_ONLY_TOOL_NAMES = _READ_ONLY_TOOL_NAMES
 
 
 def tool_arguments_error(tool: Any, args: Any) -> Exception | None:
@@ -82,6 +97,42 @@ def known_read_failure(action: Action, receipt: dict[str, Any], *,
     if not error_type:
         return None
     return error_type, str(receipt.get("reason") or "").strip()
+
+
+def read_receipt(store: TaskStore, action: Action) -> dict[str, Any] | None:
+    """读一次动作的回执：**按回执摘要核对过**才算数。
+
+    回执是产品自己写的失败原因（表头差哪一列、文件不在哪），模型改参数
+    要靠它。核对不过就当读不到（``None``）——不拿一份可疑的回执去改参数。
+    """
+    expected = (store.path.parent / "receipts").resolve() / (action.action_id + ".json")
+    if not action.receipt_ref or Path(action.receipt_ref).resolve() != expected or not action.receipt_digest:
+        return None
+    try:
+        raw = expected.read_bytes()
+    except OSError:
+        return None
+    if hashlib.sha256(raw).hexdigest() != action.receipt_digest:
+        return None
+    try:
+        receipt = json.loads(raw)
+    except (ValueError, UnicodeError):
+        return None
+    if not isinstance(receipt, dict) or receipt.get("action_id") != action.action_id:
+        return None
+    return receipt
+
+
+def known_failure_of(store: TaskStore, action: Action, *, read_only: bool) -> tuple[str, str] | None:
+    """这一次调用是不是「已知失败」；是就返回（失败种类, 原因）。
+
+    这是 ``known_read_failure`` 的读回执版本：回执读不到或对不上就当
+    **不是**已知失败（那就走「效果未知 → 要人核对」的老路）。
+    """
+    receipt = read_receipt(store, action)
+    if receipt is None:
+        return None
+    return known_read_failure(action, receipt, read_only=read_only)
 
 
 def _check_resources(store: TaskStore, lease: RunLease) -> None:

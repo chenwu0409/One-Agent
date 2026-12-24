@@ -277,8 +277,9 @@ E2 只解除「产品能不能自己复用」这一条能力缺口。
    **改法**：只读工具本体报错＝**已知失败**（确定什么都没发生）：动作记 `failed`
    （不是 `unknown`），回执带失败种类与原因，原因回给模型让它改参数重调；
    失败原因要**可操作**（表头不合时点名差的是哪一列、实际有哪些列）。
-   **收紧的一条没放松**：写类工具、证据对不上的仍旧「效果未知 → 恢复核对」；
-   **默认那条路径（legacy-v1／plan-v1）一个字没改**（同类缺陷作为待办上报）。
+   **收紧的一条没放松**：写类工具、证据对不上的仍旧「效果未知 → 恢复核对」。
+   **本包当时只改了官方候选执行器**：默认那条路径（legacy-v1／plan-v1）的同类缺陷
+   当作待办上报（**2026-12-24 已由所有者拍板补上，见第 10 节**）。
 
 **落点**：`src/apcore/execution/tools.py`（只读工具的已知失败、回执带原因）、
 `src/apcore/execution/langchain_agent.py`（回给模型、纠正额度、停止码）、
@@ -313,3 +314,98 @@ E2 只解除「产品能不能自己复用」这一条能力缺口。
 
 **未改**：既有三种 `executor_version` 的语义、既有执行状态机、M4 冻结资产与阈值、
 既有 `/v3` 路径语义、既有知识记录落库形态。
+
+## 10. 收尾轮：把同样的处置补到默认那条路径（2026-12-24）
+
+### 10.1 开工记录（按 DEVELOPMENT.md 第 3 节）
+
+```text
+清单修订及源文件 ID／修订／相关章节：
+  DEV-ROOT 1.162（未提交差异：contracts/tool-execution.md v4→v5、planning.md v14→v15、
+  agent-execution.md v3→v4、sales-csv.md v3→v4、capabilities.md v3→v4、recovery.md v4→v5、
+  docs/contracts/README.md 索引）。本轮据 E2 第 9.2 节上报的遗留开工。
+
+现行执行顺序 ID／修订、选中 B 编号、对应原案例、当前阻断证据、未选择后续增强的依据：
+  EXEC-ORDER 1.27；本轮不占队列序位（是 E2 包的收尾轮）。原案例＝E2 真跑里那一次笔误
+  （汇总口径点了这份 CSV 里根本没有的币种列）。阻断证据＝E2-READING.md 第 2 条遗留。
+  未选择后续增强的依据：所有者 2026-12-24 只拍板这一条（选项 b：只读工具失败回模型改参数
+  重调，不判死），写类工具、证据对不上、业务决定的处置一个字没动。
+
+实际代码基线（HEAD、已有差异、当前包）：
+  HEAD=54b9f44（分支 feature/workbench-ui-layout，已推送）。本轮未提交差异集中在
+  src/apcore/{capabilities.py,execution/tools.py,execution/legacy.py,tasks/models.py,
+  tasks/orchestrator.py,tasks/plan_correction.py（新）,tasks/progress.py,tasks/store.py,
+  verification/automatic.py} 与 tests/test_tool_failure_correction.py（新）。
+
+用户授权范围／本次可执行动作：
+  改产品代码（只读能力失败的处置）＋改文档与台账；跑定向回归。
+  不跑全仓回归（所有者 2026-12-24 决定）；不耗真实模型额度；提交与推送须单独点头。
+
+G → S → W → I/M 对应关系：
+  G03（任务执行）／G04（执行控制）／G05（可信）／G06（交付验证）→ S04（能力目录）／
+  S05（执行器）／S07（网关）→ W05（工具执行）／W06（计划编排）／W07（监督）→
+  I05（执行器与网关）／I06（恢复）。
+
+用户行为如何变化（一条正常例＋一条失败例）：
+  正常例：委托「汇总这份销售明细」，口径里币种列写错——产品不再把整次交付判成
+  「效果未知，要人核对」，而是把失败原因（差的是哪一列、实际有哪些列）交给模型，
+  模型改参数重调，本次交付照常完成并可验收。
+  失败例：模型连改三回仍改不对——这次运行停下，问题码 tool_failed，并带一句
+  人看得懂的原因；不是「要人核对」。
+
+实体、字段、接口契约位置及状态不变量：
+  新增 records 表 kind=StepArgumentCorrection（id=run_id:step_id，可覆盖）；
+  RunProblem 新增可选 detail；动作钥匙族 plan:<plan>:<step>:c<n>；
+  步骤成功校验接受这一族钥匙。状态不变量：写类工具与证据对不上仍走 unknown／
+  要人核对；业务决定仍等客户澄清；Action 唯一键与跨 Run 不重复派发不变。
+
+代码位置、调用方、消费者、存储及迁移影响：
+  src/apcore/execution/tools.py（只读名单、已知失败读回执）、
+  src/apcore/capabilities.py（只读能力判定，唯一事实源）、
+  src/apcore/tasks/plan_correction.py（新：纠正现场与模型调用）、
+  src/apcore/tasks/orchestrator.py（派发后的纠正循环）、
+  src/apcore/execution/legacy.py（老图路径的入参预校验与已知失败回模型）、
+  src/apcore/tasks/store.py（纠正现场落库、恢复闸跳过已知失败）、
+  src/apcore/tasks/progress.py（步骤成功校验）、
+  src/apcore/verification/automatic.py（交付验收跳过已知失败）。
+  无 schema 迁移（records 表已存在，新 kind 沿用既有表）。
+
+适用 R / AC / O，必须读取的实际对象及预期：
+  R（可信执行与恢复核对）／AC（交付验收与独立验证）／O（目标效果：委托闭环不被一次笔误毁掉）。
+  实际对象＝E2 真跑的 Action 与回执、tests/test_tool_failure_correction.py 的 8 项断言。
+
+不在本包内的内容、未确定项及处理方式：
+  写类工具的同类处置（仍要人核对，等所有者另拍）；全仓回归；队列第 1 项
+  （企业上下文与知识库体系底座）本轮只出方案交所有者 review，不写代码
+  （**所有者 2026-12-24 已拍板四件事，方案稿升 0.2；阶段一代码仍未写**）。
+```
+
+### 10.2 这一轮做了什么
+
+- **只读能力失败＝已知失败**：能力目录声明「无副作用」的能力，或产品自己的只读工具
+  （`read_file`／`read_file_chunk`／`summarize_sales_csv`），本体报错时确定什么都没发生——
+  动作记 `failed`，回执带可操作的原因，**不把整次运行判死**。
+- **让模型改这一步的参数重调**（上限 3 次，与入参不合法共用一个额度）：
+  - plan-v1（默认那条路）：纠正出来的参数按能力自己的输入模型校验，用**新的动作钥匙**
+    （`plan:<plan>:<step>:c<n>`）重跑；上一步产出的值模型改不动（只放行字面量参数）；
+    纠正现场落库，恢复时接着改。
+  - legacy-v1（老图路径）：入参不合法就不派发、不留动作记录；只读工具本体报错回失败
+    措辞给模型，两条纠正共用 3 次额度，超了问题码 `tool_failed_repeatedly`／
+    `tool_arguments_invalid_repeatedly`。
+- **已知失败不算要人核对**：恢复闸、复用校验、交付验收三处都跳过它——纠正过的运行
+  照样能出可验收交付。
+- **改不过来就停**（问题码 `tool_failed`，带一句人看得懂的原因）；监督层仍走原「reconcile」
+  口径，不因此产生无限恢复循环。
+
+### 10.3 读数（定向回归；全仓未跑，按所有者 2026-12-24 决定）
+
+| 组 | 项数 | 结果 |
+|---|---|---|
+| 新回归 `tests/test_tool_failure_correction.py` | 8 | 全过 |
+| E2 四族＋langchain／sales_csv／tool_execution／workbench_tool_autonomy／capabilities／capability_selection／knowledge_capability／task_api／legacy_executor | 133 | 全过 |
+| store／recovery／supervision／automatic_verification／parallel／repair_resume／continuation／business_decisions／file_chunks／planning／revision_impact／task_facts／task_constraint_scope／workbench_redirect／workbench_start／langchain_api | 199 | 全过 |
+| orchestrator／planner／planning_context／planning_csv_context／action_records／run_status／run_leases／delivery／artifact_checks／approval_execution／control_failure／conditional_writes／plan_conditions／condition_normalization | 158 | 全过 |
+| m2_autonomous／m1_readiness／m1_delegation／worker_delivery／evaluate_m1_planning_recovery／delegation_effects／collaboration_effects／knowledge_effects／workbench_multi_identity／contract／constitution | 129 | 全过 |
+
+**没跑**：全仓回归（所有者 2026-12-24 决定不跑）；真实模型读数（本轮没耗额度）；
+E2 侧对照重跑（本轮改的是默认路径，与 E2 读数用的执行档位不同）。
