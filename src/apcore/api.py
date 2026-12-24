@@ -947,6 +947,129 @@ def export_knowledge_assets_v3(request: Request):
     return knowledge_assets.export_assets(current_identity(request))
 
 
+# -- 队列第 1 项阶段一：客户事实与业务线归集（能查、能引用）------------------
+# 事实只允许人点确认（模型只能提草案）；引用只追加；范围外不引用；
+# 可见性沿用既有那一处判据；路径与 operation_id 只增不改。
+
+from .knowledge import context as knowledge_context  # noqa: E402
+from .knowledge.api_models import (ConfirmFactRequest,  # noqa: E402
+                                   CreateBusinessLineRequest, ProposeFactRequest,
+                                   RecordReferenceRequest, ReviseFactRequest,
+                                   WithdrawFactRequest)
+
+
+@app.get("/v3/knowledge/facts",
+         response_model=tuple[knowledge_context.FactView, ...],
+         operation_id="listKnowledgeFacts")
+def list_knowledge_facts_v3(request: Request, business_line_id: str = Query(""),
+                             source_kind: str = Query(""), keyword: str = Query(""),
+                             limit: int = Query(200, ge=1, le=1000)):
+    """客户事实清单（服务端过滤：只返回调用方看得见的）。"""
+    return knowledge_context.list_facts(current_identity(request),
+                                        business_line_id=business_line_id,
+                                        source_kind=source_kind, keyword=keyword,
+                                        limit=limit)
+
+
+@app.get("/v3/knowledge/facts/{fact_id}",
+         response_model=knowledge_context.FactView,
+         operation_id="getKnowledgeFact")
+def get_knowledge_fact_v3(fact_id: str, request: Request):
+    """一条客户事实的详情（存在但看不见 → 403）。"""
+    return knowledge_context.get_fact(fact_id, current_identity(request))
+
+
+@app.post("/v3/knowledge/facts",
+          response_model=knowledge_context.FactView,
+          status_code=201, operation_id="proposeKnowledgeFact")
+def propose_knowledge_fact_v3(body: ProposeFactRequest, request: Request):
+    """提一条**事实草案**（模型能提；确认不能由模型做）。"""
+    return knowledge_context.propose_fact(
+        title=body.title, statement=body.statement, scope=body.scope,
+        source_kind=body.source_kind, source_ref=body.source_ref,
+        source_excerpt=body.source_excerpt, business_line_id=body.business_line_id,
+        identity=current_identity(request))
+
+
+@app.post("/v3/knowledge/facts/{fact_id}/confirm",
+          response_model=knowledge_context.FactView,
+          operation_id="confirmKnowledgeFact")
+def confirm_knowledge_fact_v3(fact_id: str, body: ConfirmFactRequest, request: Request):
+    """**人点确认**：把草案变成确认的事实（要 approve 范围 ＋ 确认留档三要素）。"""
+    return knowledge_context.confirm_fact(
+        fact_id, confirmer=body.confirmer, confirmed_at=body.confirmed_at,
+        basis=body.basis, identity=current_identity(request))
+
+
+@app.post("/v3/knowledge/facts/{fact_id}/revise",
+          response_model=knowledge_context.FactView,
+          operation_id="reviseKnowledgeFact")
+def revise_knowledge_fact_v3(fact_id: str, body: ReviseFactRequest, request: Request):
+    """事实改版（旧版仍在；新的一版仍是草案，要人点确认）。"""
+    return knowledge_context.revise_fact(
+        fact_id, title=body.title, statement=body.statement, scope=body.scope,
+        source_kind=body.source_kind or "material", source_ref=body.source_ref,
+        source_excerpt=body.source_excerpt, identity=current_identity(request))
+
+
+@app.post("/v3/knowledge/facts/{fact_id}/withdraw",
+          response_model=knowledge_context.FactView,
+          operation_id="withdrawKnowledgeFact")
+def withdraw_knowledge_fact_v3(fact_id: str, body: WithdrawFactRequest, request: Request):
+    """撤下一条事实（历史与引用记录都留着）。"""
+    return knowledge_context.withdraw_fact(fact_id, reason=body.reason,
+                                           identity=current_identity(request))
+
+
+@app.get("/v3/knowledge/facts/{fact_id}/references",
+         response_model=tuple[knowledge_context.FactReferenceView, ...],
+         operation_id="listKnowledgeFactReferences")
+def list_knowledge_fact_references_v3(fact_id: str, request: Request):
+    """一条事实的引用历史（改版前的引用仍然查得到）。"""
+    return knowledge_context.list_references(fact_id, current_identity(request))
+
+
+@app.post("/v3/knowledge/facts/{fact_id}/references",
+          response_model=knowledge_context.FactReferenceView,
+          status_code=201, operation_id="recordKnowledgeFactReference")
+def record_knowledge_fact_reference_v3(fact_id: str, body: RecordReferenceRequest,
+                                       request: Request):
+    """落一条**引用记录**：这次交付引用了哪条事实的哪一版，支撑了哪句结论。"""
+    return knowledge_context.record_reference(
+        fact_id=fact_id, task_id=body.task_id, run_id=body.run_id,
+        delivery_id=body.delivery_id, conclusion_ref=body.conclusion_ref,
+        identity=current_identity(request))
+
+
+@app.get("/v3/knowledge/business-lines",
+         response_model=tuple[knowledge_context.BusinessLineView, ...],
+         operation_id="listKnowledgeBusinessLines")
+def list_knowledge_business_lines_v3(request: Request):
+    """业务线清单（项目之上一层的归集维度；不是新的权限体系）。"""
+    return knowledge_context.list_business_lines(current_identity(request))
+
+
+@app.post("/v3/knowledge/business-lines",
+          response_model=knowledge_context.BusinessLineView,
+          status_code=201, operation_id="createKnowledgeBusinessLine")
+def create_knowledge_business_line_v3(body: CreateBusinessLineRequest, request: Request):
+    """建一条业务线（或给它加项目）——靠人指认，产品不自动识别。"""
+    return knowledge_context.create_business_line(
+        name=body.name, project_ids=tuple(body.project_ids),
+        identity=current_identity(request))
+
+
+@app.get("/v3/knowledge/context",
+         response_model=knowledge_context.ContextSearchResult,
+         operation_id="searchKnowledgeContext")
+def search_knowledge_context_v3(request: Request, business_line_id: str = Query(""),
+                                keyword: str = Query(""), source_kind: str = Query("")):
+    """检索入口：按业务线／关键词／来源类型查「事实 ＋ 经验 ＋ 客户材料」。"""
+    return knowledge_context.search_context(
+        business_line_id=business_line_id, keyword=keyword,
+        source_kind=source_kind, identity=current_identity(request))
+
+
 @app.post("/v3/tasks/{task_id}/plans", response_model=ValidatedPlan, status_code=201, operation_id="createTaskPlan")
 def create_plan_v3(task_id: str, body: CreatePlanRequest, request: Request):
     return task_service.create_plan(task_id, body, current_identity(request))

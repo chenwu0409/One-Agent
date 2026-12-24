@@ -27,6 +27,390 @@
         "title": "ApprovalView",
         "type": "object"
       },
+      "BusinessLineView": {
+        "additionalProperties": false,
+        "description": "一条业务线的对外形态（项目之上一层的归集维度）。",
+        "properties": {
+          "business_line_id": {
+            "title": "Business Line Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "fact_count": {
+            "default": 0,
+            "title": "Fact Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "default": "",
+            "title": "Owner",
+            "type": "string"
+          },
+          "project_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Ids",
+            "type": "array"
+          },
+          "tenant_id": {
+            "default": "",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "business_line_id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "BusinessLineView",
+        "type": "object"
+      },
+      "ConfirmFactRequest": {
+        "description": "人点确认的请求体：确认人／确认时间／确认依据三要素缺一不可。",
+        "properties": {
+          "basis": {
+            "minLength": 1,
+            "title": "Basis",
+            "type": "string"
+          },
+          "confirmed_at": {
+            "format": "date-time",
+            "title": "Confirmed At",
+            "type": "string"
+          },
+          "confirmer": {
+            "minLength": 1,
+            "title": "Confirmer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmer",
+          "confirmed_at",
+          "basis"
+        ],
+        "title": "ConfirmFactRequest",
+        "type": "object"
+      },
+      "ContextHit": {
+        "additionalProperties": false,
+        "description": "检索结果里的一条命中（事实／经验／材料统一形状）。",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "business_line_id": {
+            "default": "",
+            "title": "Business Line Id",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "rank_reason": {
+            "default": "",
+            "title": "Rank Reason",
+            "type": "string"
+          },
+          "scope": {
+            "default": "",
+            "title": "Scope",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "title": "Source",
+            "type": "string"
+          },
+          "statement": {
+            "default": "",
+            "title": "Statement",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "item_id",
+          "title",
+          "at"
+        ],
+        "title": "ContextHit",
+        "type": "object"
+      },
+      "ContextSearchResult": {
+        "additionalProperties": false,
+        "description": "一次检索的结果。\n\n**查不到就是查不到**：``hits`` 为空时 ``note`` 如实写「没查到」，\n不编内容、不拿别的东西凑数。",
+        "properties": {
+          "business_line_id": {
+            "default": "",
+            "title": "Business Line Id",
+            "type": "string"
+          },
+          "hits": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ContextHit"
+            },
+            "title": "Hits",
+            "type": "array"
+          },
+          "keyword": {
+            "default": "",
+            "title": "Keyword",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "source_kind": {
+            "default": "",
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenant_id"
+        ],
+        "title": "ContextSearchResult",
+        "type": "object"
+      },
+      "CreateBusinessLineRequest": {
+        "description": "建一条业务线（或给它加项目）的请求体。\n\n项目编号取自既有项目台账，台账里查不到就拒收——不替人猜项目。",
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "project_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CreateBusinessLineRequest",
+        "type": "object"
+      },
+      "FactReferenceView": {
+        "additionalProperties": false,
+        "description": "一条引用记录的对外形态。",
+        "properties": {
+          "actor": {
+            "default": "",
+            "title": "Actor",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "business_line_id": {
+            "default": "",
+            "title": "Business Line Id",
+            "type": "string"
+          },
+          "conclusion_ref": {
+            "default": "",
+            "title": "Conclusion Ref",
+            "type": "string"
+          },
+          "delivery_id": {
+            "default": "",
+            "title": "Delivery Id",
+            "type": "string"
+          },
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "fact_version": {
+            "title": "Fact Version",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference_id": {
+            "title": "Reference Id",
+            "type": "string"
+          },
+          "run_id": {
+            "default": "",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "scope": {
+            "default": "",
+            "title": "Scope",
+            "type": "string"
+          },
+          "task_id": {
+            "default": "",
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference_id",
+          "fact_id",
+          "fact_version",
+          "at"
+        ],
+        "title": "FactReferenceView",
+        "type": "object"
+      },
+      "FactView": {
+        "additionalProperties": false,
+        "description": "一条客户事实的对外形态（``client``）。",
+        "properties": {
+          "business_line_id": {
+            "default": "",
+            "title": "Business Line Id",
+            "type": "string"
+          },
+          "confirmation": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "owner": {
+            "default": "",
+            "title": "Owner",
+            "type": "string"
+          },
+          "reference_count": {
+            "default": 0,
+            "title": "Reference Count",
+            "type": "integer"
+          },
+          "referenceable": {
+            "default": false,
+            "title": "Referenceable",
+            "type": "boolean"
+          },
+          "scope": {
+            "default": "",
+            "title": "Scope",
+            "type": "string"
+          },
+          "source_excerpt": {
+            "default": "",
+            "title": "Source Excerpt",
+            "type": "string"
+          },
+          "source_kind": {
+            "default": "",
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_label": {
+            "default": "",
+            "title": "Source Label",
+            "type": "string"
+          },
+          "state": {
+            "default": "",
+            "title": "State",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "tenant_id": {
+            "default": "",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fact_id",
+          "title",
+          "statement",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "FactView",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1560,6 +1944,62 @@
         "title": "ProposeCandidateRequest",
         "type": "object"
       },
+      "ProposeFactRequest": {
+        "description": "提一条**事实草案**的请求体。\n\n提草案**不等于事实成立**：落库状态是「草案」，草案不可被引用；\n要成为确认的事实，得有人在产品里点一下确认。\n\n``source_kind`` 是来源类型（项目材料／上传材料／决策记录／交付物／已发布经验），\n``source_ref`` 指得到来源，``source_excerpt`` 是**从来源里摘出来的那一段**——\n空摘录不入库（说得出「依据是哪一段」才收）。",
+        "properties": {
+          "business_line_id": {
+            "default": "",
+            "title": "Business Line Id",
+            "type": "string"
+          },
+          "scope": {
+            "minLength": 1,
+            "title": "Scope",
+            "type": "string"
+          },
+          "source_excerpt": {
+            "minLength": 1,
+            "title": "Source Excerpt",
+            "type": "string"
+          },
+          "source_kind": {
+            "enum": [
+              "material",
+              "upload",
+              "decision",
+              "delivery",
+              "experience"
+            ],
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_ref": {
+            "minLength": 1,
+            "title": "Source Ref",
+            "type": "string"
+          },
+          "statement": {
+            "minLength": 1,
+            "title": "Statement",
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "statement",
+          "scope",
+          "source_kind",
+          "source_ref",
+          "source_excerpt"
+        ],
+        "title": "ProposeFactRequest",
+        "type": "object"
+      },
       "PublishApprovalRequest": {
         "description": "发布批准的请求体。",
         "properties": {
@@ -1593,6 +2033,37 @@
         "title": "PublishApprovalRequest",
         "type": "object"
       },
+      "RecordReferenceRequest": {
+        "description": "落一条引用记录的请求体：这次交付引用了哪条事实，支撑了哪句结论。\n\n``task_id`` 是那次交付所在的任务（范围判定按它所属的项目算）；\n``delivery_id`` 是交付物号（可空，但留痕要能定位到交付物）。",
+        "properties": {
+          "conclusion_ref": {
+            "minLength": 1,
+            "title": "Conclusion Ref",
+            "type": "string"
+          },
+          "delivery_id": {
+            "default": "",
+            "title": "Delivery Id",
+            "type": "string"
+          },
+          "run_id": {
+            "default": "",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "task_id": {
+            "minLength": 1,
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "conclusion_ref"
+        ],
+        "title": "RecordReferenceRequest",
+        "type": "object"
+      },
       "RegisterTrialRequest": {
         "description": "把一条候选交给某个任务试用的请求体（阶段二）。\n\n``task_id`` 是被指派去试的任务——**不得**等于候选的归属任务。",
         "properties": {
@@ -1612,6 +2083,56 @@
           "reason"
         ],
         "title": "RegisterTrialRequest",
+        "type": "object"
+      },
+      "ReviseFactRequest": {
+        "description": "事实改版的请求体（改完是新的一版草案，同样要人点确认）。",
+        "properties": {
+          "scope": {
+            "default": "",
+            "title": "Scope",
+            "type": "string"
+          },
+          "source_excerpt": {
+            "default": "",
+            "title": "Source Excerpt",
+            "type": "string"
+          },
+          "source_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "material",
+                  "upload",
+                  "decision",
+                  "delivery",
+                  "experience"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Kind"
+          },
+          "source_ref": {
+            "default": "",
+            "title": "Source Ref",
+            "type": "string"
+          },
+          "statement": {
+            "default": "",
+            "title": "Statement",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "title": "ReviseFactRequest",
         "type": "object"
       },
       "RevokeApprovalRequest": {
@@ -1696,6 +2217,21 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "WithdrawFactRequest": {
+        "description": "事实撤下的请求体（撤下理由必填）。",
+        "properties": {
+          "reason": {
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "WithdrawFactRequest",
+        "type": "object"
       }
     }
   },
@@ -1776,6 +2312,66 @@
           }
         },
         "summary": "Export Knowledge Assets V3"
+      }
+    },
+    "/v3/knowledge/business-lines": {
+      "get": {
+        "description": "业务线清单（项目之上一层的归集维度；不是新的权限体系）。",
+        "operationId": "listKnowledgeBusinessLines",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BusinessLineView"
+                  },
+                  "title": "Response Listknowledgebusinesslines",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Knowledge Business Lines V3"
+      },
+      "post": {
+        "description": "建一条业务线（或给它加项目）——靠人指认，产品不自动识别。",
+        "operationId": "createKnowledgeBusinessLine",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBusinessLineRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessLineView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Knowledge Business Line V3"
       }
     },
     "/v3/knowledge/candidates": {
@@ -2259,6 +2855,67 @@
         "summary": "List Knowledge Uses V3"
       }
     },
+    "/v3/knowledge/context": {
+      "get": {
+        "description": "检索入口：按业务线／关键词／来源类型查「事实 ＋ 经验 ＋ 客户材料」。",
+        "operationId": "searchKnowledgeContext",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "business_line_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Business Line Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Keyword",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_kind",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Source Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextSearchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Knowledge Context V3"
+      }
+    },
     "/v3/knowledge/experiences": {
       "get": {
         "operationId": "listKnowledgeExperiences",
@@ -2383,6 +3040,402 @@
           }
         },
         "summary": "Get Knowledge Experience V3"
+      }
+    },
+    "/v3/knowledge/facts": {
+      "get": {
+        "description": "客户事实清单（服务端过滤：只返回调用方看得见的）。",
+        "operationId": "listKnowledgeFacts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "business_line_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Business Line Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_kind",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Source Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Keyword",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FactView"
+                  },
+                  "title": "Response Listknowledgefacts",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Knowledge Facts V3"
+      },
+      "post": {
+        "description": "提一条**事实草案**（模型能提；确认不能由模型做）。",
+        "operationId": "proposeKnowledgeFact",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeFactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Propose Knowledge Fact V3"
+      }
+    },
+    "/v3/knowledge/facts/{fact_id}": {
+      "get": {
+        "description": "一条客户事实的详情（存在但看不见 → 403）。",
+        "operationId": "getKnowledgeFact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fact_id",
+            "required": true,
+            "schema": {
+              "title": "Fact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Knowledge Fact V3"
+      }
+    },
+    "/v3/knowledge/facts/{fact_id}/confirm": {
+      "post": {
+        "description": "**人点确认**：把草案变成确认的事实（要 approve 范围 ＋ 确认留档三要素）。",
+        "operationId": "confirmKnowledgeFact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fact_id",
+            "required": true,
+            "schema": {
+              "title": "Fact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmFactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Knowledge Fact V3"
+      }
+    },
+    "/v3/knowledge/facts/{fact_id}/references": {
+      "get": {
+        "description": "一条事实的引用历史（改版前的引用仍然查得到）。",
+        "operationId": "listKnowledgeFactReferences",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fact_id",
+            "required": true,
+            "schema": {
+              "title": "Fact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FactReferenceView"
+                  },
+                  "title": "Response Listknowledgefactreferences",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Knowledge Fact References V3"
+      },
+      "post": {
+        "description": "落一条**引用记录**：这次交付引用了哪条事实的哪一版，支撑了哪句结论。",
+        "operationId": "recordKnowledgeFactReference",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fact_id",
+            "required": true,
+            "schema": {
+              "title": "Fact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordReferenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactReferenceView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Knowledge Fact Reference V3"
+      }
+    },
+    "/v3/knowledge/facts/{fact_id}/revise": {
+      "post": {
+        "description": "事实改版（旧版仍在；新的一版仍是草案，要人点确认）。",
+        "operationId": "reviseKnowledgeFact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fact_id",
+            "required": true,
+            "schema": {
+              "title": "Fact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseFactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revise Knowledge Fact V3"
+      }
+    },
+    "/v3/knowledge/facts/{fact_id}/withdraw": {
+      "post": {
+        "description": "撤下一条事实（历史与引用记录都留着）。",
+        "operationId": "withdrawKnowledgeFact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fact_id",
+            "required": true,
+            "schema": {
+              "title": "Fact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawFactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Withdraw Knowledge Fact V3"
       }
     }
   }

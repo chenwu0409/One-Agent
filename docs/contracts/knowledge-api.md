@@ -1,4 +1,4 @@
-# 知识层对外 API 契约 v3（工作台接入用）
+# 知识层对外 API 契约 v4（工作台接入用）
 
 **这份文档给谁看**：将来开发 One Agent 工作台（Electron 客户端）的人或 Agent。
 按本文件接入即可，**不需要改 M4 的数据形状，也不需要读数据库**。
@@ -6,8 +6,14 @@
 **它是什么**：M4 段 5 预留的"将来有客户视图"那一面——知识层对外接口的**逐条说明**：
 怎么鉴权、每个接口能传什么、返回哪些字段、哪些字段会被裁剪、看不见的时候返回什么。
 
-**上位契约**：[知识与经验候选 v7](knowledge.md) 的"对外接口"与"经验资产目录与移交导出"两节
-（语义口径以它为准）；本文是那份契约的**接入手册**（逐字段、逐示例、附在线与离线两种查看方式）。
+**上位契约**：[知识与经验候选 v9](knowledge.md) 的"对外接口"、"经验资产目录与移交导出"、
+"客户事实、业务线归集与引用留痕"三节（语义口径以它为准）；本文是那份契约的**接入手册**
+（逐字段、逐示例、附在线与离线两种查看方式）。
+
+**v4 相对 v3 的变化**（队列第 1 项阶段一：企业上下文与知识库体系底座）：新增
+**11 条接口**（8 条新路径：客户事实的提草案／详情／确认／改版／撤下／引用记录、
+业务线归集、检索入口），语义见本文第五节；路径与 `operation_id` 只增不改，
+既有接口的字段与行为一个字没动。
 
 **v3 相对 v2 的变化**（E1 阶段一：经验资产化）：新增 **2 条只读接口**
 （经验资产目录 `/v3/knowledge/assets`、移交导出 `/v3/knowledge/assets/export`），
@@ -25,7 +31,7 @@
 | 场景 | 怎么看 | 说明 |
 |---|---|---|
 | **本机跑着服务**（最常用） | 浏览器打开 `http://127.0.0.1:8000/docs` | FastAPI 生成的交互式文档，可以直接试调；机器可读的那份是 `http://127.0.0.1:8000/openapi.json` |
-| **离线 / 代码评审** | 读仓库里的快照 `docs/contracts/knowledge-openapi.json` | 只含 `/v3/knowledge/*` 这 12 条路径与其依赖的 schema；可直接用来生成客户端类型 |
+| **离线 / 代码评审** | 读仓库里的快照 `docs/contracts/knowledge-openapi.json` | 只含 `/v3/knowledge/*` 这 20 条路径与其依赖的 schema；可直接用来生成客户端类型 |
 | **要逐条说明与示例** | 本文件 | 字段表、错误行为、可见性规则、接入建议都在这里 |
 
 **离线快照怎么保持是真的**：快照由脚本从运行中的应用生成，改了接口必须重新导出，
@@ -106,7 +112,7 @@
 
 ---
 
-## 三、读取接口（10 条）
+## 三、读取接口（15 条）
 
 ### 3.1 候选列表
 
@@ -343,6 +349,10 @@ GET /v3/knowledge/assets/export
 
 ## 四、操作接口（4 条，都要人批准）
 
+> 本节这 4 条是 v2／v3 就有的（发布、撤回、提报、试用登记），**每条都要 `approve` 范围**。
+> v4 新增的 6 条操作接口（提事实草案、确认、改版、撤下、落引用记录、建业务线）
+> 在**第五节**，它们的权限口径**不完全一样**，别照搬本节。
+
 ### 4.1 发布
 
 ```
@@ -453,7 +463,313 @@ Content-Type: application/json
 
 ---
 
-## 五、接入建议（给写工作台的人或 Agent）
+## 五、客户事实、业务线归集与检索（v4 新增，队列第 1 项阶段一）
+
+这一节把「这家企业的业务上下文」变成**能查、能引用、有出处**的东西：
+客户口径文档、模板、报表里固下来的那几句话，现在是**客户事实**；一次交付引用了哪条
+事实的哪一版，会落成一条**引用记录**；事实之上还有一层最轻的**业务线归集**（项目之上一层）。
+
+**语义口径以 [知识与经验候选 v9](knowledge.md) 的
+「客户事实、业务线归集与引用留痕」一节为准**，本节是接入手册。
+
+### 5.0 这一节的硬约束（先看这四条）
+
+1. **事实由人确认，不由模型自己宣布**：模型能提**草案**，但确认得有人在产品里点一下，
+   并且要 `approve` 权限范围 ＋ 确认留档三要素（**谁确认／什么时候／凭什么**）。
+2. **草案不可被引用**：交付引用的永远是确认过的事实。
+3. **范围外不引用、跨业务线不引用**：这次交付的适用范围要落在事实的适用范围之内；
+   事实归在别的业务线下时引不到。
+4. **可见性判据只有一处**（与既有知识层同一处）：默认只有创建者可见，
+   带 `approve` 范围的主体能看见本租户全部条目。
+
+**这一节提供的 11 条接口**（8 条新路径）：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/v3/knowledge/facts` | 事实清单 |
+| GET | `/v3/knowledge/facts/{fact_id}` | 事实详情 |
+| POST | `/v3/knowledge/facts` | 提一条**事实草案** |
+| POST | `/v3/knowledge/facts/{fact_id}/confirm` | **人点确认** |
+| POST | `/v3/knowledge/facts/{fact_id}/revise` | 改版（新的一版仍是草案） |
+| POST | `/v3/knowledge/facts/{fact_id}/withdraw` | 撤下（历史与引用记录都留着） |
+| GET | `/v3/knowledge/facts/{fact_id}/references` | 这条事实的引用历史 |
+| POST | `/v3/knowledge/facts/{fact_id}/references` | 落一条**引用记录** |
+| GET | `/v3/knowledge/business-lines` | 业务线清单 |
+| POST | `/v3/knowledge/business-lines` | 建一条业务线（或给它加项目） |
+| GET | `/v3/knowledge/context` | 检索入口（事实 ＋ 经验 ＋ 客户材料） |
+
+### 5.1 事实清单
+
+```
+GET /v3/knowledge/facts?business_line_id=&source_kind=&keyword=&limit=200
+```
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `business_line_id` | string | 否 | 只看这条业务线下的事实 |
+| `source_kind` | string | 否 | 只看某一类来源（`material`／`upload`／`decision`／`delivery`／`experience`） |
+| `keyword` | string | 否 | 在标题与正文里找 |
+| `limit` | int | 否 | 1–1000，默认 200 |
+
+返回 `FactView` 数组（服务端过滤：只返回调用方看得见的）。
+
+`FactView` 字段：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `fact_id` | string | 事实号（`f-` ＋ 16 位摘要） |
+| `title` / `statement` | string | 一句人话标题与事实正文 |
+| `business_line_id` | string | 归集位置（空＝还没归到任何业务线下） |
+| `source_kind` | string | 来源类型（机器值） |
+| `source_label` | string | 来源类型的业务叫法（界面照它显示，如「上传材料」） |
+| `source_excerpt` | string | **来源摘录**：这句话的依据是哪一段 |
+| `scope` | string | 适用范围（点分路径；多范围用 `+` 分隔） |
+| `version` | int | 第几版 |
+| `state` | string | `draft`（草案）／`confirmed`（已确认）／`withdrawn`（已撤下） |
+| `referenceable` | bool | 现在是否可被引用（**只有已确认的事实可被引用**） |
+| `owner` / `tenant_id` | string | 归属主体与租户 |
+| `created_at` / `updated_at` | datetime | 时间 |
+| `confirmation` | object\|null | 人确认留档：`confirmer`、`confirmed_at`、`basis` |
+| `reference_count` | int | 这条事实被引用过多少次 |
+
+### 5.2 事实详情
+
+```
+GET /v3/knowledge/facts/{fact_id}
+```
+
+返回 `FactView`（字段同 5.1）。
+
+**不存在 → 404；存在但看不见 → 403。** 界面别把这两件事显示成同一个。
+
+### 5.3 提一条事实草案
+
+```
+POST /v3/knowledge/facts
+Content-Type: application/json
+
+{
+  "title": "对账口径：按差异单逐笔核对",
+  "statement": "出月报前先按差异单逐笔核对，差异单为空的月份才可直接汇总。",
+  "scope": "project-alpha.report",
+  "source_kind": "upload",
+  "source_ref": "上传件 upl-123",
+  "source_excerpt": "三、对账口径：差异单逐笔核对后再汇总。",
+  "business_line_id": ""
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `title` / `statement` | 一句人话标题与事实正文 |
+| `scope` | 适用范围（点分路径；多范围用 `+` 分隔）——**事实能不能被引用由它决定** |
+| `source_kind` | 来源类型：`material`／`upload`／`decision`／`delivery`／`experience` |
+| `source_ref` | 来源指针（指得到产品已经记录的东西） |
+| `source_excerpt` | **从来源里摘出来的那一段**——空摘录不入库（说得出「依据是哪一段」才收） |
+| `business_line_id` | 可空；给了就必须真实存在，否则 404 |
+
+**要点**：
+
+- 落库状态是 `draft`，**提草案不等于事实成立**；草案不可被引用。
+- **同样的内容再提一次就是同一条**（幂等）：返回同一条事实，不追加新版本、不改状态。
+- **模型与客户端的默认令牌可以提草案**（要 `run` 范围）；**确认不行**（见 5.4）。
+- 返回 `FactView`（201）。
+
+### 5.4 人点确认
+
+```
+POST /v3/knowledge/facts/{fact_id}/confirm
+Content-Type: application/json
+
+{
+  "confirmer": "客户方财务负责人",
+  "confirmed_at": "2026-12-24T08:30:00+00:00",
+  "basis": "与 2026 年 11 月对账流程文档第 3 节一致"
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `confirmer` | 谁点的确认（**业务记录**，不是授权依据） |
+| `confirmed_at` | 什么时候点的 |
+| `basis` | 凭什么（依据是什么） |
+
+**三要素缺一直接拒**（`invalid_request`）；还要 `approve` 权限范围——
+模型与客户端的默认令牌触发不了这个入口。
+
+`confirmation` 里的 `confirmer` 是业务记录，**不是授权依据**：
+授权依据永远是服务端解析出的身份与权限范围。界面只负责收集人给的留档，
+**不得由前端或模型自动填充**。
+
+确认后状态 `draft → confirmed`，`referenceable` 变成 true。返回 `FactView`。
+
+### 5.5 改版
+
+```
+POST /v3/knowledge/facts/{fact_id}/revise
+Content-Type: application/json
+
+{
+  "title": "对账口径：按差异单逐笔核对（含跨月）",
+  "statement": "出月报前先按差异单逐笔核对；跨月差异单也要一并核。",
+  "scope": "project-alpha.report",
+  "source_kind": "upload",
+  "source_ref": "上传件 upl-123",
+  "source_excerpt": "三、对账口径：差异单逐笔核对（含跨月）后再汇总。"
+}
+```
+
+**留空字段沿用当前版**（不用整条重填）。要点：
+
+- 改版**追加一个新版本**（`version` ＋ 1），**旧版仍在**——「某次交付引用的是哪一版」查得到；
+- **新的一版仍是草案**，同样要人点确认才成立；
+- 已撤下的事实**不能改版**（`conflict`）；
+- 返回 `FactView`（新版本）。
+
+### 5.6 撤下
+
+```
+POST /v3/knowledge/facts/{fact_id}/withdraw
+Content-Type: application/json
+
+{
+  "reason": "这条口径已被新的对账制度取代"
+}
+```
+
+- **撤下是终点**：撤下之后不能再确认、不能再改版；
+- **历史不抹**：既有版本与**引用记录**都留着（用过它的交付仍然查得到它）；
+- 撤下后 `referenceable` 为 false，新的引用被拒（`conflict`）；
+- 要 `approve` 范围；返回 `FactView`。
+
+### 5.7 引用历史与落引用记录
+
+```
+GET /v3/knowledge/facts/{fact_id}/references
+```
+
+返回 `FactReferenceView` 数组（**只追加**：改版前的引用仍然查得到）。
+`FactReferenceView` 字段：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `reference_id` | string | 引用号（`fr-` ＋ 事实号 ＋ 摘要） |
+| `fact_id` / `fact_version` | string／int | 引的是哪条事实的**哪一版** |
+| `business_line_id` | string | 事实所在业务线 |
+| `task_id` | string | 那次交付所在的任务（**范围判定按它所属的项目算**） |
+| `run_id` / `delivery_id` | string | 可空；留痕要能定位到哪次运行、哪份交付物 |
+| `conclusion_ref` | string | **支撑了哪一句结论** |
+| `scope` | string | 这次交付的适用范围 |
+| `at` / `actor` / `reason` | | 时间、谁落的、为什么 |
+
+```
+POST /v3/knowledge/facts/{fact_id}/references
+Content-Type: application/json
+
+{
+  "task_id": "task-007",
+  "run_id": "run-003",
+  "delivery_id": "dlv-002",
+  "conclusion_ref": "结论第 2 段：11 月差异单已逐笔核对"
+}
+```
+
+**四道不可绕过的门**（服务端判，接口不代劳）：
+
+1. **看得见才引得到**（可见性判据只有一处）；
+2. **只引确认过的事实**——草案与已撤下的事实引不到（`conflict`）；
+3. **范围外不引用**——这次交付的范围要落在事实的适用范围之内（口径与既有范围判定一致）；
+4. **业务线之间不自动互见**——事实归在别的业务线下时引不到（`conflict`）。
+
+**引用记录是产品自己写下的引用事实**，不是模型的自述；返回 `FactReferenceView`（201）。
+
+### 5.8 业务线归集
+
+```
+GET /v3/knowledge/business-lines
+```
+
+返回 `BusinessLineView` 数组：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `business_line_id` | string | 业务线号（`bl-` ＋ 16 位摘要，**只由名字决定**） |
+| `name` | string | 业务线名字（如「对账」「客服」） |
+| `project_ids` | array | 归在这条业务线下的项目号 |
+| `owner` / `tenant_id` | string | 归属主体与租户 |
+| `created_at` / `updated_at` | datetime | 时间 |
+| `fact_count` | int | 这条业务线下有多少条事实（当前形态） |
+
+```
+POST /v3/knowledge/business-lines
+Content-Type: application/json
+
+{
+  "name": "对账业务线",
+  "project_ids": ["P-001", "P-002"]
+}
+```
+
+**四条口径**：
+
+1. **业务线不是权限体系**：它只说明「哪些项目归在同一条业务线下」，
+   可见性仍走既有那一处判据，**不新建任何权限模型**；
+2. **靠人指认**：产品不自动识别业务线；
+3. **项目必须真实存在**：项目编号取自既有项目台账，台账里查不到就拒收（`invalid_request`）
+   ——**不替人猜项目**；
+4. **同名即同一条**：再提一次同名的业务线就是**给它加项目**（返回同一条 `business_line_id`），
+   不是新建一条；项目集合每变一次追加一行，旧记录仍在。
+
+### 5.9 检索入口
+
+```
+GET /v3/knowledge/context?business_line_id=&keyword=&source_kind=
+```
+
+按**业务线、关键词、来源类型**查「事实 ＋ 经验 ＋ 客户材料」。
+返回 `ContextSearchResult`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `tenant_id` | string | 归属租户 |
+| `business_line_id` / `keyword` / `source_kind` | string | 用了哪些筛选条件（回显，便于核对「查的是什么」） |
+| `hits` | array | 命中项（`ContextHit` 数组） |
+| `note` | string | **没查到时如实写「没查到」** |
+
+每个 `ContextHit`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `kind` | string | `fact`（事实）／`experience`（已发布经验）／`material`（客户材料） |
+| `item_id` | string | 命中项的标识 |
+| `title` | string | 标题 |
+| `statement` | string | 命中正文（事实是事实正文；经验是做法正文；材料是文件名） |
+| `source` | string | **来源说明**：这句话的依据在哪儿 |
+| `business_line_id` / `scope` / `version` | | 归集位置、适用范围、版本 |
+| `at` | datetime | 时间 |
+| `rank_reason` | string | 排序依据（业务线匹配度、确认次数、适用范围宽窄） |
+
+**五条口径**：
+
+1. **带来源**：每条命中都说得出依据在哪儿；
+2. **查不到就如实说查不到**：`hits` 为空时 `note` 写明「没查到」——
+   **不编内容、不拿别的东西凑数**；
+3. **只返回看得见的**：事实按既有判据过滤；经验沿用「只收已发布且未撤回 ＋ 看得见」；
+   材料沿用上传那一处的判据；
+4. **有排序依据**（事实·已确认优先，其次时间新近），**但不承诺「最优」**；
+5. **给了业务线就只查那条业务线下的东西**。
+
+### 5.10 这一节的已知边界
+
+- **缺口清单本体不在这里**：属阶段二，本轮只留判据（见
+  [知识契约 v9](knowledge.md) 第六节）；
+- **上下文参与规划与执行不在这里**：属阶段三，本轮不动规划器；
+- **业务线靠人指认**，产品不自动识别；
+- **界面入口不在这里**：工作台接入面按上面这 11 条接口接。
+
+---
+
+## 六、接入建议（给写工作台的人或 Agent）
 
 1. **类型从 OpenAPI 生成**，别手抄字段：读 `docs/contracts/knowledge-openapi.json`，
    或运行服务后读 `/openapi.json`；改了接口记得重新导出快照。
@@ -468,10 +784,16 @@ Content-Type: application/json
 6. **失败处理**：403 就提示"需要更高权限或这条不属于你"，404 就提示"不存在"，
    409 就提示"状态已变（可能已被别人发布／撤回），刷新后重试"。
 7. **不要直连数据库**：读库会让界面成为第二个真相；契约变了界面就该改，而不是绕过契约。
+8. **确认按钮必须是人点的**（第五节 5.4）：界面收集确认人／确认时间／确认依据三项，
+   缺项就别发请求，也**不要预填成固定值**；提草案（5.3）可以由模型代劳，
+   **确认与撤下不行**。
+9. **界面照 `state` 与 `referenceable` 渲染，不要自己推**：
+   草案、已确认、已撤下三档由服务端判；`referenceable` 为 false 的事实不该出现在
+   「可引用」的选择列表里。
 
 ---
 
-## 六、变更规则与本版不覆盖的事
+## 七、变更规则与本版不覆盖的事
 
 **变更规则**：路径与 `operation_id` 视为稳定；字段只增不改、语义不复用；
 要改就走本契约的修订（`docs/contracts/knowledge.md` 升版 + 本文件同步），并重新导出离线快照。
@@ -486,3 +808,5 @@ Content-Type: application/json
 | **没有上传入口** | 本段不提供上传文件接口；将来若要上传经验材料，**与任务同等对待**：必须带归属与同意凭据（谁同意、依据什么、范围多大），**缺失即拒绝** |
 | **界面与 Electron 客户端本体** | 属 M4 之后的"工作台与多身份"包；本文件只是把接入面写清楚 |
 | **多身份实现** | 属 M5-A 阶段；本文件只把"归属 + 服务端可见性 + 双视图裁剪"的口径定下来 |
+| **缺口清单本体与上下文参与规划执行** | 属队列第 1 项的阶段二／阶段三；第五节只给了判据与检索入口，不实现清单本体、不动规划器 |
+| **业务线自动识别** | 靠人指认；第五节不提供自动归类接口 |

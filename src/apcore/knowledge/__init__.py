@@ -37,6 +37,41 @@ from .candidates import (  # noqa: F401
     UnresolvableSource,
     scope_matches,
 )
+from .context import (  # noqa: F401
+    GAP_CRITERIA,
+    BusinessLineView,
+    ContextHit,
+    ContextSearchResult,
+    FactReferenceView,
+    FactView,
+    confirm_fact,
+    create_business_line,
+    get_fact,
+    list_business_lines,
+    list_facts,
+    list_references,
+    propose_fact,
+    record_reference,
+    revise_fact,
+    search_context,
+    withdraw_fact,
+)
+from .fact_store import FactLedger  # noqa: F401
+from .facts import (  # noqa: F401
+    ALLOWED_FACT_TRANSITIONS,
+    BUSINESS_LINE_KIND,
+    FACT_KIND,
+    FACT_SOURCE_KIND_LABELS,
+    REFERENCE_KIND,
+    BusinessLine,
+    FactConfirmation,
+    FactConflict,
+    FactRefused,
+    FactSource,
+    FactState,
+    KnowledgeFact,
+    check_fact_transition,
+)
 from .registry import (  # noqa: F401
     ADOPTION_KIND,
     PUBLICATION_KIND,
